@@ -83,8 +83,10 @@ describe('the allocation detail against the branch balance (079 WP-16 T100-02)',
 
     expect(report.checked).toBe(1);
     expect(report.balanced).toBe(0);
+    // 079 T102-01: the row also carries what is held and which finding it is - nothing is held here, so the finding is the allocation alone.
     expect(report.differences).toEqual([{
-      item_id: c.item.id, branch_id: c.branch.id, balance_milli: '5000', allocated_milli: '4000', difference_milli: '1000',
+      item_id: c.item.id, branch_id: c.branch.id, balance_milli: '5000', allocated_milli: '4000', held_milli: '0',
+      difference_milli: '1000', excess_held_milli: '0', finding: 'allocation',
     }]);
     // The finding is the report. A row written to make the sum come out would be the cover-up this query exists to catch.
     expect(await prisma.accountingStockAllocation.count({ where: { organization_id: c.organization.id } })).toBe(before);

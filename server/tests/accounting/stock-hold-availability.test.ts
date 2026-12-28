@@ -97,6 +97,19 @@ it('the reconciliation names a row held above its balance, and a close cannot pa
   expect(report.balanced).toBe(0);
 });
 
+it('a released hold above the balance is not a finding, because it is history', async () => {
+  const org = await seedClinic('holds-released@clinic.test');
+  const bookId = await seedBook(org);
+  const stock = await seedStock(org, bookId, 'F', 1_000n);
+  await prisma.accountingStockAllocation.create({ data: { organization_id: org.organizationId, book_id: bookId, item_id: stock.itemId,
+    branch_id: org.branchId, storage_location_id: stock.locationId, quantity_milli: 1_000n } });
+  // Released above the balance: the same shape as the case above, except the hold was let go - so the query's released_at filter is what this proves.
+  await placeHoldRow(org, bookId, stock, 2_500n, 'inspection', true);
+  const report = await reconcileStockAllocations(prisma, org.organizationId);
+  expect(report.differences).toEqual([]);
+  expect(report.balanced).toBe(1);
+});
+
 it('the same shelves and a hold inside the balance are not a difference', async () => {
   const org = await seedClinic('holds-clean@clinic.test');
   const bookId = await seedBook(org);

@@ -63,8 +63,9 @@ describe('accounting period publication', () => {
 
     const drifted = await request(app).get('/api/v1/accounting/periods/checklist?month_start=2026-01-01').set(bearer(ctx.ownerToken)).expect(200);
     expect(drifted.body.data).toMatchObject({ ready: false, stock_allocation_differences: 1 });
+    // 079 T102-01: the row grew a held quantity and a finding; this stock is on no shelf and nothing is held, so it is an allocation finding.
     expect(drifted.body.data.stock_allocation_rows).toEqual([{ item_id: item.id, branch_id: ctx.branchId,
-      balance_milli: '5000', allocated_milli: '0', difference_milli: '5000' }]);
+      balance_milli: '5000', allocated_milli: '0', held_milli: '0', difference_milli: '5000', excess_held_milli: '0', finding: 'allocation' }]);
     const refused = await request(app).post('/api/v1/accounting/periods/close').set(bearer(ctx.ownerToken)).send({ month_start: '2026-01-01' });
     expect(refused.status).toBe(409);
 
