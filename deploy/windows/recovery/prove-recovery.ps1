@@ -951,7 +951,9 @@ Say ('    the clinic answers on ' + $healthUrl + ' on the restored database')
 # printed so the run carries them; a run that fences without recording it cannot measure its own downtime, so the absence of the steps is a failure.
 $stoppedStep = @(@($restoreRecord.steps) | Where-Object { $_.name -eq 'writers-stopped' } | Select-Object -First 1)
 $startedStep = @(@($restoreRecord.steps) | Where-Object { $_.name -eq 'writers-started' } | Select-Object -First 1)
-if ($null -eq $stoppedStep -or $null -eq $startedStep) {
+# An empty array is not `$null`: `@(... | Select-Object -First 1)` gives one when nothing matched, so the guard has to ask the count. Without this a
+# never-fenced restore died on a conversion error instead of the sentence naming the steps it did see.
+if ($stoppedStep.Count -eq 0 -or $startedStep.Count -eq 0) {
   Fail 7 'the restore record to say when the clinic was stopped and started again' ('its steps are: ' + ((@($restoreRecord.steps) | ForEach-Object { [string]$_.name }) -join ', ')) 'The fence is what keeps the API from holding a pool across the rename. A restore that ran without those two steps either did not fence or did not record it, and either way the downtime cannot be measured.'
 }
 $fenceSeconds = ([datetime]$startedStep.at - [datetime]$stoppedStep.at).TotalSeconds
