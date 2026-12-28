@@ -26,9 +26,19 @@ async function runCase() {
   const services = await call('GET', '/api/v1/services?take=3', { token: owner });
   const service = itemsOf(services)[0] ?? null;
 
+  // #1014: a write to a record that already exists names the version it was read at, and the route refuses one that names nothing with 428. This
+  // case wrote the details without a version and passed until that guard landed, so it was proving a path a screen cannot take: the screen reads
+  // the visit, takes its `updated_at`, and sends it back (`client/src/pages/Encounter.tsx`). The case does the same, and the version-less attempt
+  // below keeps the guard's own refusal in the record instead of leaving it to be discovered by the next person to read the route.
+  const before = await call('GET', `/api/v1/encounters/${encounterId}`, { token: clinician });
+  const version = dataOf(before)?.updated_at ?? null;
+  const unversioned = await call('PUT', `/api/v1/encounters/${encounterId}`, {
+    token: clinician,
+    body: { clinical_notes: 'Synthetic proof: a clinical write that names no version.' },
+  });
   const details = await call('PUT', `/api/v1/encounters/${encounterId}`, {
     token: clinician,
-    body: { clinical_notes: 'Synthetic proof: clinical details recorded for POC-009.' },
+    body: { clinical_notes: 'Synthetic proof: clinical details recorded for POC-009.', expected_updated_at: version },
   });
   const diagnosis = await call('POST', `/api/v1/encounters/${encounterId}/diagnoses`, {
     token: clinician,
@@ -50,6 +60,8 @@ async function runCase() {
     id: 'POC-009',
     status: 'pass',
     assertions: [
+      assertion('the encounter reads with the version the screen sends back', typeof version === 'string' && version !== '', 'an updated_at', version),
+      assertion('a clinical write that names no version is refused', unversioned.status === 428, 428, unversioned.status),
       assertion('the clinical details are recorded', details.status < 300, '2xx', details.status),
       assertion('the diagnosis is recorded', !!diagnosisId, 'a diagnosis id', diagnosisId),
       assertion('the billable procedure is accepted', procedure.status < 300, '2xx', procedure.status),
