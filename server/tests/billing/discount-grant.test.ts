@@ -5,6 +5,7 @@ import { bearer, createUserWithRoles } from '../setup/auth';
 import { startAudit } from '../setup/audit';
 import { msgWith } from '../setup/i18n';
 import { createAppointment, seedCycleContext, startVisit, type CycleContext } from '../cycle/fixtures';
+import { currentVersion } from '../setup/fresh-put';
 
 /**
  * 037 (MVP v1.33 §12 rule 30, §20 (d); reception note N9, owner decision D2): a discount on a draft — the invoice's or a line's —
@@ -17,8 +18,11 @@ describe('billing: the discount grant and the maximum discount (rule 30)', () =>
   let admin: { token: string; userId: string };
   let seq = 0;
 
-  const send = (method: 'post' | 'put' | 'get' | 'delete', token: string, url: string, body?: Record<string, unknown>) =>
-    request(app)[method](`/api/v1/${url}`).set(bearer(token)).send(body ?? {});
+  // 079: a guarded write names the version it read. An invoice header save does; the line routes under it do not.
+  const send = async (method: 'post' | 'put' | 'get' | 'delete', token: string, url: string, body?: Record<string, unknown>) => {
+    const payload = method === 'put' && url.startsWith('invoices/') ? { ...body, expected_updated_at: await currentVersion(app, token, `/api/v1/${url}`) } : (body ?? {});
+    return request(app)[method](`/api/v1/${url}`).set(bearer(token)).send(payload);
+  };
 
   /** A draft of a new patient with one 1000 line (the patient share before discount is 1000). */
   const draft = async (token = ctx.accountant.token) => {

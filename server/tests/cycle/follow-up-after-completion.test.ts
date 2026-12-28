@@ -1,5 +1,5 @@
 import request from 'supertest';
-import { putFresh } from '../setup/fresh-put';
+import { currentVersionOrNull, putFresh } from '../setup/fresh-put';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { bearer, createUserWithRoles } from '../setup/auth';
@@ -17,8 +17,12 @@ describe('PUT /encounters/:id/follow-up — follow-up after completion', () => {
   let assistantToken: string;
   let slot = 0;
   const nextStart = () => `${String(8 + Math.floor(slot / 2)).padStart(2, '0')}:${slot++ % 2 === 0 ? '00' : '30'}`;
-  const followUp = (id: string, body: Record<string, unknown>, token = ctx.doctor.token) =>
-    request(app).put(`/api/v1/encounters/${id}/follow-up`).set(bearer(token)).send(body);
+  // 079: the follow-up save names the version the fixture doctor read (the visit is read at its own path). A visit that read cannot return -
+  // a bad id, another tenant - is left without one, so the case is refused for its own reason and not by this helper.
+  const followUp = async (id: string, body: Record<string, unknown>, token = ctx.doctor.token) => {
+    const version = await currentVersionOrNull(app, ctx.doctor.token, `/api/v1/encounters/${id}`);
+    return request(app).put(`/api/v1/encounters/${id}/follow-up`).set(bearer(token)).send({ ...body, ...(version ? { expected_updated_at: version } : {}) });
+  };
 
   /** A visit of the fixture doctor, started from a checked-in appointment and given a complaint. */
   const openVisit = async () => {

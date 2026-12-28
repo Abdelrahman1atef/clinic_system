@@ -406,7 +406,8 @@ describe('the deny list', () => {
       expect(`${method} ${path} ${res.status}`).toBe(`${method} ${path} 403`);
     }
     // Ordinary work is allowed in a full session.
-    const write = await request(app).put(`${API}/patients/${patientId}`).set(bearer(token)).send({ first_name: 'Nour' });
+    const patientVersion = (await request(app).get(`${API}/patients/${patientId}`).set(bearer(token))).body.data.updated_at as string;
+    const write = await request(app).put(`${API}/patients/${patientId}`).set(bearer(token)).send({ first_name: 'Nour', expected_updated_at: patientVersion });
     expect(write.status).toBe(200);
   });
 });

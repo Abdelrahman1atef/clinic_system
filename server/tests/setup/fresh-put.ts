@@ -12,6 +12,24 @@ import { bearer } from './auth';
  * `versionPath` is for the routes whose read path is not their write path - a dental chart is written at `/dental-charts/:id` and read through
  * `/patients/:patientId/dental-chart`, and a case should not have to remember that at every call site.
  */
+/** The version a route's own GET returns - for a hand-written PUT that has to name the version it read (079). */
+export const currentVersion = async (app: Express, token: string, readPath: string): Promise<string> => {
+  const read = await request(app).get(readPath).set(bearer(token));
+  const data = (read.body as { data?: Record<string, unknown> } | undefined)?.data ?? {};
+  const version = (data.updated_at ?? data.last_updated_at) as string | undefined;
+  if (!version) throw new Error(`currentVersion: ${readPath} returned no version to send back (status ${read.status})`);
+  return version;
+};
+
+/** The version a route's own GET returns, or null when the read cannot return one - for a case whose refusal is its own (a bad id, another tenant). */
+export const currentVersionOrNull = async (app: Express, token: string, readPath: string): Promise<string | null> => {
+  try {
+    return await currentVersion(app, token, readPath);
+  } catch {
+    return null;
+  }
+};
+
 export const putFresh = async (
   app: Express,
   path: string,

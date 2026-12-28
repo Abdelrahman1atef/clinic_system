@@ -218,8 +218,9 @@ describe('care episode emergency takeover integration policy', () => {
     });
 
     const futureFollowUpDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const visitVersion = (await prisma.encounter.findUniqueOrThrow({ where: { id: visit.id } })).updated_at.toISOString();
     const followUp = await request(app).put(`/api/v1/encounters/${visit.id}/follow-up`)
-      .set(bearer(ctx.otherDoctor.token)).send({ follow_up_needed: true, follow_up_date: futureFollowUpDate, follow_up_notes: 'Review after transfer' });
+      .set(bearer(ctx.otherDoctor.token)).send({ follow_up_needed: true, follow_up_date: futureFollowUpDate, follow_up_notes: 'Review after transfer', expected_updated_at: visitVersion });
     if (followUp.status !== 200) throw new Error(JSON.stringify(followUp.body));
     expect(followUp.status).toBe(200);
     const completed = await request(app).post(`/api/v1/encounters/${visit.id}/complete`)
@@ -522,8 +523,9 @@ describe('care episode emergency takeover integration policy', () => {
       .set(bearer(ctx.otherDoctor.token)).send({ ...LESION, encounter_id: visit.id });
     expect(unauthorizedDermLesion.status).toBe(403);
     expect(await prisma.dermLesion.count({ where: { patient_id: ctx.patientId, first_encounter_id: visit.id } })).toBe(2);
+    const lesionVersion = (await prisma.dermLesion.findUniqueOrThrow({ where: { id: dermLesion.id } })).updated_at.toISOString();
     const unauthorizedDermLesionUpdate = await request(app).patch(`/api/v1/derm-lesions/${dermLesion.id}`)
-      .set(bearer(ctx.otherDoctor.token)).send({ note: 'Unauthorized before takeover' });
+      .set(bearer(ctx.otherDoctor.token)).send({ note: 'Unauthorized before takeover', expected_updated_at: lesionVersion });
     expect(unauthorizedDermLesionUpdate.status).toBe(403);
     const unauthorizedDermSettings = await request(app).put(`/api/v1/procedures/${dermSettingsProcedure.id}/derm-settings`)
       .set(bearer(ctx.otherDoctor.token)).send({ kind: 'laser', settings: { device: 'Alexandrite', wavelength_nm: 755, fluence_j_cm2: 20, spot_mm: 12, pulses: 300 }, lesion_ids: [dermLesion.id] });
@@ -690,12 +692,13 @@ describe('care episode emergency takeover integration policy', () => {
     expect(currentDermSettings.status).toBe(200);
     expect(await prisma.dermProcedureSettings.findUnique({ where: { procedure_id: dermSettingsProcedure.id } })).not.toBeNull();
 
+    const revokedVersion = (await prisma.dermLesion.findUniqueOrThrow({ where: { id: dermLesion.id } })).updated_at.toISOString();
     const revokedDermLesionUpdate = await request(app).patch(`/api/v1/derm-lesions/${dermLesion.id}`)
-      .set(bearer(ctx.doctor.token)).send({ note: 'Unauthorized after takeover' });
+      .set(bearer(ctx.doctor.token)).send({ note: 'Unauthorized after takeover', expected_updated_at: revokedVersion });
     expect(revokedDermLesionUpdate.status).toBe(403);
     expect((await prisma.dermLesion.findUniqueOrThrow({ where: { id: dermLesion.id } })).note).toBeNull();
     const currentDermLesionUpdate = await request(app).patch(`/api/v1/derm-lesions/${dermLesion.id}`)
-      .set(bearer(ctx.otherDoctor.token)).send({ note: 'Updated by current provider' });
+      .set(bearer(ctx.otherDoctor.token)).send({ note: 'Updated by current provider', expected_updated_at: revokedVersion });
     expect(currentDermLesionUpdate.status).toBe(200);
     const revokedDermLesionDelete = await request(app).delete(`/api/v1/derm-lesions/${dermDisposableLesion.id}`)
       .set(bearer(ctx.doctor.token));

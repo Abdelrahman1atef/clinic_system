@@ -7,6 +7,7 @@ import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { ADMIN_PASSWORD, bearer, loginAs, provisionRoles } from '../setup/auth';
 import { provisionTenant } from '../../src/modules/platform-tenant/platform-tenant.service';
 import { installDevClock, uninstallDevClock } from '../../src/shared/dev-clock';
+import { currentVersion } from '../setup/fresh-put';
 
 /**
  * 079 WP-12 T078-03 (SCALE-01, G41): a solo practitioner grows into a multi-user clinic without data loss.
@@ -60,7 +61,9 @@ let baseline: Baseline;
 const asOwner = () => request(app).get('').set(bearer(token));
 const get = (path: string) => request(app).get(`${API}${path}`).set(bearer(token));
 const post = (path: string, body: unknown) => request(app).post(`${API}${path}`).set(bearer(token)).send(body as object);
-const put = (path: string, body: unknown) => request(app).put(`${API}${path}`).set(bearer(token)).send(body as object);
+// 079: a guarded write names the version it read.
+const put = async (path: string, body: unknown) =>
+  request(app).put(`${API}${path}`).set(bearer(token)).send({ ...(body as object), ...(path.startsWith('/appointments/') ? { expected_updated_at: await currentVersion(app, token, `${API}${path}`) } : {}) });
 
 /**
  * The date the product expects: `YYYY-MM-DD` **in the clinic's zone**, which is what `assertBookable` compares against

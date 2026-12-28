@@ -66,10 +66,10 @@ describe('billing: a draft invoice edited on two machines', () => {
     expect((await invoiceOf(id)).notes).toBe('second note');
   });
 
-  it('still accepts a write that names no version, until the routes start refusing', async () => {
+  it('refuses a write that names no version (428), and writes nothing', async () => {
     const id = await draft();
-    expect((await put(ctx.accountant.token, id, { notes: 'no version named' })).status).toBe(200);
-    expect((await invoiceOf(id)).notes).toBe('no version named');
+    expect((await put(ctx.accountant.token, id, { notes: 'no version named' })).status).toBe(428);
+    expect((await invoiceOf(id)).notes).not.toBe('no version named');
   });
 
   it('refuses the write itself, not only the check before it', async () => {
