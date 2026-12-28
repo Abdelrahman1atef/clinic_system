@@ -4,8 +4,8 @@ import { requireAnyPermission, requirePermission, requireRoles } from '../../mid
 import { validateRequestWith } from '../../middleware/validate.middleware';
 import { activateOpening, approvePlanAllocation, createBookSetup, getBookSetup, listAccountingAccounts, listAccountingEvents, listPlanAllocations, preparePlanAllocation, previewBankStatementCsv, retryAccountingEvent, updateBookReminders } from './accounting.controller';
 import { validateAccountingEventId, validateAccountingEventStatus, validateBankCsvPreview, validateBankStatementImport, validateBankStatementId, validateBankStatementMatch, validateBookReminders, validateBookSetup, validateOpening, validatePlanAllocation, validatePlanAllocationId } from './accounting.validator';
-import { createAccountingStockItem, createAccountingStockMovement, createAccountingSupplier, createAccountingSupplierBill, listAccountingStockBalances, listAccountingStockItems, listAccountingStockMovements, listAccountingSupplierBills, listAccountingSuppliers, payAccountingSupplierBill, receiveAccountingStock, reconcileAccountingStockAllocations, reverseAccountingStockMovement, listAccountingReceiptsPendingBill } from './costs.controller';
-import { validateReversal, validateStockItem, validateStockMovement, validateStockMovementQuery, validateStockReceipt, validateSupplier, validateSupplierBill, validateSupplierPayment } from './costs.validator';
+import { createAccountingStockItem, createAccountingStockMovement, createAccountingSupplier, createAccountingSupplierBill, listAccountingStockBalances, listAccountingStockHolds, listAccountingStockItems, listAccountingStockMovements, listAccountingSupplierBills, listAccountingSuppliers, payAccountingSupplierBill, receiveAccountingStock, reconcileAccountingStockAllocations, releaseAccountingStockHold, reverseAccountingStockMovement, listAccountingReceiptsPendingBill } from './costs.controller';
+import { validateReversal, validateStockHoldQuery, validateStockHoldRelease, validateStockItem, validateStockMovement, validateStockMovementQuery, validateStockReceipt, validateSupplier, validateSupplierBill, validateSupplierPayment } from './costs.validator';
 import { disposeAccountingFixedAsset, listAccountingCostSchedules, postAccountingContractSchedule, postAccountingFixedAsset } from './schedules.controller';
 import { validateAssetDisposal, validateContractSchedule, validateFixedAsset } from './schedules.validator';
 import { getPayroll, postPayrollImport, previewPayroll, putCompensation } from './payroll.controller';
@@ -68,6 +68,10 @@ router.get('/stock-items', requireAnyPermission(['accounting', 'read'], ['invent
 router.get('/stock-movements', requireAnyPermission(['accounting', 'read'], ['inventory', 'read']), validateStockMovementQuery, validateRequestWith(422), listAccountingStockMovements);
 router.post('/stock-items', requireAnyPermission(['accounting', 'prepare'], ['inventory', 'prepare']), validateStockItem, validateRequestWith(422), createAccountingStockItem);
 router.post('/receipts', requireAnyPermission(['accounting', 'prepare'], ['inventory', 'prepare']), validateStockReceipt, validateRequestWith(422), receiveAccountingStock);
+// 079 WP-16 T102-01: what the branch is holding and cannot use yet, and the act of releasing it. The list is a read for whoever may read stock; the
+// release is a write for whoever may receive it, because letting stock become usable is the same decision as accepting it.
+router.get('/stock-holds', requireAnyPermission(['accounting', 'read'], ['inventory', 'read']), validateStockHoldQuery, validateRequestWith(422), listAccountingStockHolds);
+router.post('/stock-holds/:id/release', requireAnyPermission(['accounting', 'prepare'], ['inventory', 'prepare']), validateStockHoldRelease, validateRequestWith(422), releaseAccountingStockHold);
 router.post('/stock-movements', requireAnyPermission(['accounting', 'prepare'], ['inventory', 'prepare']), validateStockMovement, validateRequestWith(422), createAccountingStockMovement);
 // 079 (#927 follow-up): undo a mistaken movement. The reversal is a new movement that points at the one it undoes; the
 // original is never edited or deleted, and a movement can be reversed once.

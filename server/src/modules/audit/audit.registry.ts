@@ -290,6 +290,9 @@ export const ENTITY_TYPES = [
     // reason: there is no AUDITED_RESOURCES entry, because the middleware records a row after the fact while the service
     // records it as part of the write.
     'procurement_request', 'procurement_quote', 'procurement_order', 'procurement_order_revision',
+    // 079 WP-16 T102-01: a stock hold and its release, recorded by the stock-availability service inside the release's transaction. Not a route in
+    // AUDITED_RESOURCES: the middleware records a row after the fact, while this one is written as part of the write it describes.
+    'accounting_stock_hold',
     // 032 (MVP v1.27 §25 part 3): recorded by the subscription service — `subscription` (checkout, change, cancel,
     // resume, card) and `platform_invoice` (the Owner's download of a tax invoice is not recorded; issues and payments are).
     'subscription', 'platform_invoice',

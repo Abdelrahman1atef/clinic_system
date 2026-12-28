@@ -4,7 +4,8 @@ import { withRequestOrganization } from '../../config/db';
 import { allowedBranchIds } from '../branch/branch.service';
 import { successResponse } from '../../utils/response';
 import { createStockItem, createSupplier, issueSupplierBill, listStockBalances, listStockItems, listStockMovements, listSupplierBills, listSuppliers, receiveStock, reconcileStockAllocations, recordStockMovement, recordSupplierPayment, listReceiptsPendingBill } from './costs.service';
-import { reversalBody, stockItemBody, stockMovementBody, stockMovementQuery, stockReceiptBody, supplierBillBody, supplierBody, supplierPaymentBody } from './costs.validator';
+import { listOpenHolds, releaseHold } from './stock-availability';
+import { reversalBody, stockHoldQuery, stockItemBody, stockMovementBody, stockMovementQuery, stockReceiptBody, supplierBillBody, supplierBody, supplierPaymentBody } from './costs.validator';
 import { reverseStockMovement } from './stock-reversal.service';
 import { matchedData } from 'express-validator';
 import { badRequest, forbidden } from '../../shared/errors';
@@ -152,4 +153,28 @@ export async function payAccountingSupplierBill(req: AuthRequest, res: Response)
     amountMinor: BigInt(body.amount_minor), paymentMethod: body.payment_method, paidOn: body.paid_on,
   }));
   return successResponse(res, payment);
+}
+
+/**
+ * 079 T102-01: the stock a branch is holding but cannot use yet, and the act of letting it go. Releasing does not move stock or change the balance - it
+ * stops the quantity being held, which is the only thing that makes it available.
+ */
+export async function listAccountingStockHolds(req: AuthRequest, res: Response) {
+  rejectSupport(req);
+  const { organization_id: organizationId } = currentUser(req);
+  const query = stockHoldQuery(req);
+  // The caller's branch access, the same way the balance, movement and reconciliation reads take it: a member restricted to one branch does not read
+  // another branch's holds by leaving the filter off, and naming a branch outside their access is refused rather than answered with nothing.
+  const holds = await withRequestOrganization(organizationId, (tx) => listOpenHolds(tx, { organizationId, branchIds: allowedBranchIds(),
+    branchId: query.branch_id, skip: Number(query.skip ?? 0), take: Number(query.take ?? 50) }));
+  return successResponse(res, { holds: holds.map((hold) => ({ ...hold, quantity_milli: hold.quantity_milli.toString() })) });
+}
+
+export async function releaseAccountingStockHold(req: AuthRequest, res: Response) {
+  rejectSupport(req);
+  const { id: actorId, organization_id: organizationId } = currentUser(req);
+  const holdId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const released = await withRequestOrganization(organizationId, (tx) => releaseHold(tx, { organizationId, actorId,
+    holdId, branchIds: allowedBranchIds() }));
+  return successResponse(res, { ...released, quantity_milli: released.quantity_milli.toString() });
 }
