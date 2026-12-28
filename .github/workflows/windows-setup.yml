@@ -162,6 +162,17 @@ jobs:
           powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\test-install-elevation.ps1
           if ($LASTEXITCODE -ne 0) { throw 'test-install-elevation.ps1 failed at its case above' }
 
+      # 079 (#741 follow-up): a run that stops in step 1 can be run again. Both of the failures that started this were that shape - a half-applied
+      # tree, and every run after it failing in the same place. The case runs the payload twice against a scratch root, makes step 2 fail both times
+      # by not passing the archive, and asserts the second run gets through step 1, stops at the same step 2, and leaves the data root's set unchanged
+      # and still free of any account that could be a person.
+      - name: a run that stops in step 1 can be run again, and the second run is clean
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\test-install-retry.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'test-install-retry.ps1 failed at its case above' }
+
       # 079 (#431): the clinic's values survive the trip. The reader that ships - `desktop/installer/read-values.ps1`, loaded by `create-owner.ps1` -
       # gives back a mixed-script Arabic name character for character, reads a UTF-8 values file as UTF-8, and the same name written through the ANSI code
       # page does not survive, which is the defect the UTF-16 writer exists to prevent.

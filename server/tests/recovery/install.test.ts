@@ -360,6 +360,7 @@ describe('the recovery scripts a clinic runs', () => {
       'deploy/windows/recovery/test-stages.ps1',
       'deploy/windows/native/assert-install-elevation.ps1',
       'deploy/windows/setup/test-install-elevation.ps1',
+      'deploy/windows/setup/test-install-retry.ps1',
     ]) {
       const text = fs.readFileSync(path.join(ROOT, file), 'utf8');
       const offending = [...text].filter((character) => character.charCodeAt(0) < 32 && !'\n\r\t'.includes(character));
@@ -367,7 +368,7 @@ describe('the recovery scripts a clinic runs', () => {
     }
     // The two added files also carry no silenced error at all. Not a rule for the recovery scripts above - `install-recovery-service.ps1` has eight, each
     // with the reason it is allowed - but a new file should not need the exception, and neither of these does.
-    for (const file of ['deploy/windows/native/assert-install-elevation.ps1', 'deploy/windows/setup/test-install-elevation.ps1']) {
+    for (const file of ['deploy/windows/native/assert-install-elevation.ps1', 'deploy/windows/setup/test-install-elevation.ps1', 'deploy/windows/setup/test-install-retry.ps1']) {
       const text = fs.readFileSync(path.join(ROOT, file), 'utf8');
       expect({ file, silenced: text.split('\n').filter((line) => line.includes('-ErrorAction SilentlyContinue')).length }).toEqual({ file, silenced: 0 });
     }
