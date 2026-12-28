@@ -95,7 +95,7 @@ fail_with_detail() {
   FAIL_DETAIL="$DETAIL"
   state_set reason "$1"
   state_set detail "$DETAIL"
-  echo "{\"event\":\"backup_failed\",\"ts\":\"$TS\",\"reason\":\"$1\",\"detail\":\"$(json_text "$DETAIL")\"}" >&2
+  printf '%s\n' "{\"event\":\"backup_failed\",\"ts\":\"$TS\",\"reason\":\"$1\",\"detail\":\"$(json_text "$DETAIL")\"}" >&2
   exit 1
 }
 
@@ -204,7 +204,7 @@ fail_files() {
   if [ "$LEGACY" = "$COUNT" ] && [ "$COUNT" -gt 0 ] 2>/dev/null; then
     REMEDY=",\"remedy\":\"rclone delete --exclude=*.age \$BACKUP_REMOTE/files/\""
   fi
-  echo "{\"event\":\"backup_failed\",\"ts\":\"$TS\",\"reason\":\"$REASON\",\"count\":$COUNT,\"files\":[$NAMES]$MORE$LEGACY_FIELD$REMEDY}" >&2
+  printf '%s\n' "{\"event\":\"backup_failed\",\"ts\":\"$TS\",\"reason\":\"$REASON\",\"count\":$COUNT,\"files\":[$NAMES]$MORE$LEGACY_FIELD$REMEDY}" >&2
   exit 1
 }
 
