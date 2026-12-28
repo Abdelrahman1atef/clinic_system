@@ -10,7 +10,9 @@ import { allocateLateVariance, issueFifo, issueMovingAverage } from './costing';
 type ReceiptLineInput = { item_id: string; quantity_milli: string; unit_cost_minor: string; lot_number?: string; expires_on?: string;
   /** 079 T101-01: the shelf it lands on. Absent means the branch's default location. */
   storage_location_id?: string };
-type ReceiptInput = { supplier_id: string; branch_id: string; receipt_number: string; received_on: string; lines: ReceiptLineInput[] };
+/** #1002: where a receipt's stock came from. `purchase` is the default, so a caller written before this existed keeps its meaning. */
+type ReceiptSource = 'purchase' | 'gift_or_sample' | 'return' | 'transfer';
+type ReceiptInput = { supplier_id?: string; source?: ReceiptSource; branch_id: string; receipt_number?: string; received_on: string; lines: ReceiptLineInput[] };
 type StockMovementInput = { branch_id: string; target_branch_id?: string; supplier_bill_id?: string;
   movement_kind: 'consumption' | 'transfer' | 'return' | 'write_down' | 'loss'; effective_day: string; reason: string;
   lines: Array<{ item_id: string; quantity_milli: string; supplier_bill_line_id?: string;
@@ -294,11 +296,29 @@ export async function receiveStock(tx: Prisma.TransactionClient, input: {
   const body = input.body;
   if (input.branchIds && !input.branchIds.includes(body.branch_id)) throw notFound('errors.branch_not_found');
   const branch = await tx.branch.findFirst({ where: { id: body.branch_id, organization_id: input.organizationId }, select: { id: true } });
-  const supplier = await tx.accountingSupplier.findFirst({ where: { id: body.supplier_id, organization_id: input.organizationId, book_id: book.id, active: true } });
-  if (!branch || !supplier) throw notFound();
+  // #1002: only a purchase has a supplier. The validator refuses the contradictions first; these are repeated here because
+  // this function is also called from the cutover fixture and from tests, where no validator ran.
+  const source = body.source ?? 'purchase';
+  if (source === 'purchase' && !body.supplier_id) throw validationError([{ field: 'supplier_id', key: 'accounting.receipt_supplier_required' }]);
+  if (source !== 'purchase' && body.supplier_id) throw validationError([{ field: 'supplier_id', key: 'accounting.receipt_supplier_not_allowed' }]);
+  if (!body.supplier_id && body.receipt_number?.trim()) throw validationError([{ field: 'receipt_number', key: 'accounting.receipt_number_not_allowed' }]);
+  // A purchase keeps its number; only a supplier-less receipt is generated. Keyed off the source, not off a missing number:
+  // generating for a purchase would write a purchase numbered `SAMPLE-000001` and refuse nothing.
+  if (source === 'purchase' && !body.receipt_number?.trim()) throw validationError([{ field: 'receipt_number', key: 'accounting.receipt_number_required' }]);
+  const supplier = body.supplier_id
+    ? await tx.accountingSupplier.findFirst({ where: { id: body.supplier_id, organization_id: input.organizationId, book_id: book.id, active: true } })
+    : null;
+  if (!branch || (body.supplier_id && !supplier)) throw notFound();
 
+  // The request hash covers the request, not the receipt it produces. `source` enters it only when it is not the default,
+  // which keeps the fingerprint of every purchase written before this column existed (a retry that crosses the deploy is
+  // still a retry; tests/accounting/stock-allocations.test.ts pins that hash) while a retry that changed the source still
+  // conflicts, because the two requests hash to different shapes. The generated number is deliberately not in it: it is new
+  // on every attempt, so hashing it would turn a legitimate retry into a conflict.
   const normalized = {
-    supplier_id: body.supplier_id, branch_id: body.branch_id, receipt_number: body.receipt_number.trim(), received_on: body.received_on,
+    ...(source === 'purchase' ? {} : { source }),
+    supplier_id: body.supplier_id ?? null, branch_id: body.branch_id, receipt_number: body.receipt_number?.trim() ?? null,
+    received_on: body.received_on,
     lines: body.lines.map((line) => ({ item_id: line.item_id, quantity_milli: BigInt(line.quantity_milli).toString(),
       unit_cost_minor: BigInt(line.unit_cost_minor).toString(), lot_number: line.lot_number?.trim() || null, expires_on: line.expires_on ?? null,
       ...shelvesNamed(line) })),
@@ -322,9 +342,15 @@ export async function receiveStock(tx: Prisma.TransactionClient, input: {
     return { ...line, line_number: index + 1, quantity, unitCost, value: totalMinor(quantity, unitCost) };
   });
   const total = computed.reduce((sum, line) => sum + line.value, 0n);
+  // #1002: with no supplier there is no invoice number to type, so the server writes one. It comes from a sequence rather
+  // than max+1 so two clerks receiving at the same moment cannot pick the same number, and the partial index on
+  // (organization_id, book_id, receipt_number) WHERE supplier_id IS NULL is the backstop if one ever does.
+  const receiptNumber = normalized.receipt_number ?? `SAMPLE-${
+    (await tx.$queryRaw<Array<{ nextval: bigint }>>`SELECT nextval('accounting_sample_receipt_seq') AS nextval`)[0].nextval
+      .toString().padStart(6, '0')}`;
   const receipt = await tx.accountingStockReceipt.create({ data: {
-    organization_id: input.organizationId, book_id: book.id, supplier_id: supplier.id, branch_id: branch.id,
-    receipt_number: normalized.receipt_number, received_on: day(body.received_on), actor_id: input.actorId,
+    organization_id: input.organizationId, book_id: book.id, supplier_id: supplier?.id ?? null, source, branch_id: branch.id,
+    receipt_number: receiptNumber, received_on: day(body.received_on), actor_id: input.actorId,
     idempotency_key: input.idempotencyKey, request_hash: requestHash,
   } });
   await tx.accountingStockReceiptLine.createMany({ data: computed.map((line) => ({
@@ -368,7 +394,7 @@ export async function receiveStock(tx: Prisma.TransactionClient, input: {
     }
   }
 
-  const payload = { receipt_id: receipt.id, branch_id: branch.id, supplier_id: supplier.id, total_minor: total.toString(),
+  const payload = { receipt_id: receipt.id, branch_id: branch.id, supplier_id: supplier?.id ?? null, total_minor: total.toString(),
     lines: receiptLines.map((line) => ({ line_id: line.id, item_id: line.item_id, quantity_milli: line.quantity_milli.toString(), value_minor: line.value_minor.toString() })) };
   const payloadHash = hash(payload);
   // No ledger while the book is not activated: the stock is real, the accounting entry is not (079 WP-15 T098-02).
@@ -634,6 +660,9 @@ export async function issueSupplierBill(tx: Prisma.TransactionClient, input: {
   const receipt = await tx.accountingStockReceipt.findFirst({ where: { id: body.receipt_id, organization_id: input.organizationId, book_id: book.id },
     include: { lines: true } });
   if (!receipt || (input.branchIds && !input.branchIds.includes(receipt.branch_id))) throw notFound();
+  // #1002: a sample or a gift has no supplier, so there is no payable to record against it. Refuse with its own code rather
+  // than dereference the null when the bill is created below.
+  if (!receipt.supplier_id) throw conflict('accounting.receipt_has_no_supplier');
   if (day(body.invoice_day) < receipt.received_on || day(body.due_day) < day(body.invoice_day)) throw conflict('accounting.supplier_bill_dates_invalid');
   if (new Set(body.lines.map((line) => line.receipt_line_id)).size !== body.lines.length) throw conflict('accounting.supplier_bill_line_duplicate');
   const netMinor = BigInt(body.net_minor);
