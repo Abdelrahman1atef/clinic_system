@@ -64,6 +64,9 @@ Var BackupArguments
 ; migrations itself, in the phase its journal names before the step, so a setup that migrated during the replacement would leave a machine whose
 ; journal says `replacing` while the schema was half applied. Empty for every other run, which is every run a person or a lane makes.
 Var SchemaArguments
+; 079 (T030): and `-NoStart`, when the setup was run with `/NOSTART`. The apply stopped the clinic before it replaced the files; a setup that started
+; it again would have the migrations run against a clinic that is answering, which is the state the fence exists to prevent.
+Var StartArguments
 ; #920: 1 when this run is appointing an Owner on a clinic that is already here, rather than creating one. Set in `CreateOwnerStep` from the two facts
 ; that decide it: the database answered "no active Owner", and the clinic's own configuration is on the disk.
 Var ClinicAppointOnly
@@ -386,6 +389,23 @@ FunctionEnd
     StrCpy $R5 "$R9" 11 $R6
     ${If} $R5 == "/SKIPSCHEMA"
       StrCpy $SchemaArguments " -NoSchema"
+      ${ExitDo}
+    ${EndIf}
+    IntOp $R6 $R6 + 1
+  ${Loop}
+  ; 079 (T030): `/NOSTART`, eight characters, the same hand-written scan. The services are registered and left stopped, and the apply's own
+  ; `starting` phase brings them up after the schema.
+  StrCpy $StartArguments ""
+  StrCpy $R8 ""
+  StrCpy $R6 0
+  StrLen $R7 $R9
+  ${Do}
+    ${If} $R6 >= $R7
+      ${ExitDo}
+    ${EndIf}
+    StrCpy $R5 "$R9" 8 $R6
+    ${If} $R5 == "/NOSTART"
+      StrCpy $StartArguments " -NoStart"
       ${ExitDo}
     ${EndIf}
     IntOp $R6 $R6 + 1
@@ -1118,7 +1138,7 @@ FunctionEnd
     StrCpy $BackupArguments "$BackupArguments -BackupTargetSameDevice"
     !insertmacro AppendResultLine "backups: the destination is on the clinic data's own disk, and that was accepted on the page"
   ${EndIf}
-  nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\payload\install-host.ps1" -PayloadRoot "$INSTDIR\resources\payload" -ClinicAddress "${CLINIC_ADDRESS}" -InstallRootFile "$TEMP\kelancare-install-root.txt"$SchemaArguments$BackupArguments'
+  nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\payload\install-host.ps1" -PayloadRoot "$INSTDIR\resources\payload" -ClinicAddress "${CLINIC_ADDRESS}" -InstallRootFile "$TEMP\kelancare-install-root.txt"$SchemaArguments$StartArguments$BackupArguments'
   Pop $0
   ; Kept, because the steps below pop into $0 again and the payload is removed on the strength of this answer.
   StrCpy $1 $0

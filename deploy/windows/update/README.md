@@ -34,7 +34,7 @@ that is the state of every clinic machine today.
 machine:
 
 ```
-apply-update.ps1 <phase> --package "C:\ProgramData\Kelancare\Updates\0.3.0"
+apply-update.ps1 <phase> -Package "C:\ProgramData\Kelancare\Updates\0.3.0"
 ```
 
 The order and the journal are the CLI's (`server/src/cli/update/apply.ts`): it writes the phase into `C:\ProgramData\Kelancare\apply-journal.json`
@@ -44,7 +44,7 @@ The order and the journal are the CLI's (`server/src/cli/update/apply.ts`): it w
 |---|---|
 | `backing_up` | `clinic-recovery once` - the recovery service's own backup, taken while the clinic is still answering |
 | `stopping` | `kelancare-update fence`, which is `windowsWriters` from `server/src/recovery/writers.ts` - the answer the restore already relies on |
-| `replacing` | the package's installer, silently, with `/SKIPSCHEMA`: the files are replaced and the schema is left to the next phase |
+| `replacing` | the package's installer, silently, with `/SKIPSCHEMA` and `/NOSTART`: the files and the service definitions are replaced, and the schema and the starts are left to the phases that follow |
 | `migrating` | `deploy/windows/native/schema.ps1`, the one copy of the order the installer's step 7 also runs |
 | `starting` | the database and the clinic's three writer services, started and waited for |
 | `ready` | the version the configuration now reports, and `/health/ready` through the clinic's own address |

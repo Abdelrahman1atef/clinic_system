@@ -8,7 +8,7 @@
   and a phase that answers non-zero stops the apply there, with the phase named. This file is what runs the phase. It is called once per phase, by
   `kelancare-update apply --driver <this file>`:
 
-    powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File apply-update.ps1 <phase> --package <package directory>
+    powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File apply-update.ps1 <phase> -Package <package directory>
 
   Six phases, one thing each:
 
@@ -16,7 +16,8 @@
                 backup, not a second implementation of one
     stopping    the fence: `kelancare-update fence`, which is `windowsWriters` from `server/src/recovery/writers.ts` - the answer the restore
                 already relies on, so "is this clinic stopped" has one meaning on this machine
-    replacing   the package's own installer, silently, with `/SKIPSCHEMA`: the files are replaced and the schema is left to the next phase
+    replacing   the package's own installer, silently, with `/SKIPSCHEMA` and `/NOSTART`: the files and the service definitions are replaced, and
+                the schema and the starts are left to the phases that follow
     migrating   the five commands in `deploy/windows/native/schema.ps1` - the same order the installer runs, in the phase the journal names first
     starting    the clinic's services, started and waited for
     ready       the installed version the configuration now reports, and /health/ready through the clinic's own address
@@ -41,19 +42,18 @@
   How long `starting` waits for a service and `ready` for /health/ready.
 
 .EXAMPLE
-  powershell -NoProfile -ExecutionPolicy Bypass -File apply-update.ps1 migrating --package C:\ProgramData\Kelancare\Updates\0.3.0
+  powershell -NoProfile -ExecutionPolicy Bypass -File apply-update.ps1 migrating -Package C:\ProgramData\Kelancare\Updates\0.3.0
 #>
 [CmdletBinding()]
 param(
   [Parameter(Position = 0)][string]$Phase = '',
-  # `kelancare-update apply` passes `--package <dir>`. A double-dash token is bound by PowerShell as the parameter it names, so the name is declared
-  # here; the scan below also accepts it out of the remaining arguments, because which of the two happens depends on the host's parser rather than on
-  # anything this file controls, and a driver that silently ran with no package would replace nothing and say it worked.
-  [string]$package = '',
+  # `kelancare-update apply` passes this as `-Package <dir>`, which is a parameter PowerShell binds by name and nothing else reads. The CLI's own
+  # flags are spelled `--package`; the driver's are not, because a double-dash token's meaning is the host parser's business and this file cannot
+  # check that here.
+  [string]$Package = '',
   [string]$InstallRoot = 'C:\Program Files\Kelancare',
   [string]$DataRoot = 'C:\ProgramData\Kelancare',
-  [int]$TimeoutSeconds = 300,
-  [Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest = @()
+  [int]$TimeoutSeconds = 300
 )
 
 Set-StrictMode -Version Latest
@@ -78,13 +78,7 @@ function Stop-Phase {
   exit 1
 }
 
-$packageDir = $package
-if ($packageDir -eq '') {
-  for ($i = 0; $i -lt $Rest.Count; $i += 1) {
-    if ($Rest[$i] -eq '--package' -and ($i + 1) -lt $Rest.Count) { $packageDir = $Rest[$i + 1] }
-    elseif ($Rest[$i].StartsWith('--package=')) { $packageDir = $Rest[$i].Substring(10) }
-  }
-}
+$packageDir = $Package
 
 if ($Phase -eq '') {
   Say 'the apply driver was not told which phase to run: backing_up, stopping, replacing, migrating, starting or ready'
@@ -158,8 +152,10 @@ switch ($Phase) {
     if ($digest -ne [string]$manifest.installer.sha256) {
       Stop-Phase ('the installer is not the one the manifest names: sha256 ' + $digest + ' at ' + $installer + ', and the manifest says ' + [string]$manifest.installer.sha256)
     }
+    # `/SKIPSCHEMA` and `/NOSTART`: the schema and the starts are the next two phases, in the order the journal names them. Without `/NOSTART` the
+    # setup would start the clinic again right after the fence stopped it, and the migration would run against a clinic that is answering.
     # `/D=` last and unquoted: NSIS reads the rest of the command line after it, and a quoted path with spaces is the documented way to make it fail.
-    $arguments = '/S /SKIPSCHEMA /D=' + $InstallRoot
+    $arguments = '/S /SKIPSCHEMA /NOSTART /D=' + $InstallRoot
     $process = Start-Process -FilePath $installer -ArgumentList $arguments -Wait -PassThru
     if ($process.ExitCode -ne 0) { Stop-Phase ('the installer exited ' + $process.ExitCode + ' while replacing the program, so the files are not the ones this package carries') }
     # The setup reports its own failures in a box and finishes rather than aborting, so its exit code is not the answer on its own: the version record
@@ -170,7 +166,7 @@ switch ($Phase) {
     if ($installed -ne $packageVersion) {
       Stop-Phase ('the installation reports version ' + $installed + ' and the package is ' + $packageVersion + ', so the replacement did not land')
     }
-    Say ('OK  replacing: the program is ' + $installed + ', and the schema was left to the next phase')
+    Say ('OK  replacing: the program is ' + $installed + ', the services are registered and stopped, and the schema was left to the next phase')
   }
 
   'migrating' {

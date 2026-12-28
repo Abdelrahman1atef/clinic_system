@@ -173,7 +173,10 @@ const parseFlags = (argv: readonly string[]): Flags => {
  */
 export const driverInvocation = (driver: string, phase: string, packageDir: string): { file: string; args: string[] } =>
   /[.]ps1$/i.test(driver)
-    ? { file: 'powershell', args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', driver, phase, '--package', packageDir] }
+    // `-Package`, not `--package`: PowerShell binds a parameter by the name it is given, and which token form its parser reads as a parameter is
+    // the host's business. This file's own flags use `--package` because they are parsed here; a driver's arguments are bound by PowerShell, so they
+    // use the form PowerShell documents.
+    ? { file: 'powershell', args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', driver, phase, '-Package', packageDir] }
     : { file: driver, args: [phase, '--package', packageDir] };
 
 const readJson = <T>(file: string): { ok: true; value: T } | { ok: false; message: string } => {

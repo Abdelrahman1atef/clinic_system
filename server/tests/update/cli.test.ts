@@ -5,7 +5,7 @@
 import fs from 'fs';
 import path from 'path';
 
-import { main, verify, type VerifyInputs } from '../../src/cli/update/cli';
+import { driverInvocation, main, verify, type VerifyInputs } from '../../src/cli/update/cli';
 import { GIB, makeConfiguration, makeInstallation, makePackage, manifestFor, OTHER_BYTES, SET_ONE, tmpDir, TRUST_FILE_BODY } from './fixtures';
 
 const THUMBPRINT = TRUST_FILE_BODY.certificate_thumbprints[0];
@@ -213,6 +213,19 @@ describe('the command (WP-06 slice 1, task 4)', () => {
       if (previous === undefined) delete process.env.ProgramData;
       else process.env.ProgramData = previous;
     }
+  });
+
+  it('passes a PowerShell driver its package as -Package, and anything else as --package', () => {
+    // The driver's arguments are bound by PowerShell, not by this file: `--package` is this file's own spelling for its own flags, and whether a host's
+    // parser reads a double-dash token as a parameter is not something a Linux test can establish. `-Package` is the form PowerShell documents, so a
+    // `.ps1` driver gets that one and a fixture or a compiled driver keeps the argv it always had.
+    const ps = driverInvocation('C:\\Program Files\\Kelancare\\Host\\app\\deploy\\windows\\update\\apply-update.ps1', 'migrating', 'C:\\ProgramData\\Kelancare\\Updates\\0.3.0');
+    expect(ps.file).toBe('powershell');
+    expect(ps.args.slice(-2)).toEqual(['-Package', 'C:\\ProgramData\\Kelancare\\Updates\\0.3.0']);
+    expect(ps.args).toContain('migrating');
+    expect(ps.args).not.toContain('--package');
+    // Everything else is started as itself, with the argv a fixture reads.
+    expect(driverInvocation('/tmp/fixture-driver', 'migrating', '/tmp/pkg')).toEqual({ file: '/tmp/fixture-driver', args: ['migrating', '--package', '/tmp/pkg'] });
   });
 
   it('refuses a command it does not know, with the usage on one line', () => {

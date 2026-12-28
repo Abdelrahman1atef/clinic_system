@@ -298,6 +298,22 @@ describe('the native Windows stack, as a file', () => {
     // applied - so the installer has to be able to stop before it, and the order has to live in one file for both callers.
     expect(script).toContain(". (Join-Path $PSScriptRoot 'schema.ps1')");
     expect(script).toContain('[switch]$NoSchema');
+    // And the starts and the readiness waits are behind `-NoStart`. `-NoSchema` alone was not enough: the setup would have registered the services and
+    // started them again right after the fence stopped them, so the migration would run against a clinic that is answering - the state the fence
+    // exists to prevent - with the new program on the old schema.
+    expect(script).toContain('[switch]$NoStart');
+    expect([...script.matchAll(/if \(-not \$NoStart\) \{/g)].length).toBe(3);
+    const guarded = at(script, 'if (-not $NoStart) {');
+    // By the arguments, not by the variable: step 6 also starts something (`pg_ctl`), and the first `$start =` in the file is that one.
+    expect(at(script, "@('start', $service.Name)")).toBeGreaterThan(guarded);
+    expect(at(script, '$gatewayStart = Invoke-Native')).toBeGreaterThan(guarded);
+    expect(at(script, '$clinicUrl = ')).toBeGreaterThan(guarded);
+    // The registration itself is not guarded: the services have to exist, with their accounts and grants, before anything can start them.
+    expect(at(script, '$install = Invoke-Native -Exe $serviceExe')).toBeLessThan(guarded);
+    // The gateway's own account is set before its guard, which is the second of the three.
+    const gatewayGuard = [...script.matchAll(/if \(-not \$NoStart\) \{/g)].map((match) => match.index ?? -1)[1];
+    expect(gatewayGuard).toBeGreaterThan(guarded);
+    expect(at(script, 'Set-ServiceLogonAccount -Name $GatewayServiceName')).toBeLessThan(gatewayGuard);
     const skip = at(script, 'if ($NoSchema) {');
     const call = at(script, '$schema = Invoke-ClinicSchema');
     expect(call).toBeGreaterThan(skip);

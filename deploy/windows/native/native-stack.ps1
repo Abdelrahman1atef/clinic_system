@@ -118,7 +118,13 @@ param(
   # 079 (T030): stop before the schema. The update apply replaces the files and then migrates in a phase of its own, because its journal has to name
   # `migrating` before anything migrates - and a migration that happens as a side effect of the replacement cannot be journalled that way. Nothing
   # else changes: without this switch step 7 runs exactly what it always ran, through `schema.ps1`.
-  [switch]$NoSchema
+  [switch]$NoSchema,
+  # 079 (T030): register the services and do not start them. `-NoSchema` alone was not enough, and the reason is the whole point of the fence: an
+  # apply that stopped the clinic, replaced the files and let the setup start it again would run the migrations against a clinic that is answering -
+  # the state the fence exists to prevent - and would run the new program against the old schema while it did it. With this switch the setup installs
+  # the definitions, the accounts, the grants and the gateway's configuration, and the apply's own `starting` and `ready` phases do the rest, in the
+  # order its journal names.
+  [switch]$NoStart
 )
 
 # 079 (#340): every read of a variable that was never set is an error on the line that made it, not a silent `$null` forty lines later.
@@ -1280,41 +1286,46 @@ $serviceNames = @($services | ForEach-Object { 'NT SERVICE\' + $_.Name })
 Say ('    Uploads, Logs: ' + ($serviceNames -join ', '))
 Say ('    Configuration\.env, Secrets: read only for the same accounts')
 
-foreach ($service in $services) {
-  $start = Invoke-Native -Exe 'sc.exe' -ArgList @('start', $service.Name) -Quiet
-  # 1056 is `sc` saying the service is already running, which is not a failure: this script is safe to run twice.
-  if ($start.Code -ne 0 -and $start.Output -notmatch '1056') {
-    Fail 8 ('the ' + $service.Name + ' service to start') ($start.Output) ('The service''s own log is in ' + $logsDir + '.')
-  }
-  # And what it is running as, from the process. The account is set before this start, so the two should agree - and a row that reports what the SCM
-  # holds while the process runs as something else is exactly what this change exists to stop saying.
-  $expected = 'NT SERVICE\' + $service.Name
-  $running = Get-RunningAccount -Name $service.Name
-  if ($running -eq '') { Fail 8 ('the ' + $service.Name + ' service to say which account it runs as') 'its process, or that process''s owner, could not be read' 'The SCM holds ' + $expected + '; a process keeps the token it started with, so a start after the set is what makes them agree.' }
-  if (-not [string]::Equals($running, $expected, [System.StringComparison]::OrdinalIgnoreCase)) {
-    Fail 8 ('the ' + $service.Name + ' service to run as ' + $expected) ('it is running as ' + $running) 'The account is set on the service and the process is running as another: every ACL written for the virtual account names an account nothing runs as.'
-  }
-  Say ('    ' + $service.Name + ' is running as ' + $running)
-}
-$ready = Wait-Http -Url ('http://127.0.0.1:' + $ApiPort + '/health/ready') -Seconds $TimeoutSeconds
-if (-not $ready.Ok) {
-  $out = ''
-  foreach ($name in @($ApiServiceName, $WorkerServiceName)) {
-    foreach ($suffix in @('.out.log', '.err.log')) {
-      $path = Join-Path $logsDir ($name + $suffix)
-      if (Test-Path -LiteralPath $path) { $out = $out + "`n--- " + $path + "`n" + [System.IO.File]::ReadAllText($path) }
+if (-not $NoStart) {
+  foreach ($service in $services) {
+    $start = Invoke-Native -Exe 'sc.exe' -ArgList @('start', $service.Name) -Quiet
+    # 1056 is `sc` saying the service is already running, which is not a failure: this script is safe to run twice.
+    if ($start.Code -ne 0 -and $start.Output -notmatch '1056') {
+      Fail 8 ('the ' + $service.Name + ' service to start') ($start.Output) ('The service''s own log is in ' + $logsDir + '.')
     }
+    # And what it is running as, from the process. The account is set before this start, so the two should agree - and a row that reports what the SCM
+    # holds while the process runs as something else is exactly what this change exists to stop saying.
+    $expected = 'NT SERVICE\' + $service.Name
+    $running = Get-RunningAccount -Name $service.Name
+    if ($running -eq '') { Fail 8 ('the ' + $service.Name + ' service to say which account it runs as') 'its process, or that process''s owner, could not be read' 'The SCM holds ' + $expected + '; a process keeps the token it started with, so a start after the set is what makes them agree.' }
+    if (-not [string]::Equals($running, $expected, [System.StringComparison]::OrdinalIgnoreCase)) {
+      Fail 8 ('the ' + $service.Name + ' service to run as ' + $expected) ('it is running as ' + $running) 'The account is set on the service and the process is running as another: every ACL written for the virtual account names an account nothing runs as.'
+    }
+    Say ('    ' + $service.Name + ' is running as ' + $running)
   }
-  Fail 8 ('/health/ready to answer 200 on http://127.0.0.1:' + $ApiPort) ($ready.Body) ('The services'' own output is above and in ' + $logsDir + '. The endpoint names the dependency that is not ready.' + $out)
+  $ready = Wait-Http -Url ('http://127.0.0.1:' + $ApiPort + '/health/ready') -Seconds $TimeoutSeconds
+  if (-not $ready.Ok) {
+    $out = ''
+    foreach ($name in @($ApiServiceName, $WorkerServiceName)) {
+      foreach ($suffix in @('.out.log', '.err.log')) {
+        $path = Join-Path $logsDir ($name + $suffix)
+        if (Test-Path -LiteralPath $path) { $out = $out + "`n--- " + $path + "`n" + [System.IO.File]::ReadAllText($path) }
+      }
+    }
+    Fail 8 ('/health/ready to answer 200 on http://127.0.0.1:' + $ApiPort) ($ready.Body) ('The services'' own output is above and in ' + $logsDir + '. The endpoint names the dependency that is not ready.' + $out)
+  }
+  Say ('    ' + $ready.Body)
+  # The worker answers for itself, on its own port: a worker that started but could not open the queue would otherwise be a service in the Running
+  # state and nothing behind it.
+  $workerReady = Wait-Http -Url ('http://127.0.0.1:' + $WorkerHealthPort + '/health') -Seconds $TimeoutSeconds
+  if (-not $workerReady.Ok) {
+    Fail 8 ('the worker to answer /health on 127.0.0.1:' + $WorkerHealthPort) ($workerReady.Body) ('Its log is in ' + $logsDir + '. A queue role that cannot open the queue exits rather than serving.')
+  }
+  Say ('    the worker answers /health on 127.0.0.1:' + $WorkerHealthPort)
 }
-Say ('    ' + $ready.Body)
-# The worker answers for itself, on its own port: a worker that started but could not open the queue would otherwise be a service in the Running
-# state and nothing behind it.
-$workerReady = Wait-Http -Url ('http://127.0.0.1:' + $WorkerHealthPort + '/health') -Seconds $TimeoutSeconds
-if (-not $workerReady.Ok) {
-  Fail 8 ('the worker to answer /health on 127.0.0.1:' + $WorkerHealthPort) ($workerReady.Body) ('Its log is in ' + $logsDir + '. A queue role that cannot open the queue exits rather than serving.')
+else {
+  Say '    the services are registered and left stopped (-NoStart): the update apply starts them in the phase its journal names'
 }
-Say ('    the worker answers /health on 127.0.0.1:' + $WorkerHealthPort)
 
 # 9 - the gateway: the clinic's name, the app, and HTTPS this machine trusts
 Head 9 'the gateway'
@@ -1489,21 +1500,26 @@ if ($null -ne $current -and $current.Status -ne 'Stopped') {
   while ((Get-Service -Name $GatewayServiceName).Status -ne 'Stopped' -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
 }
 
-$gatewayStart = Invoke-Native -Exe 'sc.exe' -ArgList @('start', $GatewayServiceName) -Quiet
-if ($gatewayStart.Code -ne 0 -and $gatewayStart.Output -notmatch '1056') {
-  Fail 9 ('the ' + $GatewayServiceName + ' service to start') ($gatewayStart.Output) ('Its own log is in ' + $logsDir + '. Port 443 already taken, and a Caddyfile that does not parse, are the two usual causes.')
-}
+if (-not $NoStart) {
+  $gatewayStart = Invoke-Native -Exe 'sc.exe' -ArgList @('start', $GatewayServiceName) -Quiet
+  if ($gatewayStart.Code -ne 0 -and $gatewayStart.Output -notmatch '1056') {
+    Fail 9 ('the ' + $GatewayServiceName + ' service to start') ($gatewayStart.Output) ('Its own log is in ' + $logsDir + '. Port 443 already taken, and a Caddyfile that does not parse, are the two usual causes.')
+  }
 
-# Read back from the process, not from the service: `StartName` is what the SCM will use at the next start, and the process's own token is what is
-# running now. The line says both, because they are two different facts.
-$gatewayRunning = Get-RunningAccount -Name $GatewayServiceName
-if ($gatewayRunning -eq '') {
-  Fail 9 ('the ' + $GatewayServiceName + ' service to say which account it runs as') 'its process, or that process''s owner, could not be read' ('The SCM holds ' + $gatewayAccount + '.')
+  # Read back from the process, not from the service: `StartName` is what the SCM will use at the next start, and the process's own token is what is
+  # running now. The line says both, because they are two different facts.
+  $gatewayRunning = Get-RunningAccount -Name $GatewayServiceName
+  if ($gatewayRunning -eq '') {
+    Fail 9 ('the ' + $GatewayServiceName + ' service to say which account it runs as') 'its process, or that process''s owner, could not be read' ('The SCM holds ' + $gatewayAccount + '.')
+  }
+  if (-not [string]::Equals($gatewayRunning, $gatewayAccount, [System.StringComparison]::OrdinalIgnoreCase)) {
+    Fail 9 ('the ' + $GatewayServiceName + ' service to run as ' + $gatewayAccount) ('it is running as ' + $gatewayRunning) 'The account is set on the service and the process is running as another: every ACL written for the virtual account names an account nothing runs as.'
+  }
+  Say ('    ' + $GatewayServiceName + ' is running as ' + $gatewayRunning + ', and the SCM holds ' + $gatewayAccount)
 }
-if (-not [string]::Equals($gatewayRunning, $gatewayAccount, [System.StringComparison]::OrdinalIgnoreCase)) {
-  Fail 9 ('the ' + $GatewayServiceName + ' service to run as ' + $gatewayAccount) ('it is running as ' + $gatewayRunning) 'The account is set on the service and the process is running as another: every ACL written for the virtual account names an account nothing runs as.'
+else {
+  Say '    the gateway is registered and left stopped (-NoStart): the update apply starts it in the phase its journal names'
 }
-Say ('    ' + $GatewayServiceName + ' is running as ' + $gatewayRunning + ', and the SCM holds ' + $gatewayAccount)
 
 # 079 (#1034): the right the restore's fence depends on, granted here because this is the step that creates the objects it lives on. The restore runs
 # inside `clinic-recovery` and stops these three before it renames the database and starts them again; a virtual service account holds no such right by
@@ -1542,22 +1558,27 @@ else {
 
 # HTTPS with verification ON - the one assertion that covers the chain, the store and the gateway together. A request that skipped verification
 # would pass against a certificate nobody trusts, which is the state this step exists to leave behind.
-[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-$clinicUrl = 'https://' + $clinicHost + '/health/ready'
-$verified = Wait-Http -Url $clinicUrl -Seconds $TimeoutSeconds
-if (-not $verified.Ok) {
-  $gatewayLog = Join-Path $logsDir ($GatewayServiceName + '.out.log')
-  $gatewayErr = Join-Path $logsDir ($GatewayServiceName + '.err.log')
-  $detail = ''
-  foreach ($path in @($gatewayLog, $gatewayErr)) {
-    if (Test-Path -LiteralPath $path) { $detail = $detail + "`n--- " + $path + "`n" + [System.IO.File]::ReadAllText($path) }
+if (-not $NoStart) {
+  [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+  $clinicUrl = 'https://' + $clinicHost + '/health/ready'
+  $verified = Wait-Http -Url $clinicUrl -Seconds $TimeoutSeconds
+  if (-not $verified.Ok) {
+    $gatewayLog = Join-Path $logsDir ($GatewayServiceName + '.out.log')
+    $gatewayErr = Join-Path $logsDir ($GatewayServiceName + '.err.log')
+    $detail = ''
+    foreach ($path in @($gatewayLog, $gatewayErr)) {
+      if (Test-Path -LiteralPath $path) { $detail = $detail + "`n--- " + $path + "`n" + [System.IO.File]::ReadAllText($path) }
+    }
+    Fail 9 ($clinicUrl + ' to answer 200 with the certificate verified') ($verified.Body) ('The gateway''s own output is above. A certificate the machine does not trust fails here even though the gateway is running: the trust step above exited ' + $trustCode + '.' + $detail)
   }
-  Fail 9 ($clinicUrl + ' to answer 200 with the certificate verified') ($verified.Body) ('The gateway''s own output is above. A certificate the machine does not trust fails here even though the gateway is running: the trust step above exited ' + $trustCode + '.' + $detail)
+  Say ('    ' + $clinicUrl + ' answers with the certificate verified')
+  $app = Wait-Http -Url ('https://' + $clinicHost + '/') -Seconds $TimeoutSeconds
+  if (-not $app.Ok) { Fail 9 ('the clinic app to be served at https://' + $clinicHost + '/') ($app.Body) ('The gateway serves ' + $siteRoot + '; a missing index.html there is the usual cause.') }
+  Say ('    the app is served at https://' + $clinicHost + '/')
 }
-Say ('    ' + $clinicUrl + ' answers with the certificate verified')
-$app = Wait-Http -Url ('https://' + $clinicHost + '/') -Seconds $TimeoutSeconds
-if (-not $app.Ok) { Fail 9 ('the clinic app to be served at https://' + $clinicHost + '/') ($app.Body) ('The gateway serves ' + $siteRoot + '; a missing index.html there is the usual cause.') }
-Say ('    the app is served at https://' + $clinicHost + '/')
+else {
+  Say '    readiness is not checked here (-NoStart): the update apply checks it after the schema, in its own phase'
+}
 
 # What the machine now trusts, read from the record the trust step wrote and then from the store - the record alone would only say what the step
 # believed. The two have to agree, and the record has to name this address.
@@ -1579,7 +1600,13 @@ else {
   Say ('    no trust record at ' + $markerFile + ': the certificate was not installed, and the shell''s page offers the button')
 }
 Say ''
-Say 'native stack: the database, the API, the worker and the gateway are services on this machine, and the clinic answers on its own address over HTTPS the machine trusts.'
+if ($NoStart) {
+  # The same sentence, without the claim it cannot make: nothing here started, so nothing here answers.
+  Say 'native stack: the database, the API, the worker and the gateway are registered as services on this machine, and they are stopped (-NoStart).'
+}
+else {
+  Say 'native stack: the database, the API, the worker and the gateway are services on this machine, and the clinic answers on its own address over HTTPS the machine trusts.'
+}
 Say ('    the clinic: ' + $ClinicAddress)
 Say ('log: ' + $script:LogFile)
 exit 0

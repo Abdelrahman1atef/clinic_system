@@ -25,18 +25,37 @@ describe('the apply driver, as a file', () => {
     expect(branches).toEqual([...APPLY_PHASES]);
   });
 
-  it('performs each phase through the thing that already does it, not through a second copy', () => {
-    // The backup is the recovery service's own, taken while the clinic is still answering.
-    expect(driver).toContain("'once'");
-    expect(driver).toContain("'--env-file'");
+  it('performs each phase through the thing that already does it, and only in that phase', () => {
+    // Read as branches rather than as one text: a command that exists in the file but sits in the wrong phase is the defect this reads for - the
+    // backup in `stopping`, or the fence in `replacing`, would each be a real machine doing the right thing at the wrong moment.
+    const body = (phase: string): string => {
+      const start = driver.indexOf(`  '${phase}' {`);
+      expect(start).toBeGreaterThan(-1);
+      const later = APPLY_PHASES.map((other) => driver.indexOf(`  '${other}' {`)).filter((index) => index > start);
+      return driver.slice(start, later.length === 0 ? driver.indexOf('  default {') : Math.min(...later));
+    };
+
+    // The backup is the recovery service's own, taken while the clinic is still answering - and it is not the fence's business.
+    expect(body('backing_up')).toContain("'once'");
+    expect(body('backing_up')).toContain("'--env-file'");
+    expect(body('backing_up')).not.toContain("'fence'");
     // The fence is `kelancare-update fence`, which is `windowsWriters` - the answer the restore already relies on.
-    expect(driver).toContain("& $nodeExe $cli 'fence'");
-    // The installer replaces the files and does not migrate: the next phase is the only thing that does.
-    expect(driver).toContain('/SKIPSCHEMA');
+    expect(body('stopping')).toContain("'fence'");
+    expect(body('stopping')).not.toContain("'once'");
+    // The installer replaces the files and does neither the schema nor the starts: the next phases are the only things that do.
+    expect(body('replacing')).toContain('/SKIPSCHEMA');
+    expect(body('replacing')).toContain('/NOSTART');
+    expect(body('replacing')).toContain('Start-Process');
+    expect(body('replacing')).not.toContain('Invoke-ClinicSchema');
     // The schema order, from the one file that owns it.
-    expect(driver).toContain("'..\\native\\schema.ps1'");
+    expect(body('migrating')).toContain("'..\\native\\schema.ps1'");
+    expect(body('migrating')).toContain('Invoke-ClinicSchema');
+    expect(body('migrating')).not.toContain('Start-Process');
+    // Starting is a start, not a registration: the setup registered them.
+    expect(body('starting')).toContain('Start-Service');
     // Readiness is the installation's own check, with its --ssl-no-revoke and its two failure sentences.
-    expect(driver).toContain("'..\\setup\\wait-for-ready.ps1'");
+    expect(body('ready')).toContain("'..\\setup\\wait-for-ready.ps1'");
+    expect(body('ready')).toContain('/health/ready');
   });
 
   it('runs the installer the gate proved, not one that appeared afterwards', () => {
@@ -61,6 +80,10 @@ describe('the apply driver, as a file', () => {
     // A driver called with no phase or no package is a defect in the caller, and it says so rather than replacing nothing.
     expect(driver).toContain("if ($Phase -eq '')");
     expect(driver).toContain("if ($packageDir -eq '')");
+    // One binding for the package, not two: `-Package`, which PowerShell binds by name. A second scan of the remaining arguments reads as a file that
+    // does not know how it is called.
+    expect(driver).toContain('[string]$Package');
+    expect(driver).not.toContain('$Rest');
   });
 
   it('is pure ASCII and declares the PowerShell a clinic has', () => {
@@ -73,14 +96,20 @@ describe('the stop before the schema, on the installer side', () => {
   it('takes /SKIPSCHEMA from the setup and passes -NoSchema to install-host', () => {
     // The apply runs the setup with `/SKIPSCHEMA`, and this is the path that argument travels: the setup's own parse, the variable, the call.
     expect(installer).toContain('StrCpy $SchemaArguments " -NoSchema"');
-    expect(installer).toContain('$SchemaArguments$BackupArguments');
+    // And the same path for the starts: `/NOSTART` -> `$StartArguments` -> `-NoStart`. Both, because `/SKIPSCHEMA` alone left the setup starting the
+    // clinic again right after the fence stopped it.
+    expect(installer).toContain('StrCpy $StartArguments " -NoStart"');
+    expect(installer).toContain('$SchemaArguments$StartArguments$BackupArguments');
     expect(installHost).toContain('[switch]$NoSchema');
+    expect(installHost).toContain('[switch]$NoStart');
     expect(installHost).toContain("if ($NoSchema) { $arguments += '-NoSchema' }");
+    expect(installHost).toContain("if ($NoStart) { $arguments += '-NoStart' }");
   });
 
   it('keeps the default path exactly as it was: no argument, the schema runs', () => {
     // Every lane and every person installs without `/SKIPSCHEMA`, and their install must be the one it always was.
     expect(installer).toContain('StrCpy $SchemaArguments ""');
+    expect(installer).toContain('StrCpy $StartArguments ""');
     expect(installHost).toContain("'-ClinicAddress', $ClinicAddress");
   });
 
