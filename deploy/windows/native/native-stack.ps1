@@ -550,11 +550,12 @@ try {
   # installer needs. Every writer below has its own set: the database service on `Database`, the API and worker on `Uploads` and `Logs`, the recovery
   # service on `Recovery` and `Backups`, and the system on `Secrets`. A service that can write Secrets can rewrite its own keys.
   #
-  # What this line writes is that set, and what is claimed here is only that: the two entries above, written and read back. It does not claim the
-  # directory ends up holding nothing else, and it must not be read as one - the read-back checks the grants it names and that inheritance is off, and
-  # it is deliberately not given `-Only`, which would fail the install over any other entry. The folder's owner is whoever created it; nothing in this
-  # installer sets an owner. Whether a third entry survives on a protected DACL is being measured, not assumed (#1019): a lane case now reads the
-  # explicit entries on a directory the same call was made against, and on the data root after step 1.
+  # What this line names is that set. What the directory then holds is that set **plus the machine's built-in Administrator**, which `icacls` writes
+  # itself: measured on a directory nothing else had touched, the same call comes back with three explicit entries - SYSTEM, Administrators and
+  # `(A;OICI;FA;;;LA)` - and the data root after step 1 reads identically (#1019). So the claim here is "no account of a person's is named", not "nothing
+  # else is on the directory", and the read-back is deliberately not given `-Only`, which would fail the install over that entry. The folder's owner is
+  # whoever created it; nothing in this installer sets an owner. `test-install-retry.ps1` holds both halves: the root's set equals the same call's
+  # result on a directory of its own, and an extra principal added to the root makes that comparison disagree until it is taken away.
   Set-DirectoryAcl -Path $DataRoot -Grant @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'))
   # The database: the account the PostgreSQL service runs as, and nobody who does not need it. Written as a variable rather than an `if` inside
   # the array, because parenthesised `if` is not PowerShell 5.1 - and 5.1 is what a clinic's machine has.

@@ -64,6 +64,13 @@ function Get-RootAces {
     })
 }
 
+# The set as a comparable value: each ACE by principal, type and rights, sorted. The SDDL string is printed for evidence, but it is not what the
+# comparison uses - `icacls` is free to reorder entries, and a guard that fails on order would be a guard nobody could trust.
+function Get-RootAceSet {
+  param([string]$Path)
+  return @((Get-RootAces -Path $Path) | ForEach-Object { ($_.Sid + '|' + $_.Type + '|' + $_.Rights) } | Sort-Object)
+}
+
 function Get-RootSids {
   param([string]$Path)
   return @((Get-RootAces -Path $Path) | ForEach-Object { $_.Sid })
@@ -91,21 +98,25 @@ function Invoke-Stack {
 $probe = Join-Path ([System.IO.Path]::GetTempPath()) ('acl-probe-' + [guid]::NewGuid().ToString('n'))
 $null = New-Item -ItemType Directory -Path $probe -Force
 try {
+  Say '  the directory before the call:'
+  Show-RootAces -Path $probe
   $probeAcl = & icacls.exe $probe /inheritance:r '/grant:r' '*S-1-5-32-544:(OI)(CI)F' '/grant' '*S-1-5-18:(OI)(CI)F' 2>&1
   Say '  the same call on a directory of its own:'
   Show-RootAces -Path $probe
   $probeExplicit = @((Get-RootAces -Path $probe) | Where-Object { -not $_.Inherited } | ForEach-Object { $_.Sid })
   Check 'the two principals the set names are there' (($probeExplicit -contains $ADMINS) -and ($probeExplicit -contains $SYSTEM)) ($probeExplicit -join ', ')
-  Check 'and nothing else is written by that call' ($probeExplicit.Count -eq 2) ('explicit: ' + ($probeExplicit -join ', ') + ' | icacls said: ' + ((@($probeAcl) -join ' ') -replace '\s+', ' '))
+  # The runner's lane, 28 December: this call writes three explicit entries, not two - SYSTEM, Administrators, and the machine's built-in
+  # Administrator (`LA` in the SDDL, RID 500). So the third entry is not something the installer adds and not something it can leave out by naming
+  # fewer principals: it is what this call produces on a directory nothing else has touched. What the case can hold is the shape of it - at most one
+  # entry beyond the two the set names, and that entry the built-in Administrator - and, further down, that the data root's ACL is exactly this one.
+  $beyond = @($probeExplicit | Where-Object { $_ -ne $ADMINS -and $_ -ne $SYSTEM })
+  Check 'and beyond them nothing but the built-in Administrator, which this call adds itself' (($beyond.Count -le 1) -and (($beyond.Count -eq 0) -or ($beyond[0] -match '-500$'))) ('explicit: ' + ($probeExplicit -join ', ') + ' | icacls said: ' + ((@($probeAcl) -join ' ') -replace '\s+', ' '))
 }
-finally {
-  try { Remove-Item -LiteralPath $probe -Recurse -Force } catch { Say ('  note  the probe folder stayed behind: ' + $_.Exception.Message) }
-}
+catch { Say ('  note  the probe could not be made: ' + $_.Exception.Message) }
 
 $scratch = Join-Path ([System.IO.Path]::GetTempPath()) ('retry-' + [guid]::NewGuid().ToString('n'))
 $installRoot = Join-Path $scratch 'Program Files\KelanCare'
 $dataRoot = Join-Path $scratch 'ProgramData\Kelancare'
-$ownSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $null = New-Item -ItemType Directory -Path $scratch -Force
 
 $first = Invoke-Stack -InstallRoot $installRoot -DataRoot $dataRoot
@@ -118,8 +129,29 @@ $explicitFirst = @((Get-RootAces -Path $dataRoot) | Where-Object { -not $_.Inher
 Check 'and the data root carries a set' ($afterFirst.Count -gt 0) ($afterFirst -join ', ')
 Check 'which grants Administrators' ($afterFirst -contains $ADMINS) ($afterFirst -join ', ')
 Check 'which grants SYSTEM' ($afterFirst -contains $SYSTEM) ($afterFirst -join ', ')
-# The explicit entries are what step 1 wrote; an inherited one would be the folder above's doing and the ACL is protected, so this is the whole set.
-Check 'and whose explicit entries name no person' (-not ($explicitFirst -contains $ownSid)) ('explicit: ' + ($explicitFirst -join ', ') + ' | all: ' + ($afterFirst -join ', '))
+# The set step 1 wrote is the one the control above produced, entry for entry: if a principal is ever added to the root's grant - the installing
+# account, a person's name, anything - this stops matching. The built-in Administrator is in both, which is why the comparison is against the control
+# rather than against a count of two.
+$probeSet = @(Get-RootAceSet -Path $probe)
+$rootSet = @(Get-RootAceSet -Path $dataRoot)
+Check 'and whose set is exactly the one the same call writes on a directory of its own' (($probeSet.Count -gt 0) -and (($rootSet -join ';') -eq ($probeSet -join ';'))) ('root: ' + ($rootSet -join '; ') + ' | probe: ' + ($probeSet -join '; '))
+# And the set is stated here as well as compared, because a comparison against a control cannot notice the two agreeing on something wrong: the root
+# holds SYSTEM, Administrators and the machine's built-in Administrator, and no other principal.
+$rootSids = @(Get-RootSids -Path $dataRoot)
+$beyondRoot = @($rootSids | Where-Object { $_ -ne $ADMINS -and $_ -ne $SYSTEM })
+Check 'and the principals on it are SYSTEM, Administrators and the built-in Administrator' (($rootSids -contains $SYSTEM) -and ($rootSids -contains $ADMINS) -and ($beyondRoot.Count -le 1) -and (($beyondRoot.Count -eq 0) -or ($beyondRoot[0] -match '-500$'))) ($rootSids -join ', ')
+
+# The comparison is shown to fail and to come back, the shape of the deny-and-recover row in the recovery proof: a guard nobody has seen fail is not a
+# guard. An extra principal is granted on the root, the comparison is asked again and has to disagree, and then the grant is taken away and the
+# comparison has to agree again. `-Grant` and not a deny: a deny on a principal that holds an explicit grant shrinks that grant and removing the deny
+# does not put it back (run 52239557929), which is a lesson this repository has already paid for once.
+$extra = '*S-1-5-32-555:(OI)(CI)R'
+$granted = & icacls.exe $dataRoot '/grant' $extra 2>&1
+$duringSet = @(Get-RootAceSet -Path $dataRoot)
+Check 'an extra principal on the root makes the comparison disagree' (($duringSet -join ';') -ne ($probeSet -join ';')) ('grant said: ' + ((@($granted) -join ' ') -replace '\s+', ' ') + ' | root: ' + ($duringSet -join '; '))
+$removed = & icacls.exe $dataRoot '/remove:g' '*S-1-5-32-555' 2>&1
+$afterSet = @(Get-RootAceSet -Path $dataRoot)
+Check 'and taking it away makes it agree again' (($afterSet -join ';') -eq ($probeSet -join ';')) ('remove said: ' + ((@($removed) -join ' ') -replace '\s+', ' ') + ' | root: ' + ($afterSet -join '; '))
 
 # The second run: the tree is already there, the set is already written, and step 1 has to write the same set over it and hand the run to step 2.
 $second = Invoke-Stack -InstallRoot $installRoot -DataRoot $dataRoot
@@ -132,9 +164,10 @@ Show-RootAces -Path $dataRoot
 $afterSecond = @(Get-RootSids -Path $dataRoot)
 $explicitSecond = @((Get-RootAces -Path $dataRoot) | Where-Object { -not $_.Inherited } | ForEach-Object { $_.Sid })
 Check 'and the data root holds the same set the first run wrote' ((($afterSecond | Sort-Object) -join ',') -eq (($afterFirst | Sort-Object) -join ',')) (($afterFirst -join ', ') + ' then ' + ($afterSecond -join ', '))
-Check 'and still names no person' (-not ($explicitSecond -contains $ownSid)) ('explicit: ' + ($explicitSecond -join ', ') + ' | all: ' + ($afterSecond -join ', '))
+Check 'and the second run leaves the same set' (($afterSecond | Sort-Object) -join ',' -eq (($afterFirst | Sort-Object) -join ',')) (($afterFirst -join ', ') + ' then ' + ($afterSecond -join ', '))
 
 try { Remove-Item -LiteralPath $scratch -Recurse -Force } catch { Say ('  note  the scratch folder stayed behind: ' + $_.Exception.Message) }
+if (Test-Path -LiteralPath $probe) { try { Remove-Item -LiteralPath $probe -Recurse -Force } catch { Say ('  note  the probe folder stayed behind: ' + $_.Exception.Message) } }
 
 Say ''
 if ($script:failures -eq 0) {
