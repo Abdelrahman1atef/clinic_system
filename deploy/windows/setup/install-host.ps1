@@ -123,10 +123,20 @@ function Fail-Preflight([string] $what, [string] $detail) {
 
 Say ('the clinic, from the payload in ' + $PayloadRoot)
 
+# 079 (#741 follow-up): the refusal comes before the payload is read and before anything is written. The setup refuses an unelevated run in its own
+# `customInit` with a localised box; this file is the entry point that a person reaches by following its own instructions - "from the payload
+# directory, in an elevated PowerShell" - and it had no check, so step 1 created the tree and then failed on a permission with the reason in a log.
+# One definition, shared with `native-stack.ps1`, and the call sits above every write in both: a refusal that left a tree behind would be the
+# half-applied state wearing a different hat. Exit 14, because 1-9 are the steps, 10 is a payload fault, 11 and 12 are the backup answers, and 3 is
+# already "the answers file is missing" three lines above.
+. (Join-Path $PSScriptRoot '..\native\assert-install-elevation.ps1')
+Assert-InstallElevation -EntryPoint 'install-host.ps1'
+
 # Every piece is named before anything runs, because the alternative is a step that fails half way through with a message about a file nobody can
 # find. The list is the payload's contract, and a payload missing one of these is a build that should not have shipped.
 $required = @(
   @{ Path = 'deploy\windows\native\native-stack.ps1'; What = 'the installation script' },
+  @{ Path = 'deploy\windows\native\assert-install-elevation.ps1'; What = 'the check that refuses to install without an administrator' },
   @{ Path = 'deploy\windows\native\Caddyfile'; What = 'the gateway configuration' },
   @{ Path = 'deploy\local\start.sh'; What = 'the secret generation' },
   @{ Path = 'desktop\installer\trust-root.ps1.in'; What = 'the trust step' },

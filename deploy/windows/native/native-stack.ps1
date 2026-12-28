@@ -138,6 +138,9 @@ $ErrorActionPreference = 'Stop'
 # The one definition of who may write the shared directories, shared with the recovery installer: see `instance-acl.ps1` for what went wrong when each
 # script wrote its own.
 . (Join-Path $PSScriptRoot 'instance-acl.ps1')
+# 079 (#741 follow-up): the refusal to install without an administrator's token, one definition shared with `install-host.ps1`. The setup already
+# refuses in `customInit`; these two entry points are the ones a person or a lane reaches without it, and both began step 1 before this existed.
+. (Join-Path $PSScriptRoot 'assert-install-elevation.ps1')
 if ($PostgresZipSha256 -eq '') { $PostgresZipSha256 = Get-PostgresZipPin }
 $script:Total = 9
 $script:Step = 1
@@ -485,6 +488,10 @@ Say ('              port    ' + $PostgresPort + ' (PostgreSQL), ' + $ApiPort + '
 Say ('              API as  ' + ($ApiAccounts -join ', '))
 
 $hostDir = Join-Path $InstallRoot 'Host'
+# Before the first directory is made, and before any mode below writes anything: step 1 creates the tree and then writes permissions on it, so an
+# unelevated run changed the machine and then failed with the reason in a log. `-ServicesOnly` and `-BinariesOnly` write too, so the check is above
+# the mode branches rather than inside step 1.
+Assert-InstallElevation -EntryPoint 'native-stack.ps1'
 # The program: the API and the runtime that runs it, inside the installation. Everything the services are pointed at lives under -InstallRoot - the
 # binaries in Host\bin, the app in Host\web, the gateway's Caddyfile in Host\gateway - and these two were the exception, pointed at whatever
 # directory they were unpacked into. A payload is a download: the installer deletes it once it is done, and a service that runs from it stops.
@@ -535,8 +542,14 @@ try {
   # then report as the directory not having been given its permissions (#741). Windows itself knows the name of the account running this.
   if ($installerAccount -eq '') { $installerAccount = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name }
   if ($installerAccount -eq '') { throw 'the account running this script has no name to grant anything to: USERNAME is empty and Windows did not answer with one' }
-  # The root: administrators, the system and the installer, inheriting down. A service that can write Secrets can rewrite its own keys.
-  Set-DirectoryAcl -Path $DataRoot -Grant @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'), ($installerAccount + ':(OI)(CI)F'))
+  # The root: administrators and the system, inheriting down. **Not the installing user's name** (#741 follow-up), and the difference is a design one
+  # rather than a retry one: a clinic's machine is serviced by whoever is there that day, so a set naming `Administrator` (or `dr.ahmed`) is a set that
+  # names a local account which may be gone next month - and a name that is later re-created for a different person would inherit full control of the
+  # clinic's data root. The comment that used to stand here justified the entry by a filtered token in which `BUILTIN\Administrators` is deny-only, and
+  # that is the state `assert-install-elevation.ps1` now refuses to start in: an elevated token has the group enabled, so `Administrators` is the whole
+  # of what the installer needs. Every writer below has its own set: the database service on `Database`, the API and worker on `Uploads` and `Logs`,
+  # the recovery service on `Recovery` and `Backups`, and the system on `Secrets`. A service that can write Secrets can rewrite its own keys.
+  Set-DirectoryAcl -Path $DataRoot -Grant @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'))
   # The database: the account the PostgreSQL service runs as, and nobody who does not need it. Written as a variable rather than an `if` inside
   # the array, because parenthesised `if` is not PowerShell 5.1 - and 5.1 is what a clinic's machine has.
   $databaseAccount = $NETWORK_SERVICE

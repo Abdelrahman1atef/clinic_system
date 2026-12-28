@@ -1,0 +1,102 @@
+#Requires -Version 5.1
+<#
+.SYNOPSIS
+  The two entry points that are not the setup refuse to install without an administrator's token, before anything is created.
+
+.DESCRIPTION
+  079 (#741 follow-up). The setup refuses in its own `customInit` (#741, `RequireSetupElevation` in `desktop\installer\installer.nsh`, the localised
+  box, error level 5). `install-host.ps1` - the payload's documented path, "from the payload directory, in an elevated PowerShell" - and
+  `native-stack.ps1` did not: a person who ran either from a normal shell watched step 1 create the tree and then fail on a permission, with the
+  reason in a log. This is the case for the check that fixes that, and it asserts three things rather than one:
+
+    1. the refusal is the same one for both entry points: `-Elevated $false` leaves with **14** and prints the sentence that names the click;
+    2. the acceptance is silent: `-Elevated $true` returns true and writes nothing;
+    3. **the call comes before every write in both files**, by line number - a refusal that ran after the tree was created would be the
+       half-applied state wearing a different hat, which is the other half of what this change is for.
+
+  It runs the refusal in a child process because the refusal's whole answer is its exit code, and a function that calls `exit` cannot be asked in
+  this one.
+
+  Exits 0 when every case holds, 1 otherwise.
+#>
+param(
+  [string]$NativeStack = '',
+  [string]$InstallHost = '',
+  [string]$CheckScript = ''
+)
+
+$ErrorActionPreference = 'Stop'
+if ($CheckScript -eq '') { $CheckScript = Join-Path $PSScriptRoot '..\native\assert-install-elevation.ps1' }
+if ($NativeStack -eq '') { $NativeStack = Join-Path $PSScriptRoot '..\native\native-stack.ps1' }
+if ($InstallHost -eq '') { $InstallHost = Join-Path $PSScriptRoot 'install-host.ps1' }
+
+$script:failures = 0
+function Say([string]$Text) { Write-Host $Text }
+function Check {
+  param([string]$Name, [bool]$Condition, [string]$Detail = '')
+  if ($Condition) {
+    Say ('  PASS  ' + $Name)
+  }
+  else {
+    $script:failures = $script:failures + 1
+    Say ('  FAIL  ' + $Name + $(if ($Detail -ne '') { ' - ' + $Detail } else { '' }))
+  }
+}
+
+$hostExe = (Get-Process -Id $PID).Path
+
+# 1 and 2 - the refusal and the acceptance, in a child process, with the token read answered rather than taken.
+$probe = Join-Path ([System.IO.Path]::GetTempPath()) ('elevation-probe-' + [guid]::NewGuid().ToString('n'))
+$refused = & $hostExe -NoProfile -ExecutionPolicy Bypass -Command ('& { . "' + $CheckScript + '"; Assert-InstallElevation -EntryPoint "the probe" -Elevated $false }') 2>&1
+$refusalCode = $LASTEXITCODE
+$refusalText = (@($refused) -join "`n")
+Check 'the refusal leaves with 14' ($refusalCode -eq 14) ('exit ' + $refusalCode + ': ' + $refusalText)
+Check 'the refusal says what to do' ($refusalText -match 'Run as administrator') $refusalText
+Check 'the refusal says nothing was changed' ($refusalText -match 'Nothing has been created or changed') $refusalText
+Check 'the refusal names the entry point it was asked about' ($refusalText -match 'the probe') $refusalText
+Check 'the refusal created nothing' (-not (Test-Path -LiteralPath $probe)) $probe
+
+$accepted = & $hostExe -NoProfile -ExecutionPolicy Bypass -Command ('& { . "' + $CheckScript + '"; $answer = Assert-InstallElevation -EntryPoint "the probe" -Elevated $true; if ($answer -ne $true) { exit 1 } }') 2>&1
+$acceptCode = $LASTEXITCODE
+Check 'an elevated run is accepted silently' (($acceptCode -eq 0) -and ((@($accepted) -join "`n").Trim() -eq '')) ('exit ' + $acceptCode + ': ' + (@($accepted) -join ' '))
+
+# 3 - the call comes before every write, in both files. By the AST and at script scope: a `New-Item` inside a helper is not a write this run
+# performs before the check, and a text scan cannot tell the two apart - the first version of this case matched `function Set-DirectoryAcl` and the
+# `New-Item` in a copy helper, both above the call, so it would have judged the wrong lines.
+$writeNames = @('New-Item', 'Copy-Item', 'Expand-Archive', 'Set-DirectoryAcl', 'Set-InstanceDirectoryAcl')
+function Get-ScopeCommandLine {
+  param([string]$Path, [string[]]$Names)
+  $tokens = $null
+  $errors = $null
+  $ast = [System.Management.Automation.Language.Parser]::ParseFile($Path, [ref]$tokens, [ref]$errors)
+  if ($errors.Count -gt 0) { return -1 }
+  $functions = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true))
+  $commands = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true))
+  foreach ($command in $commands) {
+    $name = $command.GetCommandName()
+    if ($null -eq $name -or ($Names -notcontains $name)) { continue }
+    $inside = $false
+    foreach ($function in $functions) {
+      if (($command.Extent.StartOffset -ge $function.Extent.StartOffset) -and ($command.Extent.EndOffset -le $function.Extent.EndOffset)) { $inside = $true; break }
+    }
+    if (-not $inside) { return $command.Extent.StartLineNumber }
+  }
+  return -1
+}
+
+foreach ($pair in @(@('native-stack.ps1', $NativeStack), @('install-host.ps1', $InstallHost))) {
+  $name = $pair[0]
+  $path = $pair[1]
+  $call = Get-ScopeCommandLine -Path $path -Names @('Assert-InstallElevation')
+  $write = Get-ScopeCommandLine -Path $path -Names $writeNames
+  Check ($name + ' calls the check') ($call -gt 0) ('no call in ' + $path)
+  Check ($name + ' calls it before its first write') (($call -gt 0) -and ($write -gt 0) -and ($call -lt $write)) ('call at ' + $call + ', first write at ' + $write)
+}
+
+Say ''
+if ($script:failures -eq 0) {
+  Say 'the refusal is in both entry points, before anything is created'
+  exit 0
+}
+Say ($script:failures.ToString() + ' case(s) failed')
+exit 1
