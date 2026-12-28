@@ -168,9 +168,12 @@ export const createAccountingStockMovement = async (input: { branch_id: string; 
  *  accounting page reads what is outstanding instead of remembering the receipt it just created. */
 export interface AccountingPendingReceiptLine { id: string; item_id: string; quantity_milli: string; unit_cost_minor: string; billed_milli: string;
   item: { sku: string; name: string; unit: string } }
-export interface AccountingPendingReceipt { id: string; supplier_id: string; branch_id: string; receipt_number: string; received_on: string;
-  received_milli: string; billed_milli: string; pending_milli: string;
-  supplier: { id: string; code: string; name: string }; branch: { id: string; name: string }; lines: AccountingPendingReceiptLine[] }
+/** #1002: a receipt can arrive without a supplier - a sample, a gift, a return - and the server then sends `supplier: null`
+ *  with the `source` that says how it arrived. The list has to render that row rather than read `supplier.code` off nothing. */
+export type AccountingReceiptSource = 'purchase' | 'gift_or_sample' | 'return' | 'transfer';
+export interface AccountingPendingReceipt { id: string; supplier_id: string | null; branch_id: string; receipt_number: string; received_on: string;
+  source: AccountingReceiptSource; received_milli: string; billed_milli: string; pending_milli: string;
+  supplier: { id: string; code: string; name: string } | null; branch: { id: string; name: string }; lines: AccountingPendingReceiptLine[] }
 export const listAccountingPendingReceipts = async () =>
   (await api.get<{ items: AccountingPendingReceipt[]; total: number }>('/accounting/receipts', { cache: false })).data;
 export const listAccountingStockMovements = async () => (await api.get<{ items: Array<{ id: string; movement_kind: string; effective_day: string; reason: string; total_minor: string }> }>('/accounting/stock-movements?take=50', { cache: false })).data.items;

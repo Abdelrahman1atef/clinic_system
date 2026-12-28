@@ -90,7 +90,7 @@ it('records a supplier bill against a receipt the server says is still waiting f
   setUp();
   vi.mocked(accounting.listAccountingPendingReceipts).mockResolvedValue({ total: 1, items: [{
     id: 'receipt-1', supplier_id: 'supplier-1', branch_id: 'branch-1', receipt_number: 'GRN-42', received_on: '2026-12-01',
-    received_milli: '3000', billed_milli: '0', pending_milli: '3000',
+    source: 'purchase', received_milli: '3000', billed_milli: '0', pending_milli: '3000',
     supplier: { id: 'supplier-1', code: 'SUP', name: 'Supplier' }, branch: { id: 'branch-1', name: 'Main' },
     lines: [{ id: 'receipt-line-1', item_id: 'item-1', quantity_milli: '3000', unit_cost_minor: '200', billed_milli: '0',
       item: { sku: 'GLOVE', name: 'Gloves', unit: 'box' } }],
