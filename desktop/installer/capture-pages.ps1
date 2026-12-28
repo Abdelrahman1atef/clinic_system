@@ -95,6 +95,9 @@ $WM_COMMAND = 0x0111
 $LB_GETCOUNT = 0x018B
 $LB_GETTEXT = 0x0189
 $LB_SETCURSEL = 0x0186
+$CB_GETCOUNT = 0x0146
+$CB_GETLBTEXT = 0x0148
+$CB_SETCURSEL = 0x014E
 $BM_CLICK = 0x00F5
 $BM_GETCHECK = 0x00F0
 $CB_SETCURSEL = 0x014E
@@ -156,14 +159,24 @@ function Assert-LanguageDialog {
   Save-Shot -Window $dialog -Path $shot
   Write-PageText -Window $dialog -Path ([System.IO.Path]::ChangeExtension($shot, '.txt'))
   Write-Host ('the language question is the first window: "' + [Native]::TextOf($dialog) + '"')
-  $lists = @([Native]::Children($dialog) | Where-Object { [Native]::ClassOf($_) -eq 'ListBox' })
-  if ($lists.Count -ne 1) { throw ('the language dialog has ' + $lists.Count + ' list boxes and this case knows only the one') }
+  # What the dialog holds is printed before it is judged: run 52300981535 found the window and its title in all four arms and then failed on
+  # "0 list boxes", so the list is not a `ListBox` - LangDLL draws it as a combo box. Both are handled, and a dialog with neither says what it
+  # does hold rather than only what it lacks.
+  $everyChild = @([Native]::Children($dialog) | ForEach-Object { [Native]::ClassOf($_) + ' #' + [Native]::GetDlgCtrlID($_) })
+  Write-Host ('the language dialog holds: ' + ($everyChild -join '; '))
+  $lists = @([Native]::Children($dialog) | Where-Object { @('ListBox', 'ComboBox') -contains [Native]::ClassOf($_) })
+  if ($lists.Count -ne 1) { throw ('the language dialog has ' + $lists.Count + ' list or combo boxes and this case knows only the one. It holds: ' + ($everyChild -join '; ')) }
   $list = $lists[0]
-  $count = [int][Native]::SendMessage($list, $LB_GETCOUNT, [IntPtr]::Zero, [IntPtr]::Zero)
+  $isCombo = [Native]::ClassOf($list) -eq 'ComboBox'
+  # The two families of message differ in their numbers and in nothing else that matters here.
+  $getCount = if ($isCombo) { $CB_GETCOUNT } else { $LB_GETCOUNT }
+  $getText = if ($isCombo) { $CB_GETLBTEXT } else { $LB_GETTEXT }
+  $setSel = if ($isCombo) { $CB_SETCURSEL } else { $LB_SETCURSEL }
+  $count = [int][Native]::SendMessage($list, $getCount, [IntPtr]::Zero, [IntPtr]::Zero)
   $names = @()
   for ($i = 0; $i -lt $count; $i++) {
     $buffer = New-Object System.Text.StringBuilder 256
-    [Native]::SendMessageText($list, $LB_GETTEXT, [IntPtr]$i, $buffer) | Out-Null
+    [Native]::SendMessageText($list, $getText, [IntPtr]$i, $buffer) | Out-Null
     $names += $buffer.ToString()
   }
   Write-Host ('the question offers ' + $count + ' languages: ' + ($names -join ', '))
@@ -171,9 +184,13 @@ function Assert-LanguageDialog {
   # Selected by position, not by name: the names are the language files' own, and the order is the order `MUI_LANGUAGE` loads them in -
   # English first, Arabic second, the same order as `installerLanguages` in `desktop/package.json`.
   $index = if ($Language -eq 'arabic') { 1 } else { 0 }
-  [Native]::SendMessage($list, $LB_SETCURSEL, [IntPtr]$index, [IntPtr]::Zero) | Out-Null
+  [Native]::SendMessage($list, $setSel, [IntPtr]$index, [IntPtr]::Zero) | Out-Null
   Start-Sleep -Milliseconds 250
-  [Native]::PostMessage($dialog, $WM_COMMAND, $IDOK, [IntPtr]::Zero) | Out-Null
+  # The button itself when it is there, because a click on it is what a person does and it carries its own id; the dialog's `IDOK` is the
+  # fallback for a dialog whose buttons are not children.
+  $ok = [Native]::GetDlgItem($dialog, 1)
+  if ($ok -ne [IntPtr]::Zero) { [Native]::PostMessage($ok, $BM_CLICK, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null }
+  else { [Native]::PostMessage($dialog, $WM_COMMAND, $IDOK, [IntPtr]::Zero) | Out-Null }
   $gone = (Get-Date).AddSeconds(30)
   while (((Get-Date) -lt $gone) -and ([Native]::IsWindowVisible($dialog))) { Start-Sleep -Milliseconds 250 }
   if ([Native]::IsWindowVisible($dialog)) { throw 'the language dialog stayed up after the answer was given' }
