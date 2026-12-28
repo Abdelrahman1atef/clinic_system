@@ -585,6 +585,21 @@ describe('the backup shell outside the image', () => {
     expect(code(proof)).not.toContain("Invoke-Native -Exe $psqlExe -ArgList @($ownerUrl");
   });
 
+  it('has the clinic save a document through its own API, rather than read the folder\'s entries and call that proof', () => {
+    // 079, the upload blocker of 2026-12-23. The clinic's report was a folder whose ACL named `clinic-api` and an API that answered EPERM on its first
+    // photo, and stage 7's last row was on the wrong side of that: it read `Get-Acl` on the restored `Uploads` and passed on exactly that folder, because
+    // an entry that names an account does not say a request from that account can create a directory three levels below it. The row is the clinic's own
+    // path now - a signed-in owner, an upload, the file on disk, the same bytes back - and this case is what stops the reading from coming back in its
+    // place, which is the shape the whole track kept producing: a function nobody invokes, a grant described and never applied, a row that describes
+    // the machine instead of asking it.
+    const proof = fs.readFileSync(path.resolve(__dirname, '../../../deploy/windows/recovery/prove-recovery.ps1'), 'utf8');
+    const executed = code(proof);
+    for (const call of ["Path 'auth/login'", "Path 'documents/upload'", "'/download'", 'Test-SameBytes']) {
+      expect({ call, present: executed.includes(call) }).toEqual({ call, present: true });
+    }
+    expect(executed).not.toContain("Get-Acl -LiteralPath (Join-Path $DataRoot 'Uploads')");
+  });
+
   it('still parses, because a shell script that does not parse is a backup that does not happen', () => {
     for (const name of ['backup.sh', 'restore.sh', 'check-key.sh', 'restore-documents.sh', 'rehearsal-record.sh', 'target-guard.sh']) {
       const result = spawnSync('sh', ['-n', path.join(BACKUP, name)], { encoding: 'utf8' });
