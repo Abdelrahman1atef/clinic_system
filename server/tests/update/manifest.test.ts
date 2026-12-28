@@ -1,102 +1,127 @@
-/** 079 (WP-06 slice 1, task 1): the manifest's shape, its digest, and every "this package is wrong" refusal. */
+/**
+ * 079 (WP-06 slice 1, task 1): every way an update package can fail to be the package it claims to be.
+ *
+ * Each case asserts the exit code *and* the sentence, because the exit code is what a script reads and the sentence is what the
+ * person in front of the machine reads. A test that asserted only "not ok" would pass on a refusal that says the wrong thing.
+ */
+
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 
-import { evaluateProduct, readManifest } from '../../src/cli/update/manifest';
-import { INSTALLER_BYTES, makePackage, manifestFor, OTHER_BYTES, sha256, tmpDir } from './fixtures';
+import { isUpdateManifest, readManifest, sha256OfFile } from '../../src/cli/update/manifest';
 
-describe('the update manifest (WP-06 slice 1, task 1)', () => {
-  it('reads a well-formed package and hands back the installer path its digest names', () => {
-    const fixture = makePackage();
-    const read = readManifest(fixture.dir);
-    expect(read.ok).toBe(true);
-    if (!read.ok) return;
-    expect(read.manifest.version).toBe('0.2.0');
-    expect(read.installerPath).toBe(fixture.installerPath);
-  });
+const installerBytes = Buffer.from('MZ synthetic installer for the manifest reader');
 
-  it('refuses a package with no manifest at all, exit 4', () => {
-    const read = readManifest(makePackage({ omitManifest: true }).dir);
-    expect(read.ok).toBe(false);
-    if (read.ok) return;
-    expect(read.refusal.code).toBe(4);
-    expect(read.refusal.message).toBe('the update package has no manifest.json, so there is nothing to verify');
-  });
+const manifest = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
+  product: 'kelancare',
+  version: '0.2.0',
+  schema: { from: [['20261221150000_challenges']], to: '20261230090000_inventory' },
+  trust_epoch: 1,
+  installer: { file: 'KelanCare-Setup-0.2.0.exe', sha256: sha256OfFileOf(installerBytes) },
+  released_at: '2026-12-30T09:00:00Z',
+  ...over,
+});
 
-  it('refuses a manifest that is not JSON, exit 4', () => {
-    const read = readManifest(makePackage({ raw: '{ this is not json' }).dir);
-    expect(read.ok).toBe(false);
-    if (read.ok) return;
-    expect(read.refusal.code).toBe(4);
-    expect(read.refusal.message).toContain('is not readable JSON');
-  });
+let directory = '';
 
-  it.each([
-    ['no product', { product: undefined }, 'is not a manifest this product can read'],
-    ['a version that is not one', { version: 'v0.2' }, 'version is not a version this product can read'],
-    ['no schema section', { schema: undefined }, 'schema section is not one this product can read'],
-    ['a schema.from that is not a list of sets', { schema: { from: ['a', 'b'], to: 'c' } }, 'schema section is not one this product can read'],
-    ['no trust epoch', { trust_epoch: 0 }, 'trust epoch is not one this product can read'],
-    ['no installer section', { installer: undefined }, 'installer section is not one this product can read'],
-    ['a digest that is not a digest', { installer: { file: 'KelanCare-Setup-0.2.0.exe', sha256: 'nope' } }, 'installer section is not one this product can read'],
-  ])('refuses a manifest with %s, exit 4', (_label, overrides, sentence) => {
-    const manifest = { ...manifestFor(), ...(overrides as object) } as Record<string, unknown>;
-    for (const key of Object.keys(overrides as object)) {
-      if ((overrides as Record<string, unknown>)[key] === undefined) delete manifest[key];
-    }
-    const read = readManifest(makePackage({ raw: JSON.stringify(manifest) }).dir);
-    expect(read.ok).toBe(false);
-    if (read.ok) return;
-    expect(read.refusal.code).toBe(4);
-    expect(read.refusal.message).toContain(sentence);
-  });
+const packageDirectory = (body: Record<string, unknown>, options: { installer?: Buffer | null; manifest?: string | null } = {}): string => {
+  directory = fs.mkdtempSync(path.join(os.tmpdir(), 'kelancare-update-'));
+  const manifestText = options.manifest === undefined ? JSON.stringify(body) : options.manifest;
+  if (manifestText !== null) fs.writeFileSync(path.join(directory, 'manifest.json'), manifestText);
+  const installer = options.installer === undefined ? installerBytes : options.installer;
+  if (installer !== null) fs.writeFileSync(path.join(directory, 'KelanCare-Setup-0.2.0.exe'), installer);
+  return directory;
+};
 
-  it('refuses a manifest that names an installer the package does not carry, exit 4', () => {
-    const fixture = makePackage();
-    fs.rmSync(fixture.installerPath);
-    const read = readManifest(fixture.dir);
-    expect(read.ok).toBe(false);
-    if (read.ok) return;
-    expect(read.refusal.code).toBe(4);
-    expect(read.refusal.message).toContain('names an installer that is not in it');
-  });
+afterEach(() => {
+  if (directory) fs.rmSync(directory, { recursive: true, force: true });
+  directory = '';
+});
 
-  it('refuses a manifest that names a file outside the package, exit 4', () => {
-    // The name comes from the manifest, so it is the attacker's to choose. In slice 2 the file it names is the one that gets executed.
-    const dir = tmpDir('escape');
-    fs.writeFileSync(
-      path.join(dir, 'manifest.json'),
-      JSON.stringify({ ...manifestFor(), installer: { file: '../../escape.exe', sha256: sha256(INSTALLER_BYTES) } }),
-    );
-    const read = readManifest(dir);
-    expect(read.ok).toBe(false);
-    if (read.ok) return;
-    expect(read.refusal.code).toBe(4);
-    expect(read.refusal.message).toBe('the update package names an installer outside itself');
-  });
+it('reads a well-formed package and hands back the bytes the signature is checked over', () => {
+  const dir = packageDirectory(manifest());
+  const read = readManifest(dir);
 
-  it('refuses an installer replaced after the manifest was written, exit 4 (A5)', () => {
-    const fixture = makePackage();
-    fs.writeFileSync(fixture.installerPath, OTHER_BYTES);
-    const read = readManifest(fixture.dir);
-    expect(read.ok).toBe(false);
-    if (read.ok) return;
-    expect(read.refusal.code).toBe(4);
-    expect(read.refusal.message).toBe('the installer in the update package is not the one its manifest describes');
-  });
+  expect(read.ok).toBe(true);
+  if (!read.ok) return;
+  expect(read.package.manifest.version).toBe('0.2.0');
+  expect(read.package.manifest.schema.from).toEqual([['20261221150000_challenges']]);
+  // The bytes, not the path: `signature.ts` verifies the signature over exactly what was read here, so a second read that could
+  // see a different file is the window this closes.
+  expect(read.package.manifestBytes.equals(fs.readFileSync(path.join(dir, 'manifest.json')))).toBe(true);
+  expect(read.package.installerPath).toBe(path.join(dir, 'KelanCare-Setup-0.2.0.exe'));
+});
 
-  it('reads the digest without caring about its case', () => {
-    const manifest = manifestFor();
-    manifest.installer.sha256 = sha256(INSTALLER_BYTES).toUpperCase();
-    expect(readManifest(makePackage({ manifest }).dir).ok).toBe(true);
-  });
-
-  it('treats a well-formed manifest for another product as this installation\'s problem, not the package\'s: exit 3 (A6)', () => {
-    const refusal = evaluateProduct(manifestFor({ product: 'otherclinic' }), { product: 'kelancare', version: '0.1.0' });
-    expect(refusal).toEqual({ code: 3, message: 'the update package is for otherclinic 0.2.0, and this installation is kelancare 0.1.0' });
-  });
-
-  it('accepts the product check for this product', () => {
-    expect(evaluateProduct(manifestFor(), { product: 'kelancare', version: '0.1.0' })).toBeNull();
+it('refuses a package with no manifest', () => {
+  const dir = packageDirectory(manifest(), { manifest: null });
+  expect(readManifest(dir)).toEqual({
+    ok: false, exitCode: 4, message: 'the update package has no manifest, so this machine cannot tell what it contains',
   });
 });
+
+it('refuses a manifest that is not JSON', () => {
+  const dir = packageDirectory(manifest(), { manifest: '{ "product": "kelancare", ' });
+  expect(readManifest(dir)).toEqual({ ok: false, exitCode: 4, message: "the update package's manifest cannot be read" });
+});
+
+it('refuses a manifest that is not a KelanCare update manifest', () => {
+  const dir = packageDirectory(manifest({ product: 'something-else' }));
+  // A well-formed manifest for another product parses; what makes it a refusal here is the shape this gate reads, and the
+  // product comparison belongs to the machine step. This case is the shape: no `schema`, so nothing below can be read.
+  const shapeless = packageDirectory({ product: 'something-else', version: '0.2.0' });
+  expect(readManifest(shapeless)).toEqual({
+    ok: false, exitCode: 4, message: "the update package's manifest is not a KelanCare update manifest",
+  });
+  // And a manifest whose product is another product is *readable*: exit 4 is for a package that is not what it says it is.
+  const other = readManifest(dir);
+  expect(other.ok).toBe(true);
+});
+
+it('refuses a package whose installer is not the one its manifest describes', () => {
+  const dir = packageDirectory(manifest(), { installer: Buffer.from('a different installer') });
+  expect(readManifest(dir)).toEqual({
+    ok: false, exitCode: 4, message: 'the installer in the update package is not the one its manifest describes',
+  });
+});
+
+it('refuses a package that does not contain the installer it names', () => {
+  const dir = packageDirectory(manifest(), { installer: null });
+  expect(readManifest(dir)).toEqual({
+    ok: false, exitCode: 4, message: 'the update package does not contain the installer its manifest names',
+  });
+});
+
+it('refuses a manifest that names a file outside the package', () => {
+  const dir = packageDirectory(manifest({ installer: { file: '..\\..\\Windows\\System32\\cmd.exe', sha256: 'a'.repeat(64) } }));
+  expect(readManifest(dir)).toEqual({
+    ok: false, exitCode: 4, message: "the update package's manifest does not name an installer inside the package",
+  });
+});
+
+it('requires every field the later steps read, and refuses a manifest that leaves one out', () => {
+  expect(isUpdateManifest(manifest())).toBe(true);
+  const { released_at: _dropped, ...withoutRelease } = manifest();
+  expect(isUpdateManifest(withoutRelease)).toBe(false);
+
+  expect(isUpdateManifest(manifest({ schema: { from: [], to: 'x' } }))).toBe(false);
+  expect(isUpdateManifest(manifest({ schema: { from: [['a'], []], to: 'x' } }))).toBe(false);
+  expect(isUpdateManifest(manifest({ schema: { from: 'a,b', to: 'x' } }))).toBe(false);
+  expect(isUpdateManifest(manifest({ trust_epoch: 0 }))).toBe(false);
+  expect(isUpdateManifest(manifest({ trust_epoch: 1.5 }))).toBe(false);
+  expect(isUpdateManifest(manifest({ installer: { file: 'x.exe', sha256: 'not-a-digest' } }))).toBe(false);
+  expect(isUpdateManifest(manifest({ released_at: '' }))).toBe(false);
+  expect(isUpdateManifest(null)).toBe(false);
+});
+
+/** The digest of the fixture bytes, computed the same way the reader computes it so the "well-formed" case is not a hardcoded hex. */
+function sha256OfFileOf(bytes: Buffer): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kelancare-digest-'));
+  try {
+    const file = path.join(dir, 'installer.bin');
+    fs.writeFileSync(file, bytes);
+    return sha256OfFile(file);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
