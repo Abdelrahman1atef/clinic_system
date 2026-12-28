@@ -22,7 +22,7 @@
  */
 const fs = require('node:fs');
 const path = require('node:path');
-const { checkAddress } = require('../scripts/address.mjs');
+const { checkAddress } = require('./address-rules');
 
 /** The record's file name, in the directory the installer already owns (`ca.js` keeps its marker beside it). */
 const RECORD_FILE = 'clinic-address.json';

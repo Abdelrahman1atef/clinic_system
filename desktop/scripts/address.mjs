@@ -12,22 +12,12 @@
  * - a host the clinic can reach, which is either its own local name or the hosted address - the shell does not get a second connection path.
  */
 import path from 'node:path';
+import rules from '../src/address-rules.js';
 
-export const checkAddress = (raw) => {
-  if (typeof raw !== 'string' || !raw.trim()) return { ok: false, problem: 'missing' };
-  const value = raw.trim();
-  if (value.endsWith('/')) return { ok: false, problem: 'trailing-slash' };
-  let url;
-  try {
-    url = new URL(value);
-  } catch {
-    return { ok: false, problem: 'not-a-url' };
-  }
-  if (url.protocol !== 'https:') return { ok: false, problem: 'not-https' };
-  if (url.pathname !== '/' || url.search || url.hash) return { ok: false, problem: 'has-path' };
-  if (url.username || url.password) return { ok: false, problem: 'has-credentials' };
-  return { ok: true, address: `${url.protocol}//${url.host}` };
-};
+// The rules themselves live in `src/address-rules.js`, because the shell has to apply the same ones at run time and `build.files` ships
+// `src/**` and not `scripts/**`. One implementation, imported rather than copied: a copy is a second definition of what a valid address is, and
+// the two would drift the first time one of them changed.
+export const checkAddress = rules.checkAddress;
 
 /**
  * CLI mode, which is the point: the build step runs this file and uses its output, so the rules that are tested here are the rules a shipped binary

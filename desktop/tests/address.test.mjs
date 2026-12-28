@@ -165,3 +165,15 @@ test('the record is read from ProgramData, where the installer\'s ACLs already a
     fs.rmSync(work, { recursive: true, force: true });
   }
 });
+
+// T029 (079 WP-06): the packaged shell ships `src/**` and `ui/**` and nothing else, so a `require` that reaches outside `src` throws before a window
+// exists - which is what a launch timeout on a real machine is, and what `desktop-check` could not see because it runs on disk, where the file it
+// reached for is still there.
+test('the shell reaches nothing outside src, because that is all the package ships', () => {
+  for (const file of ['address.js', 'address-rules.js']) {
+    const text = fs.readFileSync(path.join(root, 'src', file), 'utf8');
+    for (const match of text.matchAll(/require\(['"]([^'"]+)['"]\)/g)) {
+      assert.ok(!match[1].startsWith('../'), `${file} requires ${match[1]}, which is outside src: the packaged app ships src/** and ui/** only`);
+    }
+  }
+});
