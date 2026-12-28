@@ -542,13 +542,19 @@ try {
   # then report as the directory not having been given its permissions (#741). Windows itself knows the name of the account running this.
   if ($installerAccount -eq '') { $installerAccount = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name }
   if ($installerAccount -eq '') { throw 'the account running this script has no name to grant anything to: USERNAME is empty and Windows did not answer with one' }
-  # The root: administrators and the system, inheriting down. **Not the installing user's name** (#741 follow-up), and the difference is a design one
-  # rather than a retry one: a clinic's machine is serviced by whoever is there that day, so a set naming `Administrator` (or `dr.ahmed`) is a set that
-  # names a local account which may be gone next month - and a name that is later re-created for a different person would inherit full control of the
-  # clinic's data root. The comment that used to stand here justified the entry by a filtered token in which `BUILTIN\Administrators` is deny-only, and
-  # that is the state `assert-install-elevation.ps1` now refuses to start in: an elevated token has the group enabled, so `Administrators` is the whole
-  # of what the installer needs. Every writer below has its own set: the database service on `Database`, the API and worker on `Uploads` and `Logs`,
-  # the recovery service on `Recovery` and `Backups`, and the system on `Secrets`. A service that can write Secrets can rewrite its own keys.
+  # The root: administrators and the system, inheriting down. **This set names no user** (#741 follow-up), and the difference is a design one rather
+  # than a retry one: a clinic's machine is serviced by whoever is there that day, so a set naming `Administrator` (or `dr.ahmed`) names a local account
+  # which may be gone next month - and a name that is later re-created for a different person would inherit full control of the clinic's data root. The
+  # comment that used to stand here justified the entry by a filtered token in which `BUILTIN\Administrators` is deny-only, and that is the state
+  # `assert-install-elevation.ps1` now refuses to start in: an elevated token has the group enabled, so `Administrators` is the whole of what the
+  # installer needs. Every writer below has its own set: the database service on `Database`, the API and worker on `Uploads` and `Logs`, the recovery
+  # service on `Recovery` and `Backups`, and the system on `Secrets`. A service that can write Secrets can rewrite its own keys.
+  #
+  # What this line writes is that set, and what is claimed here is only that: the two entries above, written and read back. It does not claim the
+  # directory ends up holding nothing else, and it must not be read as one - the read-back checks the grants it names and that inheritance is off, and
+  # it is deliberately not given `-Only`, which would fail the install over any other entry. The folder's owner is whoever created it; nothing in this
+  # installer sets an owner. Whether a third entry survives on a protected DACL is being measured, not assumed (#1019): a lane case now reads the
+  # explicit entries on a directory the same call was made against, and on the data root after step 1.
   Set-DirectoryAcl -Path $DataRoot -Grant @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'))
   # The database: the account the PostgreSQL service runs as, and nobody who does not need it. Written as a variable rather than an `if` inside
   # the array, because parenthesised `if` is not PowerShell 5.1 - and 5.1 is what a clinic's machine has.

@@ -84,6 +84,24 @@ function Invoke-Stack {
   return [pscustomobject]@{ Code = $LASTEXITCODE; Said = $output }
 }
 
+# 0 - the same icacls call `Set-DirectoryAcl` makes, on a directory nothing else has touched. This is the control for the question the first run raised: the
+# data root's set comes back with a third entry for the account that ran the install, and step 1 writes the root in exactly one place with two principals.
+# If the third entry appears here too, it is `icacls` or Windows on a protected DACL and no line of the installer writes it; if it does not, something in
+# step 1 after that write is responsible and the hunt is there.
+$probe = Join-Path ([System.IO.Path]::GetTempPath()) ('acl-probe-' + [guid]::NewGuid().ToString('n'))
+$null = New-Item -ItemType Directory -Path $probe -Force
+try {
+  $probeAcl = & icacls.exe $probe /inheritance:r '/grant:r' '*S-1-5-32-544:(OI)(CI)F' '/grant' '*S-1-5-18:(OI)(CI)F' 2>&1
+  Say '  the same call on a directory of its own:'
+  Show-RootAces -Path $probe
+  $probeExplicit = @((Get-RootAces -Path $probe) | Where-Object { -not $_.Inherited } | ForEach-Object { $_.Sid })
+  Check 'the two principals the set names are there' (($probeExplicit -contains $ADMINS) -and ($probeExplicit -contains $SYSTEM)) ($probeExplicit -join ', ')
+  Check 'and nothing else is written by that call' ($probeExplicit.Count -eq 2) ('explicit: ' + ($probeExplicit -join ', ') + ' | icacls said: ' + ((@($probeAcl) -join ' ') -replace '\s+', ' '))
+}
+finally {
+  try { Remove-Item -LiteralPath $probe -Recurse -Force } catch { Say ('  note  the probe folder stayed behind: ' + $_.Exception.Message) }
+}
+
 $scratch = Join-Path ([System.IO.Path]::GetTempPath()) ('retry-' + [guid]::NewGuid().ToString('n'))
 $installRoot = Join-Path $scratch 'Program Files\KelanCare'
 $dataRoot = Join-Path $scratch 'ProgramData\Kelancare'
