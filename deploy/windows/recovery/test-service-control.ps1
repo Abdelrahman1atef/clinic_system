@@ -85,8 +85,13 @@ try {
   # right back whatever happens, so a failure here cannot leave the machine worse than it found it.
   $real = 'clinic-gateway'
   if ($null -ne (Get-Service -Name $real -ErrorAction SilentlyContinue)) {
+    # The descriptor as it was, kept before anything is changed. The `finally` puts *this string* back rather than calling `Grant-ServiceControl`:
+    # the function is one of the things this file exists to catch, and a `finally` that calls a function which may be the broken thing is not a
+    # guarantee - if the grant's own read-back disagreed, the exception would leave the `finally` with the ACE still removed and every restore on the
+    # machine refusing.
+    $before = Get-ServiceSddl $real
     try {
-      $null = & sc.exe sdset $real ([regex]::Replace((Get-ServiceSddl $real), '\(A;;[A-Z]*;;;' + [regex]::Escape($sid) + '\)', '')) 2>&1
+      $null = & sc.exe sdset $real ([regex]::Replace($before, '\(A;;[A-Z]*;;;' + [regex]::Escape($sid) + '\)', '')) 2>&1
       if ($LASTEXITCODE -ne 0) { Bad ('the right could not be taken away from ' + $real + ' for this case (sc sdset exited ' + $LASTEXITCODE + ')') }
       else {
         $removed = Get-ServiceControlMask -Name $real -Account $Account
@@ -99,7 +104,11 @@ try {
       }
     }
     finally {
-      $null = Grant-ServiceControl -Services @($real) -Account $Account
+      $null = & sc.exe sdset $real $before 2>&1
+      if ($LASTEXITCODE -ne 0) {
+        # Last resort: say exactly what it was and the one command that puts it back, because a machine left like this refuses every restore.
+        Bad ('the descriptor of ' + $real + ' could not be put back automatically. It was: ' + $before + ' - restore it with: sc.exe sdset ' + $real + ' ' + $before)
+      }
     }
     $restored = Get-ServiceControlMask -Name $real -Account $Account
     if ($restored -ne $expected) {
