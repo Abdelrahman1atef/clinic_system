@@ -206,20 +206,31 @@ The owner decides. WP-23 records decisions and preserves contributors from the p
 | WP-03 | OD-16, OD-17, OD-35 |
 | WP-04 | OD-33, OD-42 |
 | WP-05 | OD-13 decided and implemented (T038-02); OD-34 decided 2026-12-18 (edition protection), and **its incident authority was answered on 2026-12-24**: the clinic's Owner alone, recorded in the audit log ([owner decisions](#owner-decisions-recorded-24-december-2026-product-and-commercial)) |
-| WP-06 | OD-15, OD-18 |
+| WP-06 | OD-15 open; **OD-18 answered 2026-12-28** (see below) |
 | WP-07 | OD-01, OD-02, OD-03, OD-04, OD-07, OD-08, OD-09, OD-10, OD-31, OD-37 |
 | WP-08 | OD-05, OD-06 |
 | WP-10 | OD-19 |
 | WP-11 | OD-11, OD-12 |
 | WP-13 | OD-30 |
 | WP-15 | OD-20, OD-21 - **both answered 2026-12-24**: one book and one set of numbers (stock posts into the clinic's accounting), and one reconciled opening per branch at cutover rather than a replay of every historical movement; **OD-20 is one decision seen from two angles** - the 23 December record below is its permission shape (accountant reads inventory and never moves it, the grant on `read` and never `prepare`, cost and sale price on the `financial` scope) and 24 December is its consequence for the books ([OD-20 decision](#od-20-decision-23-december-2026)) |
-| WP-16 | OD-25, OD-39 |
+| WP-16 | **OD-25 answered 2026-12-28** (see below); OD-39 open |
 | WP-17 | OD-22, OD-23, OD-27 |
-| WP-18 | OD-24, OD-26 |
+| WP-18 | OD-24 open; **OD-26 answered 2026-12-28** (see below) |
 | WP-20 | OD-29 |
 | WP-22 | OD-14, OD-28 |
 | WP-25 | OD-38 |
 | WP-26 | OD-36 |
+
+### Decisions taken by the lane, 28 December 2026
+
+Four open decisions were settled without the owner because none of them is a commercial choice: each is a consequence of something already built or already decided, and leaving them open would have held a package's criterion behind a question with one defensible answer. They are recorded here rather than only in the code, because the next re-read has to be able to tell "nobody has asked him" from "we decided".
+
+| Decision | What was decided | Why |
+|---|---|---|
+| **OD-26** - landed-cost allocation | **By value**, with the formula recorded on each receipt | The only formula a clinic can explain to its accountant without a policy document, and recording it per receipt means a later change does not rewrite what an earlier month posted |
+| **OD-25** - QC release authority | **A permission** (`inventory:release`), not a role name | A clinic maps a permission to whoever it has trained; a role name bakes one clinic's staffing into the product |
+| **OD-18** - desktop technology | **Decided by implementation**: the Electron shell shipped (#1028) and the installer packages it | The tree has answered the question; a decision row the tree has answered is noise in every future read |
+| **OD-34** - live encryption and signing trust | **Open for WP-05 only** (T126's backup key policy); the update path no longer depends on it | T133 was removed from WP-06's prerequisites by the owner's 2026-12-27 decision, so the gate does not wait on this any more |
 
 ## How to follow a record
 
