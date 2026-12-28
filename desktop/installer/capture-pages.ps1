@@ -260,11 +260,19 @@ function Test-DeleteWordBox {
   $readOnly = (($style -band $ES_READONLY) -ne 0)
   $disabledStyle = (($style -band $WS_DISABLED) -ne 0)
   Write-Host ('the word box: enabled=' + $enabled + ' style=0x' + $style.ToString('x8') + ' WS_DISABLED=' + $disabledStyle + ' ES_READONLY=' + $readOnly)
+  # `SendMessage` and not `PostMessage`: posted, the six characters came back as an empty box on the lane (run 52285904894 - the control was
+  # enabled, the style had neither bit, and the read-back was `[]`), because a posted message is delivered by the target's own message loop and this
+  # one is a dialog in another process. Sent, the keystroke reaches the control's window procedure in the caller's own call, and the return value says
+  # whether it arrived. `WM_KEYDOWN` first, because that is the pair a keyboard produces and an edit control is free to ignore a bare `WM_CHAR`.
+  $WM_KEYDOWN = 0x0100
+  $sent = @()
   foreach ($character in 'DELETE'.ToCharArray()) {
-    [Native]::PostMessage($box, $WM_CHAR, [IntPtr][int]$character, [IntPtr]::Zero) | Out-Null
-    Start-Sleep -Milliseconds 60
+    [Native]::SendMessage($box, $WM_KEYDOWN, [IntPtr][int]$character, [IntPtr]::Zero) | Out-Null
+    $sent += [int64][Native]::SendMessage($box, $WM_CHAR, [IntPtr][int]$character, [IntPtr]::Zero)
+    Start-Sleep -Milliseconds 40
   }
-  Start-Sleep -Milliseconds 400
+  Write-Host ('the box answered the six keystrokes with: ' + ($sent -join ','))
+  Start-Sleep -Milliseconds 300
   $typed = [Native]::TextOf($box)
   Write-Host ('typed into the box, and it now reads: [' + $typed + ']')
   $shot = Join-Path $Out ($Prefix + '-uninstall-typed.png')
