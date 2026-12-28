@@ -476,6 +476,43 @@ if ($access.Code -ne 0) {
   Fail 2 'every service, as the account it runs as, to reach what the product needs' ('the probe exited ' + $access.Code) 'Its rows are above, and each names the service, the account, the directory and the right. This is the moment the recovery install has just written those ACLs.'
 }
 
+# 079 (#1034): the one permission in this file that is not a file or a folder ACL, and the one the restore cannot run without. The restore runs inside
+# this service, as `NT SERVICE\clinic-recovery`, and stops the clinic's three services before it renames the database and starts them again afterwards.
+# A virtual service account holds no such right by default - the default service DACL grants NT AUTHORITY\SERVICE query status and nothing else - so the
+# first Windows run of the restore proof met exactly that split: the query answered and `sc stop` was refused at OpenService with "Access is denied",
+# and every restore on a real installation refused with `writers-running`. `assert-service-access.ps1` above cannot see this: it reads file and folder
+# ACLs, and this is a service object's own descriptor. So it is read back here, from the service, and the rights are compared exactly rather than
+# "an ACE exists" - a grant that widens to SERVICE_ALL_ACCESS must not pass a proof written for three rights.
+. (Join-Path $PSScriptRoot 'service-control.ps1')
+# The account is read from the installed service rather than assumed: the grant this reads is for whatever account the service really runs as, and a
+# proof that guesses the account is not evidence about the one the machine uses.
+$recoveryAccount = 'NT SERVICE\clinic-recovery'
+try {
+  $installedRecovery = Get-CimInstance -ClassName Win32_Service -Filter "Name='clinic-recovery'" -ErrorAction Stop
+  if ($null -ne $installedRecovery -and [string]$installedRecovery.StartName -ne '') { $recoveryAccount = [string]$installedRecovery.StartName }
+}
+catch { Fail 2 'the account clinic-recovery is installed to run as' ($_.Exception.Message) 'The right below is read for that account; a service that cannot say which account it uses cannot be checked for it.' }
+$writers = @('clinic-gateway', 'clinic-api', 'clinic-worker')
+foreach ($writer in $writers) {
+  $mask = -1
+  try { $mask = Get-ServiceControlMask -Name $writer -Account $recoveryAccount }
+  catch { Fail 2 ('the security descriptor of ' + $writer + ' to be readable') ($_.Exception.Message) 'sc sdshow needs an administrator. A descriptor this proof cannot read is not evidence that the right is there.' }
+  # The expectation is a literal, not the grant's constant: a check that takes its expected value from the thing it checks agrees with a wrong value.
+  # SERVICE_QUERY_STATUS 0x0004 | SERVICE_START 0x0010 | SERVICE_STOP 0x0020 = 0x34.
+  if ($mask -ne 0x34) {
+    Fail 2 ($recoveryAccount + ' to be able to query, stop and start ' + $writer) ('the descriptor grants ' + (Format-ServiceRights $mask)) 'The restore stops these three services and starts them again; without stop and start on this object every restore refuses with writers-running and the clinic cannot be restored at all. native-stack.ps1 grants it with sc sdset; a service reinstalled since has the default descriptor again.'
+  }
+}
+Say ('    ' + $recoveryAccount + ' can query, stop and start ' + ($writers -join ', ') + ' (LCRPWP)')
+
+# 079 (#1034): and the row has to be shown to be able to fail. A probe service is created, granted FullControl, and the same read has to refuse it;
+# then the three rights are applied and the same read has to accept it. Without the first half the row above is a check that has only ever seen the
+# good state, which is not evidence that it would notice the bad one.
+$fenceCase = Invoke-Native -Exe 'powershell.exe' -ArgList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'test-service-control.ps1'), '-Account', $recoveryAccount)
+if ($fenceCase.Code -ne 0) {
+  Fail 2 'the grant row to refuse a FullControl service and accept the three rights' ('the probe exited ' + $fenceCase.Code) 'Its rows are above: the first grants the probe service FullControl and requires the read to refuse it, the second applies the three rights and requires the read to accept it.'
+}
+
 # 3 - a clinic, and a real backup of it
 # The service's own backup, asked for the way the product asks for one: a `backup_now` request in the queue the API writes to. The service claims it, runs
 # the tick as itself - not as the runner, which is what every other backup in this file does - and answers with the attempt it ran. Everything asserted
@@ -818,6 +855,7 @@ $restoreRequest = Publish-RecoveryRequest -Operation 'restore' -Value $artifact 
 $restoresDir = Join-Path $recoveryDir 'restores'
 $restoreDeadline = (Get-Date).AddMinutes(15)
 $restoreRecord = $null
+$restoreFile = ''
 while ((Get-Date) -lt $restoreDeadline) {
   Start-Sleep -Seconds 5
   if (-not (Test-Path -LiteralPath $restoresDir)) { continue }
@@ -830,7 +868,7 @@ while ((Get-Date) -lt $restoreDeadline) {
     $candidate = $null
     try { $candidate = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json }
     catch { Say ('    ' + $file.FullName + ' is there but not readable yet: ' + $_.Exception.Message); continue }
-    if ($null -ne $candidate -and $candidate.request_id -eq $restoreRequest) { $restoreRecord = $candidate; break }
+    if ($null -ne $candidate -and $candidate.request_id -eq $restoreRequest) { $restoreRecord = $candidate; $restoreFile = $file.FullName; break }
   }
   if ($null -ne $restoreRecord) { break }
 }
@@ -906,7 +944,44 @@ if (-not $healthy) {
   if ($lastHealthBody -ne '') { $said = $said + ' and it said: ' + $lastHealthBody }
   Fail 7 ('the clinic to answer on ' + $healthUrl + ' after the restore') ('no 200 within three minutes; last refusal: ' + $said) 'The restore activates the installation, so a clinic that does not answer is a restore that left it unusable. Read the API log and Recovery\restores for the record.'
 }
+$readyAt = (Get-Date).ToUniversalTime()
 Say ('    the clinic answers on ' + $healthUrl + ' on the restored database')
+
+# 079 (#1034): the fence's cost, measured on this machine rather than estimated. The restore record carries the two timestamps of the fence itself, and
+# the answer above is the first moment the clinic could serve again - which is the number an operator cares about, and the one the PR quotes. Both are
+# printed so the run carries them; a run that fences without recording it cannot measure its own downtime, so the absence of the steps is a failure.
+# The record is written twice: `finish()` files it the moment the restore completes, and the `finally` adds `writers-started` once the services are
+# running again and re-files it. The proof can read the file inside that window - it did, on the first run of this row, and failed a restore that had
+# fenced correctly - so it waits for the second write rather than calling a restore that is still finishing one that never fenced.
+$finalRecord = $restoreRecord
+$recordDeadline = (Get-Date).AddSeconds(60)
+while ((Get-Date) -lt $recordDeadline) {
+  if ($restoreFile -ne '') {
+    try { $finalRecord = Get-Content -LiteralPath $restoreFile -Raw | ConvertFrom-Json }
+    catch {
+      # Said rather than swallowed: a record this loop cannot read is why the steps below may be missing, and the sentence has to name that instead of
+      # leaving a reader to guess whether the fence did not run or the file could not be opened.
+      Say ('    the restore record could not be read while waiting for writers-started: ' + $_.Exception.Message + ' - judging the steps from the copy read earlier')
+      $finalRecord = $restoreRecord
+    }
+  }
+  if (@(@($finalRecord.steps) | Where-Object { $_.name -eq 'writers-started' }).Count -gt 0) { break }
+  Start-Sleep -Seconds 2
+}
+$stoppedStep = @(@($finalRecord.steps) | Where-Object { $_.name -eq 'writers-stopped' } | Select-Object -First 1)
+$startedStep = @(@($finalRecord.steps) | Where-Object { $_.name -eq 'writers-started' } | Select-Object -First 1)
+# An empty array is not `$null`: `@(... | Select-Object -First 1)` gives one when nothing matched, so the guard has to ask the count. Without this a
+# never-fenced restore died on a conversion error instead of the sentence naming the steps it did see.
+if ($stoppedStep.Count -eq 0 -or $startedStep.Count -eq 0) {
+  Fail 7 'the restore record to say when the clinic was stopped and started again' ('its steps are: ' + ((@($finalRecord.steps) | ForEach-Object { [string]$_.name }) -join ', ')) 'The fence is what keeps the API from holding a pool across the rename. A restore that ran without those two steps either did not fence or did not record it, and either way the downtime cannot be measured.'
+}
+$fenceSeconds = ([datetime]$startedStep.at - [datetime]$stoppedStep.at).TotalSeconds
+$outageSeconds = ($readyAt - [datetime]$stoppedStep.at).TotalSeconds
+# What is measured, and what is not, said in the line itself: the fence's own length is `writers-stopped` to `writers-started`, and the start verifies
+# every service RUNNING before it records that step - so all three services are up at the fence number. The API's own health answer is the second
+# number. The gateway's HTTP answer after activation is **not** measured here; nothing in this proof requests `https://clinic.local` after the restore,
+# and claiming otherwise would be the kind of line this file exists to avoid.
+Say ('  measured: the fence itself was ' + [math]::Round($fenceSeconds, 1) + 's (writers-stopped to writers-started, and the start verifies all three services RUNNING), and the API answered health again ' + [math]::Round($outageSeconds, 1) + 's after the stop; the gateway''s own HTTP answer after activation is not measured here')
 
 # And the app can use the folder it was given. The deciding row is the readiness answer itself: its storage condition is `LocalFileStorage.ready()`, the
 # API's own create-and-check against `UPLOAD_DIR` running as the API - which is why it went red this morning with `failing:["storage"]` and a green here is

@@ -84,6 +84,8 @@ $SYSTEM = '*S-1-5-18'
 # it named only this service - so installing the recovery service took `clinic-api` and `clinic-worker` off `Uploads` entirely, and the clinic could
 # not upload a photo until somebody read the ACL. One definition, in the directory both scripts share.
 . (Join-Path $PSScriptRoot '..\native\instance-acl.ps1')
+# 079 (#1034): the one grant in this installer that is not a file or a folder - the service object's own descriptor.
+. (Join-Path $PSScriptRoot 'service-control.ps1')
 
 function Say {
   param([string]$Text)
@@ -479,9 +481,12 @@ try {
   if (@($ApiAccounts).Count -gt 0) {
     $apiRead = @()
     $apiWrite = @()
-    foreach ($account in $ApiAccounts) {
-      $apiRead += ($account + ':(OI)(CI)R')
-      $apiWrite += ($account + ':(OI)(CI)M')
+    # `$apiAccount`, not `$account`: the outer `$account` is the account the recovery service logs on as, and this loop used to overwrite it - so the
+    # marker written further down recorded `NT SERVICE\clinic-worker` as the service's own account, and the fence check below asked whether the worker
+    # may stop the gateway. A loop variable that shadows the thing the rest of the step is about.
+    foreach ($apiAccount in $ApiAccounts) {
+      $apiRead += ($apiAccount + ':(OI)(CI)R')
+      $apiWrite += ($apiAccount + ':(OI)(CI)M')
     }
     Add-DirectoryAcl -Path $publishedDir -Grant $apiRead
     Add-DirectoryAcl -Path $requestsDir -Grant $apiWrite
@@ -522,6 +527,28 @@ if (Test-Path -LiteralPath $uploadsDir) { $readOnly += 'Uploads' }
 Say ('    read only, for the account that runs the service: ' + ($readOnly -join ', '))
 Say ('    ' + $publishedDir + ': read for ' + ($ApiAccounts -join ', ') + ' - the status document and the backup heartbeat, and nothing else under Recovery')
 Say ('    ' + $requestsDir + ': write for ' + ($ApiAccounts -join ', ') + ' - the request queue, which holds requests and nothing else')
+
+# 079 (#1034): the right the restore's fence depends on, verified here and **granted by `native-stack.ps1`**, which is the step that creates the service
+# objects it lives on and the one re-run by `-ServicesOnly` when they are reinstalled. A service object's descriptor is not a file ACL, so nothing above
+# can see it; this is the read-back, and it fails rather than warning, because an installation without it refuses every restore with `writers-running`
+# and tells the operator to stop a service by hand.
+# The expectation is a literal here, not the grant's own constant: a check that takes its expected value from the thing it checks agrees with a wrong
+# value. SERVICE_QUERY_STATUS 0x0004 | SERVICE_START 0x0010 | SERVICE_STOP 0x0020 = 0x34.
+$fenceExpected = 0x34
+try {
+  $fence = @()
+  foreach ($name in @('clinic-gateway', 'clinic-api', 'clinic-worker')) {
+    $mask = Get-ServiceControlMask -Name $name -Account $account
+    if ($mask -ne $fenceExpected) {
+      throw ('the descriptor of ' + $name + ' grants ' + (Format-ServiceRights $mask) + ' to ' + $account + ', and the restore needs query status, start and stop')
+    }
+    $fence += ($name + ' ' + (Format-ServiceRights $mask))
+  }
+  Say ('    ' + $account + ' may query, stop and start: ' + ($fence -join '; '))
+}
+catch {
+  Fail 4 'the recovery account to be able to query, stop and start the clinic''s services' ($_.Exception.Message) 'native-stack.ps1 grants this when it registers the three services, and re-grants it on -ServicesOnly. A machine installed before this right existed, or repaired in a way that recreated the services, has the default descriptor - run native-stack.ps1 -ServicesOnly, or grant it with deploy\windows\recovery\service-control.ps1.'
+}
 
 # T092: the marker the API reads to tell "there is no backup service on this machine" from "there is one and it has not published anything yet". Written
 # here, by the only thing that knows the service was registered, and written before the start so a service that never comes up is still "installed".

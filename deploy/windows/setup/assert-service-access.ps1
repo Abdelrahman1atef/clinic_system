@@ -740,6 +740,33 @@ if ($ProbeDocumentsSwap) {
   }
 }
 
+# 079 (#1034): the one right in this file that is not a file or a folder. The restore runs inside the recovery service and stops the clinic's three
+# services before it renames the database and starts them again - and that right lives on the **service object's own security descriptor**, which no
+# `icacls` row above can see. The first Windows run of the restore proof found it missing the hard way: `sc query` answered and `sc stop` was refused at
+# OpenService with "Access is denied", so every restore refused with writers-running. It is asked here because this script is what an operator runs after
+# an install and after `-ServicesOnly`, and `-ServicesOnly` reinstalls the services - a fresh object carries the default descriptor, which silently
+# removes the grant.
+. (Join-Path $PSScriptRoot '..\recovery\service-control.ps1')
+foreach ($recovery in $RecoveryServiceNames) {
+  $fenceAccount = 'NT SERVICE\' + $recovery
+  foreach ($name in (@($ApiServiceNames) + @($GatewayServiceNames))) {
+    $fenceMask = -1
+    try { $fenceMask = Get-ServiceControlMask -Name $name -Account $fenceAccount }
+    catch {
+      Bad ($fenceAccount + ' to have the right to stop and start ' + $name + ' could not be checked: the descriptor could not be read (' + $_.Exception.Message + ')')
+      continue
+    }
+    # 0x34 is the expectation, written here rather than read from the grant's constant: a check that takes its expected value from the thing it
+    # checks agrees with a wrong value. SERVICE_QUERY_STATUS 0x0004 | SERVICE_START 0x0010 | SERVICE_STOP 0x0020.
+    if ($fenceMask -eq 0x34) {
+      Say ('  ok ' + $fenceAccount + ' may query, stop and start ' + $name + ' - by the service object''s own security descriptor (' + (Format-ServiceRights $fenceMask) + ')')
+    }
+    else {
+      Bad ($fenceAccount + ' may not stop and start ' + $name + ' - its descriptor grants ' + (Format-ServiceRights $fenceMask) + ', and every restore will refuse with writers-running. native-stack.ps1 grants it; run it again, with -ServicesOnly if the services were reinstalled')
+    }
+  }
+}
+
 Say ''
 if ($script:failures -gt 0) {
   Say ('the services cannot reach what they need: ' + $script:failures + ' finding(s)')

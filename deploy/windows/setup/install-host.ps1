@@ -151,6 +151,7 @@ $required = @(
   @{ Path = 'bin\age-keygen.exe'; What = 'the backup key generator' },
   @{ Path = 'bin\rclone.exe'; What = 'the tool the backup writes through' },
   @{ Path = 'deploy\windows\recovery\install-recovery-service.ps1'; What = 'the backup service installer' },
+  @{ Path = 'deploy\windows\recovery\service-control.ps1'; What = 'the grant that lets the restore stop and start the clinic' },
   @{ Path = 'deploy\backup\backup.sh'; What = 'the backup the service runs' },
   @{ Path = 'deploy\windows\setup\create-backup-key.ps1'; What = 'the key step' },
   @{ Path = 'server\dist\server.js'; What = 'the built API' },

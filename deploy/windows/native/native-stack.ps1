@@ -141,6 +141,8 @@ $ErrorActionPreference = 'Stop'
 # 079 (#741 follow-up): the refusal to install without an administrator's token, one definition shared with `install-host.ps1`. The setup already
 # refuses in `customInit`; these two entry points are the ones a person or a lane reaches without it, and both began step 1 before this existed.
 . (Join-Path $PSScriptRoot 'assert-install-elevation.ps1')
+# 079 (#1034): the grant the restore's fence needs lives on the service objects, so it is written by the step that creates them.
+. (Join-Path $PSScriptRoot '..\recovery\service-control.ps1')
 if ($PostgresZipSha256 -eq '') { $PostgresZipSha256 = Get-PostgresZipPin }
 $script:Total = 9
 $script:Step = 1
@@ -519,6 +521,17 @@ if ($ServicesOnly) {
   }
   Say ''
   Say ('repaired: ' + $DataRoot + '\{Uploads,Uploads\images,Logs,Configuration} for ' + (@($repaired.ApiAccounts) -join ', '))
+  # 079 (#1034): and the fence's right, which this path used to leave behind. `-ServicesOnly` is the documented repair, and the right the restore needs
+  # lives on the service objects, not on a directory - so a repair that only walked the directories left a machine whose every restore refused with
+  # writers-running while the installer's own error text told the operator to run exactly this. Both instructions were true about the directories and
+  # silent about the service objects, which is the same shape as the defect this PR exists for.
+  try {
+    $repairedFence = Grant-ServiceControl -Services @($GatewayServiceName, $ApiServiceName, $WorkerServiceName) -Account 'NT SERVICE\clinic-recovery'
+    Say ('repaired: ' + (($repairedFence | ForEach-Object { $_.Service + ' ' + $_.Rights }) -join ', ') + ' for NT SERVICE\clinic-recovery')
+  }
+  catch {
+    Fail 8 'the recovery account to be able to query, stop and start the clinic''s services' ($_.Exception.Message) 'The restore stops these three while it replaces the database. sc sdset needs an administrator.'
+  }
   Say '    the services were not restarted and nothing was re-created: run this, then ask the clinic for the upload that failed'
   exit 0
 }
@@ -1488,6 +1501,21 @@ if (-not [string]::Equals($gatewayRunning, $gatewayAccount, [System.StringCompar
   Fail 9 ('the ' + $GatewayServiceName + ' service to run as ' + $gatewayAccount) ('it is running as ' + $gatewayRunning) 'The account is set on the service and the process is running as another: every ACL written for the virtual account names an account nothing runs as.'
 }
 Say ('    ' + $GatewayServiceName + ' is running as ' + $gatewayRunning + ', and the SCM holds ' + $gatewayAccount)
+
+# 079 (#1034): the right the restore's fence depends on, granted here because this is the step that creates the objects it lives on. The restore runs
+# inside `clinic-recovery` and stops these three before it renames the database and starts them again; a virtual service account holds no such right by
+# default, and the first Windows run of the restore proof met exactly that - `sc query` answered and `sc stop` was refused with "Access is denied".
+#
+# Here and not in the recovery installer, for two reasons. It is re-granted on every run, and `-ServicesOnly` uninstalls and reinstalls these two
+# services: a fresh service object carries the default descriptor, so a grant written only at recovery-install time is silently removed by the
+# documented repair. And the account is a service SID derived from its name, so the recovery service does not have to exist yet for it to be named.
+try {
+  $fence = Grant-ServiceControl -Services @($GatewayServiceName, $ApiServiceName, $WorkerServiceName) -Account 'NT SERVICE\clinic-recovery'
+  foreach ($row in $fence) { Say ('    ' + $row.Service + ': ' + $row.Rights + ' for NT SERVICE\clinic-recovery (' + $row.Sid + ')') }
+}
+catch {
+  Fail 9 'the recovery account to be able to query, stop and start the clinic''s services' ($_.Exception.Message) 'The restore stops these three while it replaces the database and starts them again afterwards. Without this right every restore refuses with writers-running and the clinic cannot be restored at all. sc sdset needs an administrator.'
+}
 
 # The trust step, run here because this is the elevated moment the decision names - and the same script the installer carries, not a second copy of
 # it: the template is generated with this address and run. A failure here never fails the install: a clinic with the product and no certificate can

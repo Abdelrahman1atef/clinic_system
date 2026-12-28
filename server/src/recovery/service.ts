@@ -29,6 +29,7 @@ import { runRehearsal, rehearsalDue } from './rehearsal';
 import { answerBackupNow, answerRestore, applyDestinationRequest } from './apply';
 import { buildBackupIndex, backupIndexPath, writeBackupIndex } from './backup-index';
 import { listRecords, readJournal, resolveInterrupted, restoreInProgress, restoreSql, runRestore, viewOf, type RestoreDeps } from './restore';
+import { windowsWriters } from './writers';
 import { claimedDir, claimRequest, countExpired, ensureRequestDirs, expireUnclaimed, latestResult, listPending, retireClaimed, writeResult, type PendingRequest } from './requests';
 import { runBackup } from './run';
 import { resolveSettings, settingsPath } from './settings';
@@ -437,6 +438,9 @@ export const runServiceLoop = async (deps: LoopDeps): Promise<void> => {
     config: configuration,
     env: process.env,
     spawn,
+    // #1034: the clinic's own processes are stopped for the length of a restore, because the pool they hold is what makes a rename land under
+    // a live connection. Off Windows there is no `sc.exe` and nothing to stop, and the field stays absent - the restore behaves as it did.
+    writers: process.platform === 'win32' ? windowsWriters({ spawn, env: process.env }) : undefined,
     sql: restoreSql({ config: configuration, env: process.env, spawn }),
     now: deps.now,
     log: deps.log,
