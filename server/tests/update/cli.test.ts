@@ -181,7 +181,8 @@ describe('the command (WP-06 slice 1, task 4)', () => {
   });
 
   it('refuses a command it does not know, with the usage on one line', () => {
-    const result = run(['apply']);
+    // `apply` is a command since slice 2, so this uses one that is not: rollback is slice 3 and is not built.
+    const result = run(['rollback']);
     expect(result.code).toBe(3);
     expect(result.out.startsWith('REFUSED  usage: kelancare-update verify')).toBe(true);
   });

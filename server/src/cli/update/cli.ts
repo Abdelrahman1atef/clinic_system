@@ -28,6 +28,8 @@ import { notReady, type Refusal } from './refusal';
 import { evaluateSignature, type SignatureState } from './signature';
 import { evaluateTrustEpoch, readTrust } from './trust';
 import { evaluateFreeSpace, evaluateSchema, evaluateVersion, PRODUCT_INSTALLED, readFreeBytes, readInstalledVersion } from './machine';
+import { applyPackage, JOURNAL_FILE, type ApplyPhase } from './apply';
+import { spawnSync } from 'child_process';
 
 export interface VerifyInputs {
   /** `...\Updates\<version>`: the package. */
@@ -101,7 +103,8 @@ export const verify = (inputs: VerifyInputs): Verdict => {
 };
 
 const USAGE =
-  'usage: kelancare-update verify --package <dir> [--installation <dir>] [--configuration <dir>] [--signature <file>] [--migrations <file>] [--free-bytes <n>]';
+  'usage: kelancare-update verify --package <dir> [--installation <dir>] [--configuration <dir>] [--signature <file>] [--migrations <file>] [--free-bytes <n>]\n'
+  + '       kelancare-update apply  --package <dir> --driver <script> [--journal <file>] [the same verify flags]';
 
 interface Flags {
   packageDir?: string;
@@ -110,6 +113,8 @@ interface Flags {
   signatureFile?: string;
   migrationsFile?: string;
   freeBytes?: number;
+  driver?: string;
+  journalFile?: string;
   error?: string;
 }
 
@@ -138,6 +143,12 @@ const parseFlags = (argv: readonly string[]): Flags => {
       case '--migrations':
         flags.migrationsFile = take();
         break;
+      case '--driver':
+        flags.driver = take();
+        break;
+      case '--journal':
+        flags.journalFile = take();
+        break;
       case '--free-bytes': {
         const raw = take();
         const parsed = Number(raw);
@@ -164,7 +175,7 @@ const readJson = <T>(file: string): { ok: true; value: T } | { ok: false; messag
 /** The command. One line on stdout, whatever the answer; the exit code is the answer a script reads. */
 export const main = (argv: readonly string[]): number => {
   const [command, ...rest] = argv;
-  if (command !== 'verify') {
+  if (command !== 'verify' && command !== 'apply') {
     process.stdout.write(`REFUSED  ${USAGE}\n`);
     return 3;
   }
@@ -218,7 +229,30 @@ export const main = (argv: readonly string[]): number => {
     freeBytes: flags.freeBytes,
   });
   process.stdout.write(`${verdict.line}\n`);
-  return verdict.code;
+  if (verdict.code !== 0 || command === 'verify') return verdict.code;
+
+  // Apply re-runs the gate rather than trusting an earlier verdict, and refuses before it writes anything when the package is not acceptable.
+  if (!flags.driver) {
+    process.stdout.write('STOPPED  the apply was not told which driver runs the platform steps, so nothing was touched\n');
+    return 5;
+  }
+  const journalFile = flags.journalFile ?? path.join(flags.packageDir, JOURNAL_FILE);
+  const outcome = applyPackage({
+    // The manifest was read and its signature verified by the gate above, so its version is the one that was proven, not one read again here.
+    packageVersion: (readManifest(flags.packageDir) as { ok: true; manifest: UpdateManifest }).manifest.version,
+    journalFile,
+    run: (phase: ApplyPhase) => {
+      // The platform does the step; this file decides the order and keeps the journal. A driver that cannot be started is a failed phase, not a crash.
+      const started = spawnSync(flags.driver as string, [phase, '--package', flags.packageDir as string], { stdio: 'inherit' });
+      if (started.error) {
+        process.stdout.write(`STOPPED  the driver could not start for ${phase}: ${started.error.message}\n`);
+        return 4;
+      }
+      return started.status ?? 4;
+    },
+  });
+  process.stdout.write(`${outcome.line}\n`);
+  return outcome.code;
 };
 
 if (require.main === module) {
