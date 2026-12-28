@@ -7,7 +7,8 @@
 
   What it does, in order:
    1. reads <address>/local-ca.crt from the clinic's own server, over a connection it cannot verify yet - the certificate being fetched is the
-      one that would make it verifiable. That is trust on first use, taken once, at the address compiled into this build;
+      one that would make it verifiable. That is trust on first use, taken once, at the address compiled into this build or at the one `-Address`
+      names;
    2. refuses anything that is not a certificate, before it touches the store;
    3. adds it to LocalMachine\Root (already elevated, so no prompt), reads it back out of the store, and only then writes a record with its
       thumbprint to %ProgramData%\KelanCare\trusted-root.json;
@@ -21,15 +22,30 @@
   certificate there. With no record it removes nothing and exits 3, even when the store happens to hold a certificate for the clinic's address -
   a machine whose root was installed by hand, or by an earlier product, is not this uninstaller's to change.
 
+  `-Address` is for the machine that was not built for this clinic. A workstation's setup is built once and installed on many machines, so the
+  address it must trust is not the one compiled into it: it is the host's, and the person installing the workstation is the only one who knows it.
+  The parameter overrides the compiled value for the fetch and for the record, and nothing else changes - the store step, the refusals and the exit
+  codes are the same either way. An address that is not an absolute https URL is refused as a configuration fault before any request is made, with
+  the same exit 1 a machine that could not read the certificate gives, because the installer already treats 1 as "the install continues and the app
+  offers the button" rather than as a failed install.
+
   Windows PowerShell 5.1 is what runs this: the certificate validation callback below is a compiled method, because a scriptblock callback throws
   on the TLS thread where 5.1 has no runspace and the handshake fails with a message about the connection rather than about trust, and the store
   is driven through the .NET certificate API rather than `certutil`, so a failure is an exception with a message rather than an exit code to
   interpret.
 #>
-param([switch]$Remove)
+param([switch]$Remove, [string]$Address = '')
 
 $ErrorActionPreference = 'Stop'
-$address = '@@CLINIC_ADDRESS@@'
+$compiledAddress = '@@CLINIC_ADDRESS@@'
+# T029 (079 WP-06): the address to trust. A host's setup trusts the address it was built for; a workstation's setup is built once and installed
+# where the host happens to be, so it is told. `-Remove` does not read this: it removes what the record says this product installed, whatever
+# address that was, and a record is the only thing that says so.
+$address = if ([string]::IsNullOrWhiteSpace($Address)) { $compiledAddress } else { $Address.Trim().TrimEnd('/') }
+if ($address -notmatch '^https://[^/\s]+') {
+  Write-Output ("the address to trust must be an absolute https URL, and '" + $address + "' is not: the certificate is read from <address>/local-ca.crt")
+  exit 1
+}
 $markerDirectory = Join-Path $env:ProgramData 'KelanCare'
 $markerFile = Join-Path $markerDirectory 'trusted-root.json'
 
