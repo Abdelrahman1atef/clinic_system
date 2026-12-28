@@ -977,22 +977,40 @@ function Get-UploadEvidence {
   $apiService = Get-CimInstance -ClassName Win32_Service -Filter "Name='clinic-api'" -ErrorAction SilentlyContinue
   if ($null -eq $apiService) { $account = 'clinic-api is not registered on this machine' }
   else { $account = [string]$apiService.StartName }
-  return ("`n--- icacls " + $Path + " ---`n" + $acl + "`n--- the account clinic-api logs on as ---`n" + $account)
+  # And the application's own words. A 500 from the upload carries `Internal Server Error` and a reference and nothing else, so the reason it could
+  # not write is only in its log - which is the same reason stage 3 reads the recovery service's log on a failed run rather than trusting the summary.
+  $logsDir = Join-Path $DataRoot 'Logs'
+  $apiLog = ''
+  foreach ($name in @('clinic-api.err.log', 'clinic-api.out.log')) {
+    $logFile = Join-Path $logsDir $name
+    if (Test-Path -LiteralPath $logFile) { $apiLog = $apiLog + "`n--- " + $logFile + " (last 25 lines) ---`n" + ((Get-Content -LiteralPath $logFile -Tail 25) -join "`n") }
+  }
+  if ($apiLog -eq '') { $apiLog = "`n(no API log under " + $logsDir + ")" }
+  return ("`n--- icacls " + $Path + " ---`n" + $acl + "`n--- the account clinic-api logs on as ---`n" + $account + $apiLog)
 }
 
-# The deny entries a directory carries for one account, by name or by SID - the two shapes `install-recovery-service.ps1` compares, because `Get-Acl`
-# hands back a SecurityIdentifier where `icacls` writes the name. A deny left on the clinic's documents folder is a clinic that cannot save a document,
-# so every caller fails on a non-empty answer rather than tidying it away.
+# The directories under the clinic's documents folder that carry a deny for one account, by name or by SID - the two shapes
+# `install-recovery-service.ps1` compares, because `Get-Acl` hands back a SecurityIdentifier where `icacls` writes the name. **Recursive**, and that
+# is the point: a deny written with `(OI)(CI)` lands on the children that already exist as well as on the directory, so removing it from the parent
+# leaves a folder that still refuses the application - which is exactly what run 52237407947 did, with the re-upload answering 500 after the parent
+# read clean. A deny left anywhere under here is a clinic that cannot save a document, so every caller fails on a non-empty answer rather than
+# tidying it away.
 function Get-DenyEntriesFor {
   param([string]$Path, [string]$Account, [int]$Step)
   $sid = ''
   try { $sid = (New-Object System.Security.Principal.NTAccount($Account)).Translate([System.Security.Principal.SecurityIdentifier]).Value }
   catch { Fail $Step ($Account + ' to be an account this machine can resolve') $_.Exception.Message 'The deny this stage writes names that account, so the check that it is gone cannot be asked without resolving it - and a check that cannot be asked is not a pass.' }
-  $acl = Get-Acl -LiteralPath $Path
-  return @($acl.Access | Where-Object {
-    if ($_.AccessControlType -ne 'Deny') { return $false }
-    ($_.IdentityReference.Value -eq $Account) -or ($_.IdentityReference.Value -eq $sid)
-  })
+  $directories = @($Path)
+  try { $directories = @($Path) + @(Get-ChildItem -LiteralPath $Path -Recurse -Directory -ErrorAction Stop | Select-Object -ExpandProperty FullName) }
+  catch { Fail $Step ('every directory under ' + $Path + ' to be readable for the deny check') ($_.Exception.Message) 'A scan that cannot read part of the tree is not evidence that no deny is left in it.' }
+  $found = @()
+  foreach ($directory in $directories) {
+    foreach ($entry in @((Get-Acl -LiteralPath $directory).Access)) {
+      if ($entry.AccessControlType -ne 'Deny') { continue }
+      if (($entry.IdentityReference.Value -eq $Account) -or ($entry.IdentityReference.Value -eq $sid)) { $found = @($found) + @($directory) }
+    }
+  }
+  return $found
 }
 
 $signIn = Invoke-ApiJson -Client $apiClient -Method 'POST' -Path 'auth/login' -Body @{ email = $ownerEmail; password = $ownerPassword }
@@ -1137,15 +1155,17 @@ Say ('    with the write denied the clinic answered ' + $refused.Status + ': ' +
 if ($refused.Status -eq 201) {
   Fail 7 ('the upload to be refused while ' + $apiAccount + ' cannot write the folder') ('201 Created: ' + $refused.Body) ('The deny is on ' + $uploadsRoot + ' and the clinic saved a document anyway, which means it is not writing where this row looks - the defect in its other form: a document stored somewhere no backup takes.' + (Get-UploadEvidence -Path $uploadsRoot))
 }
-$givenBack = Invoke-Native -Exe 'icacls.exe' -ArgList @($uploadsRoot, '/remove:d', $apiAccount)
+$givenBack = Invoke-Native -Exe 'icacls.exe' -ArgList @($uploadsRoot, '/remove:d', $apiAccount, '/T', '/C')
 if ($givenBack.Code -ne 0) {
-  Fail 7 ('the deny to be removed from ' + $uploadsRoot) ('icacls exit ' + $givenBack.Code + ': ' + $givenBack.Output) ('Every later run of this proof writes there as the clinic. Remove it by hand: icacls "' + $uploadsRoot + '" /remove:d "' + $apiAccount + '".' + (Get-UploadEvidence -Path $uploadsRoot))
+  Fail 7 ('the deny to be removed from ' + $uploadsRoot) ('icacls exit ' + $givenBack.Code + ': ' + $givenBack.Output) ('Every later run of this proof writes there as the clinic. Remove it by hand: icacls "' + $uploadsRoot + '" /remove:d "' + $apiAccount + '" /T /C.' + (Get-UploadEvidence -Path $uploadsRoot))
 }
+# `/T` because a deny written with `(OI)(CI)` lands on the children that already existed too. Run 52237407947 is why: the parent read clean and the
+# next upload still answered 500, because `Uploads\<organisation>\<patient>\<year>` was still refusing the account.
 $leftBehind = @(Get-DenyEntriesFor -Path $uploadsRoot -Account $apiAccount -Step 7)
 if ($leftBehind.Count -ne 0) {
-  Fail 7 ('no deny to be left on ' + $uploadsRoot) ([string]$leftBehind.Count + ' deny entries still name ' + $apiAccount) ('`icacls` exited 0 and the deny is still there. Remove it by hand: icacls "' + $uploadsRoot + '" /remove:d "' + $apiAccount + '".' + (Get-UploadEvidence -Path $uploadsRoot))
+  Fail 7 ('no deny to be left anywhere under ' + $uploadsRoot) ([string]$leftBehind.Count + ' director(ies) still deny ' + $apiAccount + ': ' + ($leftBehind -join ', ')) ('The removal above said nothing went wrong and a deny is still there. Remove it by hand: icacls "' + $uploadsRoot + '" /remove:d "' + $apiAccount + '" /T /C.' + (Get-UploadEvidence -Path $uploadsRoot))
 }
-Say ('    the deny is gone: ' + $uploadsRoot + ' carries no deny for ' + $apiAccount)
+Say ('    the deny is gone, from ' + $uploadsRoot + ' and every directory under it: no deny names ' + $apiAccount)
 $again = $null
 try {
   $again = Invoke-ApiUpload -Client $apiClient -Path 'documents/upload' -Token $apiToken -Fields @{ patient_id = $uploadPatientId; category = 'other'; title = 'prove-recovery round trip, after the write was given back' } -FileName ('proof-upload-again-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.jpg') -Bytes $uploadBytes -MimeType 'image/jpeg'
@@ -1183,7 +1203,7 @@ Say '    the synthetic upload is gone'
 # two - and a clinic whose documents folder refuses its own application is not something a clean-up step tidies away.
 $leftoverDeny = @(Get-DenyEntriesFor -Path $uploadsRoot -Account $apiAccount -Step 8)
 if ($leftoverDeny.Count -ne 0) {
-  Fail 8 ('no deny to be left on ' + $uploadsRoot) ([string]$leftoverDeny.Count + ' deny entries still name ' + $apiAccount) ('The stage denies ' + $apiAccount + ' write to prove the row can fail, and removes it before its last upload. Remove it by hand: icacls "' + $uploadsRoot + '" /remove:d "' + $apiAccount + '".')
+  Fail 8 ('no deny to be left anywhere under ' + $uploadsRoot) ([string]$leftoverDeny.Count + ' director(ies) still deny ' + $apiAccount + ': ' + ($leftoverDeny -join ', ')) ('The stage denies ' + $apiAccount + ' write to prove the row can fail, and removes it with `/T` before its last upload. Remove it by hand: icacls "' + $uploadsRoot + '" /remove:d "' + $apiAccount + '" /T /C.')
 }
 Say ('    no deny is left on the clinic''s documents folder')
 # The documents this proof saved through the API go with it: the rows and then the files, so a removal that fails leaves a row naming a file rather
