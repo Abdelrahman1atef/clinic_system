@@ -1004,6 +1004,11 @@ FunctionEnd
     !insertmacro AppendResultLine "join-host.ps1 exit: $0"
     ${If} $0 == 0
       DetailPrint "This computer joined the clinic at $ClinicJoinAddress."
+      ; The setup's own exit code, said rather than inherited. This branch `Quit`s immediately after an `nsExec` call, and the value NSIS is holding
+      ; at that moment is whatever the last child left there - the Windows lane measured 2 on a join that had worked: record written, root trusted,
+      ; and a setup that told the person it had failed. The failure branch below sets the code from the step; this one has to say zero for the same
+      ; reason, or the silent path reports a failure that did not happen.
+      SetErrorLevel 0
     ${Else}
       ; Named by step, because the exit code is the step and the person reading this file is the one who has to act on it.
       DetailPrint "This computer did not join: join-host.ps1 exited $0 (1 no administrator or no request, 2 the exchange refused the code, 3 the root served is not the one the code named, 4 the record could not be written or is not readable by SYSTEM and Administrators alone, 5 the trust step refused)."
