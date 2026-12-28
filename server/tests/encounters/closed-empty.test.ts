@@ -1,6 +1,7 @@
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { putFresh } from '../setup/fresh-put';
 import { bearer } from '../setup/auth';
 import { createAppointment, seedCycleContext, startVisit, type CycleContext } from '../cycle/fixtures';
 import { msg } from '../setup/i18n';
@@ -100,7 +101,7 @@ describe('#538: a visit with nothing recorded closes with a reason', () => {
     expect((await post(ctx.doctor.token, `encounters/${id}/complete`, { reason: 'Nothing to record' })).status).toBe(200);
     expect((await post(ctx.ownerToken, `encounters/${id}/reopen`, { reason: 'Reopened to record the examination' })).status).toBe(200);
 
-    await request(app).put(`/api/v1/encounters/${id}`).set(bearer(ctx.doctor.token)).send({ clinical_notes: 'Examined, nothing found.' });
+    await putFresh(app, `/api/v1/encounters/${id}`, ctx.doctor.token, { clinical_notes: 'Examined, nothing found.' });
     const done = await post(ctx.doctor.token, `encounters/${id}/complete`);
     expect(done.status).toBe(200);
     expect(done.body.data.closed_empty_reason).toBeNull();
@@ -187,7 +188,7 @@ describe('#538: a visit with nothing recorded closes with a reason', () => {
     // `_count` on the row it already has. The pin moves with the field rather than pinning a field nobody consumes.
     expect(empty).not.toHaveProperty('counts');
 
-    await request(app).put(`/api/v1/encounters/${id}`).set(bearer(ctx.doctor.token)).send({ chief_complaint: 'Checkup' });
+    await putFresh(app, `/api/v1/encounters/${id}`, ctx.doctor.token, { chief_complaint: 'Checkup' });
     const done = await post(ctx.doctor.token, `encounters/${id}/complete`, { reason: 'A reason nobody needs' });
     expect(done.status).toBe(200);
     expect(done.body.data.closed_empty_reason).toBeNull();

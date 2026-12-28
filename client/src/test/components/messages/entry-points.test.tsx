@@ -44,7 +44,7 @@ vi.mock('../../../api/follow-ups', async (importOriginal) => {
 const BALANCE: patientsApi.Balance = { billed: '115.00', paid: '15.00', credits: '0.00', outstanding: '100.00', credit_due: '0.00', insurer_pending: '0.00', currency: 'SAR' };
 
 const invoice = (over: Partial<invoicesApi.Invoice> = {}): invoicesApi.Invoice => ({
-  id: 'inv1', invoice_number: 'INV-2026-00001', invoice_date: '2026-10-04', due_date: null, status: 'issued', patient: { id: 'p1', name: 'Sara Ali', name_ar: 'سارة علي', patient_number: 'P-00001' },
+  id: 'inv1', updated_at: '2026-10-04T08:00:00.000Z', invoice_number: 'INV-2026-00001', invoice_date: '2026-10-04', due_date: null, status: 'issued', patient: { id: 'p1', name: 'Sara Ali', name_ar: 'سارة علي', patient_number: 'P-00001' },
   encounter_id: 'e1', treatment_plan_id: null, provider: { id: 'u2', name: 'Dina Doctor', name_ar: null }, insurance_company: null, file_type: 'cash', total: '115.00', patient_total: '115.00',
   insurer_total: '0.00', patient_balance: '100.00', insurer_balance: '0.00', currency: 'SAR', encounter: { id: 'e1', encounter_number: 'ENC-00001', encounter_date: '2026-10-04' },
   discount_pct: null, copay_pct: null, medication_copay_pct: null, coverage_expired: false, vat_rate: '15.00', vat_exempt_reason: 'none', discount_amount: '0.00', discount_type: null,

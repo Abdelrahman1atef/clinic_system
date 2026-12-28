@@ -1,6 +1,7 @@
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { putFresh } from '../setup/fresh-put';
 import { seedOrgBranchAdmin, loginAs, bearer, SeededContext } from '../setup/auth';
 import { seedBranchCalendar, seedProvider, nextDate } from '../setup/scheduling';
 import { msg, msgWith } from '../setup/i18n';
@@ -48,7 +49,7 @@ describe('appointments: state machine', () => {
   it('walks the happy path scheduled → confirmed → checked_in → in_progress → completed with timestamps', async () => {
     useDay(0);
     const appt = await book();
-    const confirmed = await request(app).put(`/api/v1/appointments/${appt.id}`).set(bearer(token)).send({ status: 'confirmed' });
+    const confirmed = await putFresh(app, `/api/v1/appointments/${appt.id}`, token, { status: 'confirmed' });
     expect(confirmed.status).toBe(200);
     expect(confirmed.body.data.status).toBe('confirmed');
 
@@ -69,7 +70,7 @@ describe('appointments: state machine', () => {
     const again = await act(appt.id, 'check-in');
     expect(again.status).toBe(409);
     expect(again.body.message).toBe(msgWith('errors.invalid_transition', { from: 'completed', to: 'checked_in' }));
-    const edit = await request(app).put(`/api/v1/appointments/${appt.id}`).set(bearer(token)).send({ notes: 'late' });
+    const edit = await putFresh(app, `/api/v1/appointments/${appt.id}`, token, { notes: 'late' });
     expect(edit.status).toBe(409);
     expect(edit.body.message).toBe(msg('errors.appointment_locked'));
   });
@@ -79,13 +80,13 @@ describe('appointments: state machine', () => {
     const appt = await book();
     expect((await act(appt.id, 'start')).status).toBe(409);
     expect((await act(appt.id, 'complete')).status).toBe(409);
-    await request(app).put(`/api/v1/appointments/${appt.id}`).set(bearer(token)).send({ status: 'confirmed' });
+    await putFresh(app, `/api/v1/appointments/${appt.id}`, token, { status: 'confirmed' });
     await act(appt.id, 'check-in');
     await act(appt.id, 'start');
     expect((await act(appt.id, 'no-show')).status).toBe(409);
     expect((await request(app).delete(`/api/v1/appointments/${appt.id}`).set(bearer(token)).send({ cancellation_reason: 'x' })).status).toBe(409);
     // statuses other than confirmed/scheduled are not settable through PUT
-    const viaPut = await request(app).put(`/api/v1/appointments/${appt.id}`).set(bearer(token)).send({ status: 'completed' });
+    const viaPut = await putFresh(app, `/api/v1/appointments/${appt.id}`, token, { status: 'completed' });
     expect(viaPut.status).toBe(400);
   });
 
@@ -105,7 +106,7 @@ describe('appointments: state machine', () => {
     expect(reuse.status).toBe(201);
     await request(app).delete(`/api/v1/appointments/${reuse.body.data.id}`).set(bearer(token)).send({ cancellation_reason: 'cleanup' });
 
-    const rebooked = await request(app).put(`/api/v1/appointments/${appt.id}`).set(bearer(token)).send({ status: 'scheduled' });
+    const rebooked = await putFresh(app, `/api/v1/appointments/${appt.id}`, token, { status: 'scheduled' });
     expect(rebooked.status).toBe(200);
     expect(rebooked.body.data).toMatchObject({ status: 'scheduled', cancellation_reason: null, cancelled_by: null });
   });
@@ -144,10 +145,14 @@ describe('appointments: state machine', () => {
   it('applies optimistic locking on updates', async () => {
     useDay(5);
     const appt = await book();
-    const stale = await request(app).put(`/api/v1/appointments/${appt.id}`).set(bearer(token)).send({ notes: 'a', updated_at: '2000-01-01T00:00:00.000Z' });
+    // Hand-written on purpose: the version sent back is stale, so this cannot go through putFresh (which reads the current one).
+    const stale = await request(app)
+      .put(`/api/v1/appointments/${appt.id}`)
+      .set(bearer(token))
+      .send({ notes: 'a', expected_updated_at: '2000-01-01T00:00:00.000Z' });
     expect(stale.status).toBe(409);
-    expect(stale.body.message).toBe(msg('errors.stale_update'));
-    const fresh = await request(app).put(`/api/v1/appointments/${appt.id}`).set(bearer(token)).send({ notes: 'a', updated_at: appt.updated_at });
+    expect(stale.body.message).toBe(msg('errors.stale_write'));
+    const fresh = await putFresh(app, `/api/v1/appointments/${appt.id}`, token, { notes: 'a', expected_updated_at: appt.updated_at });
     expect(fresh.status).toBe(200);
     expect(fresh.body.data.notes).toBe('a');
   });
@@ -156,12 +161,12 @@ describe('appointments: state machine', () => {
     useDay(6);
     const a = await book();
     const b = await book();
-    const clash = await request(app).put(`/api/v1/appointments/${b.id}`).set(bearer(token)).send({ start_time: a.start_time });
+    const clash = await putFresh(app, `/api/v1/appointments/${b.id}`, token, { start_time: a.start_time });
     expect(clash.status).toBe(409);
-    const moved = await request(app).put(`/api/v1/appointments/${b.id}`).set(bearer(token)).send({ start_time: '11:00', duration: 60 });
+    const moved = await putFresh(app, `/api/v1/appointments/${b.id}`, token, { start_time: '11:00', duration: 60 });
     expect(moved.status).toBe(200);
     expect(moved.body.data).toMatchObject({ start_time: '11:00', end_time: '12:00', duration: 60 });
-    const outside = await request(app).put(`/api/v1/appointments/${b.id}`).set(bearer(token)).send({ start_time: '11:45' }); // 11:45–12:45 leaves the schedule
+    const outside = await putFresh(app, `/api/v1/appointments/${b.id}`, token, { start_time: '11:45' }); // 11:45–12:45 leaves the schedule
     expect(outside.status).toBe(400);
   });
 
@@ -213,7 +218,7 @@ describe('appointments: state machine', () => {
     const clash = await request(app).post('/api/v1/appointments').set(bearer(token)).send({ patient_id: patientId, provider_id: provider.id, date: day, start_time: waitingToPay.start_time });
     expect(clash.status).toBe(409);
     // The PUT check-in shortcut is not a way out of the desk: only confirmed / scheduled are settable there.
-    expect((await request(app).put(`/api/v1/appointments/${waitingToPay.id}`).set(bearer(token)).send({ status: 'confirmed' })).status).toBe(409);
+    expect((await putFresh(app, `/api/v1/appointments/${waitingToPay.id}`, token, { status: 'confirmed' })).status).toBe(409);
     const noShow = await act(waitingToPay.id, 'no-show');
     expect(noShow.status).toBe(200);
     expect(noShow.body.data.status).toBe('no_show');

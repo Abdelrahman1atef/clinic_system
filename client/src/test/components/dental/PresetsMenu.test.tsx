@@ -112,7 +112,7 @@ describe('<PresetsMenu>', () => {
     expect(within(dialog).getByText('The teeth already on the chart stay — nothing is deleted.')).toBeInTheDocument();
 
     await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
-    await waitFor(() => expect(dentalApi.updateChart).toHaveBeenCalledWith('chart1', { chart_type: 'child', encounter_id: 'e1' }));
+    await waitFor(() => expect(dentalApi.updateChart).toHaveBeenCalledWith('chart1', { chart_type: 'child', expected_updated_at: ADULT.last_updated_at, encounter_id: 'e1' }));
     expect(dentalApi.updateChart).toHaveBeenCalledTimes(1);
     expect(onChanged).toHaveBeenCalledWith('chart');
   });
@@ -127,7 +127,8 @@ describe('<PresetsMenu>', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
     await waitFor(() => expect(dentalApi.updateChart).toHaveBeenCalledTimes(2));
     expect(vi.mocked(dentalApi.updateChart).mock.calls.map((call) => call[1])).toEqual([
-      { chart_type: 'adult', encounter_id: 'e1' }, { chart_type: 'child', encounter_id: 'e1' },
+      { chart_type: 'adult', expected_updated_at: ADULT.last_updated_at, encounter_id: 'e1' },
+      { chart_type: 'child', expected_updated_at: ADULT.last_updated_at, encounter_id: 'e1' },
     ]);
   });
 

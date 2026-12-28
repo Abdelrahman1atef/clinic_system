@@ -77,23 +77,23 @@ describe('dermatology lesions', () => {
 
   it('moves a lesion to another site keeping its number, resolves it with a date and flags clinical concern', async () => {
     const lesion = (await createLesion(app, ctx.doctorToken, ctx.patientId)).body.data;
-    const moved = await request(app).patch(`/api/v1/derm-lesions/${lesion.id}`).set(bearer(ctx.doctorToken)).send({ body_site: 'thigh', side: 'right', view: 'front' });
+    const moved = await request(app).patch(`/api/v1/derm-lesions/${lesion.id}`).set(bearer(ctx.doctorToken)).send({ body_site: 'thigh', side: 'right', view: 'front', expected_updated_at: lesion.updated_at });
     expect(moved.status).toBe(200);
     expect(moved.body.data).toMatchObject({ number: lesion.number, body_site: 'thigh', side: 'right' });
-    const concern = await request(app).patch(`/api/v1/derm-lesions/${lesion.id}`).set(bearer(ctx.doctorToken)).send({ clinical_concern: true });
+    const concern = await request(app).patch(`/api/v1/derm-lesions/${lesion.id}`).set(bearer(ctx.doctorToken)).send({ clinical_concern: true, expected_updated_at: moved.body.data.updated_at });
     expect(concern.body.data.clinical_concern).toBe(true);
-    const resolved = await request(app).patch(`/api/v1/derm-lesions/${lesion.id}`).set(bearer(ctx.doctorToken)).send({ status: 'resolved', status_on: '2026-01-15' });
+    const resolved = await request(app).patch(`/api/v1/derm-lesions/${lesion.id}`).set(bearer(ctx.doctorToken)).send({ status: 'resolved', status_on: '2026-01-15', expected_updated_at: concern.body.data.updated_at });
     expect(resolved.body.data).toMatchObject({ status: 'resolved', status_on: '2026-01-15' });
-    const reopened = await request(app).patch(`/api/v1/derm-lesions/${lesion.id}`).set(bearer(ctx.doctorToken)).send({ status: 'active' });
+    const reopened = await request(app).patch(`/api/v1/derm-lesions/${lesion.id}`).set(bearer(ctx.doctorToken)).send({ status: 'active', expected_updated_at: resolved.body.data.updated_at });
     expect(reopened.body.data).toMatchObject({ status: 'active', status_on: null });
-    expect((await request(app).patch(`/api/v1/derm-lesions/${lesion.id}`).set(bearer(ctx.doctorToken)).send({ status: 'excised', status_on: '2999-01-01' })).status).toBe(400);
+    expect((await request(app).patch(`/api/v1/derm-lesions/${lesion.id}`).set(bearer(ctx.doctorToken)).send({ status: 'excised', status_on: '2999-01-01', expected_updated_at: reopened.body.data.updated_at })).status).toBe(400);
   });
 
   it('tells the later saver that someone else saved first (last save wins)', async () => {
     const lesion = (await createLesion(app, ctx.doctorToken, ctx.patientId)).body.data;
     const loaded = lesion.updated_at;
     await new Promise((r) => setTimeout(r, 20));
-    await request(app).patch(`/api/v1/derm-lesions/${lesion.id}`).set(bearer(ctx.adminToken)).send({ note: 'admin edit' });
+    await request(app).patch(`/api/v1/derm-lesions/${lesion.id}`).set(bearer(ctx.adminToken)).send({ note: 'admin edit', expected_updated_at: loaded });
     const late = await request(app).patch(`/api/v1/derm-lesions/${lesion.id}`).set(bearer(ctx.doctorToken)).send({ note: 'doctor edit', expected_updated_at: loaded });
     expect(late.status).toBe(200);
     expect(late.body.data).toMatchObject({ note: 'doctor edit', overwritten: true });
@@ -113,7 +113,7 @@ describe('dermatology lesions', () => {
   it('records the lesion create and update in the audit log', async () => {
     const lesion = (await createLesion(app, ctx.doctorToken, ctx.patientId)).body.data;
     expect(await waitForAudit({ entity_type: 'derm_lesion', entity_id: lesion.id, action: 'create' })).not.toBeNull();
-    await request(app).patch(`/api/v1/derm-lesions/${lesion.id}`).set(bearer(ctx.doctorToken)).send({ size_mm: 5.5 });
+    await request(app).patch(`/api/v1/derm-lesions/${lesion.id}`).set(bearer(ctx.doctorToken)).send({ size_mm: 5.5, expected_updated_at: lesion.updated_at });
     expect(await waitForAudit({ entity_type: 'derm_lesion', entity_id: lesion.id, action: 'update' })).not.toBeNull();
   });
 

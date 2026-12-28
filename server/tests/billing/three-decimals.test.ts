@@ -1,4 +1,5 @@
 import request from 'supertest';
+import { putFresh } from '../setup/fresh-put';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { bearer } from '../setup/auth';
@@ -91,7 +92,7 @@ describe('billing: three-decimal currencies (§12 rule 36)', () => {
 
     it('takes a fils fixed discount, but a percentage discount keeps two decimals', async () => {
       const draft = (await post(ctx.accountant.token, 'invoices', { patient_id: await patient(), items: [{ description: 'Scaling', unit_price: '20.000' }] })).body.data as Invoice;
-      const put = (body: Record<string, unknown>) => request(app).put(`/api/v1/invoices/${draft.id}`).set(bearer(ctx.accountant.token)).send(body);
+      const put = (body: Record<string, unknown>) => putFresh(app, `/api/v1/invoices/${draft.id}`, ctx.accountant.token, body);
       // 20.000 less 1.125 = 18.875; its 5 % tax 0.944 (the 1.000 of the undiscounted share, scaled).
       expect((await put({ discount_type: 'fixed', discount_amount: '1.125' })).body.data).toMatchObject({ discount_amount: '1.125', patient_total: '19.819' });
       const refused = await put({ discount_type: 'percentage', discount_amount: '12.345' });

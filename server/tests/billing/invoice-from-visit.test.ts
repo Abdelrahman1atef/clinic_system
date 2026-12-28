@@ -1,6 +1,7 @@
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { putFresh } from '../setup/fresh-put';
 import { bearer, createUserWithRoles, staffOf } from '../setup/auth';
 import { startAudit, waitForAudit } from '../setup/audit';
 import { msg } from '../setup/i18n';
@@ -271,7 +272,7 @@ describe('billing: invoice from a visit', () => {
     });
 
     it('takes the invoice discount, due date and notes while a draft', async () => {
-      const res = await request(app).put(`/api/v1/invoices/${draftId}`).set(bearer(ctx.accountant.token)).send({ discount_type: 'fixed', discount_amount: 11, notes: 'Friend', due_date: '2031-01-15' });
+      const res = await putFresh(app, `/api/v1/invoices/${draftId}`, ctx.accountant.token, { discount_type: 'fixed', discount_amount: 11, notes: 'Friend', due_date: '2031-01-15' });
       expect(res.status).toBe(200);
       expect(res.body.data).toMatchObject({ discount_amount: '11.00', discount_type: 'fixed', notes: 'Friend', due_date: '2031-01-15', subtotal: '311.00' });
     });
@@ -285,7 +286,7 @@ describe('billing: invoice from a visit', () => {
       expect([upd.status, upd.body.message]).toEqual([409, blocked]);
       const del = await request(app).delete(`/api/v1/invoice-items/${lineId}`).set(bearer(ctx.accountant.token));
       expect(del.status).toBe(409);
-      const hdr = await request(app).put(`/api/v1/invoices/${draftId}`).set(bearer(ctx.accountant.token)).send({ notes: 'x' });
+      const hdr = await putFresh(app, `/api/v1/invoices/${draftId}`, ctx.accountant.token, { notes: 'x' });
       expect(hdr.status).toBe(409);
       expect((await post(ctx.accountant.token, `invoices/${draftId}/refresh`)).status).toBe(409);
     });

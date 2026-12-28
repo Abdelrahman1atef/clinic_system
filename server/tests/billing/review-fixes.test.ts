@@ -7,6 +7,7 @@ import { startAudit, waitForAudit } from '../setup/audit';
 import { msg } from '../setup/i18n';
 import * as time from '../../src/shared/time';
 import { seedCycleContext, startVisit, today, type CycleContext } from '../cycle/fixtures';
+import { currentVersion } from '../setup/fresh-put';
 
 interface Line { id: string; description: string; procedure_id: string | null; planned_procedure_id: string | null; patient_share: string; patient_tax: string }
 interface InvoiceBody { id: string; status: string; invoice_number: string | null; patient_total: string; patient_balance: string; tax_amount: string; cancellation_reason: string | null; items: Line[] }
@@ -23,7 +24,9 @@ describe('billing: review fixes', () => {
   let seq = 0;
 
   const post = (token: string, url: string, body: Record<string, unknown> = {}) => request(app).post(`/api/v1/${url}`).set(bearer(token)).send(body);
-  const put = (token: string, url: string, body: Record<string, unknown> = {}) => request(app).put(`/api/v1/${url}`).set(bearer(token)).send(body);
+  // 079: an invoice header save names the version it read.
+  const put = async (token: string, url: string, body: Record<string, unknown> = {}) =>
+    request(app).put(`/api/v1/${url}`).set(bearer(token)).send(url.startsWith('invoices/') ? { ...body, expected_updated_at: await currentVersion(app, token, `/api/v1/${url}`) } : body);
   const get = (token: string, url: string) => request(app).get(`/api/v1/${url}`).set(bearer(token));
   const invoiceOf = async (id: string) => (await get(ctx.accountant.token, `invoices/${id}`)).body.data as InvoiceBody;
   const settle = () => new Promise((r) => setTimeout(r, 500));

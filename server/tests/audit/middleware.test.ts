@@ -1,6 +1,7 @@
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { putFresh } from '../setup/fresh-put';
 import { seedOrgBranchAdmin, createUserWithRoles, loginAs, bearer, SeededContext, ADMIN_EMAIL, ADMIN_PASSWORD, sameSite, sessionCookieOf } from '../setup/auth';
 import { startAudit, waitForAudit, expectNoAudit } from '../setup/audit';
 import { resolveRoute } from '../../src/modules/audit/audit.constants';
@@ -46,7 +47,10 @@ describe('audit middleware', () => {
     const patient = await prisma.patient.create({
       data: { branch_id: ctx.branchId, patient_number: 'P-AUD-1', first_name: 'Diff', last_name: 'Case', phone: '+966500002222', city: 'Jeddah' },
     });
-    const res = await request(app).put(`/api/v1/patients/${patient.id}`).set(bearer(token)).send({ phone: '+966500003333', city: 'Riyadh' });
+    // 079: the version is read from the row, not through a GET - a GET here would be audited as a read of a patient, and the case further
+    // down this file counts exactly that.
+    const version = (await prisma.patient.findUniqueOrThrow({ where: { id: patient.id } })).updated_at.toISOString();
+    const res = await request(app).put(`/api/v1/patients/${patient.id}`).set(bearer(token)).send({ phone: '+966500003333', city: 'Riyadh', expected_updated_at: version });
     expect(res.status).toBe(200);
     // The write is queued: the row does not have to exist the instant the response returns.
     const immediately = await prisma.auditLog.count({ where: { action: 'update', entity_id: patient.id } });
@@ -97,7 +101,7 @@ describe('audit middleware', () => {
   it('records nothing for failed requests', async () => {
     const before = await prisma.auditLog.count();
     await request(app).post('/api/v1/patients').set(bearer(token)).send({ branch_id: ctx.branchId, first_name: '' });
-    await request(app).put(`/api/v1/patients/00000000-0000-4000-8000-000000000000`).set(bearer(token)).send({ city: 'X' });
+    await request(app).put(`/api/v1/patients/00000000-0000-4000-8000-000000000000`).set(bearer(token)).send({ city: 'X', expected_updated_at: new Date().toISOString() });
     await request(app).post('/api/v1/auth/login').send({ email: ADMIN_EMAIL, password: 'wrong' });
     const receptionist = await createUserWithRoles(app, ctx, ['receptionist']);
     await request(app).get('/api/v1/users').set(bearer(receptionist.token)); // 403

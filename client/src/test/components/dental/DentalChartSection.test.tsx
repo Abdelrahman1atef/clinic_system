@@ -359,7 +359,7 @@ describe('<DentalChartSection> — responsibility context', () => {
     await user.click(screen.getByRole('button', { name: 'Chart settings' }));
     const dialog = await screen.findByRole('dialog', { name: 'Chart settings' });
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(dentalApi.updateChart).toHaveBeenCalledWith('chart1', { chart_type: 'adult', encounter_id: 'e1' }));
+    await waitFor(() => expect(dentalApi.updateChart).toHaveBeenCalledWith('chart1', { chart_type: 'adult', expected_updated_at: CHART.last_updated_at, encounter_id: 'e1' }));
   });
 
   it('does not offer chart initialization without a visit context in strict mode', async () => {

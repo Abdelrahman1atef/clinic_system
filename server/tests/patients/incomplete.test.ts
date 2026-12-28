@@ -1,6 +1,7 @@
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { putFresh } from '../setup/fresh-put';
 import { seedOrgBranchAdmin, loginAs, bearer, type SeededContext } from '../setup/auth';
 
 /** 026 US5 (T049, D21, FR-048a): `details_incomplete` in the profile, list, search and the appointment's patient. */
@@ -63,14 +64,14 @@ describe('patient details_incomplete (FR-048a)', () => {
   });
 
   it('PUT /patients/:id without date of birth or gender still succeeds for an incomplete patient', async () => {
-    const res = await request(app).put(`/api/v1/patients/${incompleteId}`).set(bearer(token)).send({ city: 'Riyadh' });
+    const res = await putFresh(app, `/api/v1/patients/${incompleteId}`, token, { city: 'Riyadh' });
     expect(res.status).toBe(200);
     expect(res.body.data.details_incomplete).toBe(true);
     expect(res.body.data.city).toBe('Riyadh');
   });
 
   it('the mark disappears once both fields are filled', async () => {
-    const res = await request(app).put(`/api/v1/patients/${incompleteId}`).set(bearer(token)).send({ date_of_birth: '1995-06-01', gender: 'male' });
+    const res = await putFresh(app, `/api/v1/patients/${incompleteId}`, token, { date_of_birth: '1995-06-01', gender: 'male' });
     expect(res.status).toBe(200);
     expect(res.body.data.details_incomplete).toBe(false);
   });

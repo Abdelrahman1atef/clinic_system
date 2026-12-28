@@ -1,4 +1,5 @@
 import request from 'supertest';
+import { currentVersionOrNull, putFresh } from '../setup/fresh-put';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { bearer, createUserWithRoles } from '../setup/auth';
@@ -16,14 +17,18 @@ describe('PUT /encounters/:id/follow-up — follow-up after completion', () => {
   let assistantToken: string;
   let slot = 0;
   const nextStart = () => `${String(8 + Math.floor(slot / 2)).padStart(2, '0')}:${slot++ % 2 === 0 ? '00' : '30'}`;
-  const followUp = (id: string, body: Record<string, unknown>, token = ctx.doctor.token) =>
-    request(app).put(`/api/v1/encounters/${id}/follow-up`).set(bearer(token)).send(body);
+  // 079: the follow-up save names the version the fixture doctor read (the visit is read at its own path). A visit that read cannot return -
+  // a bad id, another tenant - is left without one, so the case is refused for its own reason and not by this helper.
+  const followUp = async (id: string, body: Record<string, unknown>, token = ctx.doctor.token) => {
+    const version = await currentVersionOrNull(app, ctx.doctor.token, `/api/v1/encounters/${id}`);
+    return request(app).put(`/api/v1/encounters/${id}/follow-up`).set(bearer(token)).send({ ...body, ...(version ? { expected_updated_at: version } : {}) });
+  };
 
   /** A visit of the fixture doctor, started from a checked-in appointment and given a complaint. */
   const openVisit = async () => {
     const appointment = await createAppointment(ctx, { status: 'checked_in', startTime: nextStart() });
     const visit = await startVisit(app, ctx.doctor.token, { appointment_id: appointment.id });
-    await request(app).put(`/api/v1/encounters/${visit.id}`).set(bearer(ctx.doctor.token)).send({ chief_complaint: 'Pain lower left', clinical_notes: 'Deep caries 19' });
+    await putFresh(app, `/api/v1/encounters/${visit.id}`, ctx.doctor.token, { chief_complaint: 'Pain lower left', clinical_notes: 'Deep caries 19' });
     return visit;
   };
 
@@ -91,7 +96,7 @@ describe('PUT /encounters/:id/follow-up — follow-up after completion', () => {
 
   it('keeps the other edits closed on a completed visit (PUT /encounters/:id still 409)', async () => {
     const visit = await completedVisit();
-    const res = await request(app).put(`/api/v1/encounters/${visit.id}`).set(bearer(ctx.doctor.token)).send({ follow_up_notes: 'Through the old route' });
+    const res = await putFresh(app, `/api/v1/encounters/${visit.id}`, ctx.doctor.token, { follow_up_notes: 'Through the old route' });
     expect(res.status).toBe(409);
     expect(res.body.message).toBe(msg('errors.encounter_not_editable'));
   });

@@ -1,4 +1,5 @@
 import request from 'supertest';
+import { putFresh } from '../setup/fresh-put';
 import app from '../../src/app';
 import { registerClinicalHooks, runEncounterCompleted } from '../../src/shared/clinical-hooks';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
@@ -36,7 +37,7 @@ describe('encounters: onEncounterCompleted hook', () => {
   const completeVisit = async (start_time: string) => {
     const appt = await request(app).post('/api/v1/appointments').set(bearer(token)).send({ patient_id: patientId, provider_id: provider.id, date: day, start_time });
     expect(appt.status).toBe(201);
-    await request(app).put(`/api/v1/appointments/${appt.body.data.id}`).set(bearer(token)).send({ status: 'confirmed' });
+    await putFresh(app, `/api/v1/appointments/${appt.body.data.id}`, token, { status: 'confirmed' });
     await request(app).post(`/api/v1/appointments/${appt.body.data.id}/check-in`).set(bearer(token)).send({ early: true }); // 046 (§8 rule 28): booked on a later day — the arrival moves it to today
     const created = await request(app).post('/api/v1/encounters').set(bearer(provider.token)).send({ appointment_id: appt.body.data.id, chief_complaint: 'Cavity' });
     const id = created.body.data.id as string;

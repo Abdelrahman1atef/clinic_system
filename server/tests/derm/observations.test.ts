@@ -64,7 +64,7 @@ describe('dermatology observations and photographs', () => {
 
     it('keeps the clinical concern flag apart from the ABCDE flag (hub summary counts either)', async () => {
       const lesion = (await createLesion(app, ctx.doctorToken, ctx.otherPatientId)).body.data;
-      await request(app).patch(`/api/v1/derm-lesions/${lesion.id}`).set(bearer(ctx.doctorToken)).send({ clinical_concern: true });
+      await request(app).patch(`/api/v1/derm-lesions/${lesion.id}`).set(bearer(ctx.doctorToken)).send({ clinical_concern: true, expected_updated_at: lesion.updated_at });
       const calm = await observe(ctx.doctorToken, lesion.id, { observed_on: today(), asymmetry: 'no' });
       expect(calm.body.data.lesion).toMatchObject({ warning_abcde: false, clinical_concern: true });
       const summary = await request(app).get(`/api/v1/patients/${ctx.otherPatientId}/summary`).set(bearer(ctx.doctorToken));

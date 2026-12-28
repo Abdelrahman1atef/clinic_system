@@ -1,6 +1,7 @@
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { putFresh } from '../setup/fresh-put';
 import { bearer, createUserWithRoles, provisionRoles, setUpBilling, type SeededContext } from '../setup/auth';
 import { startAudit } from '../setup/audit';
 import { seedCycleContext, type CycleContext } from '../cycle/fixtures';
@@ -232,7 +233,7 @@ describe('billing: insurer denial adjudication', () => {
     const destination = await request(app).post('/api/v1/invoices').set(bearer(ctx.accountant.token))
       .send({ patient_id: source.patient_id, items: [{ description: 'Future service', unit_price: '20.00' }] });
     expect(destination.status).toBe(201);
-    expect((await request(app).put(`/api/v1/invoices/${destination.body.data.id}`).set(bearer(ctx.accountant.token)).send({ bill_as: 'cash' })).status).toBe(200);
+    expect((await putFresh(app, `/api/v1/invoices/${destination.body.data.id}`, ctx.accountant.token, { bill_as: 'cash' })).status).toBe(200);
     expect((await request(app).post(`/api/v1/invoices/${destination.body.data.id}/issue`).set(bearer(ctx.accountant.token)).send({})).status).toBe(200);
     const target = await prisma.invoice.findUniqueOrThrow({ where: { id: destination.body.data.id } });
     expect(target.patient_balance.toString()).toBe('23');

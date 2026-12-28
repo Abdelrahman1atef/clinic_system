@@ -1,4 +1,5 @@
 import type { Prisma } from '@prisma/client';
+import { assertCurrent, requiredVersion } from '../../shared/version';
 import { announceArrival } from '../../shared/billing-events';
 import { CARE_EPISODE_POLICY_MODE } from '../../config/env';
 import { assertAppointmentOpenForSystemTransition, assertAppointmentTeamResponsible } from '../care-episode/care-episode.policy';
@@ -647,11 +648,13 @@ export const nextAvailable = async (q: NextAvailableQuery, actor: Actor) => {
 
 // ---- updates and the state machine -------------------------------------------------------------
 
+/**
+ * Spec §21 case 8: optimistic locking - the client sends the version it last saw. 079 aligned the field and the key with the other guarded writes:
+ * `expected_updated_at`, required (428 when absent, like every other edit of a record that already exists), and 409 `errors.stale_write` rather than
+ * this surface's own `errors.stale_update`. A client written against the other eight routes used to send the wrong field here and get a 200.
+ */
 const assertFresh = (row: { updated_at: Date }, body: Record<string, unknown>) => {
-  // Spec §21 case 8: optimistic locking — the client sends the updated_at it last saw.
-  if (typeof body.updated_at === 'string' && new Date(body.updated_at).getTime() !== row.updated_at.getTime()) {
-    throw conflict('errors.stale_update');
-  }
+  assertCurrent(row.updated_at, requiredVersion(body));
 };
 
 const assertTransition = (from: AppointmentStatus, to: AppointmentStatus) => {
@@ -734,7 +737,7 @@ export const updateAppointment = async (id: string, body: Record<string, unknown
   }
 
   // Audit 2026-10-19 (AUD-13): a move is written under the target provider-day's booking lock with its conflicts checked
-  // again there, and any change only while the row is still the one read above (else 409 stale_update).
+  // again there, and any change only while the row is still the one read above (else 409 `errors.stale_write`).
   let updated: Awaited<ReturnType<typeof repo.updateLocked>>;
   try {
     updated = await repo.updateLocked(

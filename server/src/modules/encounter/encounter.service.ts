@@ -5,7 +5,7 @@ import type { $Enums, Prisma } from '@prisma/client';
 import { AppError, badRequest, conflict, forbidden, notFound, validationError } from '../../shared/errors';
 import { captureProcedureDelivery } from '../accounting/accounting.service';
 import { pick } from '../../shared/validation';
-import { assertCurrent, expectedVersion, staleWrite } from '../../shared/version';
+import { assertCurrent, expectedVersion, staleWrite, requiredVersion } from '../../shared/version';
 import { foldSearchText } from '../../shared/arabic';
 import { TEETH, isValidToothNumber } from '../../shared/teeth';
 import { FINDING_RULE_KEYS, findingRuleOf } from '../../shared/finding-rules';
@@ -475,7 +475,7 @@ export const updateEncounter = async (id: string, body: Record<string, unknown>,
   const existing = await getEncounterForAction(id, actor, scope);
   assertEditable(existing);
   // Audit CLN-04: notes written on a visit another tab has since changed are refused (409), not silently overwritten.
-  const expected = expectedVersion(body);
+  const expected = requiredVersion(body);
   assertCurrent(existing.updated_at, expected);
   const data = pick(body, ENCOUNTER_UPDATE_FIELDS) as Record<string, unknown>;
   if (CARE_EPISODE_POLICY_MODE === 'strict' && data.provider_id !== undefined && data.provider_id !== existing.provider_id) {
@@ -514,7 +514,7 @@ export const updateEncounter = async (id: string, body: Record<string, unknown>,
 export const updateFollowUp = async (id: string, body: Record<string, unknown>, actor: Actor, scope: Scope) => {
   const existing = await getEncounterForAction(id, actor, scope);
   if (existing.status === 'cancelled') throw conflict('encounter.cancelled');
-  const expected = expectedVersion(body);
+  const expected = requiredVersion(body);
   assertCurrent(existing.updated_at, expected);
   const data = pick(body, ENCOUNTER_FOLLOW_UP_FIELDS) as Record<string, unknown>;
 

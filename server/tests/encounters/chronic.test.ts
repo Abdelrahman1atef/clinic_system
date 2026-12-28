@@ -2,6 +2,7 @@ import request from 'supertest';
 import app from '../../src/app';
 import appPrisma from '../../src/config/db';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { putFresh } from '../setup/fresh-put';
 import { seedOrgBranchAdmin, loginAs, bearer, SeededContext } from '../setup/auth';
 import { seedBranchCalendar, seedProvider } from '../setup/scheduling';
 import { startAudit, waitForAudit, expectNoAudit } from '../setup/audit';
@@ -56,7 +57,7 @@ describe('encounters: chronic-condition findings', () => {
     // Warm the patient profile cache first — the append must clear it.
     const warm = await request(app).get(`/api/v1/patients/${patientId}`).set(bearer(ownerToken));
     expect(warm.body.data.chronic_conditions).toEqual([]);
-    expect((await request(app).put(`/api/v1/patients/${patientId}`).set(bearer(doctor.token)).send({ city: 'Riyadh' })).status).toBe(403);
+    expect((await putFresh(app, `/api/v1/patients/${patientId}`, doctor.token, { city: 'Riyadh' })).status).toBe(403);
 
     const res = await add({ kind: 'chronic_condition', catalog_item_id: diabetesId });
     expect(res.status).toBe(201);

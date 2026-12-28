@@ -1,6 +1,7 @@
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { putFresh } from '../setup/fresh-put';
 import { bearer } from '../setup/auth';
 import { msg, msgWith } from '../setup/i18n';
 import { isoDate, parseDate } from '../../src/shared/time';
@@ -65,7 +66,7 @@ describe('appointments: reception decisions — edge cases', () => {
     it('a move to another day clears the booked day of an early arrival', async () => {
       const apt = await createAppointment(ctx, { patientId: await patient(), date: today(), startTime: '23:00' });
       await prisma.appointment.update({ where: { id: apt.id }, data: { early_from_date: parseDate(dayFromToday(3)) } });
-      const res = await put(`appointments/${apt.id}`, { date: monday, start_time: '10:00' });
+      const res = await putFresh(app, `/api/v1/appointments/${apt.id}`, ctx.receptionist.token, { date: monday, start_time: '10:00' });
       expect(res.status).toBe(200);
       expect((await row(apt.id)).early_from_date).toBeNull();
     });
@@ -73,7 +74,7 @@ describe('appointments: reception decisions — edge cases', () => {
     it('an arrived appointment moved to another day is numbered on its new day at once', async () => {
       const apt = await createAppointment(ctx, { patientId: await patient(), date: today(), startTime: '23:10', status: 'checked_in' });
       expect((await row(apt.id)).ticket_number).not.toBeNull();
-      const res = await put(`appointments/${apt.id}`, { date: monday, start_time: '10:30' });
+      const res = await putFresh(app, `/api/v1/appointments/${apt.id}`, ctx.receptionist.token, { date: monday, start_time: '10:30' });
       expect(res.status).toBe(200);
       const after = await row(apt.id);
       expect(isoDate(after.date)).toBe(monday);
@@ -104,7 +105,7 @@ describe('appointments: reception decisions — edge cases', () => {
   it('a reopened visit that is cancelled returns its appointment to Checked-in (rule 15)', async () => {
     const apt = await createAppointment(ctx, { patientId: await patient(), date: today(), startTime: '08:00', status: 'checked_in' });
     const visit = await startVisit(app, ctx.doctor.token, { appointment_id: apt.id });
-    await request(app).put(`/api/v1/encounters/${visit.id}`).set(bearer(ctx.doctor.token)).send({ clinical_notes: 'Examined.' });
+    await putFresh(app, `/api/v1/encounters/${visit.id}`, ctx.doctor.token, { clinical_notes: 'Examined.' });
     expect((await post(ctx.doctor.token, `encounters/${visit.id}/complete`)).status).toBe(200);
     expect((await post(ctx.ownerToken, `encounters/${visit.id}/reopen`, { reason: 'Reopened for the test' })).status).toBe(200);
     expect((await row(apt.id)).status).toBe('completed');

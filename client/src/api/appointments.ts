@@ -196,7 +196,7 @@ export const get = async (id: string): Promise<Appointment> => (await api.get<Ap
 
 export const book = async (input: BookInput): Promise<Appointment> => (await api.post<Appointment>('/appointments', input)).data;
 
-export const update = async (id: string, input: Partial<BookInput> & { status?: 'confirmed' | 'scheduled'; updated_at?: string }): Promise<Appointment> =>
+export const update = async (id: string, input: Partial<BookInput> & { status?: 'confirmed' | 'scheduled'; expected_updated_at?: string }): Promise<Appointment> =>
   (await api.put<Appointment>(`/appointments/${id}`, input)).data;
 
 export const cancel = async (id: string, cancellation_reason: string): Promise<Appointment> =>

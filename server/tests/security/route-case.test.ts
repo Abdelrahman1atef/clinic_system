@@ -1,6 +1,7 @@
 import request from 'supertest';
 import app from '../../src/app';
 import { resetDb, disconnectDb, prisma } from '../setup/db';
+import { putFresh } from '../setup/fresh-put';
 import { seedOrgBranchAdmin, loginAs, bearer, SeededContext } from '../setup/auth';
 
 /**
@@ -46,7 +47,7 @@ describe('route case (audit AUD-01/02/03)', () => {
   });
 
   it('still serves the exact path (sanity)', async () => {
-    const res = await request(app).put(`/api/v1/patients/${patientId}`).set(bearer(token)).send({ city: 'Exact' });
+    const res = await putFresh(app, `/api/v1/patients/${patientId}`, token, { city: 'Exact' });
     expect(res.status).toBe(200);
   });
 });

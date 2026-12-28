@@ -1,6 +1,7 @@
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { putFresh } from '../setup/fresh-put';
 import { bearer } from '../setup/auth';
 import { startAudit, waitForAudit } from '../setup/audit';
 import { msg } from '../setup/i18n';
@@ -194,7 +195,7 @@ describe('billing: payment before the waiting room (§8 rule 22, §12 rule 33)',
       const apt = await atTheDesk();
       const created = await post(ctx.receptionist.token, `appointments/${apt.id}/invoice`);
       const id = created.body.data.invoice.id as string;
-      const discounted = await request(app).put(`/api/v1/invoices/${id}`).set(bearer(ctx.ownerToken)).send({ discount_type: 'percentage', discount_amount: 100 });
+      const discounted = await putFresh(app, `/api/v1/invoices/${id}`, ctx.ownerToken, { discount_type: 'percentage', discount_amount: 100 });
       expect(discounted.status).toBe(200);
       expect(discounted.body.data.patient_balance).toBe('0.00');
       expect((await post(ctx.receptionist.token, `invoices/${id}/issue`)).status).toBe(200);

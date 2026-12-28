@@ -3,10 +3,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 /**
- * Audit T2-8 (MVP §21 Appt-8, optimistic locking): the server compares the `updated_at` a client sends with the appointment's, and skips the check when
- * none is sent (the spec reads "when sent"). The web client must therefore ALWAYS send it, or an edit made from a stale screen overwrites a newer one
- * without a 409. This holds every edit path to it: `PUT /appointments/:id` is reached only through `appointmentsApi.update`, and every call of that
- * function in the app passes `updated_at`. A new call without it fails here.
+ * Audit T2-8 (MVP §21 Appt-8, optimistic locking), as 079 reshaped it: the server compares the `expected_updated_at` a client sends with the
+ * appointment's, and REFUSES a save that names none (428) - the appointment used to be the one surface that read `updated_at` and skipped the check
+ * when it was absent, so a client written against the other eight sent the wrong field and got a 200. The web client must therefore always send
+ * `expected_updated_at`. This holds every edit path to it: `PUT /appointments/:id` is reached only through `appointmentsApi.update`, and every call
+ * of that function in the app passes it. A new call without it fails here.
  */
 const srcDir = path.resolve(__dirname, '..');
 
@@ -38,7 +39,7 @@ const updateCalls = (text: string): string[] => {
   return calls;
 };
 
-describe('every appointment edit sends updated_at (audit T2-8)', () => {
+describe('every appointment edit names the version it read (audit T2-8)', () => {
   const files = walk(srcDir);
 
   it('reaches PUT /appointments/:id only through api/appointments.ts update()', () => {
@@ -50,21 +51,21 @@ describe('every appointment edit sends updated_at (audit T2-8)', () => {
     expect(source.match(/api\.put<Appointment>\(`\/appointments\/\$\{id\}`/g)).toHaveLength(1);
   });
 
-  it('passes updated_at in every call of appointmentsApi.update in the app', () => {
+  it('passes expected_updated_at in every call of appointmentsApi.update in the app', () => {
     const offenders: string[] = [];
     let calls = 0;
     for (const file of files) {
       for (const call of updateCalls(fs.readFileSync(file, 'utf8'))) {
         calls += 1;
-        if (!/\bupdated_at\s*:/.test(call)) offenders.push(`${rel(file)}: ${call.replace(/\s+/g, ' ').slice(0, 120)}`);
+        if (!/\bexpected_updated_at\s*:/.test(call)) offenders.push(`${rel(file)}: ${call.replace(/\s+/g, ' ').slice(0, 120)}`);
       }
     }
     expect(calls).toBeGreaterThan(0);
     expect(offenders).toEqual([]);
   });
 
-  it('the update() input type keeps updated_at, so the screen can send it', () => {
+  it('the update() input type keeps expected_updated_at, so the screen can send it', () => {
     const source = fs.readFileSync(path.join(srcDir, 'api/appointments.ts'), 'utf8');
-    expect(source).toMatch(/export const update = async \(id: string, input: [^)]*updated_at\?: string/);
+    expect(source).toMatch(/export const update = async \(id: string, input: [^)]*expected_updated_at\?: string/);
   });
 });

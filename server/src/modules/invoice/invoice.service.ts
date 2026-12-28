@@ -1,4 +1,4 @@
-import { assertCurrent, expectedVersion, staleWrite } from '../../shared/version';
+import { assertCurrent, expectedVersion, staleWrite, requiredVersion } from '../../shared/version';
 import { AppError, conflict, forbidden, notFound, setupRequired, type SetupProvider } from '../../shared/errors';
 import { captureIssuedInvoice } from '../accounting/accounting.service';
 import * as permissionService from '../permission/permission.service';
@@ -1362,6 +1362,9 @@ const presentDetail = (r: repo.InvoiceDetailRow, scope: Scope) => ({
     ? { id: r.encounter.id, encounter_number: r.encounter.encounter_number, encounter_date: isoDate(r.encounter.encounter_date), visit_category: r.encounter.visit_category, status: r.encounter.status }
     : null,
   currency: r.organization.currency,
+  // 079 (stale writes): the row's version, and the value a client sends back as `expected_updated_at`. Without it in the payload the draft guard
+  // could only ever be told a version the client had no way to read.
+  updated_at: r.updated_at,
   // 052 (MVP v1.50 §12 rule 16): the route — `cash` = billed as cash whatever coverage is on file.
   bill_as: r.bill_as,
   discount_pct: numOrNull(r.discount_pct),
@@ -1681,7 +1684,7 @@ export const updateInvoice = async (id: string, body: Record<string, unknown>, a
   // Multi-device: a draft edited on two machines at once. The writer names the `updated_at` it read; a row that moved since answers 409
   // `errors.stale_write`, which is the same key every other guarded write answers with - the care episode's own `errors.stale_update` is a
   // different sentence about a different table, and the two never share a log line.
-  const expected = expectedVersion(body);
+  const expected = requiredVersion(body);
   await onDraft(id, actor, async (tx) => {
     const current = await repo.findPlain(tx, id);
     assertCurrent(current.updated_at, expected);

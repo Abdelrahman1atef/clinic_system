@@ -1,6 +1,7 @@
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { putFresh } from '../setup/fresh-put';
 import { seedOrgBranchAdmin, createUserWithRoles, loginAs, bearer, SeededContext } from '../setup/auth';
 import { seedBranchCalendar, seedProvider, nextDate } from '../setup/scheduling';
 import { startAudit, waitForAudit } from '../setup/audit';
@@ -80,7 +81,7 @@ describe('patients: numbering, duplicates, timeline, search', () => {
     const adult = await register({ phone: '+966500000402', first_name: 'Grown', last_name: 'Up', date_of_birth: '1980-01-01' });
     expect(adult.status).toBe(201);
     // making an adult a minor on update re-checks the rule
-    const demote = await request(app).put(`/api/v1/patients/${adult.body.data.id}`).set(bearer(token)).send({ date_of_birth: '2015-01-01' });
+    const demote = await putFresh(app, `/api/v1/patients/${adult.body.data.id}`, token, { date_of_birth: '2015-01-01' });
     expect(demote.status).toBe(400);
   });
 
@@ -93,7 +94,7 @@ describe('patients: numbering, duplicates, timeline, search', () => {
     const a1 = await request(app).post('/api/v1/appointments').set(bearer(token)).send({ patient_id: id, provider_id: provider.id, date: day, start_time: '09:00', chief_complaint: 'Pain' });
     const a2 = await request(app).post('/api/v1/appointments').set(bearer(token)).send({ patient_id: id, provider_id: provider.id, date: day, start_time: '10:00' });
     expect([a1.status, a2.status]).toEqual([201, 201]);
-    await request(app).put(`/api/v1/patients/${id}`).set(bearer(token)).send({ city: 'Jeddah' });
+    await putFresh(app, `/api/v1/patients/${id}`, token, { city: 'Jeddah' });
     await waitForAudit({ action: 'update', entity_type: 'patient', entity_id: id });
 
     const timeline = await request(app).get(`/api/v1/patients/${id}/timeline`).set(bearer(token));

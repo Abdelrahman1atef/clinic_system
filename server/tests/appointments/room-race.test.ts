@@ -26,7 +26,10 @@ describe('room capacity under simultaneous bookings (audit G7)', () => {
     (await prisma.patient.create({ data: { branch_id: ctx.branchId, patient_number: `P-ROOM-${Math.random().toString(36).slice(2, 8)}`, first_name: 'Omar', last_name: 'Saleh', phone: '+966500003000' } })).id;
   const book = (i: number, body: Record<string, unknown>) =>
     request(app).post('/api/v1/appointments').set(bearer(token)).send({ patient_id: patients[i], provider_id: providers[i].id, date: sunday, ...body });
-  const move = (id: string, body: Record<string, unknown>) => request(app).put(`/api/v1/appointments/${id}`).set(bearer(token)).send(body);
+  // 079: a guarded write names the version it read. Read straight from the row so the repo spies below see only the request's own read.
+  const version = async (id: string) => (await prisma.appointment.findUniqueOrThrow({ where: { id } })).updated_at.toISOString();
+  const move = async (id: string, body: Record<string, unknown>) =>
+    request(app).put(`/api/v1/appointments/${id}`).set(bearer(token)).send({ expected_updated_at: await version(id), ...body });
   const inRoom = (room_id: string, start_time: string) =>
     prisma.appointment.count({ where: { room_id, date: new Date(`${sunday}T00:00:00Z`), start_time, status: { in: ['scheduled', 'confirmed'] } } });
 

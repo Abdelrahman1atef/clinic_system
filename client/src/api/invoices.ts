@@ -119,6 +119,8 @@ export interface InvoiceCreditNote {
 
 export interface Invoice extends InvoiceSummary {
   currency: string;
+  /** 079: the version the client read. A save that names none is refused (428); one that names a version someone else has replaced is refused (409 stale_write). */
+  updated_at: string;
   /** 063: the e-invoice mode and documents (no content) - `null` for a doctor's summary view. */
   einvoice?: InvoiceEInvoice | null;
   /** 052 (v1.50): absent on answers from before v1.50 (read as `coverage`). */
@@ -373,7 +375,10 @@ export const decideVisitWaiverRequest = async (id: string, action: 'approve' | '
 export const markNoCharge = async (encounterId: string, note: string): Promise<NoChargeResult | VisitWaiverRequestResult> =>
   (await api.post<NoChargeResult | VisitWaiverRequestResult>(`/encounters/${encounterId}/no-charge`, { note })).data;
 
-export const update = async (id: string, input: InvoiceHeaderInput): Promise<Invoice> => (await api.put<Invoice>(`/invoices/${id}`, input)).data;
+/** 079: a save names the version it was read at (`expected_updated_at`), so it cannot silently overwrite a bill someone else changed. Required in
+ * the input type, so a call site cannot forget it. */
+export const update = async (id: string, input: InvoiceHeaderInput & { expected_updated_at: string }): Promise<Invoice> =>
+  (await api.put<Invoice>(`/invoices/${id}`, input)).data;
 
 export const addItem = async (id: string, input: ItemInput): Promise<InvoiceItem> => (await api.post<InvoiceItem>(`/invoices/${id}/items`, input)).data;
 

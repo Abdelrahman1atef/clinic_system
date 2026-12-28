@@ -43,7 +43,7 @@ export function ChartSettingsDialog({ open, chart, encounterId, canWrite = true,
     setSaving(true);
     form.reset();
     try {
-      const saved = await dentalApi.updateChart(chart.id, { chart_type: draft.chart_type, notes: draft.notes || undefined, ...(encounterId ? { encounter_id: encounterId } : {}) });
+      const saved = await dentalApi.updateChart(chart.id, { chart_type: draft.chart_type, notes: draft.notes || undefined, expected_updated_at: chart.last_updated_at, ...(encounterId ? { encounter_id: encounterId } : {}) });
       onSaved(saved);
     } catch (err) {
       form.setFromError(err);

@@ -224,6 +224,7 @@ export default function Invoice() {
         notes: details.notes.trim() || null,
         discount_type: details.discount_type || null,
         discount_amount: details.discount_type ? details.discount_amount || 0 : 0,
+        expected_updated_at: invoice.updated_at,
       });
       toast.show({ variant: 'success', message: t('invoice.saved') });
       setDetailsOpen(false);
@@ -426,7 +427,7 @@ export default function Invoice() {
               disabled={busy === 'route'}
               onChange={(v) => {
                 if ((v === 'coverage' || v === 'cash') && v !== (invoice.bill_as ?? 'coverage')) {
-                  void run('route', () => invoicesApi.update(invoice.id, { bill_as: v }), t('invoice.bill_as.saved'));
+                  void run('route', () => invoicesApi.update(invoice.id, { bill_as: v, expected_updated_at: invoice.updated_at }), t('invoice.bill_as.saved'));
                 }
               }}
               options={[

@@ -1,6 +1,7 @@
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { putFresh } from '../setup/fresh-put';
 import { seedOrgBranchAdmin, createUserWithRoles, loginAs, bearer, SeededContext } from '../setup/auth';
 import { startAudit, waitForAudit } from '../setup/audit';
 import { msg, msgWith } from '../setup/i18n';
@@ -224,7 +225,7 @@ describe('treatment-plans: amend', () => {
     const phase = await addPhase(plan.id);
     const item1 = await addItem(phase.id, { name: 'Discount item A' });
     await addItem(phase.id, { name: 'Discount item B' });
-    await request(app).put(`/api/v1/treatment-plans/${plan.id}`).set(bearer(token)).send({ total_discount: 100 });
+    await putFresh(app, `/api/v1/treatment-plans/${plan.id}`, token, { total_discount: 100 });
     await request(app).post(`/api/v1/treatment-plans/${plan.id}/present`).set(bearer(token));
     await request(app).post(`/api/v1/treatment-plans/${plan.id}/accept`).set(bearer(token)).send({ acknowledgment_method: 'verbal' });
     await request(app).post(`/api/v1/planned-procedures/${item1.id}/complete`).set(bearer(token)).send({});

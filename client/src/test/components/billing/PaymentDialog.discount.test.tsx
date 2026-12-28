@@ -14,7 +14,7 @@ vi.mock('../../../api/report-events');
 vi.mock('../../../api/organizations', () => ({ fetchLogo: vi.fn().mockRejectedValue(new Error('no logo')) }));
 
 const draft = {
-  id: 'inv1', invoice_number: null, status: 'draft', patient: { id: 'p1', name: 'Sara Ali', name_ar: null, patient_number: 'P-00001' }, encounter: null,
+  id: 'inv1', updated_at: '2026-01-01T00:00:00.000Z', invoice_number: null, status: 'draft', patient: { id: 'p1', name: 'Sara Ali', name_ar: null, patient_number: 'P-00001' }, encounter: null,
   patient_balance: '230.00', total: '230.00', currency: 'SAR', discount_type: null, discount_amount: '0.00',
   items: [{ id: 'l1', line_kind: 'consultation', service_id: null, description: 'New consultation', quantity: 1, total: '200.00' }], warnings: [],
 } as unknown as invoicesApi.Invoice;
@@ -43,7 +43,7 @@ describe('<PaymentDialog> — 037 discount on a draft', () => {
     await user.click(screen.getByRole('radio', { name: 'Percent' }));
     await user.type(screen.getByLabelText('Discount'), '10');
     await user.click(screen.getByRole('button', { name: 'Apply discount' }));
-    await waitFor(() => expect(invoicesApi.update).toHaveBeenCalledWith('inv1', { discount_type: 'percentage', discount_amount: 10 }));
+    await waitFor(() => expect(invoicesApi.update).toHaveBeenCalledWith('inv1', { discount_type: 'percentage', discount_amount: 10, expected_updated_at: draft.updated_at }));
     await waitFor(() => expect(screen.getByLabelText(/Amount/)).toHaveValue(207));
   });
 

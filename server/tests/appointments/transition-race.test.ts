@@ -10,7 +10,7 @@ import * as repo from '../../src/modules/appointment/appointment.repository';
  * Live walk 2026-10-20 (spec §8 transitions, §21 case 4): a status change checked the status it read and then wrote
  * unconditionally, and *No-show* raised the patient's no-show count in a separate write — a double click counted one
  * no-show twice (three counts flag the patient), and a cancel could overwrite a check-in made meanwhile. A transition
- * now writes only while the appointment still has the status it was read with (else 409 `errors.stale_update`), and the
+ * now writes only while the appointment still has the status it was read with (else 409 `errors.stale_write`), and the
  * count moves in the same transaction. The interleaving is forced, not timed.
  */
 describe('appointment status changes at the same time (live walk)', () => {
@@ -59,7 +59,7 @@ describe('appointment status changes at the same time (live walk)', () => {
     });
     const late = await act(a.id, 'no-show');
     expect(late.status).toBe(409);
-    expect(late.body.message).toBe(msg('errors.stale_update'));
+    expect(late.body.message).toBe(msg('errors.stale_write'));
     expect(await noShows()).toBe(before + 1);
   });
 

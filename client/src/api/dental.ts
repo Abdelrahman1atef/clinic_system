@@ -159,6 +159,8 @@ export interface UpdateChartInput {
   notes?: string;
   chart_type?: DentalChartType;
   encounter_id?: string;
+  /** 079: the chart's version (`last_updated_at`) as the client read it - required, the notes and type are replaced outright. */
+  expected_updated_at?: string;
 }
 
 export interface UpdateToothInput {

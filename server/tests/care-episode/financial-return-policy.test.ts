@@ -6,6 +6,7 @@ jest.mock('../../src/config/env', () => ({
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { putFresh } from '../setup/fresh-put';
 import { bearer } from '../setup/auth';
 import { startAudit } from '../setup/audit';
 import { invalidatePendingForEncounter } from '../../src/modules/care-episode/care-episode.lifecycle';
@@ -77,10 +78,10 @@ describe('care episode procedure return approval policy', () => {
       update: { scope: 'all' },
       create: { organization_id: ctx.organizationId, role_id: ctx.roles.accountant, permission_id: invoiceCreateGrant.id, scope: 'all' },
     });
-    const outsiderDraftEdit = await request(app).put(`/api/v1/invoices/${invoiceId}`).set(bearer(ctx.accountant.token)).send({ notes: 'unauthorized' });
+    const outsiderDraftEdit = await putFresh(app, `/api/v1/invoices/${invoiceId}`, ctx.accountant.token, { notes: 'unauthorized' });
     expect(outsiderDraftEdit.status).toBe(403);
     expect((await prisma.invoice.findUniqueOrThrow({ where: { id: invoiceId } })).notes).not.toBe('unauthorized');
-    const assignedDraftEdit = await request(app).put(`/api/v1/invoices/${invoiceId}`).set(bearer(ctx.receptionist.token)).send({ notes: 'authorized team edit' });
+    const assignedDraftEdit = await putFresh(app, `/api/v1/invoices/${invoiceId}`, ctx.receptionist.token, { notes: 'authorized team edit' });
     expect(assignedDraftEdit.status).toBe(200);
     expect(assignedDraftEdit.body.data.notes).toBe('authorized team edit');
     const teamItem = await request(app).post(`/api/v1/invoices/${invoiceId}/items`).set(bearer(ctx.receptionist.token))

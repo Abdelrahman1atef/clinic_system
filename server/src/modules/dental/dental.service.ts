@@ -10,7 +10,7 @@ import {
   type DentalChartType, type DentalProcedureKind, type ToothConditionStatus, type ToothStatus,
 } from './dental.constants';
 import { pick } from '../../shared/validation';
-import { assertCurrent, expectedVersion, staleWrite } from '../../shared/version';
+import { assertCurrent, expectedVersion, staleWrite, requiredVersion } from '../../shared/version';
 import type { Prisma } from '@prisma/client';
 import { personRef } from '../../shared/person';
 import {
@@ -250,6 +250,11 @@ export const listTeethForChart = async (chart_id: string, actor: Actor) => {
 export const updateChartSettings = async (id: string, body: Record<string, unknown>, actor: Actor) => {
   const chart = await repo.findChartById(id, actor.organization_id);
   if (!chart) throw notFound('errors.dental_chart_not_found');
+  // The chart's notes and type are the one clinical surface where a second save silently destroys the first: the write replaces them outright.
+  const expected = requiredVersion(body);
+  // The chart's version column is `last_updated_at` - it is the row's `@updatedAt`, and it is already in the payload, so a client can send back
+  // exactly the value the guard checks.
+  assertCurrent(chart.last_updated_at, expected);
   const context = await episodeWriteContext(body.encounter_id, chart.patient_id, actor);
   const data = pick(body, ['notes', 'chart_type']);
   const chartData: Prisma.DentalChartUncheckedUpdateInput = {
@@ -259,7 +264,9 @@ export const updateChartSettings = async (id: string, body: Record<string, unkno
   const missingTeeth = data.chart_type !== undefined && data.chart_type !== chart.chart_type
     ? (data.chart_type === 'adult' ? PERMANENT_TEETH : DECIDUOUS_TEETH).map((t) => t.number)
     : [];
-  const updated = await repo.updateChartWithContext(id, chartData, missingTeeth, context.encounterId, context.authorize);
+  const updated = await repo.updateChartWithContext(id, chartData, missingTeeth, context.encounterId, context.authorize, expected);
+  // Lost the race between the read above and the write: the check is repeated in the write itself, so this is the answer that decides.
+  if (!updated) throw staleWrite();
 
   return serializeChart(updated);
 };
@@ -278,7 +285,9 @@ export const updateToothStatus = async (id: string, body: Record<string, unknown
   const tooth = await loadToothScoped(id, actor);
   assertPatientWritable(tooth.dental_chart.patient);
   const context = await episodeWriteContext(body.encounter_id, tooth.dental_chart.patient.id, actor);
-  // Audit CLN-04: a status or note written from an older read of the tooth is refused (409) instead of overwriting another user's.
+  // Audit CLN-04: a status or note written from an older read of the tooth is refused (409) instead of overwriting another user's. Lenient for now:
+  // the tooth write is called from several flows (bulk status, condition saves) whose bodies are built server-side, and requiring the version there
+  // would refuse the flow rather than protect it. The chart above is where the requirement holds; the tooth follows when those flows carry it.
   const expected = expectedVersion(body);
   assertCurrent(tooth.updated_at, expected);
   const data = pick(body, [...TOOTH_UPDATE_FIELDS]);

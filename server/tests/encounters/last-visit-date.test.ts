@@ -1,6 +1,7 @@
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { putFresh } from '../setup/fresh-put';
 import { asOrg, seedOrgBranchAdmin, loginAs, bearer, type SeededContext } from '../setup/auth';
 import { seedBranchCalendar, seedProvider, nextDate } from '../setup/scheduling';
 import * as repo from '../../src/modules/encounter/encounter.repository';
@@ -46,7 +47,7 @@ describe('the patient\'s last visit date only moves forward (audit G12)', () => 
     const booked = await request(app).post('/api/v1/appointments').set(bearer(token)).send({ patient_id: patientId, provider_id: provider.id, date: nextDate(2, 5), start_time: '09:00' });
     expect(booked.status).toBe(201);
     const appointmentId = booked.body.data.id as string;
-    await request(app).put(`/api/v1/appointments/${appointmentId}`).set(bearer(token)).send({ status: 'confirmed' });
+    await putFresh(app, `/api/v1/appointments/${appointmentId}`, token, { status: 'confirmed' });
     await request(app).post(`/api/v1/appointments/${appointmentId}/check-in`).set(bearer(token)).send({ early: true });
     const created = await request(app).post('/api/v1/encounters').set(bearer(provider.token)).send({ appointment_id: appointmentId, chief_complaint: 'Checkup' });
     const encounterId = created.body.data.id as string;

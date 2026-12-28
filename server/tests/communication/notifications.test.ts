@@ -3,6 +3,7 @@ import { UnrecoverableError } from 'bullmq';
 import app from '../../src/app';
 import redis from '../../src/config/redis';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { putFresh } from '../setup/fresh-put';
 import { seedOrgBranchAdmin, createUserWithRoles, bearer, type SeededContext, inOrg } from '../setup/auth';
 import { seedBranchCalendar, seedProvider, nextDate } from '../setup/scheduling';
 import { startAudit, waitForAudit } from '../setup/audit';
@@ -154,11 +155,11 @@ describe('staff notifications', () => {
       const newId = moved.body.data.id as string;
 
       const later = nextSlot();
-      const changed = await request(app).put(`/api/v1/appointments/${newId}`).set(bearer(receptionist.token)).send(later);
+      const changed = await putFresh(app, `/api/v1/appointments/${newId}`, receptionist.token, later);
       expect(changed.status).toBe(200);
       await settleAppointmentEvents();
       // A change of the notes only is no change of the appointment's time.
-      expect((await request(app).put(`/api/v1/appointments/${newId}`).set(bearer(receptionist.token)).send({ notes: 'Bring X-rays' })).status).toBe(200);
+      expect((await putFresh(app, `/api/v1/appointments/${newId}`, receptionist.token, { notes: 'Bring X-rays' })).status).toBe(200);
       await settleAppointmentEvents();
 
       const cancelled = await request(app).delete(`/api/v1/appointments/${newId}`).set(bearer(receptionist.token)).send({ cancellation_reason: 'Patient request' });
@@ -204,7 +205,7 @@ describe('staff notifications', () => {
       // A PUT that changes the provider: the appointment is no longer the first provider's to open — linked to the day.
       const putSlot = nextSlot();
       const second = await book(receptionist.token, { ...putSlot, provider_id: drB.id });
-      const put = await request(app).put(`/api/v1/appointments/${second.id}`).set(bearer(receptionist.token)).send({ provider_id: drA.id });
+      const put = await putFresh(app, `/api/v1/appointments/${second.id}`, receptionist.token, { provider_id: drA.id });
       expect(put.status).toBe(200);
       await settleAppointmentEvents();
       const last = <T>(rows: T[]) => rows[rows.length - 1];

@@ -83,19 +83,30 @@ export const removeChartWorkWithin = async (tx: Prisma.TransactionClient, proced
 
 export const updateChart = (id: string, data: Prisma.DentalChartUncheckedUpdateInput) => prisma.dentalChart.update({ where: { id }, data });
 
+/**
+ * The chart settings write, with the version check inside it when the caller names one: the `where` carries `updated_at`, so two receptionists
+ * holding the same version cannot both win - the second answers null and the service turns that into `errors.stale_write`. The teeth the chart type
+ * adds are created in the same transaction, so a refused write leaves no half-changed chart behind.
+ */
 export const updateChartWithContext = (
   id: string,
   data: Prisma.DentalChartUncheckedUpdateInput,
   missingTeeth: readonly number[],
   encounterId?: string | null,
   authorize?: EpisodeWriteAuthorization,
+  expected?: Date | null,
 ) => prisma.$transaction(async (tx) => {
   await authorizeEncounterWrite(tx, encounterId, authorize);
-  const updated = await tx.dentalChart.update({ where: { id }, data });
+  if (expected) {
+    const claimed = await tx.dentalChart.updateMany({ where: { id, last_updated_at: expected }, data });
+    if (claimed.count === 0) return null;
+  } else {
+    await tx.dentalChart.update({ where: { id }, data });
+  }
   if (missingTeeth.length > 0) {
     await tx.toothRecord.createMany({ data: missingTeeth.map((tooth_number) => ({ dental_chart_id: id, tooth_number })), skipDuplicates: true });
   }
-  return updated;
+  return tx.dentalChart.findUniqueOrThrow({ where: { id } });
 });
 
 export const findChartWithPatient = (id: string, organization_id: string) =>

@@ -60,9 +60,9 @@ describe("a date of birth against the clinic's own day (048)", () => {
       data: { branch_id: ctx.branchId, patient_number: 'P-NIGHT-2', first_name: 'Late', last_name: 'Entry', phone: '+966500048004', gender: 'male', date_of_birth: new Date('1990-01-01') },
     });
     const contact = { emergency_contact_name: 'Hala Entry', emergency_contact_phone: '+966500048005' };
-    const updated = await patientService.updatePatient(patient.id, { date_of_birth: utcMidnight(TODAY), ...contact }, ctx.organizationId, NIGHT);
+    const updated = await patientService.updatePatient(patient.id, { date_of_birth: utcMidnight(TODAY), ...contact, expected_updated_at: patient.updated_at.toISOString() }, ctx.organizationId, NIGHT);
     expect(updated.date_of_birth?.toISOString().slice(0, 10)).toBe(TODAY);
-    await expect(patientService.updatePatient(patient.id, { date_of_birth: utcMidnight(TOMORROW), ...contact }, ctx.organizationId, NIGHT)).rejects.toMatchObject(futureDate);
+    await expect(patientService.updatePatient(patient.id, { date_of_birth: utcMidnight(TOMORROW), ...contact, expected_updated_at: updated.updated_at.toISOString() }, ctx.organizationId, NIGHT)).rejects.toMatchObject(futureDate);
     const stored = await prisma.patient.findUniqueOrThrow({ where: { id: patient.id } });
     expect(stored.date_of_birth?.toISOString().slice(0, 10)).toBe(TODAY);
   });

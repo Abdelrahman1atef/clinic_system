@@ -1,4 +1,5 @@
 import fs from 'fs';
+import { putFresh } from '../setup/fresh-put';
 import path from 'path';
 import request from 'supertest';
 import { randomUUID } from 'crypto';
@@ -108,8 +109,15 @@ describe('visit category API', () => {
   const categoryOf = (token: string, query: Record<string, string>) =>
     request(app).get('/api/v1/appointments/visit-category').query(query).set(bearer(token));
 
+  // `/case` reads the encounter's version like every other guarded write (the controller passes `expectedVersion(req.body)`).
   const setCase = (id: string, body: Record<string, unknown>, token = ctx.doctor.token) =>
-    request(app).put(`/api/v1/encounters/${id}/case`).set(bearer(token)).send(body);
+    putFresh(app, `/api/v1/encounters/${id}/case`, token, body, `/api/v1/encounters/${id}`);
+  /**
+   * The refusals this suite is about - a malformed id, a visit the caller cannot see, a role without the grant - are asked before any version can be
+   * read, so these cases send a syntactically valid one and let the route answer for itself.
+   */
+  const setCaseUnread = (id: string, body: Record<string, unknown>, token = ctx.doctor.token) =>
+    request(app).put(`/api/v1/encounters/${id}/case`).set(bearer(token)).send({ ...body, expected_updated_at: new Date(0).toISOString() });
 
   const setWindow = (days: unknown, token = ctx.ownerToken) =>
     request(app).put(`/api/v1/organizations/${ctx.organizationId}`).set(bearer(token)).send({ follow_up_window_days: days });
@@ -313,7 +321,7 @@ describe('visit category API', () => {
       const res = await setCase(visit.id, { closed: true });
       expect(res.status).toBe(409);
       expect(res.body.message).toBe(msg('encounter.cancelled'));
-      const arabic = await request(app).put(`/api/v1/encounters/${visit.id}/case`).set(bearer(ctx.doctor.token)).set('Accept-Language', 'ar').send({ closed: true });
+      const arabic = await putFresh(app, `/api/v1/encounters/${visit.id}/case`, ctx.doctor.token, { closed: true }, `/api/v1/encounters/${visit.id}`, { 'Accept-Language': 'ar' });
       expect(arabic.body.message).toBe(msg('encounter.cancelled', 'ar'));
       expect((await prisma.encounter.findUniqueOrThrow({ where: { id: visit.id } })).case_closed).toBe(false);
     });
@@ -324,16 +332,16 @@ describe('visit category API', () => {
       expect((await setCase(consultation.id, {})).status).toBe(400);
       expect((await setCase(consultation.id, { closed: 'yes' })).status).toBe(400);
       expect((await setCase(consultation.id, { closed: null })).status).toBe(400);
-      expect((await setCase('not-a-uuid', { closed: true })).status).toBe(400);
+      expect((await setCaseUnread('not-a-uuid', { closed: true })).status).toBe(400);
     });
 
     it("follows the Encounters Update scope: 404 on another doctor's visit, 403 without the grant, full scope everywhere", async () => {
       const patientId = await newPatient('Scope');
       const consultation = await pastVisit({ patientId, daysAgo: 2 });
-      expect((await setCase(consultation.id, { closed: true }, ctx.otherDoctor.token)).status).toBe(404);
-      expect((await setCase(randomUUID(), { closed: true })).status).toBe(404);
+      expect((await setCaseUnread(consultation.id, { closed: true }, ctx.otherDoctor.token)).status).toBe(404);
+      expect((await setCaseUnread(randomUUID(), { closed: true })).status).toBe(404);
       for (const token of [ctx.receptionist.token, ctx.accountant.token, assistantToken]) {
-        expect((await setCase(consultation.id, { closed: true }, token)).status).toBe(403);
+        expect((await setCaseUnread(consultation.id, { closed: true }, token)).status).toBe(403);
       }
       const owner = await setCase(consultation.id, { closed: true }, ctx.ownerToken);
       expect(owner.status).toBe(200);

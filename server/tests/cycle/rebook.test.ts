@@ -1,6 +1,7 @@
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { putFresh } from '../setup/fresh-put';
 import { bearer } from '../setup/auth';
 import { msg } from '../setup/i18n';
 import { nextDate, pastDate, seedBranchCalendar } from '../setup/scheduling';
@@ -88,7 +89,7 @@ describe('POST /appointments with rebooked_from', () => {
     expect(cancelled.status).toBe(201);
     const id = cancelled.body.data.id as string;
     await request(app).delete(`/api/v1/appointments/${id}`).set(bearer(ctx.receptionist.token)).send({ cancellation_reason: 'Travel' });
-    const again = await request(app).put(`/api/v1/appointments/${id}`).set(bearer(ctx.receptionist.token)).send({ status: 'scheduled' });
+    const again = await putFresh(app, `/api/v1/appointments/${id}`, ctx.receptionist.token, { status: 'scheduled' });
     expect(again.status).toBe(200);
     expect(again.body.data).toMatchObject({ status: 'scheduled', rebooked_from: null });
   });

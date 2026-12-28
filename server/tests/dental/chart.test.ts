@@ -3,6 +3,7 @@ import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, createUserWithRoles, loginAs, bearer, SeededContext } from '../setup/auth';
 import { seedBranchCalendar, seedProvider } from '../setup/scheduling';
+import { putFresh } from '../setup/fresh-put';
 import { msg } from '../setup/i18n';
 import { startAudit, waitForAudit } from '../setup/audit';
 
@@ -139,10 +140,10 @@ describe('dental: chart', () => {
   it('rejects an unauthorised role and allows a doctor to write chart settings', async () => {
     const assistant = await createUserWithRoles(app, ctx, ['assistant'], 'assistant-dental@test.clinic');
     const chart = await request(app).get(`/api/v1/patients/${patient.id}/dental-chart`).set(bearer(token));
-    const res = await request(app).put(`/api/v1/dental-charts/${chart.body.data.id}`).set(bearer(assistant.token)).send({ notes: 'x' });
+    const res = await putFresh(app, `/api/v1/dental-charts/${chart.body.data.id}`, assistant.token, { notes: 'x' }, `/api/v1/patients/${patient.id}/dental-chart`);
     expect(res.status).toBe(403);
 
-    const update = await request(app).put(`/api/v1/dental-charts/${chart.body.data.id}`).set(bearer(token)).send({ notes: 'Bruxism noted' });
+    const update = await putFresh(app, `/api/v1/dental-charts/${chart.body.data.id}`, token, { notes: 'Bruxism noted' }, `/api/v1/patients/${patient.id}/dental-chart`);
     expect(update.status).toBe(200);
     expect(update.body.data.notes).toBe('Bruxism noted');
   });
@@ -158,9 +159,43 @@ describe('dental: chart', () => {
     const chart = await request(app).get(`/api/v1/patients/${child.id}/dental-chart`).set(bearer(token));
     expect(chart.body.data.counts.teeth).toBe(20);
 
-    const switched = await request(app).put(`/api/v1/dental-charts/${chart.body.data.id}`).set(bearer(token)).send({ chart_type: 'adult' });
+    const switched = await putFresh(app, `/api/v1/dental-charts/${chart.body.data.id}`, token, { chart_type: 'adult' }, `/api/v1/patients/${child.id}/dental-chart`);
     expect(switched.status).toBe(200);
     const teeth = await prisma.toothRecord.findMany({ where: { dental_chart_id: chart.body.data.id } });
     expect(teeth).toHaveLength(52);
+  });
+
+  /**
+   * 079 (stale writes): chart settings are the one clinical surface where a second save destroys the first outright - the write replaces the notes
+   * and the chart type rather than adding to them. The version is checked before the work and again inside the write, so two people holding the
+   * same version cannot both win: the second gets 409 and reloads.
+   */
+  describe('a second save does not destroy the first', () => {
+    it('refuses a save made at a version somebody else has already replaced', async () => {
+      await openEncounter(patient.id, provider.token);
+      const chart = await request(app).get(`/api/v1/patients/${patient.id}/dental-chart`).set(bearer(token));
+      const id = chart.body.data.id;
+      const first = await putFresh(app, `/api/v1/dental-charts/${id}`, token, { notes: 'first writer' }, `/api/v1/patients/${patient.id}/dental-chart`);
+      expect(first.status).toBe(200);
+
+      // Deliberately the version read before the first save: the row has moved, so this is the stale one.
+      const stale = await request(app).put(`/api/v1/dental-charts/${id}`).set(bearer(token))
+        .send({ notes: 'second writer', expected_updated_at: chart.body.data.last_updated_at });
+      expect(stale.status).toBe(409);
+      expect(stale.body.message).toBe(msg('errors.stale_write'));
+
+      const row = await prisma.dentalChart.findUniqueOrThrow({ where: { id } });
+      expect(row.notes).toBe('first writer');
+    });
+
+    it('accepts a save that names the version it read', async () => {
+      await openEncounter(patient.id, provider.token);
+      const chart = await request(app).get(`/api/v1/patients/${patient.id}/dental-chart`).set(bearer(token));
+      const id = chart.body.data.id;
+      const saved = await request(app).put(`/api/v1/dental-charts/${id}`).set(bearer(token))
+        .send({ notes: 'current writer', expected_updated_at: chart.body.data.last_updated_at });
+      expect(saved.status).toBe(200);
+      expect(saved.body.data.notes).toBe('current writer');
+    });
   });
 });

@@ -7,7 +7,7 @@ import { successResponse, createdResponse } from '../../utils/response';
 import { currentUser, type AuthRequest } from '../../middleware/auth.middleware';
 import { resolvedPermission } from '../../middleware/role.middleware';
 import * as permissionService from '../permission/permission.service';
-import { expectedVersion } from '../../shared/version';
+import { expectedVersion, requiredVersion } from '../../shared/version';
 import { validationError } from '../../shared/errors';
 
 const actorOf = (req: Request): encounterService.Actor => {
@@ -76,7 +76,7 @@ export const updateFollowUp = async (req: Request, res: Response) => {
 /** 021 research R35 (MVP v1.16 §9 rule 24): *Treatment finished* (Encounters Update with its scope). */
 export const setCase = async (req: Request, res: Response) => {
   const closed = req.body.closed as boolean;
-  const encounter = await encounterService.setCaseClosed(req.params.id as string, closed, expectedVersion(req.body), actorOf(req), scopeOf(req));
+  const encounter = await encounterService.setCaseClosed(req.params.id as string, closed, requiredVersion(req.body), actorOf(req), scopeOf(req));
   return successResponse(res, encounter, closed ? 'encounter.case_closed' : 'encounter.case_reopened');
 };
 
@@ -88,7 +88,7 @@ export const setTreatmentPlan = async (req: Request, res: Response) =>
   successResponse(res, await encounterService.setTreatmentPlan(
     req.params.id as string,
     (req.body.treatment_plan_id as string | null | undefined) ?? null,
-    expectedVersion(req.body),
+    requiredVersion(req.body),
     actorOf(req),
     scopeOf(req),
   ));

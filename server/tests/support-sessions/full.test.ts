@@ -130,7 +130,8 @@ describe('pending, approve, decline', () => {
     const opened = await request(app).post(`${PLATFORM_API}/support-sessions/${id}/open`).set(platformBearer(platformOwner.token));
     const swapped = await request(app).post(`${API}/auth/support-session`).send({ code: codeOf(opened.body.data.url) });
     const token = swapped.body.data.token as string;
-    const write = await request(app).put(`${API}/patients/${patientId}`).set(bearer(token)).send({ first_name: 'Nora' });
+    const patientVersion = (await request(app).get(`${API}/patients/${patientId}`).set(bearer(token))).body.data.updated_at as string;
+    const write = await request(app).put(`${API}/patients/${patientId}`).set(bearer(token)).send({ first_name: 'Nora', expected_updated_at: patientVersion });
     expect(write.status).toBe(200);
     const entry = await waitForAudit({ support_session_id: id, entity_type: 'patient', entity_id: patientId });
     expect(entry.impersonator_id).toBe(platformOwner.admin.id);

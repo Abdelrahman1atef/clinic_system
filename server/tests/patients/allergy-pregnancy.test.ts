@@ -1,4 +1,5 @@
 import request from 'supertest';
+import { putFresh } from '../setup/fresh-put';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { bearer } from '../setup/auth';
@@ -14,7 +15,7 @@ import { API, createDraft, createVisit, dayPlus, drugOf, issue, seedRxContext, t
 describe('allergy status and pregnancy flag', () => {
   let ctx: RxContext;
 
-  const update = (id: string, body: Record<string, unknown>, token = ctx.receptionistToken) => request(app).put(`${API}/patients/${id}`).set(bearer(token)).send(body);
+  const update = (id: string, body: Record<string, unknown>, token = ctx.receptionistToken) => putFresh(app, `${API}/patients/${id}`, token, body);
   const register = (body: Record<string, unknown>) =>
     request(app)
       .post(`${API}/patients`)

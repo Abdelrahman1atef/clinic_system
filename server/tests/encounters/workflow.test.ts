@@ -1,4 +1,5 @@
 import request from 'supertest';
+import { putFresh } from '../setup/fresh-put';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, createUserWithRoles, loginAs, bearer, SeededContext } from '../setup/auth';
@@ -21,7 +22,7 @@ describe('encounters: workflow', () => {
 
   const checkedIn = async (start_time: string) => {
     const appt = await book(start_time);
-    await request(app).put(`/api/v1/appointments/${appt.id}`).set(bearer(token)).send({ status: 'confirmed' });
+    await putFresh(app, `/api/v1/appointments/${appt.id}`, token, { status: 'confirmed' });
     await request(app).post(`/api/v1/appointments/${appt.id}/check-in`).set(bearer(token)).send({ early: true, confirm_second_arrival: true }); // 046 (§8 rule 28): booked on a later day — the arrival moves it to today; 067 (rule 33): one patient, so each later arrival is confirmed
     return appt;
   };
@@ -42,7 +43,7 @@ describe('encounters: workflow', () => {
     const created = await request(app).post('/api/v1/encounters').set(bearer(provider.token)).send({ appointment_id: appt.id, chief_complaint: 'Cavity' });
     const id = created.body.data.id;
 
-    const updated = await request(app).put(`/api/v1/encounters/${id}`).set(bearer(provider.token)).send({ clinical_notes: 'Filled cavity #14', follow_up_needed: false });
+    const updated = await putFresh(app, `/api/v1/encounters/${id}`, provider.token, { clinical_notes: 'Filled cavity #14', follow_up_needed: false });
     expect(updated.status).toBe(200);
     expect(updated.body.data.clinical_notes).toBe('Filled cavity #14');
 
@@ -51,7 +52,7 @@ describe('encounters: workflow', () => {
     expect(done.body.data.status).toBe('completed');
     expect(done.body.data.end_time).toBeTruthy();
 
-    const blocked = await request(app).put(`/api/v1/encounters/${id}`).set(bearer(provider.token)).send({ clinical_notes: 'too late' });
+    const blocked = await putFresh(app, `/api/v1/encounters/${id}`, provider.token, { clinical_notes: 'too late' });
     expect(blocked.status).toBe(409);
     expect(blocked.body.message).toBe(msg('errors.encounter_not_editable'));
   });
@@ -66,7 +67,7 @@ describe('encounters: workflow', () => {
     // #538: the refusal names the field so the client can ask for the reason and retry with it.
     expect(empty.body.error).toEqual([{ field: 'reason', message: msg('errors.encounter_empty') }]);
 
-    await request(app).put(`/api/v1/encounters/${id}`).set(bearer(provider.token)).send({ chief_complaint: 'Checkup' });
+    await putFresh(app, `/api/v1/encounters/${id}`, provider.token, { chief_complaint: 'Checkup' });
     const done = await request(app).post(`/api/v1/encounters/${id}/complete`).set(bearer(provider.token)).send();
     expect(done.status).toBe(200);
 
@@ -123,7 +124,7 @@ describe('encounters: workflow', () => {
     const tooEarly = await request(app).post(`/api/v1/encounters/${id}/reopen`).set(bearer(token)).send({ reason: 'Reopened for the test' });
     expect(tooEarly.status).toBe(409);
 
-    await request(app).put(`/api/v1/encounters/${id}`).set(bearer(provider.token)).send({ clinical_notes: 'done' });
+    await putFresh(app, `/api/v1/encounters/${id}`, provider.token, { clinical_notes: 'done' });
     await request(app).post(`/api/v1/encounters/${id}/complete`).set(bearer(provider.token)).send();
 
     const otherDoctor = await seedProvider(app, ctx, { schedule: false, email: 'reopen-other-doc@test.clinic' });
@@ -157,11 +158,11 @@ describe('encounters: workflow', () => {
     const otherProvider = await seedProvider(app, ctx, { schedule: false, email: 'reassign-doc@test.clinic' });
     const receptionist = await createUserWithRoles(app, ctx, ['receptionist'], 'reassign-recept@test.clinic');
 
-    const toNonProvider = await request(app).put(`/api/v1/encounters/${id}`).set(bearer(provider.token)).send({ provider_id: receptionist.userId });
+    const toNonProvider = await putFresh(app, `/api/v1/encounters/${id}`, provider.token, { provider_id: receptionist.userId });
     expect(toNonProvider.status).toBe(400);
     expect((toNonProvider.body.error as { field: string }[])[0].field).toBe('provider_id');
 
-    const reassigned = await request(app).put(`/api/v1/encounters/${id}`).set(bearer(provider.token)).send({ provider_id: otherProvider.id });
+    const reassigned = await putFresh(app, `/api/v1/encounters/${id}`, provider.token, { provider_id: otherProvider.id });
     expect(reassigned.status).toBe(200);
     expect(reassigned.body.data.provider.id).toBe(otherProvider.id);
   });

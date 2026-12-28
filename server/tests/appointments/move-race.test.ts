@@ -23,7 +23,10 @@ describe('moving appointments at the same time (audit AUD-13)', () => {
     (await prisma.patient.create({ data: { branch_id: ctx.branchId, patient_number: `P-RACE-${Math.random().toString(36).slice(2, 7)}`, first_name: 'Omar', last_name: 'Saleh', phone: '+966500002000' } })).id;
   const book = (start_time: string, patient_id: string) =>
     request(app).post('/api/v1/appointments').set(bearer(token)).send({ patient_id, provider_id: provider.id, date: sunday, start_time });
-  const move = (id: string, body: Record<string, unknown>) => request(app).put(`/api/v1/appointments/${id}`).set(bearer(token)).send(body);
+  // 079: a guarded write names the version it read. Read straight from the row (not through the repository) so the spies below see only the request's own read.
+  const version = async (id: string) => (await prisma.appointment.findUniqueOrThrow({ where: { id } })).updated_at.toISOString();
+  const move = async (id: string, body: Record<string, unknown>) =>
+    request(app).put(`/api/v1/appointments/${id}`).set(bearer(token)).send({ expected_updated_at: await version(id), ...body });
   const liveAt = (start_time: string) => prisma.appointment.count({ where: { provider_id: provider.id, date: new Date(`${sunday}T00:00:00Z`), start_time, status: { in: ['scheduled', 'confirmed'] } } });
 
   beforeAll(async () => {
@@ -65,7 +68,7 @@ describe('moving appointments at the same time (audit AUD-13)', () => {
     expect(await liveAt('11:30')).toBe(1);
   });
 
-  it('refuses a change computed from a row someone else changed meanwhile (409 stale_update)', async () => {
+  it('refuses a change computed from a row someone else changed meanwhile (409 stale_write)', async () => {
     const a = (await book('10:30', await otherPatient())).body.data as { id: string };
     const real = repo.findById;
     jest.spyOn(repo, 'findById').mockImplementationOnce((async (...args: Parameters<typeof real>) => {
@@ -75,7 +78,7 @@ describe('moving appointments at the same time (audit AUD-13)', () => {
     }) as never);
     const res = await move(a.id, { notes: 'Mine' });
     expect(res.status).toBe(409);
-    expect(res.body.message).toBe(msg('errors.stale_update'));
+    expect(res.body.message).toBe(msg('errors.stale_write'));
     expect((await prisma.appointment.findUniqueOrThrow({ where: { id: a.id } })).notes).toBe('Changed by a colleague');
   });
 });

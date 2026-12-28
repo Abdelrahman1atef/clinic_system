@@ -1,6 +1,7 @@
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { putFresh } from '../setup/fresh-put';
 import { bearer } from '../setup/auth';
 import { msg } from '../setup/i18n';
 import { startAudit, waitForAudit } from '../setup/audit';
@@ -76,7 +77,7 @@ describe('GET / PUT /encounters/:encounterId/intake', () => {
     });
 
     it('is read-only once the visit is completed, from the visit and from the appointment', async () => {
-      await request(app).put(`/api/v1/encounters/${visitId}`).set(bearer(ctx.doctorToken)).send({ chief_complaint: 'Check-up' });
+      await putFresh(app, `/api/v1/encounters/${visitId}`, ctx.doctorToken, { chief_complaint: 'Check-up' });
       expect((await complete(visitId, ctx.doctorToken)).status).toBe(200);
 
       const write = await putEncounterIntake(app, ctx.doctorToken, visitId, { pulse: 80 });

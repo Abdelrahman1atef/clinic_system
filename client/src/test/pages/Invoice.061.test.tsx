@@ -19,7 +19,7 @@ const line = (over: Partial<invoicesApi.InvoiceItem> = {}): invoicesApi.InvoiceI
 });
 
 const invoice = (over: Partial<invoicesApi.Invoice> = {}): invoicesApi.Invoice => ({
-  id: 'inv1', invoice_number: null, invoice_date: '2026-10-04', due_date: null, status: 'draft', patient: { id: 'p1', name: 'Sara Ali', name_ar: 'سارة علي', patient_number: 'P-00001' },
+  id: 'inv1', updated_at: '2026-10-04T08:00:00.000Z', invoice_number: null, invoice_date: '2026-10-04', due_date: null, status: 'draft', patient: { id: 'p1', name: 'Sara Ali', name_ar: 'سارة علي', patient_number: 'P-00001' },
   encounter_id: 'e1', treatment_plan_id: null, provider: { id: 'u2', name: 'Dina Doctor', name_ar: null }, insurance_company: { id: 'c1', name: 'Bupa', name_ar: 'بوبا' },
   file_type: 'insurance', total: '115.00', patient_total: '23.00', insurer_total: '92.00', patient_balance: '23.00', insurer_balance: '92.00',
   currency: 'SAR', encounter: { id: 'e1', encounter_number: 'ENC-00001', encounter_date: '2026-10-04' }, discount_pct: null, copay_pct: 20, medication_copay_pct: null,
