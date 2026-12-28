@@ -85,7 +85,7 @@ jobs:
             'desktop/installer/installer.nsh',
             'desktop/installer/setup-messages.nsh'
           )
-          function Build-And-Capture([string]$label, [string]$define) {
+          function Build-And-Capture([string]$label, [string]$Language, [string]$ExpectFailure) {
             $installPass = Join-Path $env:GITHUB_WORKSPACE 'desktop\installer\compile-check-install.exe'
             $uninstaller = Join-Path $env:GITHUB_WORKSPACE 'desktop\installer\compile-check-uninstaller.exe'
             Push-Location desktop
@@ -97,7 +97,6 @@ jobs:
               # calls them, and a warning is not what this build is for - the gate that treats a warning as an error is the compile job in
               # `windows-installer.yml`, which builds the real setup.
               $arguments = @('-V2', '-NOCD', '-DVERSION=0.0.0', '-DallowToChangeInstallationDirectory', '-DCAPTURE_ONE_PAGE')
-              if ($define) { $arguments += $define }
               & $compiler @arguments installer/harness.nsi
               if ($LASTEXITCODE -ne 0) { throw "the harness did not compile for $label" }
               Copy-Item installer/compile-check.exe $installPass -Force
@@ -110,13 +109,12 @@ jobs:
             # of the version and handed makensis `.0.0` as the script to compile ("Can't open script \".0.0\""), which is a red job that
             # says nothing about the installer. The same array shape the install pass uses above is used here, and the path is printed
             # before the compiler runs so the next failure names what it tried.
-            # `$define` belongs here as much as in the install pass: without `ARABIC_CAPTURE` this pass starts in English, and its own
-            # silent run writes that answer into the registry the uninstaller reads its language from - so an Arabic arm's uninstaller came
-            # up in English and the picture that was supposed to show Arabic showed the language it was not.
+            # No language define any more: the harness asks the question the real setup asks (`MUI_LANGDLL_DISPLAY` in its `.onInit`), the
+            # answer is given in the dialog, and `MUI_LANGDLL_SAVELANGUAGE` writes it into the registry the uninstaller reads it from - which
+            # is the whole path a person's answer travels, instead of a variable this job set for them.
             $uninstallerArguments = @(
               '-V2', '-NOCD', '-DVERSION=0.0.0', '-DallowToChangeInstallationDirectory', '-DCAPTURE_ONE_PAGE', '-DBUILD_UNINSTALLER'
             )
-            if ($define) { $uninstallerArguments += $define }
             $uninstallerArguments += 'installer/harness.nsi'
             # From `desktop`, where the install pass compiled: the script path in the arguments is relative to it, and running the same
             # command from the repository root is what the previous head did - the log printed the path it tried, which is how it was
@@ -130,13 +128,33 @@ jobs:
             # A silent run executes that pass's install section, which writes the uninstaller and installs nothing else.
             $silent = Start-Process -FilePath (Resolve-Path 'desktop\installer\compile-check.exe') -ArgumentList '/S' -Wait -PassThru
             Write-Host "the uninstaller pass exited $($silent.ExitCode); the uninstaller is $(if (Test-Path $uninstaller) { 'there' } else { 'missing' })"
-            pwsh -NoProfile -ExecutionPolicy Bypass -File desktop\installer\capture-pages.ps1 `
-              -Exe (Resolve-Path $installPass) -Out "shots\$label" -Prefix $label `
-              -Pages backup -Uninstaller $uninstaller
-            if ($LASTEXITCODE -ne 0) { throw "the capture script failed for $label" }
+            # The answer an earlier arm gave is written in HKLM by `MUI_LANGDLL_SAVELANGUAGE`, and `MUI_LANGDLL_ALWAYSSHOW` would ask again
+            # over it. Removed first so each arm answers its own question: an arm that inherited the previous answer would photograph the
+            # language it was not asked for, which is the fault #912 was filed for.
+            Remove-ItemProperty -Path 'HKLM:\Software\KelanCare\Installer' -Name Language -ErrorAction SilentlyContinue
+            $captureArguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'desktop\installer\capture-pages.ps1',
+              '-Exe', (Resolve-Path $installPass).Path, '-Out', "shots\$label", '-Prefix', $label, '-Pages', 'backup', '-Uninstaller', $uninstaller,
+              '-Language', $Language)
+            if ($ExpectFailure) {
+              # The arm that has to fail, run through the same path as every other arm rather than a branch of its own: the probe must exit
+              # non-zero, and it must be this reason. The previous head gave the red arm a separate `-ExpectDisabledBox` mode in which the probe
+              # passed by recognising the fault, so the assertion the green arms rely on was never itself seen failing - a guard observed only
+              # in its passing shape. Here the thing that fails is that assertion.
+              $log = Join-Path $env:RUNNER_TEMP "$label-capture.log"
+              & pwsh @captureArguments *> $log
+              $code = $LASTEXITCODE
+              Get-Content $log | ForEach-Object { Write-Host $_ }
+              if ($code -eq 0) { throw "the probe accepted $label, which was built to be rejected: it exited 0 and '$ExpectFailure' is what it should have said" }
+              if ((Get-Content $log -Raw) -notmatch [regex]::Escape($ExpectFailure)) { throw "the probe rejected $label, but not for the reason under test: '$ExpectFailure' is not in its output" }
+              Write-Host "$label`: the probe rejected the page, as it must: $ExpectFailure"
+            }
+            else {
+              & pwsh @captureArguments
+              if ($LASTEXITCODE -ne 0) { throw "the capture script failed for $label" }
+            }
             $shots = @(Get-ChildItem "shots\$label" -Filter '*.png')
             Write-Host "$label`: $($shots.Count) pictures"
-            if ($shots.Count -lt 2) { throw "$label reached only $($shots.Count) of the two pictures (the backup page and the uninstaller's) - what is there is uploaded, and the text beside each picture says what the wizard showed" }
+            if ($shots.Count -lt 3) { throw "$label reached only $($shots.Count) of the three pictures (the language question, the backup page and the uninstaller's) - what is there is uploaded, and the text beside each picture says what the wizard showed" }
           }
 
           # Each arm on its own, and the failures collected: one arm that does not compile must not hide the other two, and a comparison
@@ -145,10 +163,32 @@ jobs:
           $failures = @()
           git fetch --no-tags origin master
           git checkout origin/master -- $strings
-          try { Build-And-Capture -label 'master' -define '-DARABIC_CAPTURE' } catch { $failures += "master: $_" }
+          try { Build-And-Capture -label 'master' -Language arabic } catch { $failures += "master: $_" }
           finally { git checkout HEAD -- $strings }
-          try { Build-And-Capture -label 'arabic' -define '-DARABIC_CAPTURE' } catch { $failures += "arabic: $_" }
-          try { Build-And-Capture -label 'english' -define '' } catch { $failures += "english: $_" }
+          try { Build-And-Capture -label 'arabic' -Language arabic } catch { $failures += "arabic: $_" }
+          try { Build-And-Capture -label 'english' -Language english } catch { $failures += "english: $_" }
+          # #591: and the arm that has to fail. The field was created disabled until `e382ee1a` (24 December), and the owner met exactly that build
+          # on 23 December - so the same page with that one line back must be rejected by the probe. If it is accepted, the green arms above are
+          # proving nothing and this arm says so.
+          # One file, not `$strings`: at `e382ee1a^` there was no `backup-page.nsh` and no `setup-messages.nsh`, and `git checkout` refuses the whole
+          # pathspec list when one entry is unknown - run 52294015620 printed "pathspec ... did not match any file(s)" and then compiled this branch's
+          # page, so the arm that was supposed to fail passed and the case failed instead. The file under test is `installer.nsh`, and the checkout is
+          # checked before the build rather than assumed.
+          # The commit before `e382ee1a` cannot be compiled against today's other page files - run 52295401560 died on `unknown variable/constant
+          # "ClinicInstalled"` at `clinic-page.nsh:330`, because the old `installer.nsh` does not declare a variable the current page uses. So the arm
+          # mutates this branch's page instead, with the one line the old one had: `EnableWindow $DataDeleteWordField 0` right after the field is
+          # created. Same page, same harness, same compiler, one line older - which is what the probe has to catch, through the assertion that the
+          # three green arms pass, and not through a mode of its own.
+          $pagePath = 'desktop/installer/installer.nsh'
+          $original = Get-Content $pagePath -Raw
+          $mutated = $original.Replace('  Pop $DataDeleteWordField', '  Pop $DataDeleteWordField' + [Environment]::NewLine + '  EnableWindow $DataDeleteWordField 0')
+          if ($mutated -eq $original) { throw 'the mutation did not apply: no Pop $DataDeleteWordField to put the disabling line after' }
+          Set-Content -Path $pagePath -Value $mutated -NoNewline
+          try {
+            if (-not (Select-String -Path $pagePath -Pattern 'EnableWindow \$DataDeleteWordField 0' -Quiet)) { throw 'the mutated page does not carry the disabling line' }
+            Build-And-Capture -label 'before-591' -Language arabic -ExpectFailure 'the word box is disabled'
+          } catch { $failures += "before-591: $_" }
+          finally { git checkout HEAD -- $pagePath }
           git status --short
           if ($failures.Count -gt 0) { throw ($failures -join "`n") }
 

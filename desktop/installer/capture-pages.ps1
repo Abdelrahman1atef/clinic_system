@@ -20,7 +20,10 @@ param(
   # #912: the harness built with `CAPTURE_ONE_PAGE` asks one page and installs nothing, so the wizard can be walked to its end and the
   # uninstaller it writes photographed. The uninstaller's first page is the data question, which is the other page the owner was shown.
   [switch]$ToTheEnd,
-  [string]$Uninstaller
+  [string]$Uninstaller,
+  # 079 (#592): the language the setup is told to run in, answered the way a person answers it - in the dialog, before the first page. This
+  # replaced forcing `$LANGUAGE` with a define, which photographed the pages in Arabic without ever showing that the question exists.
+  [ValidateSet('english', 'arabic')][string]$Language = 'english'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -42,6 +45,15 @@ public class Native {
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
   [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr hwnd);
+  [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] public static extern IntPtr GetWindowLongPtr(IntPtr hwnd, int index);
+  [DllImport("user32.dll", EntryPoint = "SendMessageW", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessageText(IntPtr hwnd, uint msg, IntPtr wParam, StringBuilder lParam);
+  // An edit control's text is not its window text to `GetWindowTextW` from another process - that call answers with the cached title, which for a
+  // control is empty. `WM_GETTEXT` is the question the control itself answers, and it is the only one that can see what was typed.
+  public static string TypedText(IntPtr hwnd, int max) {
+    var buffer = new StringBuilder(max);
+    SendMessageText(hwnd, 0x000D, (IntPtr)max, buffer);
+    return buffer.ToString();
+  }
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
   [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hwnd, IntPtr hdc, uint flags);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr w, IntPtr l);
@@ -80,6 +92,12 @@ public class Native {
 '@
 
 $WM_COMMAND = 0x0111
+$LB_GETCOUNT = 0x018B
+$LB_GETTEXT = 0x0189
+$LB_SETCURSEL = 0x0186
+$CB_GETCOUNT = 0x0146
+$CB_GETLBTEXT = 0x0148
+$CB_SETCURSEL = 0x014E
 $BM_CLICK = 0x00F5
 $BM_GETCHECK = 0x00F0
 $CB_SETCURSEL = 0x014E
@@ -104,6 +122,79 @@ function Get-WizardWindow {
   $handles = [Native]::TopLevel([uint32]$Process.Id)
   if ($handles.Count -eq 0) { return [IntPtr]::Zero }
   return $handles | Sort-Object { $r = New-Object Native+RECT; [Native]::GetWindowRect($_, [ref]$r) | Out-Null; ($r.Right - $r.Left) * ($r.Bottom - $r.Top) } -Descending | Select-Object -First 1
+}
+
+# 079 (#592): the window the real setup opens before it draws anything. electron-builder's generated `.onInit` asks `MUI_LANGDLL_DISPLAY`
+# first when `nsis.displayLanguageSelector` is set, so this is the first thing a person sees, and it is the only window in the wizard that no
+# photograph has ever been taken of. It is asserted three ways, each of which can fail: it appears, nothing of the wizard is on screen while it
+# is up, and it offers the two languages the build carries. The answer is then given the way a person gives it - a selection and OK.
+function Assert-LanguageDialog {
+  param($Process, [string]$Out, [string]$Prefix, [string]$Language)
+  # The two titles are `MUI_LANGDLL_WINDOWTITLE` in `installer.nsh`, one per language. Anything else means the macro expanded before that
+  # define existed, which is MUI's own default ("Installer Language") and would be a dialog with no title of ours on it.
+  $titles = @('KelanCare - choose the language', 'KelanCare - اختر اللغة')
+  $wizardTitle = 'Kelan Care installer compile check'
+  $deadline = (Get-Date).AddSeconds(60)
+  $dialog = [IntPtr]::Zero
+  while ((Get-Date) -lt $deadline) {
+    foreach ($handle in [Native]::TopLevel([uint32]$Process.Id)) {
+      if ([Native]::ClassOf($handle) -ne '#32770') { continue }
+      $text = [Native]::TextOf($handle)
+      foreach ($title in $titles) { if ($text -like "*$title*") { $dialog = $handle } }
+      if ($dialog -ne [IntPtr]::Zero) { break }
+    }
+    if ($dialog -ne [IntPtr]::Zero) { break }
+    if ($Process.HasExited) { throw "the setup exited before it asked which language to use: exit code $($Process.ExitCode)" }
+    Start-Sleep -Milliseconds 500
+  }
+  if ($dialog -eq [IntPtr]::Zero) {
+    $seen = @([Native]::TopLevel([uint32]$Process.Id) | ForEach-Object { [Native]::ClassOf($_) + ' "' + [Native]::TextOf($_) + '"' })
+    throw ("the setup never asked which language to use. It showed: " + ($seen -join '; '))
+  }
+  # The question is the first window: no page of the wizard is on screen while it is up. If the dialog were inserted after the welcome page,
+  # this is the assertion that says so.
+  $onScreen = @([Native]::TopLevel([uint32]$Process.Id) | Where-Object { [Native]::TextOf($_) -like "*$wizardTitle*" })
+  if ($onScreen.Count -gt 0) { throw ('the language dialog is up and so is the wizard (' + [Native]::TextOf($onScreen[0]) + '), so the question is not the first window the setup shows') }
+  $shot = Join-Path $Out ("{0}-00-language.png" -f $Prefix)
+  Save-Shot -Window $dialog -Path $shot
+  Write-PageText -Window $dialog -Path ([System.IO.Path]::ChangeExtension($shot, '.txt'))
+  Write-Host ('the language question is the first window: "' + [Native]::TextOf($dialog) + '"')
+  # What the dialog holds is printed before it is judged: run 52300981535 found the window and its title in all four arms and then failed on
+  # "0 list boxes", so the list is not a `ListBox` - LangDLL draws it as a combo box. Both are handled, and a dialog with neither says what it
+  # does hold rather than only what it lacks.
+  $everyChild = @([Native]::Children($dialog) | ForEach-Object { [Native]::ClassOf($_) + ' #' + [Native]::GetDlgCtrlID($_) })
+  Write-Host ('the language dialog holds: ' + ($everyChild -join '; '))
+  $lists = @([Native]::Children($dialog) | Where-Object { @('ListBox', 'ComboBox') -contains [Native]::ClassOf($_) })
+  if ($lists.Count -ne 1) { throw ('the language dialog has ' + $lists.Count + ' list or combo boxes and this case knows only the one. It holds: ' + ($everyChild -join '; ')) }
+  $list = $lists[0]
+  $isCombo = [Native]::ClassOf($list) -eq 'ComboBox'
+  # The two families of message differ in their numbers and in nothing else that matters here.
+  $getCount = if ($isCombo) { $CB_GETCOUNT } else { $LB_GETCOUNT }
+  $getText = if ($isCombo) { $CB_GETLBTEXT } else { $LB_GETTEXT }
+  $setSel = if ($isCombo) { $CB_SETCURSEL } else { $LB_SETCURSEL }
+  $count = [int][Native]::SendMessage($list, $getCount, [IntPtr]::Zero, [IntPtr]::Zero)
+  $names = @()
+  for ($i = 0; $i -lt $count; $i++) {
+    $buffer = New-Object System.Text.StringBuilder 256
+    [Native]::SendMessageText($list, $getText, [IntPtr]$i, $buffer) | Out-Null
+    $names += $buffer.ToString()
+  }
+  Write-Host ('the question offers ' + $count + ' languages: ' + ($names -join ', '))
+  if ($count -ne 2) { throw ('the language dialog offers ' + $count + ' languages, and this build carries two') }
+  # Selected by position, not by name: the names are the language files' own, and the order is the order `MUI_LANGUAGE` loads them in -
+  # English first, Arabic second, the same order as `installerLanguages` in `desktop/package.json`.
+  $index = if ($Language -eq 'arabic') { 1 } else { 0 }
+  [Native]::SendMessage($list, $setSel, [IntPtr]$index, [IntPtr]::Zero) | Out-Null
+  Start-Sleep -Milliseconds 250
+  # The button itself when it is there, because a click on it is what a person does and it carries its own id; the dialog's `IDOK` is the
+  # fallback for a dialog whose buttons are not children.
+  $ok = [Native]::GetDlgItem($dialog, 1)
+  if ($ok -ne [IntPtr]::Zero) { [Native]::PostMessage($ok, $BM_CLICK, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null }
+  else { [Native]::PostMessage($dialog, $WM_COMMAND, $IDOK, [IntPtr]::Zero) | Out-Null }
+  $gone = (Get-Date).AddSeconds(30)
+  while (((Get-Date) -lt $gone) -and ([Native]::IsWindowVisible($dialog))) { Start-Sleep -Milliseconds 250 }
+  if ([Native]::IsWindowVisible($dialog)) { throw 'the language dialog stayed up after the answer was given' }
+  Write-Host ("the language question was answered: $Language")
 }
 
 function Save-Shot {
@@ -235,8 +326,69 @@ function Assert-Page {
   throw "the window captured as the $What page is not that page: none of its controls says any of $($Markers -join ', '). What it does say: $($texts -join ' | ')"
 }
 
+# The uninstaller's confirmation box, as a person would meet it: can it take a keystroke, and does the word arrive.
+#
+# Why this is a case and not a picture: the owner could not type `DELETE` at all (23 December, before #591 created the field enabled), and a
+# photograph of an empty box looks exactly like a photograph of a box that refuses a keystroke. So the control is asked directly - enabled, not
+# read-only, and the six characters posted at it come back as the word - and the picture is taken with the word in it, which is evidence a person
+# can read without trusting the dump.
+#
+# `WM_CHAR` and not `SetWindowText`: setting the text works on a disabled control and on a read-only one, so it would prove nothing about typing.
+# The characters are posted to the edit control itself, which is what a keyboard sends to it once it has the focus.
+$WM_CHAR = 0x0102
+$WS_DISABLED = 0x08000000
+$ES_READONLY = 0x00000800
+
+function Test-DeleteWordBox {
+  param([IntPtr]$Window, [string]$Out, [string]$Prefix)
+  $edits = @([Native]::Children($Window) | Where-Object { [Native]::ClassOf($_) -eq 'Edit' -and [Native]::IsWindowVisible($_) })
+  if ($edits.Count -eq 0) { throw 'the uninstaller page has no visible edit box, so there is nothing to type the word into' }
+  if ($edits.Count -gt 1) { throw ('the uninstaller page has ' + $edits.Count + ' visible edit boxes and this case knows only the one') }
+  $box = $edits[0]
+  $style = [int64][Native]::GetWindowLongPtr($box, -16)
+  $enabled = [Native]::IsWindowEnabled($box)
+  $readOnly = (($style -band $ES_READONLY) -ne 0)
+  $disabledStyle = (($style -band $WS_DISABLED) -ne 0)
+  Write-Host ('the word box: enabled=' + $enabled + ' style=0x' + $style.ToString('x8') + ' WS_DISABLED=' + $disabledStyle + ' ES_READONLY=' + $readOnly)
+  # Empty before a keystroke, and said out loud when it is not: run 52290060813 found `DELETEDELETE` on the second arm because the first arm's
+  # uninstaller was still on screen - an NSIS uninstaller re-launches itself from %TEMP%, so the process this script started is not the one that owns
+  # the window, and killing it leaves the real one running for the next arm to type into. Read here, before a character is sent: the first version of
+  # this check ran after the typing and reported the word it had just typed as pre-existing.
+  $before = [Native]::TypedText($box, 4096)
+  if ($before -ne '') { throw ('the word box already held [' + $before + '] before a keystroke: this is a window left by an earlier arm, not a fresh page') }
+  # `SendMessage` and not `PostMessage`: posted, the six characters came back as an empty box on the lane (run 52285904894 - the control was
+  # enabled, the style had neither bit, and the read-back was `[]`), because a posted message is delivered by the target's own message loop and this
+  # one is a dialog in another process. Sent, the keystroke reaches the control's window procedure in the caller's own call, and the return value says
+  # whether it arrived. `WM_KEYDOWN` first, because that is the pair a keyboard produces and an edit control is free to ignore a bare `WM_CHAR`.
+  $WM_KEYDOWN = 0x0100
+  $sent = @()
+  foreach ($character in 'DELETE'.ToCharArray()) {
+    [Native]::SendMessage($box, $WM_KEYDOWN, [IntPtr][int]$character, [IntPtr]::Zero) | Out-Null
+    $sent += [int64][Native]::SendMessage($box, $WM_CHAR, [IntPtr][int]$character, [IntPtr]::Zero)
+    Start-Sleep -Milliseconds 40
+  }
+  Write-Host ('the box answered the six keystrokes with: ' + ($sent -join ','))
+  Start-Sleep -Milliseconds 300
+  # `TypedText` and not `TextOf`: run 52287676103 sent the six characters and got `1,1,1,1,1,1` back from the control, then read the box as `[]` -
+  # the read was the broken half. `GetWindowTextW` on a control in another process returns the cached title, which for an edit is empty.
+  $typed = [Native]::TypedText($box, 4096)
+  Write-Host ('typed into the box, and it now reads: [' + $typed + ']')
+  $shot = Join-Path $Out ($Prefix + '-uninstall-typed.png')
+  Save-Shot -Window $Window -Path $shot
+  Write-PageText -Window $Window -Path ([System.IO.Path]::ChangeExtension($shot, '.txt'))
+  # What this asserts, and what it does not. `WM_CHAR` sent to the control reaches its window procedure even when the control is disabled, so the
+  # read-back alone cannot tell an enabled box from a disabled one: run 52296676102 mutated the page to create the field disabled and the box still
+  # read [DELETE]. The state is therefore what the guard reads, and it is the cause of what the owner met on 23 December - a box created with
+  # `EnableWindow ... 0` takes no keystroke from a person. This does not assert that a keystroke is swallowed, and it must not be described that way.
+  if ((-not $enabled) -or $disabledStyle) { throw ('the word box is disabled (enabled=' + $enabled + ', WS_DISABLED=' + $disabledStyle + '), so a person cannot type the word at all - the defect the owner hit on 23 December') }
+  if ($readOnly) { throw 'the word box carries ES_READONLY, so a person can put the caret in it and no keystroke arrives' }
+  if ($typed -ne 'DELETE') { throw ('six keystrokes posted at the word box left it reading [' + $typed + '] instead of DELETE') }
+  Write-Host 'the word box is enabled, holds nothing before the typing, and holds the word after it'
+}
+
 $process = Start-Process -FilePath $Exe -PassThru
 try {
+  Assert-LanguageDialog -Process $process -Out $Out -Prefix $Prefix -Language $Language
   $deadline = (Get-Date).AddSeconds(60)
   $wizard = [IntPtr]::Zero
   while ((Get-Date) -lt $deadline) {
@@ -324,6 +476,16 @@ try {
       $shot = Join-Path $Out ("{0}-uninstall.png" -f $Prefix)
       Save-Shot -Window $window -Path $shot
       Write-PageText -Window $window -Path ([System.IO.Path]::ChangeExtension($shot, '.txt'))
+      # Closed whether the probe passes or throws: the window belongs to the copy the uninstaller re-launched from %TEMP%, which is not the process
+      # handle this script holds, and a page left open is a page the next arm types into.
+      try {
+        Test-DeleteWordBox -Window $window -Out $Out -Prefix $Prefix
+      }
+      finally {
+        [Native]::PostMessage($window, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+        $gone = (Get-Date).AddSeconds(10)
+        while (((Get-Date) -lt $gone) -and ([Native]::IsWindowVisible($window))) { Start-Sleep -Milliseconds 250 }
+      }
     } finally {
       if (-not $uninstall.HasExited) { $uninstall.Kill() }
       $uninstall.WaitForExit(5000) | Out-Null
