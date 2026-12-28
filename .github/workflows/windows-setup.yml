@@ -151,6 +151,17 @@ jobs:
           powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\test-instance-acl.ps1
           if ($LASTEXITCODE -ne 0) { throw 'test-instance-acl.ps1 failed at its case above' }
 
+      # 079 (#741 follow-up): the two entry points that are not the setup refuse to run without an administrator's token, before anything is
+      # created. The last case runs the payload through `runas /trustlevel:0x20000` - the runner's account is an administrator, so that is what puts a
+      # process in the state a person's normal shell is in - and asserts both halves: exit 14, and neither the installation tree nor the data root
+      # created. A refusal that leaves a tree behind is the half-applied state in a different hat.
+      - name: the payload refuses to run without administrator rights, and creates nothing
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\test-install-elevation.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'test-install-elevation.ps1 failed at its case above' }
+
       # 079 (#431): the clinic's values survive the trip. The reader that ships - `desktop/installer/read-values.ps1`, loaded by `create-owner.ps1` -
       # gives back a mixed-script Arabic name character for character, reads a UTF-8 values file as UTF-8, and the same name written through the ANSI code
       # page does not survive, which is the defect the UTF-16 writer exists to prevent.

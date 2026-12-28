@@ -93,6 +93,45 @@ foreach ($pair in @(@('native-stack.ps1', $NativeStack), @('install-host.ps1', $
   Check ($name + ' calls it before its first write') (($call -gt 0) -and ($write -gt 0) -and ($call -lt $write)) ('call at ' + $call + ', first write at ' + $write)
 }
 
+# 4 - the payload, started the way a person starts it from a normal shell. The runner's account is an administrator, so `runas /trustlevel:0x20000` is
+# what takes the administrator group out of the token; that is the state this whole change exists for, and it is the one the function above cannot
+# enter from inside the process. `runas` neither waits nor carries an exit code back, so the child writes its own under another name first - a file
+# that is there is a file that is finished (`test-reset-admin.ps1:287` runs the reset tool the same way).
+#
+# Both halves are asserted, and the second is the one that matters: a refusal that leaves a tree behind is the half-applied state in a different hat.
+# The roots are scratch paths, so a payload that ignored the check would fail here rather than change the machine the lane runs on.
+if ($env:OS -ne 'Windows_NT') {
+  Say '  SKIP  a payload run without administrator rights needs Windows, and this is not it'
+}
+else {
+  $scratch = Join-Path ([System.IO.Path]::GetTempPath()) ('elevation-' + [guid]::NewGuid().ToString('n'))
+  $plainRoot = Join-Path $scratch 'plain-run'
+  $null = New-Item -ItemType Directory -Path $plainRoot -Force
+  $plainInstall = Join-Path $scratch 'Program Files\KelanCare'
+  $plainData = Join-Path $scratch 'ProgramData\Kelancare'
+  @(
+    '@echo off'
+    ('powershell -NoProfile -ExecutionPolicy Bypass -File "' + $NativeStack + '" -InstallRoot "' + $plainInstall + '" -DataRoot "' + $plainData + '" > "' + $plainRoot + '\said.txt" 2>&1')
+    ('>"' + $plainRoot + '\code.tmp" echo %ERRORLEVEL%')
+    ('move /y "' + $plainRoot + '\code.tmp" "' + $plainRoot + '\code.txt" >nul')
+  ) | Set-Content -LiteralPath (Join-Path $plainRoot 'run.cmd') -Encoding ASCII
+  $null = & runas.exe /trustlevel:0x20000 ('cmd.exe /c \"' + $plainRoot + '\run.cmd\"')
+  $deadline = (Get-Date).AddSeconds(120)
+  while (-not (Test-Path -LiteralPath (Join-Path $plainRoot 'code.txt')) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 200 }
+  $plainCode = 'no answer in 120 seconds'
+  $plainSaid = ''
+  if (Test-Path -LiteralPath (Join-Path $plainRoot 'code.txt')) {
+    $plainCode = (Get-Content -LiteralPath (Join-Path $plainRoot 'code.txt') -Raw).Trim()
+    $plainSaid = [string](Get-Content -LiteralPath (Join-Path $plainRoot 'said.txt') -Raw)
+  }
+  Write-Host $plainSaid
+  Check 'the payload run from a normal shell leaves with 14' ($plainCode -eq '14') ('exit ' + $plainCode)
+  Check 'and says what to do about it' ($plainSaid.Contains('Run as administrator')) $plainSaid
+  Check 'and says nothing has been created or changed' ($plainSaid.Contains('Nothing has been created or changed')) $plainSaid
+  Check 'and created neither the installation tree nor the data root' ((-not (Test-Path -LiteralPath $plainInstall)) -and (-not (Test-Path -LiteralPath $plainData))) ($plainInstall + ' / ' + $plainData)
+  try { Remove-Item -LiteralPath $scratch -Recurse -Force } catch { Say ('  note  the scratch folder stayed behind: ' + $_.Exception.Message) }
+}
+
 Say ''
 if ($script:failures -eq 0) {
   Say 'the refusal is in both entry points, before anything is created'
