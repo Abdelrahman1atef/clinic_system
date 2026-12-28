@@ -159,7 +159,8 @@ skip the policies:
 - **Verify** after the first deploy and after every restore: `docker compose … run --rm api node dist/cli/rls-check.js`
   prints the covered and the global tables and the application role's flags; it exits 1 when a clinic table has no
   forced policy, a table lacks its `rls_bypass` policy, or the application role can bypass (superuser, `BYPASSRLS` or a member of `clinic_rls_bypass`). The API refuses to start in production when `DATABASE_URL` connects as a superuser
-  or a `BYPASSRLS` role, or when `DATABASE_BYPASS_URL` is missing.
+  or a `BYPASSRLS` role, or when `DATABASE_BYPASS_URL` is missing. Both also check the other direction (#915): a `clinic_bypass`
+  that has lost `clinic_rls_bypass` gets empty answers instead of errors, so nobody can sign in. Repair: run `db-roles` again.
 - **Development**: `npm run db:roles` (needs `DATABASE_MIGRATION_URL`), then point `DATABASE_URL` at `clinic_app`
   (`server/.env.example`). A superuser `DATABASE_URL` still works but logs a warning and gives no isolation.
 

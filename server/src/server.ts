@@ -10,7 +10,7 @@ import { onUncaughtException, onUnhandledRejection } from './shared/log/process'
 import { startHeartbeat, stopHeartbeat } from './shared/log/heartbeat';
 import app from './app';
 import prisma, { assertApplicationRoleIsSafe } from './config/db';
-import { bypassDb } from './config/db-bypass';
+import { assertBypassRoleReads, bypassDb } from './config/db-bypass';
 import redisClient from './config/redis';
 import { sweepExpired } from './shared/lock';
 import { runsApi, runsWorkers } from './shared/process-role';
@@ -89,6 +89,8 @@ const startServer = async () => {
     logger.info('Database connected');
     // 028 (research R1): the API role must be subject to row-level security — production refuses to start otherwise.
     await assertApplicationRoleIsSafe({ production: isProduction, warn: (message) => logger.warn('Application database role check', { detail: message }) });
+    // #915: and the bypass role must not be - a connection that reads nothing looks like a healthy, empty installation.
+    await assertBypassRoleReads({ production: isProduction, warn: (message) => logger.warn('Bypass database role check', { detail: message }) });
 
     // C7-26: silent non-delivery of the platform's own e-mails - say so once at boot (and the alert counts every dropped mail).
     const mailWarning = platformMailWarning({ production: isProduction, smtpHost: env.SMTP_HOST });
