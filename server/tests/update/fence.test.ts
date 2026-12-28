@@ -1,4 +1,4 @@
-import { fenceClinic } from '../../src/cli/update/fence';
+import { fenceClinic, fenceCommand } from '../../src/cli/update/fence';
 import type { ChildResult, SpawnInput } from '../../src/recovery/exec';
 
 /**
@@ -53,4 +53,24 @@ it('a query that cannot be answered is a refusal, not a clinic that is not runni
   });
   expect(outcome.code).toBe(3);
   expect(outcome.line).toContain('could not be stopped');
+});
+
+it('a spawn that fails is a sentence naming the service, not a stack trace', async () => {
+  // The writers catch a spawn that rejects and answer with it, so the refusal says which service and why - and never exits 0.
+  const outcome = await fenceCommand({
+    platform: 'win32', env: {},
+    spawn: () => { throw new Error('the service control manager did not answer'); },
+  });
+  expect(outcome.code).toBe(3);
+  expect(outcome.line).toContain('clinic-gateway');
+  expect(outcome.line).toContain('did not answer');
+  expect(outcome.line).not.toContain('at ');
+});
+
+it('a fault outside the writers is caught too, and still refuses', async () => {
+  // The outer catch is the belt: whatever is unexpected in here is a refusal with a sentence, because the one thing this command must never do is
+  // exit 0 without having established that the clinic is stopped.
+  const outcome = await fenceCommand({ get platform(): NodeJS.Platform { throw new Error('boom'); } });
+  expect(outcome.code).toBe(3);
+  expect(outcome.line).toContain('the fence could not finish');
 });

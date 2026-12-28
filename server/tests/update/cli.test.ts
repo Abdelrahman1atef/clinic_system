@@ -180,6 +180,41 @@ describe('the command (WP-06 slice 1, task 4)', () => {
     expect(result.out).toContain('not told which migrations this database has applied');
   });
 
+  it('finds an interrupted apply whatever package the next attempt is for', () => {
+    // The defect this pins: with the journal inside `Updates\<version>`, a machine that stopped inside `migrating` on 0.2.0 would leave its record where
+    // an attempt at 0.3.0 never looks - and the gate would not stop that attempt either, because the installation still reports 0.2.0. So the second
+    // package runs every phase again over a half-migrated database. One journal per installation is what makes the interrupted state findable.
+    const scratch = tmpDir('apply-default');
+    const programData = path.join(scratch, 'ProgramData');
+    const installation = makeInstallation('0.1.0');
+    const configuration = makeConfiguration(TRUST_FILE_BODY, { installedVersion: '0.1.0' });
+    const signature = writeJson(scratch, 'apply-signature.json', { kind: 'installer-signed-by', manifestThumbprint: THUMBPRINT, thumbprint: THUMBPRINT });
+    const migrations = writeJson(scratch, 'apply-migrations.json', [...SET_ONE]);
+    const journal = path.join(programData, 'Kelancare', 'apply-journal.json');
+    fs.mkdirSync(path.dirname(journal), { recursive: true });
+    fs.writeFileSync(journal, JSON.stringify({ package_version: '0.2.0', entries: [
+      { phase: 'backing_up', state: 'done', at: '2026-12-28T20:00:00.000Z', exit_code: 0 },
+      { phase: 'stopping', state: 'done', at: '2026-12-28T20:01:00.000Z', exit_code: 0 },
+      { phase: 'replacing', state: 'done', at: '2026-12-28T20:02:00.000Z', exit_code: 0 },
+      { phase: 'migrating', state: 'started', at: '2026-12-28T20:03:00.000Z' },
+    ] }));
+
+    // A different package, and one the gate accepts: 0.3.0 over an installation reporting 0.1.0.
+    const next = makePackage({ manifest: manifestFor({ version: '0.3.0' }) });
+    const previous = process.env.ProgramData;
+    process.env.ProgramData = programData;
+    try {
+      const result = run(['apply', '--package', next.dir, '--installation', installation, '--configuration', configuration,
+        '--signature', signature, '--migrations', migrations, '--driver', path.join(scratch, 'never-run.ps1')]);
+      expect(result.code).toBe(5);
+      expect(result.out).toContain('the previous apply stopped in migrating');
+      expect(result.out).toContain('restore');
+    } finally {
+      if (previous === undefined) delete process.env.ProgramData;
+      else process.env.ProgramData = previous;
+    }
+  });
+
   it('refuses a command it does not know, with the usage on one line', () => {
     // `apply` is a command since slice 2, so this uses one that is not: rollback is slice 3 and is not built.
     const result = run(['rollback']);

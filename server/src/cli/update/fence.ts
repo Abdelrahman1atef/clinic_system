@@ -37,3 +37,18 @@ export const fenceClinic = async (options: { platform?: NodeJS.Platform; env?: N
     ? { code: 0, line: 'STOPPED  the clinic is stopped on this machine, and every service answered STOPPED' }
     : { code: 3, line: `STOPPED  the clinic could not be stopped, so nothing may be replaced: ${stopped.detail}` };
 };
+
+/**
+ * The verb, with its own catch.
+ *
+ * A fence that throws would print a stack trace, and a stack trace is not a sentence a person at a clinic can act on (the same rule the gate follows for an
+ * unexpected fault). Anything unexpected here is a refusal that names itself, because the one thing this command must never do is exit 0 without having
+ * established that the clinic is stopped.
+ */
+export const fenceCommand = async (options: { platform?: NodeJS.Platform; env?: NodeJS.ProcessEnv; spawn?: SpawnFn } = {}): Promise<FenceOutcome> => {
+  try {
+    return await fenceClinic(options);
+  } catch (error) {
+    return { code: 3, line: `STOPPED  the fence could not finish: ${error instanceof Error ? error.message : String(error)}` };
+  }
+};

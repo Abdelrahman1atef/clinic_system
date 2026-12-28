@@ -28,8 +28,8 @@ import { notReady, type Refusal } from './refusal';
 import { evaluateSignature, type SignatureState } from './signature';
 import { evaluateTrustEpoch, readTrust } from './trust';
 import { evaluateFreeSpace, evaluateSchema, evaluateVersion, PRODUCT_INSTALLED, readFreeBytes, readInstalledVersion } from './machine';
-import { applyPackage, JOURNAL_FILE, type ApplyPhase } from './apply';
-import { fenceClinic } from './fence';
+import { applyPackage, journalPathFor, type ApplyPhase } from './apply';
+import { fenceCommand } from './fence';
 import { spawnSync } from 'child_process';
 
 export interface VerifyInputs {
@@ -166,6 +166,16 @@ const parseFlags = (argv: readonly string[]): Flags => {
   return flags;
 };
 
+/**
+ * How the driver is started. A PowerShell script is run **by** PowerShell: executing a `.ps1` directly lets Windows pick the program from the file
+ * association, which is a per-machine setting a clinic's computer may not have - and the failure then looks like a missing driver rather than a
+ * machine configured differently. Anything else is started as itself, which is what a fixture or a compiled driver needs.
+ */
+export const driverInvocation = (driver: string, phase: string, packageDir: string): { file: string; args: string[] } =>
+  /[.]ps1$/i.test(driver)
+    ? { file: 'powershell', args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', driver, phase, '--package', packageDir] }
+    : { file: driver, args: [phase, '--package', packageDir] };
+
 const readJson = <T>(file: string): { ok: true; value: T } | { ok: false; message: string } => {
   try {
     return { ok: true, value: JSON.parse(fs.readFileSync(file, 'utf8')) as T };
@@ -238,14 +248,16 @@ export const main = (argv: readonly string[]): number => {
     process.stdout.write('STOPPED  the apply was not told which driver runs the platform steps, so nothing was touched\n');
     return 5;
   }
-  const journalFile = flags.journalFile ?? path.join(flags.packageDir, JOURNAL_FILE);
+  // One journal per installation, under the data root: not inside the package, which is per version and is overwritten by the phase the journal records.
+  const journalFile = flags.journalFile ?? journalPathFor(programData);
   const outcome = applyPackage({
     // The manifest was read and its signature verified by the gate above, so its version is the one that was proven, not one read again here.
     packageVersion: (readManifest(flags.packageDir) as { ok: true; manifest: UpdateManifest }).manifest.version,
     journalFile,
     run: (phase: ApplyPhase) => {
       // The platform does the step; this file decides the order and keeps the journal. A driver that cannot be started is a failed phase, not a crash.
-      const started = spawnSync(flags.driver as string, [phase, '--package', flags.packageDir as string], { stdio: 'inherit' });
+      const invocation = driverInvocation(flags.driver as string, phase, flags.packageDir as string);
+      const started = spawnSync(invocation.file, invocation.args, { stdio: 'inherit' });
       if (started.error) {
         process.stdout.write(`STOPPED  the driver could not start for ${phase}: ${started.error.message}\n`);
         return 4;
@@ -260,7 +272,7 @@ export const main = (argv: readonly string[]): number => {
 if (require.main === module) {
   if (process.argv[2] === 'fence') {
     // The fence is the restore's own (`recovery/writers.ts`), not a second implementation: one answer to "is this clinic stopped" on a machine.
-    void fenceClinic().then((outcome) => {
+    void fenceCommand().then((outcome) => {
       process.stdout.write(`${outcome.line}\n`);
       process.exitCode = outcome.code;
     });

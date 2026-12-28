@@ -37,6 +37,18 @@ export type PhaseRunner = (phase: ApplyPhase) => number;
 export const JOURNAL_FILE = 'apply-journal.json';
 
 /**
+ * Where the journal lives: one path per installation, under the data root, never inside the package.
+ *
+ * Two things make this the only correct place. The package directory is a bundle that the `replacing` phase overwrites and that is removed once the update
+ * is done, so a journal kept there would be destroyed by the step it is meant to survive. And the package directory is **per version**: an attempt at
+ * 0.2.0 that stopped inside `migrating` would leave its record in `Updates\0.2.0`, where an attempt at 0.3.0 would never look - it would find nothing,
+ * conclude nothing was in flight, and run every phase again over a half-migrated database. The gate would not stop it either, because the installation
+ * still reports 0.2.0 and 0.3.0 reads as a valid upgrade. One journal per machine is what makes the interrupted state findable by the next attempt,
+ * whatever package that attempt is for.
+ */
+export const journalPathFor = (programData: string): string => path.join(programData, 'Kelancare', JOURNAL_FILE);
+
+/**
  * Write the journal so a reader either sees the previous file or the new one, never half of one: a truncated journal is worse than no journal,
  * because it reads as "no phase started" at the moment that matters most.
  */

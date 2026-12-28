@@ -1,7 +1,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { APPLY_PHASES, applyPackage, completed, interruptedAt, readJournal, writeJournal, type ApplyPhase, type Journal } from '../../src/cli/update/apply';
+import { APPLY_PHASES, applyPackage, completed, interruptedAt, journalPathFor, readJournal, writeJournal, type ApplyPhase, type Journal } from '../../src/cli/update/apply';
 
 /**
  * 079 WP-06 slice 2: the apply, and above all the case where it stops halfway.
@@ -113,4 +113,11 @@ it('a phase that throws is a failed phase, with its message kept', () => {
   expect(outcome.line).toContain('starting');
   const journal = readJournal(file) as Journal;
   expect(journal.entries[journal.entries.length - 1]).toEqual(expect.objectContaining({ phase: 'starting', state: 'failed', note: 'the service would not start' }));
+});
+
+it('keeps one journal per installation, not one per package', () => {
+  // Not inside the package (the replace overwrites it) and not per version: an attempt that stopped in 0.2.0 has to be findable by an attempt at 0.3.0.
+  expect(journalPathFor(path.join('/var', 'lib', 'kelancare'))).toBe(path.join('/var', 'lib', 'kelancare', 'Kelancare', 'apply-journal.json'));
+  // The same call twice is the same file, whatever package is being applied - the path takes no package.
+  expect(journalPathFor('C:\\ProgramData')).toBe(journalPathFor('C:\\ProgramData'));
 });
