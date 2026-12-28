@@ -958,7 +958,12 @@ $recordDeadline = (Get-Date).AddSeconds(60)
 while ((Get-Date) -lt $recordDeadline) {
   if ($restoreFile -ne '') {
     try { $finalRecord = Get-Content -LiteralPath $restoreFile -Raw | ConvertFrom-Json }
-    catch { $finalRecord = $restoreRecord }
+    catch {
+      # Said rather than swallowed: a record this loop cannot read is why the steps below may be missing, and the sentence has to name that instead of
+      # leaving a reader to guess whether the fence did not run or the file could not be opened.
+      Say ('    the restore record could not be read while waiting for writers-started: ' + $_.Exception.Message + ' - judging the steps from the copy read earlier')
+      $finalRecord = $restoreRecord
+    }
   }
   if (@(@($finalRecord.steps) | Where-Object { $_.name -eq 'writers-started' }).Count -gt 0) { break }
   Start-Sleep -Seconds 2

@@ -60,8 +60,10 @@ describe('the recovery scripts a clinic runs', () => {
     // a restore request could not be published at all. A test that only read the sentence above would have passed through every one of those.
     expect(code(install)).toContain('Add-DirectoryAcl -Path $publishedDir -Grant $apiRead');
     expect(code(install)).toContain('Add-DirectoryAcl -Path $requestsDir -Grant $apiWrite');
-    expect(code(install)).toContain("$apiRead += ($account + ':(OI)(CI)R')");
-    expect(code(install)).toContain("$apiWrite += ($account + ':(OI)(CI)M')");
+    // The shape, not the variable name: the loop variable is `$apiAccount` now, and a test that pins the name breaks on a rename that changes nothing
+    // about where the heartbeat is read. What matters is that the grant is built per account and applied to these two directories.
+    expect(code(install)).toMatch(/\$apiRead \+= \(\$\w+ \+ ':\(OI\)\(CI\)R'\)/);
+    expect(code(install)).toMatch(/\$apiWrite \+= \(\$\w+ \+ ':\(OI\)\(CI\)M'\)/);
   });
 
   it('correct the installation the stack left, and refuse to invent one', () => {
