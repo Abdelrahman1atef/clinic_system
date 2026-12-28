@@ -36,6 +36,8 @@ export const validateStockReceipt = [
   uuidBody('lines.*.item_id'), integerString('lines.*.quantity_milli', true), integerString('lines.*.unit_cost_minor', false),
   // 079 T101-01: where the stock lands. Omitted means the branch's default location, which is what every caller did before this existed.
   uuidBody('lines.*.storage_location_id').optional(),
+  // 079 T102-01: a line that arrives for inspection is received and held, not available. Optional, so every caller written before this keeps its shape.
+  body('lines.*.inspection').optional().isBoolean().withMessage(msg('validation.invalid_value', 'lines.inspection')),
   body('lines.*.lot_number').optional({ nullable: true }).isString().bail().trim().isLength({ max: 100 }),
   body('lines.*.expires_on').optional().custom((value: unknown) => {
     if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -67,7 +69,8 @@ export const validateStockReceipt = [
 ];
 export const stockReceiptBody = (req: Request) => matchedData<{
   supplier_id?: string; source?: ReceiptSource; branch_id: string; receipt_number?: string; received_on: string;
-  lines: Array<{ item_id: string; quantity_milli: string; unit_cost_minor: string; lot_number?: string; expires_on?: string }>;
+  lines: Array<{ item_id: string; quantity_milli: string; unit_cost_minor: string; lot_number?: string; expires_on?: string;
+    storage_location_id?: string; inspection?: boolean }>;
 }>(req, { locations: ['body'] });
 
 export const validateStockMovement = [
@@ -125,3 +128,8 @@ export const validateReversal = [
 ];
 
 export const reversalBody = (req: Request) => matchedData<{ reason: string }>(req, { locations: ['body'] });
+
+/** 079 T102-01: releasing a hold names the hold and nothing else. The stock does not move, so there is no quantity and no shelf to send. */
+export const validateStockHoldRelease = [uuidParam('id')];
+export const validateStockHoldQuery = [query('branch_id').optional().isUUID().withMessage(msg('validation.invalid_value', 'branch_id'))];
+export const stockHoldQuery = (req: Request) => matchedData<{ branch_id?: string }>(req, { locations: ['query'] });

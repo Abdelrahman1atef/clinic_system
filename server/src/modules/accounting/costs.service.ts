@@ -6,10 +6,13 @@ import { captureAccountingSource } from './accounting.service';
 import { createCatalogItem } from '../catalog/catalog.service';
 import { ensureDefaults } from '../warehouse/warehouse.service';
 import { allocateLateVariance, issueFifo, issueMovingAverage } from './costing';
+import { placeHold } from './stock-availability';
 
 type ReceiptLineInput = { item_id: string; quantity_milli: string; unit_cost_minor: string; lot_number?: string; expires_on?: string;
   /** 079 T101-01: the shelf it lands on. Absent means the branch's default location. */
-  storage_location_id?: string };
+  storage_location_id?: string;
+  /** 079 T102-01: this line arrives held for inspection, so it is received but not available until the hold is released. */
+  inspection?: boolean };
 /** #1002: where a receipt's stock came from. `purchase` is the default, so a caller written before this existed keeps its meaning. */
 type ReceiptSource = 'purchase' | 'gift_or_sample' | 'return' | 'transfer';
 type ReceiptInput = { supplier_id?: string; source?: ReceiptSource; branch_id: string; receipt_number?: string; received_on: string; lines: ReceiptLineInput[] };
@@ -335,7 +338,7 @@ export async function receiveStock(tx: Prisma.TransactionClient, input: {
     received_on: body.received_on,
     lines: body.lines.map((line) => ({ item_id: line.item_id, quantity_milli: BigInt(line.quantity_milli).toString(),
       unit_cost_minor: BigInt(line.unit_cost_minor).toString(), lot_number: line.lot_number?.trim() || null, expires_on: line.expires_on ?? null,
-      ...shelvesNamed(line) })),
+      ...shelvesNamed(line), ...(line.inspection ? { inspection: true } : {}) })),
   };
   const requestHash = hash(normalized);
   await tx.$queryRaw`WITH held AS MATERIALIZED (SELECT pg_advisory_xact_lock(78001, hashtext(${`${input.organizationId}:stock-receipt:${input.idempotencyKey}`}))) SELECT true AS locked FROM held`;
@@ -406,6 +409,16 @@ export async function receiveStock(tx: Prisma.TransactionClient, input: {
     for (const [locationId, allocated] of byLocation) {
       await allocate(tx, { organizationId: input.organizationId, bookId: book.id, itemId, branchId: branch.id, locationId }, allocated);
     }
+  }
+
+  // 079 T102-01: a line that arrives for inspection is held, not available. The hold is placed after the balance and the allocation, in the same
+  // transaction, so there is no moment where the stock is both counted as available and known to be waiting for someone to look at it.
+  const heldLines = receiptLines.filter((line) => computed[line.line_number - 1]?.inspection);
+  for (const line of heldLines) {
+    await placeHold(tx, { organizationId: input.organizationId, bookId: book.id, itemId: line.item_id, branchId: branch.id,
+      locationId: locationFor(computed[line.line_number - 1].storage_location_id) }, {
+      quantityMilli: line.quantity_milli, reasonCode: 'inspection', actorId: input.actorId, receiptLineId: line.id,
+    });
   }
 
   const payload = { receipt_id: receipt.id, branch_id: branch.id, supplier_id: supplier?.id ?? null, total_minor: total.toString(),
