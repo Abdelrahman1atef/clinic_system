@@ -193,7 +193,7 @@ describe('<AppointmentDialog> (021)', () => {
     const onChanged = vi.fn();
     renderDialog(appt({ status: 'cancelled', date: `${addDays(localToday(), 5)}T00:00:00.000Z` }), adminUser, onChanged);
     await userEvent.click(await screen.findByRole('button', { name: 'Re-book' }));
-    expect(appointmentsApi.update).toHaveBeenCalledWith('a1', { status: 'scheduled', updated_at: '2026-09-22T10:00:00.000Z' });
+    expect(appointmentsApi.update).toHaveBeenCalledWith('a1', { status: 'scheduled', expected_updated_at: '2026-09-22T10:00:00.000Z' });
     expect(appointmentsApi.nextAvailable).not.toHaveBeenCalled();
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
   });

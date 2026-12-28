@@ -29,7 +29,11 @@ export const expectedVersion = (body: Record<string, unknown>): Date | null => {
  * Routes that create-or-replace (the intake, whose first save has no row to have read) keep `expectedVersion`: there is no version to name the first
  * time, and refusing the first save would refuse the feature.
  */
-export const requiredVersion = (body: Record<string, unknown>): Date => expectedVersion(body) ?? (() => { throw missingVersion(); })();
+export const requiredVersion = (body: Record<string, unknown>): Date => {
+  const expected = expectedVersion(body);
+  if (!expected) throw missingVersion();
+  return expected;
+};
 
 /** 428 Precondition Required: the request must say which version of the record it was made at. */
 export const missingVersion = () =>

@@ -43,7 +43,7 @@ describe('<PaymentDialog> — 037 discount on a draft', () => {
     await user.click(screen.getByRole('radio', { name: 'Percent' }));
     await user.type(screen.getByLabelText('Discount'), '10');
     await user.click(screen.getByRole('button', { name: 'Apply discount' }));
-    await waitFor(() => expect(invoicesApi.update).toHaveBeenCalledWith('inv1', { discount_type: 'percentage', discount_amount: 10 }, draft.updated_at));
+    await waitFor(() => expect(invoicesApi.update).toHaveBeenCalledWith('inv1', { discount_type: 'percentage', discount_amount: 10, expected_updated_at: draft.updated_at }));
     await waitFor(() => expect(screen.getByLabelText(/Amount/)).toHaveValue(207));
   });
 

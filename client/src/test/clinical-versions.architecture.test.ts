@@ -3,10 +3,11 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 /**
- * Audit CLN-04 / C4-27 (MVP v1.61.1 §9 rule 29): the server accepts a clinical write without `expected_updated_at` (older clients, scripts),
- * so the protection rests on the web client always sending it. Every call of the clinical write helpers below, outside the tests, must name the
- * version - in its arguments or in the lines that build them. A new form that skips it fails here instead of silently overwriting another
- * user's work.
+ * Audit CLN-04 / C4-27 (MVP v1.61.1 §9 rule 29), as 079 reshaped it: the guarded routes REFUSE a save that names no version (428), and the
+ * protection still rests on the web client always sending `expected_updated_at`. Every call of the clinical write helpers below, outside the tests,
+ * must name the version - in its arguments or in the lines that build them. A new form that skips it fails here instead of answering 428 in the
+ * user's face. 079 added the two surfaces that became required with it: the invoice save and the dental chart settings (whose version column is
+ * `last_updated_at`, not `updated_at`).
  */
 const WRITE_CALLS = [
   'patientsApi.update(',
@@ -15,7 +16,9 @@ const WRITE_CALLS = [
   'encountersApi.updateDiagnosis(',
   'encountersApi.updateProcedure(',
   'dentalApi.updateTooth(',
+  'dentalApi.updateChart(',
   'treatmentPlansApi.update(',
+  'invoicesApi.update(',
   'intakeApi.saveForAppointment(',
   'intakeApi.saveForEncounter(',
 ];

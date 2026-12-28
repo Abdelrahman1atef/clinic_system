@@ -375,9 +375,10 @@ export const decideVisitWaiverRequest = async (id: string, action: 'approve' | '
 export const markNoCharge = async (encounterId: string, note: string): Promise<NoChargeResult | VisitWaiverRequestResult> =>
   (await api.post<NoChargeResult | VisitWaiverRequestResult>(`/encounters/${encounterId}/no-charge`, { note })).data;
 
-/** 079: a save names the version it was read at, so it cannot silently overwrite a bill someone else changed. */
-export const update = async (id: string, input: InvoiceHeaderInput, expectedUpdatedAt: string): Promise<Invoice> =>
-  (await api.put<Invoice>(`/invoices/${id}`, { ...input, expected_updated_at: expectedUpdatedAt })).data;
+/** 079: a save names the version it was read at (`expected_updated_at`), so it cannot silently overwrite a bill someone else changed. Required in
+ * the input type, so a call site cannot forget it. */
+export const update = async (id: string, input: InvoiceHeaderInput & { expected_updated_at: string }): Promise<Invoice> =>
+  (await api.put<Invoice>(`/invoices/${id}`, input)).data;
 
 export const addItem = async (id: string, input: ItemInput): Promise<InvoiceItem> => (await api.post<InvoiceItem>(`/invoices/${id}/items`, input)).data;
 

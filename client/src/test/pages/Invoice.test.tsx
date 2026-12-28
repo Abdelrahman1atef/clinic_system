@@ -20,7 +20,7 @@ const line = (over: Partial<invoicesApi.InvoiceItem> = {}): invoicesApi.InvoiceI
 });
 
 const invoice = (over: Partial<invoicesApi.Invoice> = {}): invoicesApi.Invoice => ({
-  id: 'inv1', invoice_number: null, invoice_date: '2026-10-04', due_date: null, status: 'draft', patient: { id: 'p1', name: 'Sara Ali', name_ar: 'سارة علي', patient_number: 'P-00001' },
+  id: 'inv1', updated_at: '2026-10-04T08:00:00.000Z', invoice_number: null, invoice_date: '2026-10-04', due_date: null, status: 'draft', patient: { id: 'p1', name: 'Sara Ali', name_ar: 'سارة علي', patient_number: 'P-00001' },
   encounter_id: 'e1', treatment_plan_id: null, provider: { id: 'u2', name: 'Dina Doctor', name_ar: null }, insurance_company: { id: 'c1', name: 'Bupa', name_ar: 'بوبا' },
   file_type: 'insurance', total: '115.00', patient_total: '23.00', insurer_total: '92.00', patient_balance: '23.00', insurer_balance: '92.00',
   currency: 'SAR', encounter: { id: 'e1', encounter_number: 'ENC-00001', encounter_date: '2026-10-04' }, discount_pct: null, copay_pct: 20, medication_copay_pct: null,
@@ -221,7 +221,7 @@ describe('<Invoice>', () => {
     await user.type(dialog.getByLabelText('Notes'), 'Friend of the clinic');
     await user.click(dialog.getByRole('button', { name: 'Save Changes' }));
     await waitFor(() =>
-      expect(invoicesApi.update).toHaveBeenCalledWith('inv1', { due_date: null, notes: 'Friend of the clinic', discount_type: 'percentage', discount_amount: '10' })
+      expect(invoicesApi.update).toHaveBeenCalledWith('inv1', { due_date: null, notes: 'Friend of the clinic', discount_type: 'percentage', discount_amount: '10', expected_updated_at: '2026-10-04T08:00:00.000Z' })
     );
   });
 
@@ -411,7 +411,7 @@ describe('<Invoice> — 052: bill as, received by', () => {
     expect(route.getByRole('radio', { name: "Patient's coverage" })).toBeChecked();
     vi.mocked(invoicesApi.get).mockResolvedValue(invoice({ bill_as: 'cash', file_type: 'cash', insurance_company: null, insurer_total: '0.00' }));
     await user.click(route.getByRole('radio', { name: 'Cash' }));
-    await waitFor(() => expect(invoicesApi.update).toHaveBeenCalledWith('inv1', { bill_as: 'cash' }));
+    await waitFor(() => expect(invoicesApi.update).toHaveBeenCalledWith('inv1', { bill_as: 'cash', expected_updated_at: '2026-10-04T08:00:00.000Z' }));
     expect(await screen.findByText('Billing route changed')).toBeInTheDocument();
     expect(screen.getByTestId('coverage-banner')).toHaveTextContent('Billed as cash — the insurance on file is not used');
   });
