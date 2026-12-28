@@ -24,11 +24,16 @@ import { DATA_DIRS } from '../../src/deploy/windows-layout';
 
 const ROOT = path.resolve(__dirname, '../../..');
 const SCRIPT = path.join(ROOT, 'deploy/windows/native/native-stack.ps1');
+// 079 (T030): the schema order moved into its own file, because the update apply runs the same five commands in a phase of its own. The properties
+// below that are about that order are held against this file now - and the case 'runs the same database steps the Docker installation runs' is the
+// one that keeps the two from drifting.
+const SCHEMA = path.join(ROOT, 'deploy/windows/native/schema.ps1');
 const WORKFLOW = path.join(ROOT, '.github/workflows/windows-native.yml');
 const COMPOSE = path.join(ROOT, 'deploy/compose.yaml');
 const EXAMPLE = path.join(ROOT, 'deploy/env.local.example');
 
 const script = fs.readFileSync(SCRIPT, 'utf8');
+const schema = fs.readFileSync(SCHEMA, 'utf8');
 const workflow = fs.readFileSync(WORKFLOW, 'utf8');
 
 /** What the Docker installation's one-shot `migrate` service runs, as the shell receives it. */
@@ -278,13 +283,33 @@ describe('the native Windows stack, as a file', () => {
     // The secrets exist before initdb, because initdb is given the owner password the file already carries - one source for it, not a second
     // copy in the configuration directory.
     expect(at(script, '$env:CLINIC_ENV_FILE = ConvertTo-PosixPath')).toBeLessThan(at(script, "'--pwfile='"));
-    expect(at(script, "'register'")).toBeLessThan(at(script, "'dist/cli/db-roles.js'"));
+    expect(at(script, "'register'")).toBeLessThan(at(script, 'Invoke-ClinicSchema'));
     // The schema before the services that use it: an API service installed before the migrations starts, fails its boot and restarts until the
     // failure counter runs out - which is a red service, not a red step.
     // The migration command, whichever way it is invoked: `node <prisma cli> migrate deploy`, because a payload has a runtime and no npm and `npx`
     // is a script in npm's bin directory. The property is that the migrations run before the services that need the tables.
-    expect(at(script, "'migrate', 'deploy'")).toBeLessThan(at(script, "Head 8 'the API and the worker'"));
+    expect(at(script, 'Invoke-ClinicSchema')).toBeLessThan(at(script, "Head 8 'the API and the worker'"));
     expect(at(script, "Head 8 'the API and the worker'")).toBeLessThan(at(script, "Head 9 'the gateway'"));
+  });
+
+  it('runs the schema through the one file that owns it, and can be told to leave it to the update apply', () => {
+    // 079 (T030): the update apply replaces the program and then migrates in a phase of its own, because its journal has to name `migrating` before
+    // anything migrates. A setup that migrated during the replacement would leave a machine whose journal says `replacing` while the schema was half
+    // applied - so the installer has to be able to stop before it, and the order has to live in one file for both callers.
+    expect(script).toContain(". (Join-Path $PSScriptRoot 'schema.ps1')");
+    expect(script).toContain('[switch]$NoSchema');
+    const skip = at(script, 'if ($NoSchema) {');
+    const call = at(script, '$schema = Invoke-ClinicSchema');
+    expect(call).toBeGreaterThan(skip);
+    expect(call).toBeLessThan(at(script, "Head 8 'the API and the worker'"));
+    // Every sentence the installer printed before this change is still the sentence it prints: the step number and the command's own words.
+    expect(script).toContain("Fail 7 'the roles to be created'");
+    expect(script).toContain("Fail 7 'the migrations to apply'");
+    expect(script).toContain("Fail 7 'the queue schema to be installed'");
+    // And the file itself is held to the same two rules as the installer: ASCII, and the PowerShell a clinic has.
+    expect([...schema].every((character) => character.charCodeAt(0) < 128)).toBe(true);
+    expect(schema.startsWith('#Requires -Version 5.1')).toBe(true);
+    expect(schema).toContain('function Invoke-ClinicSchema');
   });
 
   it('fails by step number, with what it expected and what it got', () => {
@@ -314,13 +339,15 @@ describe('the native Windows stack, as a file', () => {
     expect(steps.length).toBeGreaterThanOrEqual(5);
     const marker = (step: string): string => /dist\/cli\/[\w-]+\.js/.exec(step)?.[0] ?? 'prisma';
     let previous = -1;
+    // Held against `schema.ps1`, which owns the order now: the installer and the update apply both call it, so a step added to one of them and not the
+    // other is impossible by construction, and a step added to the Docker installation and not here still fails this case.
     for (const step of steps) {
-      const index = script.indexOf(marker(step), previous + 1);
+      const index = schema.indexOf(marker(step), previous + 1);
       expect(index).toBeGreaterThan(previous);
       previous = index;
     }
     // Two role runs, not one: the second grants on the objects the migrations created.
-    expect(script.split("'dist/cli/db-roles.js'").length - 1).toBe(2);
+    expect(schema.split("'dist/cli/db-roles.js'").length - 1).toBe(2);
   });
 
   it('places stock that predates the shelf on every upgrade, and a failure there does not keep the clinic from its release (#870)', () => {
@@ -336,10 +363,14 @@ describe('the native Windows stack, as a file', () => {
     expect(run('migrate')).toEqual({ status: 1, placed: false, said: false });
     expect(run('queue-schema')).toEqual({ status: 1, placed: false, said: false });
 
-    const native = /\$placed = Invoke-Native[^\n]*\n(if \(\$placed\.Code -ne 0\)[^\n]*)/.exec(script.replace(/\r\n/g, '\n'));
-    expect(native?.[0]).toContain("@('dist/cli/backfill-stock-allocations.js', '--apply')");
-    expect(native?.[1]).toContain('Say ');
-    expect(native?.[1]).not.toContain('Fail ');
+    // The one step in the schema that does not stop the installation: it becomes a warning the caller prints, and never a refusal.
+    const placed = schema.slice(at(schema, '$placed = & $run'));
+    expect(placed).toContain("@('dist/cli/backfill-stock-allocations.js', '--apply')");
+    const warning = placed.slice(placed.indexOf('if ($placed.Code -ne 0)'));
+    expect(warning).toContain('$warnings += ');
+    expect(warning).toContain('was not placed on a shelf');
+    // A warning, not a refusal: the answer object is never built as a failure on this path.
+    expect(warning.slice(0, warning.indexOf('return'))).not.toContain('$false');
   });
 
   it('waits for the API rather than assuming it started, and says what was not ready', () => {

@@ -60,6 +60,10 @@ Var IsSetupElevated
 ; #749: the arguments the backup answers add to the install-host call. A variable of its own rather than a scratch register: `$R6` is the
 ; specialty's in `customInit`, and a value that outlives the function that set it is the kind of defect this file has been bitten by before.
 Var BackupArguments
+; 079 (T030): `-NoSchema` for the install-host call when the setup was run with `/SKIPSCHEMA`. The update apply replaces the files and runs the
+; migrations itself, in the phase its journal names before the step, so a setup that migrated during the replacement would leave a machine whose
+; journal says `replacing` while the schema was half applied. Empty for every other run, which is every run a person or a lane makes.
+Var SchemaArguments
 ; #920: 1 when this run is appointing an Owner on a clinic that is already here, rather than creating one. Set in `CreateOwnerStep` from the two facts
 ; that decide it: the database answered "no active Owner", and the clinic's own configuration is on the disk.
 Var ClinicAppointOnly
@@ -368,6 +372,24 @@ FunctionEnd
     SetErrorLevel 0
     Quit
   ${EndIf}
+  ; 079 (T030): `/SKIPSCHEMA`, eleven characters, one position at a time - this compiler is NSIS 3.0.4.1 and its StrFunc has no `${Using:}` form, for
+  ; the reason the two scans above are written by hand. It is not an installation either: it is read here and passed to install-host below, so a
+  ; setup run by the update apply leaves the schema to the apply's own phase.
+  StrCpy $SchemaArguments ""
+  StrCpy $R8 ""
+  StrCpy $R6 0
+  StrLen $R7 $R9
+  ${Do}
+    ${If} $R6 >= $R7
+      ${ExitDo}
+    ${EndIf}
+    StrCpy $R5 "$R9" 11 $R6
+    ${If} $R5 == "/SKIPSCHEMA"
+      StrCpy $SchemaArguments " -NoSchema"
+      ${ExitDo}
+    ${EndIf}
+    IntOp $R6 $R6 + 1
+  ${Loop}
   ; #741: before the pages, before any file, before any registry key of this installation is written - and after the two lines above, because a message
   ; about administrator rights is worth nothing in a language the person did not choose, and `/VALIDATEANSWERS` writes one file in $TEMP and leaves.
   Call RequireSetupElevation
@@ -1096,7 +1118,7 @@ FunctionEnd
     StrCpy $BackupArguments "$BackupArguments -BackupTargetSameDevice"
     !insertmacro AppendResultLine "backups: the destination is on the clinic data's own disk, and that was accepted on the page"
   ${EndIf}
-  nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\payload\install-host.ps1" -PayloadRoot "$INSTDIR\resources\payload" -ClinicAddress "${CLINIC_ADDRESS}" -InstallRootFile "$TEMP\kelancare-install-root.txt"$BackupArguments'
+  nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\payload\install-host.ps1" -PayloadRoot "$INSTDIR\resources\payload" -ClinicAddress "${CLINIC_ADDRESS}" -InstallRootFile "$TEMP\kelancare-install-root.txt"$SchemaArguments$BackupArguments'
   Pop $0
   ; Kept, because the steps below pop into $0 again and the payload is removed on the strength of this answer.
   StrCpy $1 $0

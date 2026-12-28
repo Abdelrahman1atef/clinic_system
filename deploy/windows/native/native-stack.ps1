@@ -114,7 +114,11 @@ param(
   # 079 (the upload blocker of 2026-12-23): re-apply the permissions on the shared directories and stop. The repair path for a clinic whose services
   # cannot write where they must - after a re-run that stopped between step 1 and step 8, or after another script replaced a set it did not compose.
   # It needs the services to exist and changes nothing else: no tree, no cluster, no service definition, no restart.
-  [switch]$ServicesOnly
+  [switch]$ServicesOnly,
+  # 079 (T030): stop before the schema. The update apply replaces the files and then migrates in a phase of its own, because its journal has to name
+  # `migrating` before anything migrates - and a migration that happens as a side effect of the replacement cannot be journalled that way. Nothing
+  # else changes: without this switch step 7 runs exactly what it always ran, through `schema.ps1`.
+  [switch]$NoSchema
 )
 
 # 079 (#340): every read of a variable that was never set is an error on the line that made it, not a silent `$null` forty lines later.
@@ -143,6 +147,8 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'assert-install-elevation.ps1')
 # 079 (#1034): the grant the restore's fence needs lives on the service objects, so it is written by the step that creates them.
 . (Join-Path $PSScriptRoot '..\recovery\service-control.ps1')
+# 079 (T030): the schema order, in one file, because the update apply runs the same five commands in a phase of its own (`schema.ps1`).
+. (Join-Path $PSScriptRoot 'schema.ps1')
 if ($PostgresZipSha256 -eq '') { $PostgresZipSha256 = Get-PostgresZipPin }
 $script:Total = 9
 $script:Step = 1
@@ -1140,27 +1146,24 @@ else {
 Import-DotEnv -Path $envFile
 # The installed program, which is where the migrations and the API run from - not the tree they were copied out of.
 if (-not (Test-Path -LiteralPath (Join-Path $serverDir 'dist\server.js'))) { Fail 7 'the program to be in the installation' (Join-Path $serverDir 'dist\server.js') 'The copy into Host\app did not land; the line above says whether robocopy refused it.' }
-$roles = Invoke-Native -Exe $nodeExePath -ArgList @('dist/cli/db-roles.js') -WorkDir $serverDir
-if ($roles.Code -ne 0) { Fail 7 'the roles to be created' ('db-roles exited ' + $roles.Code) 'The message above is db-roles'' own; it names the role and the statement.' }
-# Prisma through node and its own CLI, not through `npx`: a payload has a runtime and no npm, and `npx` is a script in npm's bin directory. The
-# command is the same one `npx prisma migrate deploy` runs.
-$prismaCli = Join-Path $serverDir 'node_modules\prisma\build\index.js'
-if (-not (Test-Path -LiteralPath $prismaCli)) { Fail 7 'the Prisma CLI to be installed' $prismaCli 'Run npm ci in server\ first: the migrations are applied by the CLI that is in its node_modules.' }
-$migrate = Invoke-Native -Exe $nodeExePath -ArgList @($prismaCli, 'migrate', 'deploy') -WorkDir $serverDir
-if ($migrate.Code -ne 0) { Fail 7 'the migrations to apply' ('prisma migrate deploy exited ' + $migrate.Code) 'The message above is Prisma''s own. A migration that needs an extension this PostgreSQL does not have is the usual cause.' }
-# The same steps the Docker installation runs, in the same order (`deploy/compose.yaml`, the migrate service): the roles, the migrations, the roles again
-# for the objects the migrations just created, the queue schema, and the stock that has no shelf. The queue step is not optional and it is not the migration's: `20261219030000_queue_schema`
-# creates the schema and grants it, but the tables inside it are pg-boss's own, created by `queue-schema.js` as the migration owner. Without it the API starts,
-# connects, and then refuses - pg-boss's `check()` finds no installation and the server exits with "pg-boss is not installed", which is exactly how step 8
-# failed the first time it ran against a database built this way.
-$rolesAgain = Invoke-Native -Exe $nodeExePath -ArgList @('dist/cli/db-roles.js') -WorkDir $serverDir
-if ($rolesAgain.Code -ne 0) { Fail 7 'the roles to be granted on the objects the migrations created' ('db-roles exited ' + $rolesAgain.Code) 'The second run is the one that grants on the tables; the first ran before they existed.' }
-$queueSchema = Invoke-Native -Exe $nodeExePath -ArgList @('dist/cli/queue-schema.js') -WorkDir $serverDir
-if ($queueSchema.Code -ne 0) { Fail 7 'the queue schema to be installed' ('queue-schema exited ' + $queueSchema.Code) 'This runs as the migration owner, which is the role the default privileges are scoped to. A different role here leaves tables that app_queue cannot use.' }
-# 079 (#870): stock recorded before shelves existed goes on its branch's default shelf, or the clinic's next month close is refused. It is the one step here that
-# does not stop the installation: the API runs without it, and the next upgrade tries again. A fresh installation has nothing to place.
-$placed = Invoke-Native -Exe $nodeExePath -ArgList @('dist/cli/backfill-stock-allocations.js', '--apply') -WorkDir $serverDir
-if ($placed.Code -ne 0) { Say ('    WARNING: stock recorded before shelves existed was not placed on a shelf (exit ' + $placed.Code + '), and the month close stays refused until it is') }
+# The schema, in the one file that owns the order (`schema.ps1`): the roles, the migrations, the roles again, the queue schema, and the stock that has
+# no shelf. The update apply runs the same five commands in a phase of its own, so this is the one copy of the order rather than the installer's copy
+# and the update's copy - and `-NoSchema` is the apply's side of that: it replaces the files here and migrates where its journal says it will.
+if ($NoSchema) {
+  Say '    schema: not run here (-NoSchema): the update apply runs it as its own phase, and records it before it runs'
+}
+else {
+  $schema = Invoke-ClinicSchema -NodeExe $nodeExePath -AppDir $serverDir -OnLine { param($line) Say ('    ' + $line) }
+  if (-not $schema.Ok) {
+    if ($schema.Failed -eq 'prisma') { Fail 7 'the Prisma CLI to be installed' $schema.Detail 'Run npm ci in server\ first: the migrations are applied by the CLI that is in its node_modules.' }
+    if ($schema.Failed -eq 'roles') { Fail 7 'the roles to be created' ('db-roles exited ' + $schema.Code) 'The message above is db-roles'' own; it names the role and the statement.' }
+    if ($schema.Failed -eq 'migrations') { Fail 7 'the migrations to apply' ('prisma migrate deploy exited ' + $schema.Code) 'The message above is Prisma''s own. A migration that needs an extension this PostgreSQL does not have is the usual cause.' }
+    if ($schema.Failed -eq 'roles-again') { Fail 7 'the roles to be granted on the objects the migrations created' ('db-roles exited ' + $schema.Code) 'The second run is the one that grants on the tables; the first ran before they existed.' }
+    if ($schema.Failed -eq 'queue-schema') { Fail 7 'the queue schema to be installed' ('queue-schema exited ' + $schema.Code) 'This runs as the migration owner, which is the role the default privileges are scoped to. A different role here leaves tables that app_queue cannot use.' }
+    Fail 7 'the schema to be applied' ('an unhandled failure: ' + $schema.Failed) 'schema.ps1 answered with a command this script does not know, which is a defect in this file rather than in the machine.'
+  }
+  foreach ($warning in $schema.Warnings) { Say ('    WARNING: ' + $warning) }
+}
 
 # 8 - the API and the worker, as services
 Head 8 'the API and the worker'
