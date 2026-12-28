@@ -45,20 +45,42 @@ function Check {
 
 $hostExe = (Get-Process -Id $PID).Path
 
-# 1 and 2 - the refusal and the acceptance, in a child process, with the token read answered rather than taken.
+# 1 and 2 - the refusal and the acceptance, in a child process, with the token read answered rather than taken. Written to a file and run with
+# `-File`, not passed as a `-Command` string: the first version built one, and on the lane the multiword `-EntryPoint "the probe"` arrived at the
+# function with nothing in it - the sentence read `not elevated: the installs Windows services` - so the case failed on a quoting accident in the
+# test while the refusal itself was right. A file has no second layer of quoting to lose an argument in.
 $probe = Join-Path ([System.IO.Path]::GetTempPath()) ('elevation-probe-' + [guid]::NewGuid().ToString('n'))
-$refused = & $hostExe -NoProfile -ExecutionPolicy Bypass -Command ('& { . "' + $CheckScript + '"; Assert-InstallElevation -EntryPoint "the probe" -Elevated $false }') 2>&1
-$refusalCode = $LASTEXITCODE
-$refusalText = (@($refused) -join "`n")
-Check 'the refusal leaves with 14' ($refusalCode -eq 14) ('exit ' + $refusalCode + ': ' + $refusalText)
-Check 'the refusal says what to do' ($refusalText -match 'Run as administrator') $refusalText
-Check 'the refusal says nothing was changed' ($refusalText -match 'Nothing has been created or changed') $refusalText
-Check 'the refusal names the entry point it was asked about' ($refusalText -match 'the probe') $refusalText
-Check 'the refusal created nothing' (-not (Test-Path -LiteralPath $probe)) $probe
+$refuseProbe = $probe + '-refuse.ps1'
+$acceptProbe = $probe + '-accept.ps1'
+$hostExe = (Get-Process -Id $PID).Path
+try {
+  @(
+    ('. ' + "'" + $CheckScript + "'")
+    'Assert-InstallElevation -EntryPoint ''the probe'' -Elevated $false'
+  ) | Set-Content -LiteralPath $refuseProbe -Encoding ASCII
+  @(
+    ('. ' + "'" + $CheckScript + "'")
+    '$answer = Assert-InstallElevation -EntryPoint ''the probe'' -Elevated $true'
+    'if ($answer -ne $true) { exit 1 }'
+  ) | Set-Content -LiteralPath $acceptProbe -Encoding ASCII
+  $refused = & $hostExe -NoProfile -ExecutionPolicy Bypass -File $refuseProbe 2>&1
+  $refusalCode = $LASTEXITCODE
+  $refusalText = (@($refused) -join "`n")
+  Check 'the refusal leaves with 14' ($refusalCode -eq 14) ('exit ' + $refusalCode + ': ' + $refusalText)
+  Check 'the refusal says what to do' ($refusalText -match 'Run as administrator') $refusalText
+  Check 'the refusal says nothing was changed' ($refusalText -match 'Nothing has been created or changed') $refusalText
+  Check 'the refusal names the entry point it was asked about' ($refusalText -match 'the probe') $refusalText
+  Check 'the refusal created nothing' (-not (Test-Path -LiteralPath $probe)) $probe
 
-$accepted = & $hostExe -NoProfile -ExecutionPolicy Bypass -Command ('& { . "' + $CheckScript + '"; $answer = Assert-InstallElevation -EntryPoint "the probe" -Elevated $true; if ($answer -ne $true) { exit 1 } }') 2>&1
-$acceptCode = $LASTEXITCODE
-Check 'an elevated run is accepted silently' (($acceptCode -eq 0) -and ((@($accepted) -join "`n").Trim() -eq '')) ('exit ' + $acceptCode + ': ' + (@($accepted) -join ' '))
+  $accepted = & $hostExe -NoProfile -ExecutionPolicy Bypass -File $acceptProbe 2>&1
+  $acceptCode = $LASTEXITCODE
+  Check 'an elevated run is accepted silently' (($acceptCode -eq 0) -and ((@($accepted) -join "`n").Trim() -eq '')) ('exit ' + $acceptCode + ': ' + (@($accepted) -join ' '))
+}
+finally {
+  foreach ($leftover in @($refuseProbe, $acceptProbe)) {
+    if (Test-Path -LiteralPath $leftover) { Remove-Item -LiteralPath $leftover -Force }
+  }
+}
 
 # 3 - the call comes before every write, in both files. By the AST and at script scope: a `New-Item` inside a helper is not a write this run
 # performs before the check, and a text scan cannot tell the two apart - the first version of this case matched `function Set-DirectoryAcl` and the
