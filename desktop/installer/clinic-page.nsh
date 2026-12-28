@@ -315,6 +315,10 @@ FunctionEnd
 
 
 Function ClinicPageCreate
+  ; T029 (079 WP-06): a workstation has no clinic to describe and no specialty to pick - the join page already decided what this machine is.
+  ${If} $ClinicIsWorkstation == "1"
+    Abort
+  ${EndIf}
   ; The directory page has run, so `$INSTDIR` is the folder the person chose. This is the first place the page can read it: a macro at the top of
   ; `customPageAfterChangeDir` is expanded at script scope, where NSIS refuses `StrCpy` ("not valid outside Section or Function").
   !insertmacro ResolveClinicPaths
@@ -580,6 +584,10 @@ FunctionEnd
  * mark - from being needed at all.
  */
 Function SpecialtyPageCreate
+  ; T029 (079 WP-06): a workstation has no clinic to describe and no specialty to pick - the join page already decided what this machine is.
+  ${If} $ClinicIsWorkstation == "1"
+    Abort
+  ${EndIf}
   ; The same guard as the clinic page: a clinic that already has an Owner is asked nothing, and this page must not appear on its own after that page
   ; was skipped.
   ${If} $ClinicHasOwner != "1"

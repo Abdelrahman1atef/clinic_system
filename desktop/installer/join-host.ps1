@@ -32,8 +32,11 @@
 param(
   # The clinic's address, as the person installing this machine was told it. It is checked by `Test-JoinAddress` before any request is made.
   [Parameter(Mandatory = $true)][string]$Address,
-  # The pairing code: short-lived, single use, and the only thing that says which clinic this machine is joining.
-  [Parameter(Mandatory = $true)][string]$Code,
+  # The pairing code: short-lived, single use, and the only thing that says which clinic this machine is joining. It travels in a file when the
+  # installer calls this (`-CodeFile`), for the reason every other secret in this product does: a command line is readable by every process on the
+  # machine, and this one is a door key for ten minutes.
+  [string]$Code = '',
+  [string]$CodeFile = '',
   # The name the host will list this machine under. The computer's own name by default, because that is what a person recognises in the list.
   [string]$MachineName = $env:COMPUTERNAME,
   # Where the record is written. The shell reads `<ProgramData>\KelanCare\clinic-address.json`; this default is that path.
@@ -58,6 +61,10 @@ if (-not (New-Object Security.Principal.WindowsPrincipal($identity)).IsInRole([S
   Fail 1 'an elevated run' ('this process runs as ' + $identity.Name + ' and the machine’s Root store needs an administrator')
 }
 
+if ([string]::IsNullOrWhiteSpace($Code) -and -not [string]::IsNullOrWhiteSpace($CodeFile)) {
+  if (-not (Test-Path -LiteralPath $CodeFile)) { Fail 1 'the pairing code file the installer wrote' ($CodeFile + ' is not there') }
+  $Code = (Get-Content -LiteralPath $CodeFile -Raw).Trim()
+}
 $checked = Test-JoinAddress -Address $Address
 if (-not $checked.Ok) { Fail 1 'an address this machine can join at' ($checked.Problem + ': "' + $Address + '"; it has to be an https origin, the same shape the build accepts') }
 $address = $checked.Address

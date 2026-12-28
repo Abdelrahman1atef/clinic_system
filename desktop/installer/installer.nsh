@@ -77,6 +77,12 @@ Var ClinicCheckAtPages
 Var ClinicPageIsUpgrade
 ; #920: 1 when the page on screen is the one that offers to appoint an Owner on a clinic that is already here and has none.
 Var ClinicPageIsAppoint
+; T029 (079 WP-06): what this machine is. "1" when the person answered that it joins a clinic on another computer, and then the address and the
+; pairing code they gave; empty for the host, which is what this setup installed before this page existed. Every branch below keys on it, so a host
+; install cannot reach the join path and a workstation install cannot reach the stack.
+Var ClinicIsWorkstation
+Var ClinicJoinAddress
+Var ClinicJoinCode
 !endif
 ; 1 once the uninstall has opened its own result file, so a macro shared with the setup knows whether `$9` is a handle it may seek.
 Var UninstallResultOpen
@@ -116,6 +122,7 @@ Var UninstallResultOpen
 !ifndef BUILD_UNINSTALLER
   !define MUI_LANGDLL_ALWAYSSHOW
 !endif
+!include "${__FILEDIR__}\join-page.nsh"
 !include "${__FILEDIR__}\clinic-page.nsh"
 !include "${__FILEDIR__}\backup-page.nsh"
 !include "${__FILEDIR__}\setup-messages.nsh"
@@ -369,6 +376,8 @@ FunctionEnd
 !macro customPageAfterChangeDir
   ; The directory page runs before this page, so `ClinicPageCreate` reads `$INSTDIR` there - in a function, because a macro at the top of this one is expanded
   ; at script scope and NSIS refuses `StrCpy` there ("not valid outside Section or Function").
+  ; T029 (079 WP-06): first, because the answer decides whether the three pages below are shown at all.
+  Page custom JoinPageCreate JoinPageLeave
   Page custom ClinicPageCreate ClinicPageLeave
   ; 079: the specialty on a page of its own. It comes second because the clinic page writes none of the values file - this page writes all six lines, the
   ; specialty being the last of them - and because a clinic that already has an Owner skips both.
@@ -965,6 +974,44 @@ FunctionEnd
   ; #743: what the wizard decided, and why. The pages run before this file exists, so the two facts are set there (or, on a silent install, read here)
   ; and written down now: "the setup asked for the clinic again" is answerable from this file or it is not answerable at all, because the person who
   ; saw it is looking at a machine and not at a log.
+  ; T029 (079 WP-06): what this machine is, and the whole of the branch. A silent install has no page, so it takes the same two answers from the
+  ; environment; an interactive install was asked on the join page; anything else is the host, which is the path this setup took before that page
+  ; existed. `$ClinicIsWorkstation` is empty unless one of those two set it, so a host install cannot reach the block below.
+  ${If} ${Silent}
+    ReadEnvStr $ClinicJoinAddress "KELANCARE_JOIN_ADDRESS"
+    ReadEnvStr $ClinicJoinCode "KELANCARE_JOIN_CODE"
+    ${If} $ClinicJoinCode != ""
+      StrCpy $ClinicIsWorkstation "1"
+    ${EndIf}
+  ${EndIf}
+  ${If} $ClinicIsWorkstation == "1"
+    ; A workstation joins a clinic that is installed on another computer. Its own files are the program just copied: there is no stack, no database,
+    ; no Owner and no backup disk on this machine, so the three steps below are not run at all and the install ends here.
+    !insertmacro AppendResultLine "mode: workstation - joining the clinic at $ClinicJoinAddress"
+    DetailPrint "Joining the clinic at $ClinicJoinAddress. This computer keeps no database of its own."
+    ; The code travels in a file rather than on the command line: a command line is readable by every process on the machine, and this value is a
+    ; door key for ten minutes. UTF-16 with the mark written by hand, like the install folder and the clinic's own answers.
+    FileOpen $8 "$TEMP\kelancare-join-code.txt" w
+    FileWriteByte $8 0xFF
+    FileWriteByte $8 0xFE
+    FileWriteUTF16LE $8 "$ClinicJoinCode"
+    FileClose $8
+    nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\join-host.ps1" -Address "$ClinicJoinAddress" -CodeFile "$TEMP\kelancare-join-code.txt" -DataRoot "C:\ProgramData\Kelancare" -TrustRootScript "$INSTDIR\resources\trust-root.ps1"'
+    Pop $0
+    Delete "$TEMP\kelancare-join-code.txt"
+    !insertmacro AppendResultLine "join-host.ps1 exit: $0"
+    ${If} $0 == 0
+      DetailPrint "This computer joined the clinic at $ClinicJoinAddress."
+    ${Else}
+      ; Named by step, because the exit code is the step and the person reading this file is the one who has to act on it.
+      DetailPrint "This computer did not join: join-host.ps1 exited $0 (1 no administrator or no request, 2 the exchange refused the code, 3 the root served is not the one the code named, 4 the record could not be written or is not readable by SYSTEM and Administrators alone, 5 the trust step refused)."
+      SetErrorLevel $0
+    ${EndIf}
+    FileSeek $6 0 END
+    FileClose $6
+    Quit
+  ${EndIf}
+  !insertmacro AppendResultLine "mode: host - the computer that holds the clinic"
   Call DetectExistingInstallation
   !insertmacro AppendResultLine "installation already on this computer: $ClinicInstalledEvidence"
   ${If} $ClinicPageIsUpgrade == "1"
@@ -1469,6 +1516,19 @@ FunctionEnd
     Pop $2
     DetailPrint "remove-clinic-host.ps1 exited $0 (0 = removed, 3 = there was no line to remove, 1 = the file could not be written): $2"
     FileWrite $9 "hosts: exit $0 - $2$\r$\n"
+    FileSeek $9 0 END
+  ${EndIf}
+
+  ; T029 (079 WP-06): a workstation's record of which clinic it joined, if this machine has one. Removed before the certificate, because the record
+  ; is what points the shell at an address and the certificate is what makes that address trustworthy: a machine that no longer has the product
+  ; must not keep either. A host has no such file, so a host's uninstall reads this line and does nothing.
+  ${If} ${FileExists} "$COMMONAPPDATA\Kelancare\clinic-address.json"
+    DetailPrint "Removing the record of the clinic this computer joined..."
+    Delete "$COMMONAPPDATA\Kelancare\clinic-address.json"
+    FileWrite $9 "join record: removed$\r$\n"
+    FileSeek $9 0 END
+  ${Else}
+    FileWrite $9 "join record: none - this computer was not a workstation$\r$\n"
     FileSeek $9 0 END
   ${EndIf}
 
