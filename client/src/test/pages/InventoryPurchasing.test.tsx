@@ -141,7 +141,7 @@ it('records a gift or a sample with no supplier and no number, and sends neither
 
 /**
  * #1027: the refusal belongs to the field that has to change. The server words it in the person's own language
- * (`server/src/config/locales/*/translation.json`), so the screen's job is only to put it on the right control.
+ * (see the server's own locale files under `server/src/config/locales`), so the screen's job is only to put it on the right control.
  */
 it('shows a purchase refusal against the field the server names, not over the whole page', async () => {
   shelf();
