@@ -54,6 +54,13 @@ param(
   # The recovery service is part of the product; this exists for the one lane that installs the stack without it (`windows-native.yml`), which runs
   # native-stack.ps1 directly and never this file.
   [switch]$NoBackupService,
+  # 079 (T030): replace the program and leave the schema alone. The update apply passes this (`/SKIPSCHEMA` from the setup), because it runs the
+  # migrations in a phase of its own, after the journal has named it. Nothing else about this install changes.
+  [switch]$NoSchema,
+  # 079 (T030): register the services and do not start them (`/NOSTART` from the setup). An apply that stopped the clinic, replaced the files and let
+  # the setup start it again would migrate a database behind a running clinic, with the new program on the old schema - so the starts and the
+  # readiness waits belong to the apply's own phases, in the order its journal names.
+  [switch]$NoStart,
   # The address this installation serves. It is the one the desktop shell was compiled with, so it is a fact about the build rather than a choice
   # made on this machine - the installer passes the same value the build used.
   [string]$ClinicAddress = 'https://clinic.local'
@@ -266,6 +273,8 @@ $arguments = @(
   '-TrustScript', (Join-Path $PayloadRoot 'desktop\installer\trust-root.ps1.in'),
   '-ClinicAddress', $ClinicAddress
 )
+if ($NoSchema) { $arguments += '-NoSchema' }
+if ($NoStart) { $arguments += '-NoStart' }
 Say ''
 Say 'the nine steps the Windows job runs, on this machine:'
 # Captured rather than left to the console: a child process writes straight to the console handle, and `Start-Transcript` does not record that - which is

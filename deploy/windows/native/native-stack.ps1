@@ -114,7 +114,17 @@ param(
   # 079 (the upload blocker of 2026-12-23): re-apply the permissions on the shared directories and stop. The repair path for a clinic whose services
   # cannot write where they must - after a re-run that stopped between step 1 and step 8, or after another script replaced a set it did not compose.
   # It needs the services to exist and changes nothing else: no tree, no cluster, no service definition, no restart.
-  [switch]$ServicesOnly
+  [switch]$ServicesOnly,
+  # 079 (T030): stop before the schema. The update apply replaces the files and then migrates in a phase of its own, because its journal has to name
+  # `migrating` before anything migrates - and a migration that happens as a side effect of the replacement cannot be journalled that way. Nothing
+  # else changes: without this switch step 7 runs exactly what it always ran, through `schema.ps1`.
+  [switch]$NoSchema,
+  # 079 (T030): register the services and do not start them. `-NoSchema` alone was not enough, and the reason is the whole point of the fence: an
+  # apply that stopped the clinic, replaced the files and let the setup start it again would run the migrations against a clinic that is answering -
+  # the state the fence exists to prevent - and would run the new program against the old schema while it did it. With this switch the setup installs
+  # the definitions, the accounts, the grants and the gateway's configuration, and the apply's own `starting` and `ready` phases do the rest, in the
+  # order its journal names.
+  [switch]$NoStart
 )
 
 # 079 (#340): every read of a variable that was never set is an error on the line that made it, not a silent `$null` forty lines later.
@@ -143,6 +153,8 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'assert-install-elevation.ps1')
 # 079 (#1034): the grant the restore's fence needs lives on the service objects, so it is written by the step that creates them.
 . (Join-Path $PSScriptRoot '..\recovery\service-control.ps1')
+# 079 (T030): the schema order, in one file, because the update apply runs the same five commands in a phase of its own (`schema.ps1`).
+. (Join-Path $PSScriptRoot 'schema.ps1')
 if ($PostgresZipSha256 -eq '') { $PostgresZipSha256 = Get-PostgresZipPin }
 $script:Total = 9
 $script:Step = 1
@@ -1140,27 +1152,24 @@ else {
 Import-DotEnv -Path $envFile
 # The installed program, which is where the migrations and the API run from - not the tree they were copied out of.
 if (-not (Test-Path -LiteralPath (Join-Path $serverDir 'dist\server.js'))) { Fail 7 'the program to be in the installation' (Join-Path $serverDir 'dist\server.js') 'The copy into Host\app did not land; the line above says whether robocopy refused it.' }
-$roles = Invoke-Native -Exe $nodeExePath -ArgList @('dist/cli/db-roles.js') -WorkDir $serverDir
-if ($roles.Code -ne 0) { Fail 7 'the roles to be created' ('db-roles exited ' + $roles.Code) 'The message above is db-roles'' own; it names the role and the statement.' }
-# Prisma through node and its own CLI, not through `npx`: a payload has a runtime and no npm, and `npx` is a script in npm's bin directory. The
-# command is the same one `npx prisma migrate deploy` runs.
-$prismaCli = Join-Path $serverDir 'node_modules\prisma\build\index.js'
-if (-not (Test-Path -LiteralPath $prismaCli)) { Fail 7 'the Prisma CLI to be installed' $prismaCli 'Run npm ci in server\ first: the migrations are applied by the CLI that is in its node_modules.' }
-$migrate = Invoke-Native -Exe $nodeExePath -ArgList @($prismaCli, 'migrate', 'deploy') -WorkDir $serverDir
-if ($migrate.Code -ne 0) { Fail 7 'the migrations to apply' ('prisma migrate deploy exited ' + $migrate.Code) 'The message above is Prisma''s own. A migration that needs an extension this PostgreSQL does not have is the usual cause.' }
-# The same steps the Docker installation runs, in the same order (`deploy/compose.yaml`, the migrate service): the roles, the migrations, the roles again
-# for the objects the migrations just created, the queue schema, and the stock that has no shelf. The queue step is not optional and it is not the migration's: `20261219030000_queue_schema`
-# creates the schema and grants it, but the tables inside it are pg-boss's own, created by `queue-schema.js` as the migration owner. Without it the API starts,
-# connects, and then refuses - pg-boss's `check()` finds no installation and the server exits with "pg-boss is not installed", which is exactly how step 8
-# failed the first time it ran against a database built this way.
-$rolesAgain = Invoke-Native -Exe $nodeExePath -ArgList @('dist/cli/db-roles.js') -WorkDir $serverDir
-if ($rolesAgain.Code -ne 0) { Fail 7 'the roles to be granted on the objects the migrations created' ('db-roles exited ' + $rolesAgain.Code) 'The second run is the one that grants on the tables; the first ran before they existed.' }
-$queueSchema = Invoke-Native -Exe $nodeExePath -ArgList @('dist/cli/queue-schema.js') -WorkDir $serverDir
-if ($queueSchema.Code -ne 0) { Fail 7 'the queue schema to be installed' ('queue-schema exited ' + $queueSchema.Code) 'This runs as the migration owner, which is the role the default privileges are scoped to. A different role here leaves tables that app_queue cannot use.' }
-# 079 (#870): stock recorded before shelves existed goes on its branch's default shelf, or the clinic's next month close is refused. It is the one step here that
-# does not stop the installation: the API runs without it, and the next upgrade tries again. A fresh installation has nothing to place.
-$placed = Invoke-Native -Exe $nodeExePath -ArgList @('dist/cli/backfill-stock-allocations.js', '--apply') -WorkDir $serverDir
-if ($placed.Code -ne 0) { Say ('    WARNING: stock recorded before shelves existed was not placed on a shelf (exit ' + $placed.Code + '), and the month close stays refused until it is') }
+# The schema, in the one file that owns the order (`schema.ps1`): the roles, the migrations, the roles again, the queue schema, and the stock that has
+# no shelf. The update apply runs the same five commands in a phase of its own, so this is the one copy of the order rather than the installer's copy
+# and the update's copy - and `-NoSchema` is the apply's side of that: it replaces the files here and migrates where its journal says it will.
+if ($NoSchema) {
+  Say '    schema: not run here (-NoSchema): the update apply runs it as its own phase, and records it before it runs'
+}
+else {
+  $schema = Invoke-ClinicSchema -NodeExe $nodeExePath -AppDir $serverDir -OnLine { param($line) Say ('    ' + $line) }
+  if (-not $schema.Ok) {
+    if ($schema.Failed -eq 'prisma') { Fail 7 'the Prisma CLI to be installed' $schema.Detail 'Run npm ci in server\ first: the migrations are applied by the CLI that is in its node_modules.' }
+    if ($schema.Failed -eq 'roles') { Fail 7 'the roles to be created' ('db-roles exited ' + $schema.Code) 'The message above is db-roles'' own; it names the role and the statement.' }
+    if ($schema.Failed -eq 'migrations') { Fail 7 'the migrations to apply' ('prisma migrate deploy exited ' + $schema.Code) 'The message above is Prisma''s own. A migration that needs an extension this PostgreSQL does not have is the usual cause.' }
+    if ($schema.Failed -eq 'roles-again') { Fail 7 'the roles to be granted on the objects the migrations created' ('db-roles exited ' + $schema.Code) 'The second run is the one that grants on the tables; the first ran before they existed.' }
+    if ($schema.Failed -eq 'queue-schema') { Fail 7 'the queue schema to be installed' ('queue-schema exited ' + $schema.Code) 'This runs as the migration owner, which is the role the default privileges are scoped to. A different role here leaves tables that app_queue cannot use.' }
+    Fail 7 'the schema to be applied' ('an unhandled failure: ' + $schema.Failed) 'schema.ps1 answered with a command this script does not know, which is a defect in this file rather than in the machine.'
+  }
+  foreach ($warning in $schema.Warnings) { Say ('    WARNING: ' + $warning) }
+}
 
 # 8 - the API and the worker, as services
 Head 8 'the API and the worker'
@@ -1277,41 +1286,46 @@ $serviceNames = @($services | ForEach-Object { 'NT SERVICE\' + $_.Name })
 Say ('    Uploads, Logs: ' + ($serviceNames -join ', '))
 Say ('    Configuration\.env, Secrets: read only for the same accounts')
 
-foreach ($service in $services) {
-  $start = Invoke-Native -Exe 'sc.exe' -ArgList @('start', $service.Name) -Quiet
-  # 1056 is `sc` saying the service is already running, which is not a failure: this script is safe to run twice.
-  if ($start.Code -ne 0 -and $start.Output -notmatch '1056') {
-    Fail 8 ('the ' + $service.Name + ' service to start') ($start.Output) ('The service''s own log is in ' + $logsDir + '.')
-  }
-  # And what it is running as, from the process. The account is set before this start, so the two should agree - and a row that reports what the SCM
-  # holds while the process runs as something else is exactly what this change exists to stop saying.
-  $expected = 'NT SERVICE\' + $service.Name
-  $running = Get-RunningAccount -Name $service.Name
-  if ($running -eq '') { Fail 8 ('the ' + $service.Name + ' service to say which account it runs as') 'its process, or that process''s owner, could not be read' 'The SCM holds ' + $expected + '; a process keeps the token it started with, so a start after the set is what makes them agree.' }
-  if (-not [string]::Equals($running, $expected, [System.StringComparison]::OrdinalIgnoreCase)) {
-    Fail 8 ('the ' + $service.Name + ' service to run as ' + $expected) ('it is running as ' + $running) 'The account is set on the service and the process is running as another: every ACL written for the virtual account names an account nothing runs as.'
-  }
-  Say ('    ' + $service.Name + ' is running as ' + $running)
-}
-$ready = Wait-Http -Url ('http://127.0.0.1:' + $ApiPort + '/health/ready') -Seconds $TimeoutSeconds
-if (-not $ready.Ok) {
-  $out = ''
-  foreach ($name in @($ApiServiceName, $WorkerServiceName)) {
-    foreach ($suffix in @('.out.log', '.err.log')) {
-      $path = Join-Path $logsDir ($name + $suffix)
-      if (Test-Path -LiteralPath $path) { $out = $out + "`n--- " + $path + "`n" + [System.IO.File]::ReadAllText($path) }
+if (-not $NoStart) {
+  foreach ($service in $services) {
+    $start = Invoke-Native -Exe 'sc.exe' -ArgList @('start', $service.Name) -Quiet
+    # 1056 is `sc` saying the service is already running, which is not a failure: this script is safe to run twice.
+    if ($start.Code -ne 0 -and $start.Output -notmatch '1056') {
+      Fail 8 ('the ' + $service.Name + ' service to start') ($start.Output) ('The service''s own log is in ' + $logsDir + '.')
     }
+    # And what it is running as, from the process. The account is set before this start, so the two should agree - and a row that reports what the SCM
+    # holds while the process runs as something else is exactly what this change exists to stop saying.
+    $expected = 'NT SERVICE\' + $service.Name
+    $running = Get-RunningAccount -Name $service.Name
+    if ($running -eq '') { Fail 8 ('the ' + $service.Name + ' service to say which account it runs as') 'its process, or that process''s owner, could not be read' 'The SCM holds ' + $expected + '; a process keeps the token it started with, so a start after the set is what makes them agree.' }
+    if (-not [string]::Equals($running, $expected, [System.StringComparison]::OrdinalIgnoreCase)) {
+      Fail 8 ('the ' + $service.Name + ' service to run as ' + $expected) ('it is running as ' + $running) 'The account is set on the service and the process is running as another: every ACL written for the virtual account names an account nothing runs as.'
+    }
+    Say ('    ' + $service.Name + ' is running as ' + $running)
   }
-  Fail 8 ('/health/ready to answer 200 on http://127.0.0.1:' + $ApiPort) ($ready.Body) ('The services'' own output is above and in ' + $logsDir + '. The endpoint names the dependency that is not ready.' + $out)
+  $ready = Wait-Http -Url ('http://127.0.0.1:' + $ApiPort + '/health/ready') -Seconds $TimeoutSeconds
+  if (-not $ready.Ok) {
+    $out = ''
+    foreach ($name in @($ApiServiceName, $WorkerServiceName)) {
+      foreach ($suffix in @('.out.log', '.err.log')) {
+        $path = Join-Path $logsDir ($name + $suffix)
+        if (Test-Path -LiteralPath $path) { $out = $out + "`n--- " + $path + "`n" + [System.IO.File]::ReadAllText($path) }
+      }
+    }
+    Fail 8 ('/health/ready to answer 200 on http://127.0.0.1:' + $ApiPort) ($ready.Body) ('The services'' own output is above and in ' + $logsDir + '. The endpoint names the dependency that is not ready.' + $out)
+  }
+  Say ('    ' + $ready.Body)
+  # The worker answers for itself, on its own port: a worker that started but could not open the queue would otherwise be a service in the Running
+  # state and nothing behind it.
+  $workerReady = Wait-Http -Url ('http://127.0.0.1:' + $WorkerHealthPort + '/health') -Seconds $TimeoutSeconds
+  if (-not $workerReady.Ok) {
+    Fail 8 ('the worker to answer /health on 127.0.0.1:' + $WorkerHealthPort) ($workerReady.Body) ('Its log is in ' + $logsDir + '. A queue role that cannot open the queue exits rather than serving.')
+  }
+  Say ('    the worker answers /health on 127.0.0.1:' + $WorkerHealthPort)
 }
-Say ('    ' + $ready.Body)
-# The worker answers for itself, on its own port: a worker that started but could not open the queue would otherwise be a service in the Running
-# state and nothing behind it.
-$workerReady = Wait-Http -Url ('http://127.0.0.1:' + $WorkerHealthPort + '/health') -Seconds $TimeoutSeconds
-if (-not $workerReady.Ok) {
-  Fail 8 ('the worker to answer /health on 127.0.0.1:' + $WorkerHealthPort) ($workerReady.Body) ('Its log is in ' + $logsDir + '. A queue role that cannot open the queue exits rather than serving.')
+else {
+  Say '    the services are registered and left stopped (-NoStart): the update apply starts them in the phase its journal names'
 }
-Say ('    the worker answers /health on 127.0.0.1:' + $WorkerHealthPort)
 
 # 9 - the gateway: the clinic's name, the app, and HTTPS this machine trusts
 Head 9 'the gateway'
@@ -1486,21 +1500,26 @@ if ($null -ne $current -and $current.Status -ne 'Stopped') {
   while ((Get-Service -Name $GatewayServiceName).Status -ne 'Stopped' -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
 }
 
-$gatewayStart = Invoke-Native -Exe 'sc.exe' -ArgList @('start', $GatewayServiceName) -Quiet
-if ($gatewayStart.Code -ne 0 -and $gatewayStart.Output -notmatch '1056') {
-  Fail 9 ('the ' + $GatewayServiceName + ' service to start') ($gatewayStart.Output) ('Its own log is in ' + $logsDir + '. Port 443 already taken, and a Caddyfile that does not parse, are the two usual causes.')
-}
+if (-not $NoStart) {
+  $gatewayStart = Invoke-Native -Exe 'sc.exe' -ArgList @('start', $GatewayServiceName) -Quiet
+  if ($gatewayStart.Code -ne 0 -and $gatewayStart.Output -notmatch '1056') {
+    Fail 9 ('the ' + $GatewayServiceName + ' service to start') ($gatewayStart.Output) ('Its own log is in ' + $logsDir + '. Port 443 already taken, and a Caddyfile that does not parse, are the two usual causes.')
+  }
 
-# Read back from the process, not from the service: `StartName` is what the SCM will use at the next start, and the process's own token is what is
-# running now. The line says both, because they are two different facts.
-$gatewayRunning = Get-RunningAccount -Name $GatewayServiceName
-if ($gatewayRunning -eq '') {
-  Fail 9 ('the ' + $GatewayServiceName + ' service to say which account it runs as') 'its process, or that process''s owner, could not be read' ('The SCM holds ' + $gatewayAccount + '.')
+  # Read back from the process, not from the service: `StartName` is what the SCM will use at the next start, and the process's own token is what is
+  # running now. The line says both, because they are two different facts.
+  $gatewayRunning = Get-RunningAccount -Name $GatewayServiceName
+  if ($gatewayRunning -eq '') {
+    Fail 9 ('the ' + $GatewayServiceName + ' service to say which account it runs as') 'its process, or that process''s owner, could not be read' ('The SCM holds ' + $gatewayAccount + '.')
+  }
+  if (-not [string]::Equals($gatewayRunning, $gatewayAccount, [System.StringComparison]::OrdinalIgnoreCase)) {
+    Fail 9 ('the ' + $GatewayServiceName + ' service to run as ' + $gatewayAccount) ('it is running as ' + $gatewayRunning) 'The account is set on the service and the process is running as another: every ACL written for the virtual account names an account nothing runs as.'
+  }
+  Say ('    ' + $GatewayServiceName + ' is running as ' + $gatewayRunning + ', and the SCM holds ' + $gatewayAccount)
 }
-if (-not [string]::Equals($gatewayRunning, $gatewayAccount, [System.StringComparison]::OrdinalIgnoreCase)) {
-  Fail 9 ('the ' + $GatewayServiceName + ' service to run as ' + $gatewayAccount) ('it is running as ' + $gatewayRunning) 'The account is set on the service and the process is running as another: every ACL written for the virtual account names an account nothing runs as.'
+else {
+  Say '    the gateway is registered and left stopped (-NoStart): the update apply starts it in the phase its journal names'
 }
-Say ('    ' + $GatewayServiceName + ' is running as ' + $gatewayRunning + ', and the SCM holds ' + $gatewayAccount)
 
 # 079 (#1034): the right the restore's fence depends on, granted here because this is the step that creates the objects it lives on. The restore runs
 # inside `clinic-recovery` and stops these three before it renames the database and starts them again; a virtual service account holds no such right by
@@ -1539,22 +1558,27 @@ else {
 
 # HTTPS with verification ON - the one assertion that covers the chain, the store and the gateway together. A request that skipped verification
 # would pass against a certificate nobody trusts, which is the state this step exists to leave behind.
-[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-$clinicUrl = 'https://' + $clinicHost + '/health/ready'
-$verified = Wait-Http -Url $clinicUrl -Seconds $TimeoutSeconds
-if (-not $verified.Ok) {
-  $gatewayLog = Join-Path $logsDir ($GatewayServiceName + '.out.log')
-  $gatewayErr = Join-Path $logsDir ($GatewayServiceName + '.err.log')
-  $detail = ''
-  foreach ($path in @($gatewayLog, $gatewayErr)) {
-    if (Test-Path -LiteralPath $path) { $detail = $detail + "`n--- " + $path + "`n" + [System.IO.File]::ReadAllText($path) }
+if (-not $NoStart) {
+  [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+  $clinicUrl = 'https://' + $clinicHost + '/health/ready'
+  $verified = Wait-Http -Url $clinicUrl -Seconds $TimeoutSeconds
+  if (-not $verified.Ok) {
+    $gatewayLog = Join-Path $logsDir ($GatewayServiceName + '.out.log')
+    $gatewayErr = Join-Path $logsDir ($GatewayServiceName + '.err.log')
+    $detail = ''
+    foreach ($path in @($gatewayLog, $gatewayErr)) {
+      if (Test-Path -LiteralPath $path) { $detail = $detail + "`n--- " + $path + "`n" + [System.IO.File]::ReadAllText($path) }
+    }
+    Fail 9 ($clinicUrl + ' to answer 200 with the certificate verified') ($verified.Body) ('The gateway''s own output is above. A certificate the machine does not trust fails here even though the gateway is running: the trust step above exited ' + $trustCode + '.' + $detail)
   }
-  Fail 9 ($clinicUrl + ' to answer 200 with the certificate verified') ($verified.Body) ('The gateway''s own output is above. A certificate the machine does not trust fails here even though the gateway is running: the trust step above exited ' + $trustCode + '.' + $detail)
+  Say ('    ' + $clinicUrl + ' answers with the certificate verified')
+  $app = Wait-Http -Url ('https://' + $clinicHost + '/') -Seconds $TimeoutSeconds
+  if (-not $app.Ok) { Fail 9 ('the clinic app to be served at https://' + $clinicHost + '/') ($app.Body) ('The gateway serves ' + $siteRoot + '; a missing index.html there is the usual cause.') }
+  Say ('    the app is served at https://' + $clinicHost + '/')
 }
-Say ('    ' + $clinicUrl + ' answers with the certificate verified')
-$app = Wait-Http -Url ('https://' + $clinicHost + '/') -Seconds $TimeoutSeconds
-if (-not $app.Ok) { Fail 9 ('the clinic app to be served at https://' + $clinicHost + '/') ($app.Body) ('The gateway serves ' + $siteRoot + '; a missing index.html there is the usual cause.') }
-Say ('    the app is served at https://' + $clinicHost + '/')
+else {
+  Say '    readiness is not checked here (-NoStart): the update apply checks it after the schema, in its own phase'
+}
 
 # What the machine now trusts, read from the record the trust step wrote and then from the store - the record alone would only say what the step
 # believed. The two have to agree, and the record has to name this address.
@@ -1576,7 +1600,13 @@ else {
   Say ('    no trust record at ' + $markerFile + ': the certificate was not installed, and the shell''s page offers the button')
 }
 Say ''
-Say 'native stack: the database, the API, the worker and the gateway are services on this machine, and the clinic answers on its own address over HTTPS the machine trusts.'
+if ($NoStart) {
+  # The same sentence, without the claim it cannot make: nothing here started, so nothing here answers.
+  Say 'native stack: the database, the API, the worker and the gateway are registered as services on this machine, and they are stopped (-NoStart).'
+}
+else {
+  Say 'native stack: the database, the API, the worker and the gateway are services on this machine, and the clinic answers on its own address over HTTPS the machine trusts.'
+}
 Say ('    the clinic: ' + $ClinicAddress)
 Say ('log: ' + $script:LogFile)
 exit 0

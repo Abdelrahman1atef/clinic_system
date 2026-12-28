@@ -5,7 +5,7 @@
 import fs from 'fs';
 import path from 'path';
 
-import { main, verify, type VerifyInputs } from '../../src/cli/update/cli';
+import { driverInvocation, main, verify, type VerifyInputs } from '../../src/cli/update/cli';
 import { GIB, makeConfiguration, makeInstallation, makePackage, manifestFor, OTHER_BYTES, SET_ONE, tmpDir, TRUST_FILE_BODY } from './fixtures';
 
 const THUMBPRINT = TRUST_FILE_BODY.certificate_thumbprints[0];
@@ -180,8 +180,57 @@ describe('the command (WP-06 slice 1, task 4)', () => {
     expect(result.out).toContain('not told which migrations this database has applied');
   });
 
+  it('finds an interrupted apply whatever package the next attempt is for', () => {
+    // The defect this pins: with the journal inside `Updates\<version>`, a machine that stopped inside `migrating` on 0.2.0 would leave its record where
+    // an attempt at 0.3.0 never looks - and the gate would not stop that attempt either, because the installation still reports 0.2.0. So the second
+    // package runs every phase again over a half-migrated database. One journal per installation is what makes the interrupted state findable.
+    const scratch = tmpDir('apply-default');
+    const programData = path.join(scratch, 'ProgramData');
+    const installation = makeInstallation('0.1.0');
+    const configuration = makeConfiguration(TRUST_FILE_BODY, { installedVersion: '0.1.0' });
+    const signature = writeJson(scratch, 'apply-signature.json', { kind: 'installer-signed-by', manifestThumbprint: THUMBPRINT, thumbprint: THUMBPRINT });
+    const migrations = writeJson(scratch, 'apply-migrations.json', [...SET_ONE]);
+    const journal = path.join(programData, 'Kelancare', 'apply-journal.json');
+    fs.mkdirSync(path.dirname(journal), { recursive: true });
+    fs.writeFileSync(journal, JSON.stringify({ package_version: '0.2.0', entries: [
+      { phase: 'backing_up', state: 'done', at: '2026-12-28T20:00:00.000Z', exit_code: 0 },
+      { phase: 'stopping', state: 'done', at: '2026-12-28T20:01:00.000Z', exit_code: 0 },
+      { phase: 'replacing', state: 'done', at: '2026-12-28T20:02:00.000Z', exit_code: 0 },
+      { phase: 'migrating', state: 'started', at: '2026-12-28T20:03:00.000Z' },
+    ] }));
+
+    // A different package, and one the gate accepts: 0.3.0 over an installation reporting 0.1.0.
+    const next = makePackage({ manifest: manifestFor({ version: '0.3.0' }) });
+    const previous = process.env.ProgramData;
+    process.env.ProgramData = programData;
+    try {
+      const result = run(['apply', '--package', next.dir, '--installation', installation, '--configuration', configuration,
+        '--signature', signature, '--migrations', migrations, '--driver', path.join(scratch, 'never-run.ps1')]);
+      expect(result.code).toBe(5);
+      expect(result.out).toContain('the previous apply stopped in migrating');
+      expect(result.out).toContain('restore');
+    } finally {
+      if (previous === undefined) delete process.env.ProgramData;
+      else process.env.ProgramData = previous;
+    }
+  });
+
+  it('passes a PowerShell driver its package as -Package, and anything else as --package', () => {
+    // The driver's arguments are bound by PowerShell, not by this file: `--package` is this file's own spelling for its own flags, and whether a host's
+    // parser reads a double-dash token as a parameter is not something a Linux test can establish. `-Package` is the form PowerShell documents, so a
+    // `.ps1` driver gets that one and a fixture or a compiled driver keeps the argv it always had.
+    const ps = driverInvocation('C:\\Program Files\\Kelancare\\Host\\app\\deploy\\windows\\update\\apply-update.ps1', 'migrating', 'C:\\ProgramData\\Kelancare\\Updates\\0.3.0');
+    expect(ps.file).toBe('powershell');
+    expect(ps.args.slice(-2)).toEqual(['-Package', 'C:\\ProgramData\\Kelancare\\Updates\\0.3.0']);
+    expect(ps.args).toContain('migrating');
+    expect(ps.args).not.toContain('--package');
+    // Everything else is started as itself, with the argv a fixture reads.
+    expect(driverInvocation('/tmp/fixture-driver', 'migrating', '/tmp/pkg')).toEqual({ file: '/tmp/fixture-driver', args: ['migrating', '--package', '/tmp/pkg'] });
+  });
+
   it('refuses a command it does not know, with the usage on one line', () => {
-    const result = run(['apply']);
+    // `apply` is a command since slice 2, so this uses one that is not: rollback is slice 3 and is not built.
+    const result = run(['rollback']);
     expect(result.code).toBe(3);
     expect(result.out.startsWith('REFUSED  usage: kelancare-update verify')).toBe(true);
   });
