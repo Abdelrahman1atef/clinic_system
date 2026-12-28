@@ -118,7 +118,8 @@ describe('CI workflow hardening (044, audit REL-01 / SEC-10)', () => {
     // 2026-12-25 (#717): the event name joined the key, so the nightly `schedule` on master does not share a slot with a
     // manual dispatch on master. The case below works that out run by run; this one keeps the cancel semantics pinned.
     expect(workflow.concurrency).toEqual({ group: 'ci-${{ github.event_name }}-${{ github.ref }}', 'cancel-in-progress': true });
-    expect(mainWorkflow.concurrency?.['cancel-in-progress']).toBe(false);
+    // #560: a pull request's run in `ci-main.yml` is the one exception, so the setting is written out per event.
+    expect(mainWorkflow.concurrency?.['cancel-in-progress']).toBe("${{ github.event_name == 'pull_request' }}");
     // #86: the shared `publish-${{ github.ref }}` group held one running and one *pending* job, and a third publish
     // cancelled the pending one - so the middle of three merges published nothing. A group per run leaves no pending slot.
     expect(mainWorkflow.jobs.publish.concurrency).toEqual({ group: 'publish-${{ github.run_id }}', 'cancel-in-progress': false });

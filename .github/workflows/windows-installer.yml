@@ -30,9 +30,10 @@ on:
 # them saves runner time. This one produces the artifact a person waits for, so a second dispatch on the same ref queues behind it instead of killing
 # a build twenty minutes into the payload step - on 2026-12-22 that happened, and the cost was 300 MB of downloads and the artifact itself, with
 # nothing actually failing. A finished artifact of the previous master is still a valid thing to hand a clinic; a cancelled run is nothing.
+# #560: that holds for a dispatch. Nobody waits for the artifact of a pull request's replaced head, and its run held a runner until it finished.
 concurrency:
   group: windows-installer-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read

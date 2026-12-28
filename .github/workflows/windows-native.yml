@@ -148,6 +148,14 @@ jobs:
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File desktop\windows\window-proof.ps1
 
+      # #680: a case that compares a path with a literal `/` passes on the Linux job whether it is right or wrong. The proof above installed the
+      # one package these need, and they take a second.
+      - name: the desktop shell's own rules, on Windows
+        if: always()
+        working-directory: desktop
+        shell: bash
+        run: node --test tests/*.test.mjs
+
       # This deliberately named shell-only fixture exercises the elevated certificate-trust steps against the test server.
       # It is not the host installer and does not carry the clinic payload. The full setup is built and exercised in windows-installer.yml.
       - name: the desktop window proof fixture

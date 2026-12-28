@@ -26,6 +26,11 @@ on:
       - '.github/workflows/wp03-manifest.yml'
   workflow_dispatch:
 
+# #560: only the newest head's answer is wanted.
+concurrency:
+  group: wp03-manifest-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
