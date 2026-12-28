@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import * as branchesApi from '../../api/branches';
 import * as accounting from '../../api/accounting';
 import InventoryPurchasing from '../../components/accounting/InventoryPurchasing';
+import { ApiError } from '../../api/client';
 import { adminUser } from '../mocks/api';
 import { renderPage } from '../render';
 import { switchLanguage } from '../setup';
@@ -95,6 +96,8 @@ it('records a receipt from the shelf, sending thousandths and minor units for wh
   renderPage(<InventoryPurchasing />, { user: writer });
   await screen.findByRole('heading', { name: 'Inventory and purchasing' });
 
+  // #1027: the supplier is chosen, not defaulted. It used to arrive pre-selected, which is the silent purchase this change removes.
+  await actor.selectOptions(document.querySelector<HTMLSelectElement>('select[name="receipt_supplier"]')!, 'supplier-1');
   await actor.type(document.querySelector<HTMLInputElement>('input[name="receipt_number"]')!, 'GRN-42');
   // 3 boxes at 2.00 is what the shelf count says; the API takes 3000 and 200.
   await actor.type(document.querySelector<HTMLInputElement>('input[name="quantity_milli"]')!, '3');
@@ -104,6 +107,64 @@ it('records a receipt from the shelf, sending thousandths and minor units for wh
     supplier_id: 'supplier-1', branch_id: 'branch-1', receipt_number: 'GRN-42',
     lines: [{ item_id: 'item-1', quantity_milli: '3000', unit_cost_minor: '200' }],
   }), expect.any(String)));
+});
+
+/**
+ * #1027: the other half of the receipt form. A box of samples has no supplier and no invoice number, so the form must not ask
+ * for them - and must not fill one in behind the operator's back. The two keys are absent from the body rather than empty:
+ * the server refuses a supplier that is present on a non-purchase, and refuses the pair if either is sent.
+ */
+it('records a gift or a sample with no supplier and no number, and sends neither key', async () => {
+  shelf();
+  vi.mocked(accounting.receiveAccountingStock).mockResolvedValue({ id: 'receipt-2', lines: [{ id: 'line-2', item_id: 'item-1', quantity_milli: '5000', unit_cost_minor: '0' }] });
+  await switchLanguage('en');
+  const actor = userEvent.setup();
+  renderPage(<InventoryPurchasing />, { user: writer });
+  await screen.findByRole('heading', { name: 'Inventory and purchasing' });
+
+  await actor.selectOptions(document.querySelector<HTMLSelectElement>('select[name="receipt_source"]')!, 'gift_or_sample');
+  // The purchase's own fields are gone, not merely optional.
+  expect(document.querySelector('select[name="receipt_supplier"]')).toBeNull();
+  expect(document.querySelector('input[name="receipt_number"]')).toBeNull();
+
+  await actor.type(document.querySelector<HTMLInputElement>('input[name="quantity_milli"]')!, '5');
+  await actor.click(screen.getByRole('button', { name: 'Record stock receipt' }));
+  await waitFor(() => expect(accounting.receiveAccountingStock).toHaveBeenCalledWith({
+    source: 'gift_or_sample', branch_id: 'branch-1', received_on: expect.any(String),
+    // A blank price is a zero-value line: the wire field is required and a missing key is a 500 at `BigInt(line.unit_cost_minor)`.
+    lines: [{ item_id: 'item-1', quantity_milli: '5000', unit_cost_minor: '0' }],
+  }, expect.any(String)));
+  const body = vi.mocked(accounting.receiveAccountingStock).mock.calls[0][0];
+  expect('supplier_id' in body).toBe(false);
+  expect('receipt_number' in body).toBe(false);
+});
+
+/**
+ * #1027: the refusal belongs to the field that has to change. The server words it in the person's own language
+ * (see the server's own locale files under `server/src/config/locales`), so the screen's job is only to put it on the right control.
+ */
+it('shows a purchase refusal against the field the server names, not over the whole page', async () => {
+  shelf();
+  vi.mocked(accounting.receiveAccountingStock).mockRejectedValue(new ApiError(400, 'errors.validation_error', {
+    supplier_id: 'A purchase needs a supplier. Choose one, or record the stock as a gift or a sample.',
+  }));
+  await switchLanguage('en');
+  const actor = userEvent.setup();
+  renderPage(<InventoryPurchasing />, { user: writer });
+  await screen.findByRole('heading', { name: 'Inventory and purchasing' });
+
+  await actor.type(document.querySelector<HTMLInputElement>('input[name="receipt_number"]')!, 'GRN-46');
+  await actor.type(document.querySelector<HTMLInputElement>('input[name="quantity_milli"]')!, '2');
+  await actor.type(document.querySelector<HTMLInputElement>('input[name="unit_cost_minor"]')!, '1.00');
+  await actor.click(screen.getByRole('button', { name: 'Record stock receipt' }));
+
+  const message = await screen.findByText(/A purchase needs a supplier/);
+  // A cast, not a generic call: oxlint's TSX parser refuses `const x = document.querySelector<T>(...)!` at statement level, and
+  // vitest parses through esbuild, which accepts it - so a green suite would not have caught this.
+  const supplier = document.querySelector('select[name="receipt_supplier"]') as HTMLSelectElement;
+  // The control carries the refusal: `aria-describedby` points at the element holding the words.
+  expect(supplier.getAttribute('aria-describedby') ?? '').toContain(message.id);
+  expect(supplier.getAttribute('aria-invalid')).toBe('true');
 });
 
 it('takes the digits an Arabic keyboard produces', async () => {

@@ -329,6 +329,8 @@
       "quantity_milli": "الكمية",
       "value_minor": "القيمة الدفترية ({{currency}})",
       "receipt_number": "رقم الاستلام",
+      "source": "المصدر",
+      "unit_cost_optional": "اختياري. إذا تركته فارغاً يُسجَّل البند بقيمة صفر.",
       "date": "التاريخ الفعلي",
       "unit_cost_minor": "تكلفة الوحدة ({{currency}})",
       "receive_stock": "تسجيل استلام مخزون",

@@ -158,8 +158,14 @@ export const createAccountingSupplier = async (input: { code: string; name: stri
 export const listAccountingStockBalances = async () => (await api.get<{ items: AccountingStockBalance[] }>('/accounting/stock-balances', { cache: false })).data.items;
 export const listAccountingStockItems = async () => (await api.get<{ items: AccountingStockItem[] }>('/accounting/stock-items', { cache: false })).data.items;
 export const createAccountingStockItem = async (input: { sku: string; name: string; unit: string }) => (await api.post<AccountingStockItem>('/accounting/stock-items', input)).data;
-export const receiveAccountingStock = async (input: { supplier_id: string; branch_id: string; receipt_number: string; received_on: string;
-  lines: Array<{ item_id: string; quantity_milli: string; unit_cost_minor: string }> }, key: string) =>
+/**
+ * #1002: where a receipt's stock came from. `purchase` is the default on the wire, so a caller that names nothing keeps today's
+ * meaning - and only a purchase has a supplier and a receipt number, which is why both are optional here rather than required.
+ */
+export const RECEIPT_SOURCES = ['purchase', 'gift_or_sample', 'return', 'transfer'] as const;
+export type ReceiptSource = (typeof RECEIPT_SOURCES)[number];
+export const receiveAccountingStock = async (input: { source?: ReceiptSource; supplier_id?: string; branch_id: string; receipt_number?: string;
+  received_on: string; lines: Array<{ item_id: string; quantity_milli: string; unit_cost_minor: string }> }, key: string) =>
   (await api.post<AccountingStockReceipt>('/accounting/receipts', input, { headers: { 'Idempotency-Key': key } })).data;
 export const createAccountingStockMovement = async (input: { branch_id: string; target_branch_id?: string; movement_kind: 'consumption' | 'transfer' | 'write_down' | 'loss';
   effective_day: string; reason: string; lines: Array<{ item_id: string; quantity_milli: string }> }, key: string) =>
