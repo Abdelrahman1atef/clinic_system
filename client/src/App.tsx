@@ -9,6 +9,7 @@ import WorkspaceLayout from './layout/WorkspaceTabs';
 import { Skeleton, ToastProvider } from './components/ui';
 import KitPreferences from './components/KitPreferences';
 import AppShell from './layout/AppShell';
+import ConnectionBanner from './layout/ConnectionBanner';
 import Login from './pages/Login';
 import SupportSession from './pages/SupportSession';
 import PatientsList from './pages/PatientsList';
@@ -150,9 +151,13 @@ export const ProtectedRoute = ({ children }: { children: ReactNode }) => {
   // 026 (R5): the bootstrap refresh is still in flight — never flash the sign-in page while it resolves.
   if (status === 'restoring') {
     return (
-      <div className="space-y-ds-4 p-ds-6">
-        <Skeleton variant="block" />
-      </div>
+      <>
+        {/* #955: the one screen that waits on the API with neither shell around it, so it says itself that no answer came. */}
+        <ConnectionBanner />
+        <div className="space-y-ds-4 p-ds-6">
+          <Skeleton variant="block" />
+        </div>
+      </>
     );
   }
   // 028 (P48): a support session that ended lands on its own "session ended" screen, not the sign-in page.

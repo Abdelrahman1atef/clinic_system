@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import type { AuthUser, LoginResult, SupportContact } from '../api/auth';
 import * as authApi from '../api/auth';
 import { SESSION_EXPIRED_EVENT, SUPPORT_SESSION_ENDED_EVENT, eraseLegacySessionKeys, inSupportMode } from '../api/client';
-import { setSupportContact } from '../api/connection';
+import { setServiceRestarting, setSupportContact } from '../api/connection';
 import { hydratePreferences, migrateLegacyPreferences, resetPreferences } from '../preferences/store';
 import { forgetLastEmail, rememberLastEmail } from './sessionReturn';
 import { clearImageCache } from '../components/imageStore';
@@ -31,6 +31,9 @@ interface AuthContextType {
   /** Live walk 2026-10-20: the user signed out themselves — the next sign-in (maybe someone else) starts fresh. */
   signedOutByUser: boolean;
 }
+
+/** Issue #955: how long the restore waits before the page says that the service is not answering. */
+export const RESTORE_NOTICE_MS = 4_000;
 
 /** 028 (P47): the support-session page opens in its own tab with a one-time code - it never tries the cookie. 044 (audit TEN-01):
  * nor does the waiting-hall screen, which reads the calls with its display link only (a TV in the hall holds no session). */
@@ -90,9 +93,12 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, bootstrap 
     // 026 (R5, D2): old versions kept the session in page storage — erase it once, then try the cookie.
     eraseLegacySessionKeys();
     let cancelled = false;
+    // #955: a proxy in front of a stopped API accepts the request and never answers. The request is not abandoned: the API may have replaced
+    // the refresh token already, and dropping its answer would lose the new one. An answer that comes late clears the notice by itself.
+    const notice = setTimeout(setServiceRestarting, RESTORE_NOTICE_MS);
     (async () => {
       try {
-        const result = await authApi.refresh();
+        const result = await authApi.refresh().finally(() => clearTimeout(notice));
         if (cancelled) return;
         setUser(withActiveBranch(result.user));
         setSupport(result.support);
@@ -106,6 +112,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, bootstrap 
     })();
     return () => {
       cancelled = true;
+      clearTimeout(notice);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
