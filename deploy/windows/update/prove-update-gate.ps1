@@ -426,19 +426,36 @@ try {
   $noTemp = Join-Path $env:TEMP 'kelancare-no-such-drive'
   if (Test-Path -LiteralPath $noTemp -PathType Container) { Remove-Item -LiteralPath $noTemp -Recurse -Force }
   [System.IO.File]::WriteAllText($noTemp, 'a file, so that nothing can be created underneath it')
-  $a12Command = '$env:TMP = ' + "'" + $noTemp + "'; " + '$env:TEMP = ' + "'" + $noTemp + "'; & '" + $GateScript + "' -Package '" + $accepted + "' -InstallRoot '" + $InstallRoot + "' -DataRoot '" + $DataRoot + "'"
-  $a12 = & powershell -NoProfile -ExecutionPolicy Bypass -Command $a12Command 2>&1
-  $a12Code = $LASTEXITCODE
-  $a12Lines = @(@($a12) | ForEach-Object { [string]$_ } | Where-Object { $_.Trim() -ne '' })
+  # **The gate is started the way every other row starts it - with `-File` - and the temp is broken through the child's own environment.** The first
+  # version wrapped the call in `-Command` so it could set TMP and TEMP inline, and the row then measured the invocation as much as the gate: it came
+  # back exit 1 with a correct REFUSED line, where every `-File` row comes back with the gate's own code. A row that changes how the thing is called
+  # cannot say what the thing does.
+  $a12Start = New-Object System.Diagnostics.ProcessStartInfo
+  $a12Start.FileName = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+  $a12Start.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + $GateScript + '" -Package "' + $accepted + '" -InstallRoot "' + $InstallRoot + '" -DataRoot "' + $DataRoot + '"'
+  $a12Start.UseShellExecute = $false
+  $a12Start.RedirectStandardOutput = $true
+  $a12Start.RedirectStandardError = $true
+  # Both, because `[System.IO.Path]::GetTempPath()` reads TMP before TEMP - setting only TEMP left the gate's scratch directory in the real temp.
+  $a12Start.EnvironmentVariables['TMP'] = $noTemp
+  $a12Start.EnvironmentVariables['TEMP'] = $noTemp
+  $a12Process = [System.Diagnostics.Process]::Start($a12Start)
+  $a12Out = $a12Process.StandardOutput.ReadToEnd()
+  $a12Err = $a12Process.StandardError.ReadToEnd()
+  $a12Process.WaitForExit()
+  $a12Code = $a12Process.ExitCode
+  $a12Lines = @((($a12Out + "`n" + $a12Err) -split "`r?`n") | Where-Object { $_.Trim() -ne '' })
   $a12Expected = 'REFUSED  the update gate could not finish checking this package:'
   # The marker, not just the shape: a REFUSED line proves something escaped, and only this proves *which* statement did. `New-Item` names the
   # path it could not create, so the path the proof broke has to appear in the line - otherwise the row would pass on a fault from anywhere else
   # in the gate and say nothing about the statement it exists for.
-  $a12Named = ($a12Lines.Count -eq 1 -and $a12Lines[0].Contains($noTemp))
+  # The leaf, not the whole path: `%TEMP%` reaches the gate as `C:\Users\RUNNER~1\...` and the exception names the long form
+  # `C:\Users\runneradmin\...`. The same directory under two names, and comparing the whole path made a correct row fail.
+  $a12Named = ($a12Lines.Count -eq 1 -and $a12Lines[0].Contains('kelancare-no-such-drive'))
   if ($a12Code -eq 4 -and $a12Lines.Count -eq 1 -and $a12Lines[0].StartsWith($a12Expected) -and $a12Named) {
     Pass ('A12 an unexpected fault is a refusal, not a crash: exit ' + $a12Code + '  ' + $a12Lines[0])
   } else {
-    Fail ('A12 an unexpected fault: expected exit 4 and one line starting "' + $a12Expected + '" naming ' + $noTemp + '; got exit ' + $a12Code + ' and ' + $a12Lines.Count + ' line(s): ' + ($a12Lines -join ' | '))
+    Fail ('A12 an unexpected fault: expected exit 4 and one line starting "' + $a12Expected + '" naming kelancare-no-such-drive; got exit ' + $a12Code + ' and ' + $a12Lines.Count + ' line(s): ' + ($a12Lines -join ' | '))
   }
 
   # A1: no trust file at all, which is the state of every clinic machine today.
