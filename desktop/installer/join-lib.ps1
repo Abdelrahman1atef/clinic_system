@@ -29,7 +29,7 @@ function Test-JoinAddress {
 #>
 function Get-Fingerprint256 {
   param([byte[]]$Der)
-  if ($null -eq $Der -or $Der.Length -eq 0) { throw 'Get-Fingerprint256 needs the certificate’s DER bytes' }
+  if ($null -eq $Der -or $Der.Length -eq 0) { throw 'Get-Fingerprint256 needs the certificate's DER bytes' }
   $sha = [System.Security.Cryptography.SHA256]::Create()
   try { $hash = $sha.ComputeHash($Der) } finally { $sha.Dispose() }
   return (($hash | ForEach-Object { $_.ToString('X2') }) -join ':')

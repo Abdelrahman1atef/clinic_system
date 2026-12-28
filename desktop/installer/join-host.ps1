@@ -58,7 +58,7 @@ function Fail { param([int]$Step, [string]$What, [string]$Detail) Say ('FAILED (
 # administrator token reports the group as present-but-deny-only and the account type is what that query reads.
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 if (-not (New-Object Security.Principal.WindowsPrincipal($identity)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-  Fail 1 'an elevated run' ('this process runs as ' + $identity.Name + ' and the machine’s Root store needs an administrator')
+  Fail 1 'an elevated run' ('this process runs as ' + $identity.Name + ' and the machine's Root store needs an administrator')
 }
 
 if ([string]::IsNullOrWhiteSpace($Code) -and -not [string]::IsNullOrWhiteSpace($CodeFile)) {
@@ -89,7 +89,7 @@ public static class ClinicJoinTrust {
 }
 '@
   } catch {
-    Fail 1 'the certificate callback to compile' ($_.Exception.Message + ' - without it no request can be made, and this is not the clinic’s server failing')
+    Fail 1 'the certificate callback to compile' ($_.Exception.Message + ' - without it no request can be made, and this is not the clinic's server failing')
   }
 }
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -151,7 +151,7 @@ try {
   # The ACL, applied with the tool every other installation step uses, then read back rather than assumed: this file is a trust input, and a
   # record only Administrators and SYSTEM can rewrite is the whole reason the shell may read it.
   $icacls = & icacls $recordPath /inheritance:r /grant:r '*S-1-5-18:(F)' '*S-1-5-32-544:(F)' 2>&1
-  if ($LASTEXITCODE -ne 0) { Fail 4 'the record’s permissions to be set' (($icacls | Out-String).Trim()) }
+  if ($LASTEXITCODE -ne 0) { Fail 4 'the record's permissions to be set' (($icacls | Out-String).Trim()) }
   $principals = @((Get-Acl -LiteralPath $recordPath).Access | ForEach-Object { $_.IdentityReference.Value } | Sort-Object -Unique)
   $expected = @('NT AUTHORITY\SYSTEM', 'BUILTIN\Administrators')
   foreach ($principal in $expected) {

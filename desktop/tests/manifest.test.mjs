@@ -71,6 +71,10 @@ test('the installer is a per-machine NSIS build, and every file it names is in t
   // thing the setup carries: the binaries, the runtime, the shell and the server the clinic's services run, assembled by `build-payload.ps1`.
   assert.deepEqual(build.extraResources, [
     { from: 'installer/generated/trust-root.ps1', to: 'trust-root.ps1' },
+    // T029 (079 WP-06): the machine that joins a clinic built somewhere else. It ships beside `trust-root.ps1` because the join calls that script
+    // with the address the workstation was told, and beside its own library because it dot-sources it.
+    { from: 'installer/join-host.ps1', to: 'join-host.ps1' },
+    { from: 'installer/join-lib.ps1', to: 'join-lib.ps1' },
     { from: 'installer/create-owner.ps1', to: 'create-owner.ps1' },
     // 079 (#431): the reader for the values file, beside the script that dot-sources it. A reader inside `create-owner.ps1` could not be driven by a
     // test without copying it, and a test that calls a copy proves nothing about the code the installer runs - so it is a file, and it ships.
