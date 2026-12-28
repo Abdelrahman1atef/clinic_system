@@ -350,10 +350,27 @@ describe('the recovery scripts a clinic runs', () => {
   it('carry no control characters, because one of them ate a path', () => {
     // Found in the proof: a `\b` written into a string became a backspace, so the path named a file that could not exist and the check around it passed
     // for the wrong reason. Nothing in these files needs a control character other than a newline, a carriage return or a tab.
-    for (const file of ['install-recovery-service.ps1', 'prove-recovery.ps1', 'test-cli-order.ps1', 'test-wait-service.ps1', 'test-stages.ps1']) {
-      const text = fs.readFileSync(path.join(ROOT, 'deploy/windows/recovery', file), 'utf8');
+    // Named by path rather than by leaf, so a file that lives outside `recovery` can be held to the same rule - the elevation check and its test were
+    // outside this list and outside the rule until they were added here.
+    for (const file of [
+      'deploy/windows/recovery/install-recovery-service.ps1',
+      'deploy/windows/recovery/prove-recovery.ps1',
+      'deploy/windows/recovery/test-cli-order.ps1',
+      'deploy/windows/recovery/test-wait-service.ps1',
+      'deploy/windows/recovery/test-stages.ps1',
+      'deploy/windows/native/assert-install-elevation.ps1',
+      'deploy/windows/setup/test-install-elevation.ps1',
+      'deploy/windows/setup/test-install-retry.ps1',
+    ]) {
+      const text = fs.readFileSync(path.join(ROOT, file), 'utf8');
       const offending = [...text].filter((character) => character.charCodeAt(0) < 32 && !'\n\r\t'.includes(character));
       expect({ file, offending }).toEqual({ file, offending: [] });
+    }
+    // The two added files also carry no silenced error at all. Not a rule for the recovery scripts above - `install-recovery-service.ps1` has eight, each
+    // with the reason it is allowed - but a new file should not need the exception, and neither of these does.
+    for (const file of ['deploy/windows/native/assert-install-elevation.ps1', 'deploy/windows/setup/test-install-elevation.ps1', 'deploy/windows/setup/test-install-retry.ps1']) {
+      const text = fs.readFileSync(path.join(ROOT, file), 'utf8');
+      expect({ file, silenced: text.split('\n').filter((line) => line.includes('-ErrorAction SilentlyContinue')).length }).toEqual({ file, silenced: 0 });
     }
   });
 

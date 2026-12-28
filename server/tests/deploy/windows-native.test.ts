@@ -117,13 +117,24 @@ describe('the native Windows stack, as a file', () => {
     expect(script).toContain('after being set to');
   });
 
-  it('names the installing account, because an ACL that names Administrators does not reach a filtered token', () => {
+  it('names the installing account where the run needs it, and not on the root', () => {
     // The first real run of step 4: `initdb: error: could not create directory "C:/ProgramData/Kelancare": File exists` - about a directory that
     // was there, and that the running user could not read. `BUILTIN\Administrators` is deny-only in a non-elevated process token, so a tree whose
     // only grant is Administrators is a tree the person installing cannot walk into.
+    //
+    // The answer to that is no longer a grant: the two entry points refuse to start without an administrator's token
+    // (`assert-install-elevation.ps1`), so the token running this step has the group enabled and Administrators reaches the person. The account is
+    // still named where the run itself works - the database directory it has to create a cluster in - and **not** on the root, because a set on the
+    // root that names a local account outlives the person: the account may be gone next month, and a later account given the same name would inherit
+    // full control of the clinic's data (#741 follow-up).
     expect(script).toContain('$installerAccount = $env:USERNAME');
-    expect(script).toContain("Set-DirectoryAcl -Path $DataRoot -Grant @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'), ($installerAccount + ':(OI)(CI)F'))");
+    expect(script).toContain("Set-DirectoryAcl -Path $DataRoot -Grant @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'))");
+    expect(script).not.toContain("Set-DirectoryAcl -Path $DataRoot -Grant @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'), ($installerAccount");
     expect(script).toContain("Set-DirectoryAcl -Path $databaseDir -Grant @(($databaseAccount + ':(OI)(CI)F'), ($installerAccount + ':(OI)(CI)F'))");
+    // The refusal is what makes the root's set sufficient, so the two are held together: a file that stops refusing and a root that names no user
+    // would be a clinic whose installer cannot walk into its own data directory.
+    expect(script).toContain(". (Join-Path $PSScriptRoot 'assert-install-elevation.ps1')");
+    expect(script).toContain("Assert-InstallElevation -EntryPoint 'native-stack.ps1'");
     // And the failure explains itself: initdb's "File exists" on the parent is a permission on the parent, not content in the cluster.
     expect(script).toContain('is a permission on that directory rather than on the cluster');
   });
