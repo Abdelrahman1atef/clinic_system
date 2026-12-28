@@ -93,6 +93,27 @@ foreach ($pair in @(@('native-stack.ps1', $NativeStack), @('install-host.ps1', $
   Check ($name + ' calls it before its first write') (($call -gt 0) -and ($write -gt 0) -and ($call -lt $write)) ('call at ' + $call + ', first write at ' + $write)
 }
 
+# 3b - the data root names no user. Read by the AST rather than by grepping the file, because the comment above the line names `$env:USERNAME` while
+# explaining why it is gone: a text search would match the explanation and report the defect it is describing. The grant this case is about is the one
+# `Set-DirectoryAcl -Path $DataRoot` carries, and it has to be Administrators and SYSTEM and nothing that names an account.
+$tokens = $null
+$parseErrors = $null
+$stackAst = [System.Management.Automation.Language.Parser]::ParseFile($NativeStack, [ref]$tokens, [ref]$parseErrors)
+$rootGrant = $null
+foreach ($command in @($stackAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true))) {
+  if ($command.GetCommandName() -ne 'Set-DirectoryAcl') { continue }
+  $text = $command.Extent.Text
+  if ($text -notmatch '-Path\s+\$DataRoot\b') { continue }
+  $rootGrant = $text
+  break
+}
+Check 'the data root has a grant of its own' ($null -ne $rootGrant) ('no Set-DirectoryAcl -Path $DataRoot in ' + $NativeStack)
+if ($null -ne $rootGrant) {
+  Check 'and it grants Administrators' ($rootGrant.Contains('$ADMINS')) $rootGrant
+  Check 'and it grants SYSTEM' ($rootGrant.Contains('$SYSTEM')) $rootGrant
+  Check 'and it names no account that could be a person' ((-not $rootGrant.Contains('$installerAccount')) -and (-not $rootGrant.Contains('$env:USERNAME')) -and (-not $rootGrant.Contains('$installerName'))) $rootGrant
+}
+
 # 4 - the payload, started the way a person starts it from a normal shell. The runner's account is an administrator, so `runas /trustlevel:0x20000` is
 # what takes the administrator group out of the token; that is the state this whole change exists for, and it is the one the function above cannot
 # enter from inside the process. `runas` neither waits nor carries an exit code back, so the child writes its own under another name first - a file
