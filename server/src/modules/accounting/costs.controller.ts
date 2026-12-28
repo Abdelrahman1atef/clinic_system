@@ -173,7 +173,8 @@ export async function listAccountingStockHolds(req: AuthRequest, res: Response) 
 export async function releaseAccountingStockHold(req: AuthRequest, res: Response) {
   rejectSupport(req);
   const { id: actorId, organization_id: organizationId } = currentUser(req);
+  const holdId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const released = await withRequestOrganization(organizationId, (tx) => releaseHold(tx, { organizationId, actorId,
-    holdId: req.params.id, branchIds: allowedBranchIds() }));
+    holdId, branchIds: allowedBranchIds() }));
   return successResponse(res, { ...released, quantity_milli: released.quantity_milli.toString() });
 }
