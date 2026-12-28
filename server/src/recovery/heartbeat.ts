@@ -22,6 +22,8 @@ export interface Heartbeat {
   outcome: 'success' | 'failed';
   finished_at: string;
   reason: string;
+  /** What the failed run said about it. In the file only: `/health/ready` is public and does not repeat it (#953). */
+  detail: string;
   documents: number;
 }
 
@@ -39,6 +41,7 @@ export const heartbeatFrom = (state: RecoveryState): Heartbeat | null => {
     finished_at: attempt.finished_at,
     // A success carries no reason. A failure always carries one: `unknown` is still better than an empty string, which reads as "no problem".
     reason: outcome === 'success' ? '' : (attempt.reason ?? 'unknown'),
+    detail: outcome === 'success' ? '' : (attempt.detail ?? ''),
     documents: attempt.documents,
   };
 };
