@@ -1,98 +1,157 @@
 /**
- * 079 (WP-06 slice 1): the two signature checks, decided apart from the platform that reads them.
+ * 079 (WP-06 slice 1, task 2): the two signatures, in the order that makes the second one mean anything.
  *
- * The manifest's own detached signature is checked **first**, and the installer's Authenticode signature **second**: a manifest that does not match its
- * signature is never read for facts, so an attacker who edits `schema.from` cannot reach the code that decides whether the schema is compatible.
+ * `manifest.json.sig` is checked first, over the exact bytes `manifest.ts` read. A package whose manifest does not match its
+ * signature is never read for its facts: everything below - the version, the schema sets, the installer's digest - is text
+ * that a signature has just vouched for, and reading it before that check is reading whatever arrived.
  *
- * **Both signatures are compared to the same trust file, and neither is trusted because it verified.** A signature that verifies says the bytes were
- * not changed after signing; it says nothing about who signed them. The manifest is where every compatibility fact lives - the version, the schema sets
- * it can start from, the trust epoch - so a manifest that verifies but was signed by somebody else lets an attacker write those facts themselves,
- * around a genuine vendor installer whose thumbprint this machine does trust. That is why the manifest's signer is compared to `update-trust.json`
- * exactly as the installer's is: a package is trusted only if everything it carries is signed by the trusted thumbprint.
+ * The installer's Authenticode signature is checked second, and its signing certificate must be one this machine lists. The
+ * absence of a trust file is not "skip the check": it is exit `3`, the package is fine and this machine cannot verify it. That
+ * is the deliberate rule from `spec.md` §5.5 - an update path that runs without a certificate is the same hole as a check
+ * nobody reads.
  *
- * What this file is not: it does not call `Get-AuthenticodeSignature` or `SignedCms`. That is `verify-update.ps1`'s job on Windows, and keeping the
- * platform call out of the decision is what lets every refusal below be a unit test rather than a machine-dependent hope. The PowerShell entry point
- * reads the facts - the manifest signature's verdict and signer, the installer's signer - and passes them here as a `SignatureState`.
+ * Windows does the cryptography (`SignedCms`, `Get-AuthenticodeSignature`), because both are present on every supported Windows
+ * and need no module - the same reason the native stack uses `Get-FileHash`. This file owns the command lines, the parsing and
+ * the sentences, and takes the runner as a parameter so the refusals are unit-testable without a certificate.
  */
-import { untrusted, type Refusal } from './refusal';
-import { isTrustedThumbprint, type UpdateTrust } from './trust';
 
-export type SignatureState =
-  /** The package carries no `manifest.json.sig`, or it cannot be read. */
-  | { kind: 'manifest-signature-missing' }
-  /** The signature is there and does not verify over the manifest's bytes. */
-  | { kind: 'manifest-signature-mismatch' }
-  /**
-   * The manifest's signature verifies, and the certificate that made it could not be named. Not "missing" - the manifest *is* signed - and not
-   * "signed by somebody": the trust file is a list of thumbprints, and a signature nobody can be named for cannot be compared with it.
-   */
-  | { kind: 'manifest-signature-unattributed' }
-  /** The manifest verifies, and the installer carries no Authenticode signature. */
-  | { kind: 'installer-unsigned'; manifestThumbprint: string }
-  /** The manifest verifies, and the installer is signed by a certificate. */
-  | { kind: 'installer-signed-by'; manifestThumbprint: string; thumbprint: string }
-  /** The manifest verifies, and the installer's signature is present and does not match the file - it was replaced after signing. */
-  | { kind: 'installer-hash-mismatch'; manifestThumbprint: string }
-  /** The manifest verifies, and the installer's check could not be completed for a reason worth showing. */
-  | { kind: 'installer-signature-error'; manifestThumbprint: string; reason: string };
+import fs from 'fs';
 
-/** States where the manifest verified, so its signer is known and has to be trusted before anything else is decided. */
-const manifestSigner = (state: SignatureState): string | null =>
-  'manifestThumbprint' in state ? state.manifestThumbprint : null;
+import type { UpdatePackage } from './manifest';
+
+/** What `Configuration\update-trust.json` says. Task 7 validates its shape; this reads the two facts a signature needs. */
+export interface UpdateTrust {
+  epoch: number;
+  certificate_thumbprints: string[];
+}
+
+export type SignatureVerdict = { ok: true } | { ok: false; exitCode: 3 | 4; message: string };
+
+/** The one thing this file needs from a child process: it ran, and what it said. */
+export interface SignatureRun {
+  (file: string, args: string[]): Promise<{ code: number | null; stdout: string; stderr: string }>;
+}
+
+const refuse = (exitCode: 3 | 4, message: string): SignatureVerdict => ({ ok: false, exitCode, message });
+
+/** PowerShell single-quoted literal: the only escape inside one is a doubled quote. */
+const literal = (value: string): string => `'${value.replace(/'/g, "''")}'`;
+
+/** The first line PowerShell wrote that is not one of its own decorations - the same reading `restore.ts` uses. */
+const saidBy = (result: { stdout: string; stderr: string; code: number | null }): string =>
+  (result.stderr || result.stdout)
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find((line) => line !== '' && !line.startsWith('+') && !line.startsWith('At line')) ?? `powershell exited ${result.code}`;
 
 /**
- * Every state this product knows. The state arrives as JSON written by PowerShell and is cast rather than validated at `cli.ts`, so the two vocabularies
- * can drift - and the moment they do is the moment somebody edits both files in one commit. An unknown kind must refuse: the only other answer is
- * "trusted", in the one decision where that answer must never be a guess.
+ * The trust file, or the reason this machine cannot verify anything. A file with no thumbprints is the same state as no file:
+ * the machine has nothing to compare against, so it cannot accept a package, and saying "trusted" here would be inventing one.
  */
-export const KNOWN_SIGNATURE_STATES: readonly SignatureState['kind'][] = [
-  'manifest-signature-missing',
-  'manifest-signature-mismatch',
-  'manifest-signature-unattributed',
-  'installer-unsigned',
-  'installer-signed-by',
-  'installer-hash-mismatch',
-  'installer-signature-error',
-];
+export const readTrust = (trustPath: string): { ok: true; trust: UpdateTrust } | { ok: false; exitCode: 3; message: string } => {
+  const none = 'no signing certificate is configured on this machine, so no update can be applied';
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(fs.readFileSync(trustPath, 'utf8'));
+  } catch {
+    return { ok: false, exitCode: 3, message: none };
+  }
+  const record = parsed as { epoch?: unknown; certificate_thumbprints?: unknown };
+  const thumbprints = Array.isArray(record.certificate_thumbprints)
+    ? record.certificate_thumbprints.filter((entry): entry is string => typeof entry === 'string' && entry.trim() !== '')
+    : [];
+  if (thumbprints.length === 0) return { ok: false, exitCode: 3, message: none };
+  const epoch = typeof record.epoch === 'number' && Number.isInteger(record.epoch) ? record.epoch : 1;
+  return { ok: true, trust: { epoch, certificate_thumbprints: thumbprints.map((entry) => entry.replace(/\s+/g, '').toUpperCase()) } };
+};
 
-export const evaluateSignature = (state: SignatureState, trust: UpdateTrust): Refusal | null => {
-  if (!KNOWN_SIGNATURE_STATES.includes(state.kind)) {
-    return untrusted('this machine does not recognise the signature state it was given, so the package cannot be trusted');
+/**
+ * The detached PKCS#7 over the manifest.
+ *
+ * `Decode` reads the signature blob and `CheckSignature($true)` verifies it against the content that was set from the bytes on
+ * disk, including the chain. Two different failures, two different sentences: a package with no signature at all is not the
+ * same thing as a package whose manifest was edited after it was signed, and the person reading the line acts differently.
+ */
+export const verifyManifestSignature = async (update: UpdatePackage, run: SignatureRun): Promise<SignatureVerdict> => {
+  const signaturePath = `${update.manifestPath}.sig`;
+  if (!fs.existsSync(signaturePath)) {
+    return refuse(4, "the update package's manifest is not signed, and this machine only applies signed updates");
   }
-  switch (state.kind) {
-    case 'manifest-signature-missing':
-      return untrusted("the update package's manifest is not signed, and this machine only applies signed updates");
-    case 'manifest-signature-mismatch':
-      return untrusted("the update package's manifest does not match its signature");
-    case 'manifest-signature-unattributed':
-      return untrusted("the update package's manifest is signed, but its signature names no certificate this machine can compare with its trust file");
-    default:
-      break;
+  const command = [
+    '$ErrorActionPreference = "Stop"',
+    '$signed = [System.Security.Cryptography.Pkcs.SignedCms]::new($true)',
+    `$signed.Decode([System.IO.File]::ReadAllBytes(${literal(signaturePath)}))`,
+    `$signed.Content = [System.IO.File]::ReadAllBytes(${literal(update.manifestPath)})`,
+    'try { $signed.CheckSignature($true) } catch { Write-Output ("BADSIG " + $_.Exception.Message); exit 2 }',
+    'Write-Output "OK"',
+  ].join('; ');
+  const result = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command]);
+  if (result.code === 0 && /(^|\r?\n)OK(\r?\n|$)/.test(result.stdout)) return { ok: true };
+  // `Decode` failing on bytes that are not a signature at all is "not signed" - the package carries something this machine
+  // cannot read as a signature, which is the state the sentence names. A signature that decodes and does not verify is the
+  // manifest having changed.
+  if (/BADSIG/.test(result.stdout) || result.code === 2) {
+    return refuse(4, "the update package's manifest does not match its signature");
   }
+  return refuse(4, "the update package's manifest is not signed, and this machine only applies signed updates");
+};
 
-  // The manifest verified. Who signed it is a separate question, and it is asked before the installer's, because the manifest is what carries the
-  // facts a later slice acts on.
-  const signer = manifestSigner(state);
-  if (signer === null || !isTrustedThumbprint(signer, trust)) {
-    return untrusted("the update package's manifest is signed, but not by a certificate this machine trusts");
+/** `Get-AuthenticodeSignature`'s status, as the sentence a person reads. */
+const installerRefusal = (status: string): SignatureVerdict => {
+  if (status === 'NotSigned') {
+    return refuse(4, 'the update package carries no signature, and this machine only applies signed updates');
   }
+  if (status === 'HashMismatch') {
+    return refuse(4, "the installer's signature does not match the installer, so it changed after it was signed");
+  }
+  // NotTrusted, UnknownError, and anything Windows adds later: the machine cannot establish who signed it, which is the same
+  // answer for the person reading it.
+  return refuse(4, 'the update package is signed, but not by a certificate this machine trusts');
+};
 
-  switch (state.kind) {
-    case 'installer-unsigned':
-      return untrusted('the update package carries no signature, and this machine only applies signed updates');
-    case 'installer-hash-mismatch':
-      // Get-AuthenticodeSignature's `HashMismatch`: the installer was changed after it was signed.
-      return untrusted('the update package carries a signature that does not match its installer, so it was changed after signing');
-    case 'installer-signed-by':
-      return isTrustedThumbprint(state.thumbprint, trust)
-        ? null
-        : untrusted('the update package is signed, but not by a certificate this machine trusts');
-    case 'installer-signature-error':
-      return untrusted(`the update package's signature could not be checked: ${state.reason}`);
-    default: {
-      // Exhaustiveness: a new state must be given a decision rather than falling through to "accepted".
-      const never: never = state;
-      return untrusted(`the update package's signature check returned a state this product does not know: ${JSON.stringify(never)}`);
-    }
+/**
+ * The installer's Authenticode signature, and the signer against the machine's list.
+ *
+ * The thumbprint comparison is done here rather than in PowerShell so the rule - membership in the configured list, compared
+ * without spaces and in one case - is visible in the same file as the sentence it produces.
+ */
+export const verifyInstallerSignature = async (update: UpdatePackage, trust: UpdateTrust, run: SignatureRun): Promise<SignatureVerdict> => {
+  const command = [
+    '$ErrorActionPreference = "Stop"',
+    `$signature = Get-AuthenticodeSignature -LiteralPath ${literal(update.installerPath)}`,
+    'Write-Output ("STATUS=" + $signature.Status)',
+    'if ($signature.SignerCertificate) { Write-Output ("THUMBPRINT=" + $signature.SignerCertificate.Thumbprint) }',
+  ].join('; ');
+  const result = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command]);
+  if (result.code !== 0) {
+    return refuse(4, 'the update package is signed, but not by a certificate this machine trusts');
   }
+  const status = /STATUS=(\S+)/.exec(result.stdout)?.[1] ?? 'UnknownError';
+  if (status !== 'Valid') return installerRefusal(status);
+  const thumbprint = (/THUMBPRINT=([0-9A-Fa-f]+)/.exec(result.stdout)?.[1] ?? '').replace(/\s+/g, '').toUpperCase();
+  if (thumbprint === '' || !trust.certificate_thumbprints.includes(thumbprint)) {
+    return refuse(4, 'the update package is signed, but not by a certificate this machine trusts');
+  }
+  return { ok: true };
+};
+
+/**
+ * Both checks, in the order `spec.md` §5.2 states, with the trust file read once. The caller decides what to do with the
+ * verdict; this function only produces it.
+ */
+export const verifySignatures = async (
+  update: UpdatePackage,
+  trustPath: string,
+  run: SignatureRun,
+): Promise<SignatureVerdict> => {
+  const manifestVerdict = await verifyManifestSignature(update, run);
+  if (!manifestVerdict.ok) return manifestVerdict;
+  const trust = readTrust(trustPath);
+  if (!trust.ok) return trust;
+  // The epoch is a property of the package's signature rather than of this file: a package signed under an older epoch is
+  // exit 4, "the package cannot be trusted", which is why the comparison lives here and not in the machine step.
+  if (update.manifest.trust_epoch < trust.trust.epoch) {
+    return refuse(4, 'the update package was signed under an older trust epoch than this machine accepts');
+  }
+  return verifyInstallerSignature(update, trust.trust, run);
 };

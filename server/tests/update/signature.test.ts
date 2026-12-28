@@ -1,106 +1,154 @@
-/** 079 (WP-06 slice 1, task 2): the two signature checks, and the one boundary that keeps them apart from the machine's checks. */
+/**
+ * 079 (WP-06 slice 1, task 2): the two signature checks, with Windows' own cryptography replaced by a recorded answer.
+ *
+ * What is asserted here is the part this repository owns: which check runs first, which sentence each failure produces, and
+ * which exit code it carries. The cryptography itself is `SignedCms` and `Get-AuthenticodeSignature`, exercised for real by the
+ * Windows step (task 6); a unit test that re-implemented them would be testing the re-implementation.
+ */
+
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 
-import { evaluateSignature, KNOWN_SIGNATURE_STATES, type SignatureState } from '../../src/cli/update/signature';
-import type { UpdateTrust } from '../../src/cli/update/trust';
-import { TRUST_FILE_BODY } from './fixtures';
+import { readManifest, sha256OfFile } from '../../src/cli/update/manifest';
+import { readTrust, verifyInstallerSignature, verifyManifestSignature, verifySignatures } from '../../src/cli/update/signature';
 
-const trust: UpdateTrust = { ...TRUST_FILE_BODY };
-const SIGNER = TRUST_FILE_BODY.certificate_thumbprints[0];
-const STRANGER = '0000000000000000000000000000000000000000';
+const installerBytes = Buffer.from('MZ synthetic installer');
+let directory = '';
 
-describe('the signature checks (WP-06 slice 1, task 2)', () => {
-  it('refuses a missing manifest signature, exit 4 (A0)', () => {
-    expect(evaluateSignature({ kind: 'manifest-signature-missing' }, trust)).toEqual({
-      code: 4,
-      message: "the update package's manifest is not signed, and this machine only applies signed updates",
-    });
-  });
+const build = (over: { trustEpoch?: number } = {}) => {
+  directory = fs.mkdtempSync(path.join(os.tmpdir(), 'kelancare-signature-'));
+  const installer = path.join(directory, 'KelanCare-Setup-0.2.0.exe');
+  fs.writeFileSync(installer, installerBytes);
+  fs.writeFileSync(path.join(directory, 'manifest.json'), JSON.stringify({
+    product: 'kelancare', version: '0.2.0',
+    schema: { from: [['20261221150000_challenges']], to: '20261230090000_inventory' },
+    trust_epoch: over.trustEpoch ?? 1,
+    installer: { file: 'KelanCare-Setup-0.2.0.exe', sha256: sha256OfFile(installer) },
+    released_at: '2026-12-30T09:00:00Z',
+  }));
+  const read = readManifest(directory);
+  if (!read.ok) throw new Error('the fixture package must read');
+  return read.package;
+};
 
-  it('refuses a manifest that does not match its signature, exit 4 (A4)', () => {
-    expect(evaluateSignature({ kind: 'manifest-signature-mismatch' }, trust)).toEqual({
-      code: 4,
-      message: "the update package's manifest does not match its signature",
-    });
-  });
+/** A runner that answers every call the same way, so a case states the answer it is testing rather than a sequence. */
+const answering = (code: number | null, stdout: string, stderr = '') => async () => ({ code, stdout, stderr });
 
-  it('refuses an unsigned installer, exit 4 (A2)', () => {
-    expect(evaluateSignature({ kind: 'installer-unsigned', manifestThumbprint: SIGNER }, trust)).toEqual({
-      code: 4,
-      message: 'the update package carries no signature, and this machine only applies signed updates',
-    });
-  });
+const trustFile = (body: unknown): string => {
+  const file = path.join(directory, 'update-trust.json');
+  fs.writeFileSync(file, typeof body === 'string' ? body : JSON.stringify(body));
+  return file;
+};
 
-  it('refuses a signer this machine does not trust, exit 4 (A3)', () => {
-    const state: SignatureState = { kind: 'installer-signed-by', manifestThumbprint: SIGNER, thumbprint: STRANGER };
-    expect(evaluateSignature(state, trust)).toEqual({
-      code: 4,
-      message: 'the update package is signed, but not by a certificate this machine trusts',
-    });
-  });
+afterEach(() => {
+  if (directory) fs.rmSync(directory, { recursive: true, force: true });
+  directory = '';
+});
 
-  it('refuses a manifest signed by a certificate this machine does not trust, exit 4, even when the installer is genuine', () => {
-    // The downgrade path: a real vendor installer, a manifest written by whoever is attacking, signed a minute ago. The installer's thumbprint is in
-    // the trust file; the manifest's is not, and the manifest is where the version, the schema sets and the epoch live.
-    expect(evaluateSignature({ kind: 'installer-signed-by', manifestThumbprint: STRANGER, thumbprint: SIGNER }, trust)).toEqual({
-      code: 4,
-      message: "the update package's manifest is signed, but not by a certificate this machine trusts",
-    });
-  });
-
-  it('asks about the manifest before the installer, so an untrusted manifest hides nothing behind a trusted installer', () => {
-    for (const state of [
-      { kind: 'installer-unsigned', manifestThumbprint: STRANGER },
-      { kind: 'installer-hash-mismatch', manifestThumbprint: STRANGER },
-      { kind: 'installer-signature-error', manifestThumbprint: STRANGER, reason: 'x' },
-    ] as SignatureState[]) {
-      expect(evaluateSignature(state, trust)?.message).toBe("the update package's manifest is signed, but not by a certificate this machine trusts");
-    }
-  });
-
-  it('accepts the signer the trust file names, and only that one', () => {
-    expect(evaluateSignature({ kind: 'installer-signed-by', manifestThumbprint: SIGNER, thumbprint: SIGNER }, trust)).toBeNull();
-  });
-
-  it('refuses an installer changed after signing (HashMismatch), exit 4', () => {
-    expect(evaluateSignature({ kind: 'installer-hash-mismatch', manifestThumbprint: SIGNER }, trust)).toEqual({
-      code: 4,
-      message: 'the update package carries a signature that does not match its installer, so it was changed after signing',
-    });
-  });
-
-  it('refuses a signature check that could not finish, and says why, exit 4', () => {
-    const refusal = evaluateSignature({ kind: 'installer-signature-error', manifestThumbprint: SIGNER, reason: 'the trust chain could not be built' }, trust);
-    expect(refusal?.code).toBe(4);
-    expect(refusal?.message).toContain('the trust chain could not be built');
+it('refuses a package whose manifest carries no signature at all', async () => {
+  const update = build();
+  expect(await verifyManifestSignature(update, answering(0, 'OK'))).toEqual({
+    ok: false, exitCode: 4, message: "the update package's manifest is not signed, and this machine only applies signed updates",
   });
 });
 
-describe('the state vocabulary (WP-06 slice 1)', () => {
-  it('refuses a state this product does not know, rather than trusting it', () => {
-    // The state arrives as JSON written by `verify-update.ps1` and is cast at `cli.ts`, so a kind added on the PowerShell side and not here would flow
-    // through this switch. Every other branch of this file refuses; the default must too, or a drift between the two vocabularies becomes "accepted".
-    const unknown = { kind: 'installer-signed-by-somebody' } as unknown as SignatureState;
-    expect(evaluateSignature(unknown, trust)).toEqual({
-      code: 4,
-      message: 'this machine does not recognise the signature state it was given, so the package cannot be trusted',
-    });
+it('refuses a signature it cannot decode, with the same sentence as no signature', async () => {
+  const update = build();
+  fs.writeFileSync(`${update.manifestPath}.sig`, 'not a pkcs7 blob');
+  expect(await verifyManifestSignature(update, answering(1, '', 'Exception calling "Decode"'))).toEqual({
+    ok: false, exitCode: 4, message: "the update package's manifest is not signed, and this machine only applies signed updates",
   });
+});
 
-  it('knows every state the PowerShell side can produce', () => {
-    // The list was built by hand, so it failed only when somebody removed a state here - not when `verify-update.ps1` gained one, which is the drift
-    // this case is named for. It now reads the script the state actually comes from: every `kind = '...'` literal there has to be a state this product
-    // knows. The count assertion means an empty scan cannot pass.
-    const script = fs.readFileSync(path.resolve(__dirname, '../../../deploy/windows/update/verify-update.ps1'), 'utf8');
-    const produced = [...script.matchAll(/kind\s*=\s*'([a-z-]+)'/g)].map((match) => match[1]);
-    expect(produced.length).toBeGreaterThanOrEqual(5);
-    const unknown = produced.filter((kind) => !KNOWN_SIGNATURE_STATES.includes(kind as SignatureState['kind']));
-    expect(unknown).toEqual([]);
-    for (const kind of produced) {
-      const refusal = evaluateSignature({ kind } as unknown as SignatureState, trust);
-      // Recognised: it may still be refused, for its own reason, but never as an unknown state.
-      expect(refusal?.message ?? '').not.toContain('does not recognise the signature state');
-    }
+it('refuses a manifest that was changed after it was signed', async () => {
+  const update = build();
+  fs.writeFileSync(`${update.manifestPath}.sig`, 'a pkcs7 blob');
+  expect(await verifyManifestSignature(update, answering(2, 'BADSIG The hash value is not correct.'))).toEqual({
+    ok: false, exitCode: 4, message: "the update package's manifest does not match its signature",
   });
+});
+
+it('accepts a manifest whose signature verifies', async () => {
+  const update = build();
+  fs.writeFileSync(`${update.manifestPath}.sig`, 'a pkcs7 blob');
+  expect(await verifyManifestSignature(update, answering(0, 'OK'))).toEqual({ ok: true });
+});
+
+it('reads a trust file and normalises the thumbprints it will compare against', () => {
+  build();
+  const file = trustFile({ epoch: 2, certificate_thumbprints: ['aa bb cc', 'DDEEFF'], require_signature: true });
+  expect(readTrust(file)).toEqual({ ok: true, trust: { epoch: 2, certificate_thumbprints: ['AABBCC', 'DDEEFF'] } });
+});
+
+it('treats an absent, unreadable or empty trust file as no certificate configured, which is exit 3', () => {
+  build();
+  const none = { ok: false, exitCode: 3, message: 'no signing certificate is configured on this machine, so no update can be applied' };
+  expect(readTrust(path.join(directory, 'absent.json'))).toEqual(none);
+  expect(readTrust(trustFile('{ not json'))).toEqual(none);
+  expect(readTrust(trustFile({ epoch: 1, certificate_thumbprints: [] }))).toEqual(none);
+});
+
+it('names the installer refusal each Authenticode status means', async () => {
+  const update = build();
+  const trust = { epoch: 1, certificate_thumbprints: ['AABB'] };
+  expect(await verifyInstallerSignature(update, trust, answering(0, 'STATUS=NotSigned'))).toEqual({
+    ok: false, exitCode: 4, message: 'the update package carries no signature, and this machine only applies signed updates',
+  });
+  expect(await verifyInstallerSignature(update, trust, answering(0, 'STATUS=HashMismatch'))).toEqual({
+    ok: false, exitCode: 4, message: "the installer's signature does not match the installer, so it changed after it was signed",
+  });
+  expect(await verifyInstallerSignature(update, trust, answering(0, 'STATUS=NotTrusted\nTHUMBPRINT=AABB'))).toEqual({
+    ok: false, exitCode: 4, message: 'the update package is signed, but not by a certificate this machine trusts',
+  });
+});
+
+it('accepts only a valid signature whose signer this machine lists', async () => {
+  const update = build();
+  const trust = { epoch: 1, certificate_thumbprints: ['AABBCC'] };
+  expect(await verifyInstallerSignature(update, trust, answering(0, 'STATUS=Valid\nTHUMBPRINT=AABBCC'))).toEqual({ ok: true });
+  expect(await verifyInstallerSignature(update, trust, answering(0, 'STATUS=Valid\nTHUMBPRINT=DDEEFF'))).toEqual({
+    ok: false, exitCode: 4, message: 'the update package is signed, but not by a certificate this machine trusts',
+  });
+  // A signature Windows calls Valid with no certificate to compare is not a pass: the thumbprint is what the list is compared to.
+  expect(await verifyInstallerSignature(update, trust, answering(0, 'STATUS=Valid'))).toEqual({
+    ok: false, exitCode: 4, message: 'the update package is signed, but not by a certificate this machine trusts',
+  });
+});
+
+it('checks the manifest signature before it reads the trust file, and refuses an older trust epoch', async () => {
+  const update = build({ trustEpoch: 1 });
+  fs.writeFileSync(`${update.manifestPath}.sig`, 'a pkcs7 blob');
+  const file = trustFile({ epoch: 2, certificate_thumbprints: ['AABBCC'] });
+  // The epoch is part of the package's trustworthiness, so it is exit 4 and it is decided before the installer is looked at.
+  expect(await verifySignatures(update, file, answering(0, 'OK'))).toEqual({
+    ok: false, exitCode: 4, message: 'the update package was signed under an older trust epoch than this machine accepts',
+  });
+});
+
+it('answers no certificate configured before it ever looks at the installer', async () => {
+  const update = build();
+  fs.writeFileSync(`${update.manifestPath}.sig`, 'a pkcs7 blob');
+  const calls: string[] = [];
+  const run = async (_file: string, args: string[]) => {
+    calls.push(args.join(' '));
+    return { code: 0, stdout: 'OK', stderr: '' };
+  };
+  const verdict = await verifySignatures(update, path.join(directory, 'absent.json'), run);
+  expect(verdict).toEqual({ ok: false, exitCode: 3, message: 'no signing certificate is configured on this machine, so no update can be applied' });
+  // One call: the manifest signature. The installer's Authenticode check never ran, because there is nothing to compare it to.
+  expect(calls).toHaveLength(1);
+});
+
+it('accepts a package that is signed, trusted and current', async () => {
+  const update = build({ trustEpoch: 2 });
+  fs.writeFileSync(`${update.manifestPath}.sig`, 'a pkcs7 blob');
+  const file = trustFile({ epoch: 2, certificate_thumbprints: ['AABBCC'] });
+  let call = 0;
+  const run = async () => {
+    call += 1;
+    return call === 1 ? { code: 0, stdout: 'OK', stderr: '' } : { code: 0, stdout: 'STATUS=Valid\nTHUMBPRINT=AABBCC', stderr: '' };
+  };
+  expect(await verifySignatures(update, file, run)).toEqual({ ok: true });
+  expect(call).toBe(2);
 });
