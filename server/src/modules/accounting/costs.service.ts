@@ -137,16 +137,26 @@ export async function reconcileStockAllocations(tx: Prisma.TransactionClient, or
   const book = await findStockBook(tx, organizationId);
   if (!book) return { checked: 0, balanced: 0, differences: [] };
   const scope = { organization_id: organizationId, book_id: book.id, ...(branchIds ? { branch_id: { in: [...branchIds] } } : {}) };
-  const [balances, allocated] = await Promise.all([
+  // 079 T102-01: the open holds are part of the same question. A hold larger than the balance is two facts disagreeing about the same stock - the
+  // clinic cannot be holding more of an item than it has - and a close that passed on it would be the check this function exists to be. Released
+  // holds are history and are not counted; they stopped reducing availability the moment they were released.
+  const [balances, allocated, held] = await Promise.all([
     tx.accountingStockBalance.findMany({ where: scope, select: { item_id: true, branch_id: true, quantity_milli: true } }),
     tx.accountingStockAllocation.groupBy({ by: ['item_id', 'branch_id'], where: scope, _sum: { quantity_milli: true } }),
+    tx.accountingStockHold.groupBy({ by: ['item_id', 'branch_id'], where: { ...scope, released_at: null }, _sum: { quantity_milli: true } }),
   ]);
   const onShelf = new Map(allocated.map((row) => [`${row.branch_id}:${row.item_id}`, row._sum.quantity_milli ?? 0n]));
-  const differences: Array<{ item_id: string; branch_id: string; balance_milli: string; allocated_milli: string; difference_milli: string }> = [];
+  const onHold = new Map(held.map((row) => [`${row.branch_id}:${row.item_id}`, row._sum.quantity_milli ?? 0n]));
+  const differences: Array<{ item_id: string; branch_id: string; balance_milli: string; allocated_milli: string; held_milli: string;
+    difference_milli: string; excess_held_milli: string; finding: 'allocation' | 'over_held' | 'allocation_and_over_held' }> = [];
   let balanced = 0;
   for (const balance of balances) {
-    const allocatedMilli = onShelf.get(`${balance.branch_id}:${balance.item_id}`) ?? 0n;
-    if (allocatedMilli === balance.quantity_milli) {
+    const key = `${balance.branch_id}:${balance.item_id}`;
+    const allocatedMilli = onShelf.get(key) ?? 0n;
+    const heldMilli = onHold.get(key) ?? 0n;
+    const allocationDrift = allocatedMilli !== balance.quantity_milli;
+    const overHeld = heldMilli > balance.quantity_milli;
+    if (!allocationDrift && !overHeld) {
       balanced += 1;
       continue;
     }
@@ -155,7 +165,11 @@ export async function reconcileStockAllocations(tx: Prisma.TransactionClient, or
       branch_id: balance.branch_id,
       balance_milli: balance.quantity_milli.toString(),
       allocated_milli: allocatedMilli.toString(),
+      held_milli: heldMilli.toString(),
       difference_milli: (balance.quantity_milli - allocatedMilli).toString(),
+      // How much of the hold the balance cannot account for: zero when the hold is inside the balance, which is the ordinary case.
+      excess_held_milli: (overHeld ? heldMilli - balance.quantity_milli : 0n).toString(),
+      finding: allocationDrift && overHeld ? 'allocation_and_over_held' : allocationDrift ? 'allocation' : 'over_held',
     });
   }
   return { checked: balances.length, balanced, differences };
