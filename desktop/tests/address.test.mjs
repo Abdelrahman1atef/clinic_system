@@ -77,7 +77,10 @@ test('the build step refuses a build with no address, and compiles the normalize
   });
   // And the installer's copy carries the same value, with no placeholder left in it.
   const installer = fs.readFileSync(path.join(root, 'installer', 'generated', 'trust-root.ps1'), 'utf8');
-  assert.ok(installer.includes("$address = 'https://clinic.local'"));
+  // The compiled value, whatever the variable is called: `-Address` (079 WP-06) made `$compiledAddress` the one the build substitutes into, and
+  // the assertion is about the substitution having happened, not about the name beside it.
+  assert.ok(installer.includes("'https://clinic.local'"));
+  assert.ok(installer.includes('$compiledAddress ='));
   assert.ok(!installer.includes('@@CLINIC_ADDRESS@@'));
 });
 
