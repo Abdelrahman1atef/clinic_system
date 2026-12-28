@@ -484,16 +484,24 @@ if ($access.Code -ne 0) {
 # ACLs, and this is a service object's own descriptor. So it is read back here, from the service, and the rights are compared exactly rather than
 # "an ACE exists" - a grant that widens to SERVICE_ALL_ACCESS must not pass a proof written for three rights.
 . (Join-Path $PSScriptRoot 'service-control.ps1')
+# The account is read from the installed service rather than assumed: the grant this reads is for whatever account the service really runs as, and a
+# proof that guesses the account is not evidence about the one the machine uses.
+$recoveryAccount = 'NT SERVICE\clinic-recovery'
+try {
+  $installedRecovery = Get-CimInstance -ClassName Win32_Service -Filter "Name='clinic-recovery'" -ErrorAction Stop
+  if ($null -ne $installedRecovery -and [string]$installedRecovery.StartName -ne '') { $recoveryAccount = [string]$installedRecovery.StartName }
+}
+catch { Fail 2 'the account clinic-recovery is installed to run as' ($_.Exception.Message) 'The right below is read for that account; a service that cannot say which account it uses cannot be checked for it.' }
 $writers = @('clinic-gateway', 'clinic-api', 'clinic-worker')
 foreach ($writer in $writers) {
-  $rights = ''
-  try { $rights = Get-ServiceControlRights -Name $writer -Account 'NT SERVICE\clinic-recovery' }
+  $mask = -1
+  try { $mask = Get-ServiceControlMask -Name $writer -Account $recoveryAccount }
   catch { Fail 2 ('the security descriptor of ' + $writer + ' to be readable') ($_.Exception.Message) 'sc sdshow needs an administrator. A descriptor this proof cannot read is not evidence that the right is there.' }
-  if ($rights -ne 'RPWPLC') {
-    Fail 2 ('clinic-recovery to be able to query, stop and start ' + $writer) ('the account holds "' + $rights + '" on it') 'The restore stops these three services and starts them again; without stop and start on this object every restore refuses with writers-running and the clinic cannot be restored at all. install-recovery-service.ps1 grants it with sc sdset in step 4.'
+  if ($mask -ne $script:ServiceControlMask) {
+    Fail 2 ($recoveryAccount + ' to be able to query, stop and start ' + $writer) ('the descriptor grants ' + (Format-ServiceRights $mask)) 'The restore stops these three services and starts them again; without stop and start on this object every restore refuses with writers-running and the clinic cannot be restored at all. native-stack.ps1 grants it with sc sdset; a service reinstalled since has the default descriptor again.'
   }
 }
-Say ('    the recovery account can query, stop and start ' + ($writers -join ', '))
+Say ('    ' + $recoveryAccount + ' can query, stop and start ' + ($writers -join ', ') + ' (' + (Format-ServiceRights $script:ServiceControlMask) + ')')
 
 # 3 - a clinic, and a real backup of it
 # The service's own backup, asked for the way the product asks for one: a `backup_now` request in the queue the API writes to. The service claims it, runs

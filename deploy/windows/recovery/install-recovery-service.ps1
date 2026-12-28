@@ -525,21 +525,23 @@ Say ('    read only, for the account that runs the service: ' + ($readOnly -join
 Say ('    ' + $publishedDir + ': read for ' + ($ApiAccounts -join ', ') + ' - the status document and the backup heartbeat, and nothing else under Recovery')
 Say ('    ' + $requestsDir + ': write for ' + ($ApiAccounts -join ', ') + ' - the request queue, which holds requests and nothing else')
 
-# 079 (#1034): the right the restore's fence depends on, and the only permission here that is not a file or a folder. The restore runs as this account
-# and stops `clinic-gateway`, `clinic-api` and `clinic-worker`, then starts them again. A virtual service account holds no such right on another
-# service's object: the default service DACL grants NT AUTHORITY\SERVICE query status and nothing else, so `sc query` answers and `sc stop` is refused at
-# `OpenService` with "Access is denied" - which is what the first Windows run of the restore proof found, on a real installation, with every folder grant
-# in place. It is granted here because this is the step where the account exists; the read-back is in `prove-recovery.ps1`, because a folder ACL row
-# cannot see a service's own descriptor.
-#
-# Three rights and no others - query status, stop, start. Not SERVICE_ALL_ACCESS, not the change-config right, not a generic mask: an account that can
-# rewrite a service's command line is an account that can run anything as that service, and this one only needs to close the clinic and open it again.
+# 079 (#1034): the right the restore's fence depends on, verified here and **granted by `native-stack.ps1`**, which is the step that creates the service
+# objects it lives on and the one re-run by `-ServicesOnly` when they are reinstalled. A service object's descriptor is not a file ACL, so nothing above
+# can see it; this is the read-back, and it fails rather than warning, because an installation without it refuses every restore with `writers-running`
+# and tells the operator to stop a service by hand.
 try {
-  $control = Grant-ServiceControl -Services @('clinic-gateway', 'clinic-api', 'clinic-worker') -Account $account
-  foreach ($row in $control) { Say ('    ' + $row.Service + ': ' + $row.State + ' (' + $row.Detail + ') for ' + $account) }
+  $fence = @()
+  foreach ($name in @('clinic-gateway', 'clinic-api', 'clinic-worker')) {
+    $mask = Get-ServiceControlMask -Name $name -Account $account
+    if ($mask -ne $script:ServiceControlMask) {
+      throw ('the descriptor of ' + $name + ' grants ' + (Format-ServiceRights $mask) + ' to ' + $account + ', and the restore needs ' + (Format-ServiceRights $script:ServiceControlMask))
+    }
+    $fence += ($name + ' ' + (Format-ServiceRights $mask))
+  }
+  Say ('    ' + $account + ' may query, stop and start: ' + ($fence -join '; '))
 }
 catch {
-  Fail 4 'the recovery account to be able to query, stop and start the clinic''s services' ($_.Exception.Message) 'The restore stops these three while it replaces the database and starts them again afterwards. sc sdset needs an administrator; the account is the service SID, so it cannot be granted anything before step 3 registered the service.'
+  Fail 4 'the recovery account to be able to query, stop and start the clinic''s services' ($_.Exception.Message) 'native-stack.ps1 grants this when it registers the three services, and re-grants it on -ServicesOnly. A machine installed before this right existed, or repaired in a way that recreated the services, has the default descriptor - run native-stack.ps1 -ServicesOnly, or grant it with deploy\windows\recovery\service-control.ps1.'
 }
 
 # T092: the marker the API reads to tell "there is no backup service on this machine" from "there is one and it has not published anything yet". Written
