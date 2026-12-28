@@ -159,7 +159,9 @@ it('shows a purchase refusal against the field the server names, not over the wh
   await actor.click(screen.getByRole('button', { name: 'Record stock receipt' }));
 
   const message = await screen.findByText(/A purchase needs a supplier/);
-  const supplier = document.querySelector<HTMLSelectElement>('select[name="receipt_supplier"]')!;
+  // A cast, not a generic call: oxlint's TSX parser refuses `const x = document.querySelector<T>(...)!` at statement level, and
+  // vitest parses through esbuild, which accepts it - so a green suite would not have caught this.
+  const supplier = document.querySelector('select[name="receipt_supplier"]') as HTMLSelectElement;
   // The control carries the refusal: `aria-describedby` points at the element holding the words.
   expect(supplier.getAttribute('aria-describedby') ?? '').toContain(message.id);
   expect(supplier.getAttribute('aria-invalid')).toBe('true');
