@@ -43,7 +43,7 @@ public class Native {
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
   [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr hwnd);
   [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] public static extern IntPtr GetWindowLongPtr(IntPtr hwnd, int index);
-  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessageText(IntPtr hwnd, uint msg, IntPtr wParam, StringBuilder lParam);
+  [DllImport("user32.dll", EntryPoint = "SendMessageW", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessageText(IntPtr hwnd, uint msg, IntPtr wParam, StringBuilder lParam);
   // An edit control's text is not its window text to `GetWindowTextW` from another process - that call answers with the cached title, which for a
   // control is empty. `WM_GETTEXT` is the question the control itself answers, and it is the only one that can see what was typed.
   public static string TypedText(IntPtr hwnd, int max) {
@@ -283,6 +283,11 @@ function Test-DeleteWordBox {
   Start-Sleep -Milliseconds 300
   # `TypedText` and not `TextOf`: run 52287676103 sent the six characters and got `1,1,1,1,1,1` back from the control, then read the box as `[]` -
   # the read was the broken half. `GetWindowTextW` on a control in another process returns the cached title, which for an edit is empty.
+  $before = [Native]::TypedText($box, 4096)
+  # Empty before a keystroke, and said out loud when it is not: run 52290060813 found `DELETEDELETE` on the second arm because the first arm's
+  # uninstaller was still on screen - an NSIS uninstaller re-launches itself from %TEMP%, so the process this script started is not the one that owns
+  # the window, and killing it leaves the real one running for the next arm to type into.
+  if ($before -ne '') { throw ('the word box already held [' + $before + '] before a keystroke: this is a window left by an earlier arm, not a fresh page') }
   $typed = [Native]::TypedText($box, 4096)
   Write-Host ('typed into the box, and it now reads: [' + $typed + ']')
   $shot = Join-Path $Out ($Prefix + '-uninstall-typed.png')
@@ -384,6 +389,11 @@ try {
       Save-Shot -Window $window -Path $shot
       Write-PageText -Window $window -Path ([System.IO.Path]::ChangeExtension($shot, '.txt'))
       Test-DeleteWordBox -Window $window -Out $Out -Prefix $Prefix
+      # Closed rather than left to `Kill()`: the window belongs to the copy the uninstaller re-launched from %TEMP%, which is not the process handle
+      # this script holds. Closing it is also the honest end of a page nobody is going to answer.
+      [Native]::PostMessage($window, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+      $gone = (Get-Date).AddSeconds(10)
+      while (((Get-Date) -lt $gone) -and ([Native]::IsWindowVisible($window))) { Start-Sleep -Milliseconds 250 }
     } finally {
       if (-not $uninstall.HasExited) { $uninstall.Kill() }
       $uninstall.WaitForExit(5000) | Out-Null
