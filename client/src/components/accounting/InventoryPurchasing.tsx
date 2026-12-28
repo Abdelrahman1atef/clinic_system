@@ -10,8 +10,7 @@ import { formatMoney, formatPlainAmount } from '../../utils/money';
 import { fromMinor, toMinor } from '../../utils/currencyUnits';
 import { QUANTITY_DIGITS, formatQuantity, lineValueMinor, toMilli } from '../../utils/quantityUnits';
 import { parseDecimal, parsePositiveDecimal } from '../../utils/numberInput';
-
-const today = () => new Date().toISOString().slice(0, 10);
+import { localToday } from '../../utils/date';
 
 /**
  * Owner ruling of 2026-12-23: the accountant reads inventory and purchasing and changes neither. This page is the read: what is
@@ -44,8 +43,8 @@ export default function InventoryPurchasing() {
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [itemForm, setItemForm] = useState({ sku: '', name: '', unit: '' });
-  const [receipt, setReceipt] = useState({ supplier_id: '', branch_id: '', item_id: '', receipt_number: '', received_on: today(), quantity_milli: '', unit_cost_minor: '' });
-  const [movement, setMovement] = useState({ branch_id: '', item_id: '', movement_kind: 'consumption' as 'consumption' | 'transfer' | 'write_down' | 'loss', target_branch_id: '', quantity_milli: '', effective_day: today(), reason: '' });
+  const [receipt, setReceipt] = useState({ supplier_id: '', branch_id: '', item_id: '', receipt_number: '', received_on: localToday(), quantity_milli: '', unit_cost_minor: '' });
+  const [movement, setMovement] = useState({ branch_id: '', item_id: '', movement_kind: 'consumption' as 'consumption' | 'transfer' | 'write_down' | 'loss', target_branch_id: '', quantity_milli: '', effective_day: localToday(), reason: '' });
   const writable = can('inventory', 'prepare');
 
   const reload = useCallback(async () => {

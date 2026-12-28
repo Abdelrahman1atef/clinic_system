@@ -10,10 +10,10 @@ import { formatMoney, formatPlainAmount } from '../../utils/money';
 import { fromMinor, toMinor } from '../../utils/currencyUnits';
 import { formatQuantity } from '../../utils/quantityUnits';
 import { parseDecimal, parsePositiveDecimal } from '../../utils/numberInput';
+import { localToday } from '../../utils/date';
 import AccountingReconciliation from './AccountingReconciliation';
 
-const today = () => new Date().toISOString().slice(0, 10);
-const month = () => today().slice(0, 7);
+const month = () => localToday().slice(0, 7);
 export default function AccountingOperations() {
   const { t, i18n } = useTranslation(); const { can } = usePermissions();
   const { confirm, confirmDialog } = useConfirm();
@@ -32,9 +32,9 @@ export default function AccountingOperations() {
   const [pendingReceipts, setPendingReceipts] = useState<accounting.AccountingPendingReceipt[]>([]);
   const [receiptForBill, setReceiptForBill] = useState<accounting.AccountingPendingReceipt | null>(null);
   const [supplierForm, setSupplierForm] = useState({ code: '', name: '', tax_reference: '' });
-  const [supplierInvoice, setSupplierInvoice] = useState({ supplier_number: '', invoice_day: today(), due_day: today(), net_minor: '', tax_minor: '0' });
+  const [supplierInvoice, setSupplierInvoice] = useState({ supplier_number: '', invoice_day: localToday(), due_day: localToday(), net_minor: '', tax_minor: '0' });
   const [contract, setContract] = useState({ branch_id: '', name: '', mode: 'prepaid' as 'prepaid' | 'accrual', start_month: month(), end_month: month(), total_minor: '', expense_account_id: '', prepayment_account_id: '', funding_account_id: '' });
-  const [asset, setAsset] = useState({ branch_id: '', asset_number: '', name: '', location: '', asset_account_id: '', funding_account_id: '', cost_minor: '', residual_minor: '0', acquired_on: today(), in_service_on: today(), useful_months: '36' });
+  const [asset, setAsset] = useState({ branch_id: '', asset_number: '', name: '', location: '', asset_account_id: '', funding_account_id: '', cost_minor: '', residual_minor: '0', acquired_on: localToday(), in_service_on: localToday(), useful_months: '36' });
   const writable = can('accounting', 'prepare');
   const reload = useCallback(async () => {
     try {
@@ -103,13 +103,13 @@ export default function AccountingOperations() {
       invoice_day: supplierInvoice.invoice_day, due_day: supplierInvoice.due_day, net_minor: net, tax_minor: tax,
       lines: [{ receipt_line_id: receiptForBill.lines[0].id, quantity_milli: receiptForBill.lines[0].quantity_milli,
         net_minor: net, tax_minor: tax }] }, crypto.randomUUID()), 'accounting.operations.bill_saved');
-    setReceiptForBill(null); setSupplierInvoice({ supplier_number: '', invoice_day: today(), due_day: today(), net_minor: '', tax_minor: '0' });
+    setReceiptForBill(null); setSupplierInvoice({ supplier_number: '', invoice_day: localToday(), due_day: localToday(), net_minor: '', tax_minor: '0' });
   }
   async function payBill(billId: string) {
     const parsed = parsePositiveDecimal(paymentAmounts[billId] ?? '', clinic.digits);
     if (!parsed.ok) { setError(moneyMessage(parsed.code)); return; }
     await save(() => accounting.payAccountingSupplierBill(billId,
-      { amount_minor: String(toMinor(parsed.value, clinic.digits)), payment_method: 'bank_transfer', paid_on: today() }, crypto.randomUUID()), 'accounting.operations.payment_saved');
+      { amount_minor: String(toMinor(parsed.value, clinic.digits)), payment_method: 'bank_transfer', paid_on: localToday() }, crypto.randomUUID()), 'accounting.operations.payment_saved');
   }
   return <div className="space-y-4"><PageHeader title={t('accounting.operations.title')} />
     {confirmDialog}
