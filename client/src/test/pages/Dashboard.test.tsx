@@ -7,7 +7,7 @@ import * as appointmentsApi from '../../api/appointments';
 import * as reportsApi from '../../api/reports';
 import * as insuranceCompaniesApi from '../../api/insurance-companies';
 import * as waitlistApi from '../../api/waitlist';
-import { renderPage } from '../render';
+import { flushRouteCommit, renderPage } from '../render';
 import { adminUser, doctorUser, receptionistUser } from '../mocks/api';
 import { localToday } from '../../utils/date';
 import { t } from '../setup';
@@ -75,6 +75,7 @@ describe('<Dashboard>', () => {
   it('opens a quick link in one click', async () => {
     renderPage(<Dashboard />, { route: '/dashboard', path: '/dashboard', user: clerk, extraRoutes: <Route path="/patients" element={<p>Patients page</p>} /> });
     await userEvent.click(screen.getByRole('link', { name: t('common.patients') }));
+    await flushRouteCommit(() => screen.queryByText('Patients page') !== null);
     expect(await screen.findByText('Patients page')).toBeInTheDocument();
   });
 
@@ -87,6 +88,7 @@ describe('<Dashboard>', () => {
   it('offers New patient to users who may register patients (014 S002-3)', async () => {
     renderPage(<Dashboard />, { route: '/dashboard', path: '/dashboard', user: { ...receptionistUser, permissions: [...receptionistUser.permissions, 'patients:create'] }, extraRoutes: <Route path="/patients/new" element={<p>Register page</p>} /> });
     await userEvent.click(screen.getByRole('button', { name: 'New patient' }));
+    await flushRouteCommit(() => screen.queryByText('Register page') !== null);
     expect(await screen.findByText('Register page')).toBeInTheDocument();
   });
 
@@ -109,6 +111,7 @@ describe('<Dashboard>', () => {
     const income = within(dashboard).getByRole('button', { name: t('income.my_income') });
     expect(dashboard.querySelector('time')?.parentElement).toContainElement(income);
     await userEvent.click(income);
+    await flushRouteCommit(() => screen.queryByText('My income page') !== null);
     expect(await screen.findByText('My income page')).toBeInTheDocument();
   });
 });

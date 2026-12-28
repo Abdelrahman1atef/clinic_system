@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { PatientSearchBox } from '../../../components/patients/PatientSearchBox';
 import * as patientsApi from '../../../api/patients';
 import * as insuranceCompaniesApi from '../../../api/insurance-companies';
-import { renderPage } from '../../render';
+import { flushRouteCommit, renderPage } from '../../render';
 import { Route, useLocation } from 'react-router-dom';
 
 const RegistrationProbe = () => {
@@ -105,6 +105,7 @@ describe('<PatientSearchBox> — 021 US21 filters', () => {
     await userEvent.type(screen.getByRole('searchbox', { name: 'Search patients' }), '0501234567');
     expect(await screen.findByText('No matching patients')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Register new patient' }));
+    await flushRouteCommit(() => screen.queryByText(/Registration page/) !== null);
     expect(await screen.findByText(/Registration page/)).toHaveTextContent('{"prefill":{"phone":"0501234567"}}');
   });
 

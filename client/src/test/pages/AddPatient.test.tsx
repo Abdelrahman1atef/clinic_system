@@ -6,7 +6,7 @@ import AddPatient from '../../pages/AddPatient';
 import * as patientsApi from '../../api/patients';
 import * as consentApi from '../../api/consent';
 import { fillRequiredPatientFields } from '../patients/required-fields';
-import { renderPage } from '../render';
+import { flushRouteCommit, renderPage } from '../render';
 import { switchLanguage } from '../setup';
 import { adminUser, makeApiError } from '../mocks/api';
 
@@ -77,6 +77,7 @@ describe('<AddPatient>', () => {
     fillRequiredPatientFields('1990-05-01', 'Female');
     await userEvent.click(screen.getByRole('button', { name: 'Register Patient' }));
     await waitFor(() => expect(patientsApi.create).toHaveBeenCalledWith(expect.objectContaining({ gender: 'female', branch_id: 'br1' })));
+    await flushRouteCommit(() => screen.queryByText('profile page') !== null);
     expect(await screen.findByText('profile page')).toBeInTheDocument();
   });
 
@@ -106,6 +107,7 @@ describe('<AddPatient>', () => {
     fillRequiredPatientFields();
     await userEvent.click(screen.getByRole('button', { name: 'Register Patient' }));
     await waitFor(() => expect(patientsApi.create).toHaveBeenCalled());
+    await flushRouteCommit(() => screen.queryByText('profile page') !== null);
     expect(await screen.findByText('profile page')).toBeInTheDocument();
   });
 

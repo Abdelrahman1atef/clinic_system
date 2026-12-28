@@ -6,7 +6,7 @@ import EditPatient from '../../pages/EditPatient';
 import * as patientsApi from '../../api/patients';
 import * as coverageApi from '../../api/coverage';
 import * as insuranceCompaniesApi from '../../api/insurance-companies';
-import { renderPage } from '../render';
+import { flushRouteCommit, renderPage } from '../render';
 import { makeApiError } from '../mocks/api';
 
 vi.mock('../../api/patients');
@@ -65,6 +65,7 @@ describe('<EditPatient> (013 B008-2)', () => {
     await waitFor(() =>
       expect(patientsApi.update).toHaveBeenCalledWith('p1', { phone: '0501234567', email: null, allergies: ['Penicillin', 'Latex'] })
     );
+    await flushRouteCommit(() => screen.queryByText('profile page') !== null);
     expect(await screen.findByText('profile page')).toBeInTheDocument();
   });
 

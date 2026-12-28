@@ -6,7 +6,7 @@ import AddPatient from '../../pages/AddPatient';
 import * as patientsApi from '../../api/patients';
 import * as consentApi from '../../api/consent';
 import { fillRequiredPatientFields } from '../patients/required-fields';
-import { renderPage } from '../render';
+import { flushRouteCommit, renderPage } from '../render';
 import { makeApiError } from '../mocks/api';
 
 vi.mock('../../api/patients');
@@ -71,6 +71,7 @@ describe('<AddPatient> — keeps the typed values through offline/restarting/rat
 
     fillRequiredPatientFields();
     await userEvent.click(screen.getByRole('button', { name: 'Register Patient' }));
+    await flushRouteCommit(() => screen.queryByText('profile page') !== null);
     expect(await screen.findByText('profile page')).toBeInTheDocument();
     await waitFor(() => expect(patientsApi.create).toHaveBeenCalledTimes(2));
     expect(patientsApi.create).toHaveBeenNthCalledWith(2, expect.objectContaining({ first_name: 'Sara', last_name: 'Ali', phone: '+966500000001' }));

@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { Route } from 'react-router-dom';
 import HeaderPatientSearch from '../../layout/HeaderPatientSearch';
 import * as patientsApi from '../../api/patients';
-import { renderPage } from '../render';
+import { flushRouteCommit, renderPage } from '../render';
 import { adminUser } from '../mocks/api';
 
 vi.mock('../../api/patients', async (importOriginal) => {
@@ -56,6 +56,7 @@ describe('<HeaderPatientSearch>', () => {
     await userEvent.type(box, '0500');
     await screen.findByRole('option', { name: /Samir/ });
     await userEvent.keyboard('{ArrowDown}{Enter}');
+    await flushRouteCommit(() => screen.queryByText('Profile page') !== null);
     expect(await screen.findByText('Profile page')).toBeInTheDocument();
   });
 
@@ -76,6 +77,7 @@ describe('<HeaderPatientSearch>', () => {
     renderSearch();
     await userEvent.type(screen.getByRole('combobox', { name: 'Find a patient' }), 'Sara');
     await userEvent.click(await screen.findByRole('button', { name: /Sara Patient/ }));
+    await flushRouteCommit(() => screen.queryByText('Profile page') !== null);
     expect(await screen.findByText('Profile page')).toBeInTheDocument();
   });
 

@@ -6,7 +6,7 @@ import Encounter from '../../pages/Encounter';
 import * as encountersApi from '../../api/encounters';
 import * as servicesApi from '../../api/services';
 import { ToastProvider } from '../../components/ui/Toast';
-import { renderPage } from '../render';
+import { flushRouteCommit, renderPage } from '../render';
 import { useAuth } from '../../context/AuthContext';
 import { addDays, addMonths, localToday } from '../../utils/date';
 import { adminUser, assistantUser, doctorUser, makeApiError, ownerNonProvider } from '../mocks/api';
@@ -689,6 +689,7 @@ describe('<Encounter>', () => {
     expect(await screen.findByText('Invalid date')).toBeInTheDocument();
     expect(screen.queryByText('appointments page')).toBeNull();
     await user.click(followUpCard.getByRole('button', { name: 'Book follow-up' }));
+    await flushRouteCommit(() => screen.queryByText('appointments page') !== null);
     expect(await screen.findByText('appointments page')).toBeInTheDocument();
     expect(encountersApi.update).toHaveBeenLastCalledWith('e1', expect.objectContaining({ follow_up_needed: true, follow_up_date: '2026-10-18' }));
   });
@@ -721,6 +722,7 @@ describe('<Encounter>', () => {
     expect(screen.getByLabelText(/Visit details/)).toHaveValue('Unsaved');
     await user.click(screen.getByRole('button', { name: 'Back to visits' }));
     await user.click(await screen.findByRole('button', { name: 'Leave' }));
+    await flushRouteCommit(() => screen.queryByText('visits page') !== null);
     expect(await screen.findByText('visits page')).toBeInTheDocument();
   });
 
@@ -809,6 +811,7 @@ describe('<Encounter>', () => {
     await waitFor(() => expect(encountersApi.update).toHaveBeenCalledTimes(1));
     expect(box).toHaveValue('Needs a crown \n'); // what the person typed stays in the box
     await user.click(screen.getByRole('button', { name: 'Back to visits' }));
+    await flushRouteCommit(() => screen.queryByText('visits page') !== null);
     expect(await screen.findByText('visits page')).toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: 'Unsaved notes' })).toBeNull();
   });
@@ -820,6 +823,7 @@ describe('<Encounter>', () => {
     const box = await screen.findByLabelText(/Visit details/);
     fireEvent.change(box, { target: { value: 'Saved note\n\n  ' } }); // only trailing whitespace added: nothing would change on the server
     await user.click(screen.getByRole('button', { name: 'Back to visits' }));
+    await flushRouteCommit(() => screen.queryByText('visits page') !== null);
     expect(await screen.findByText('visits page')).toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: 'Unsaved notes' })).toBeNull();
   });
@@ -1350,6 +1354,7 @@ describe('<Encounter>', () => {
       const chartTick = done('chart');
       await user.click(step('perio').getByRole('button', { name: 'New perio exam' }));
       expect(perioApi.create).toHaveBeenCalledWith('p1', { encounter_id: 'e1' });
+      await flushRouteCommit(() => screen.queryByText('Perio exam page') !== null);
       expect(await screen.findByText('Perio exam page')).toBeInTheDocument();
       expect(chartTick).toBe(false);
     });

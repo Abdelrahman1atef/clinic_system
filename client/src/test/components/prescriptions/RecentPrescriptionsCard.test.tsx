@@ -7,7 +7,7 @@ import { prescriptionsApi } from '../../../api/prescriptions';
 import { OnCourseChip } from '../../../components/prescriptions/OnCourseChip';
 import { RecentPrescriptionsCard } from '../../../components/prescriptions/RecentPrescriptionsCard';
 import { printPrescription } from '../../../components/prescriptions/print';
-import { renderPage } from '../../render';
+import { flushRouteCommit, renderPage } from '../../render';
 import { switchLanguage } from '../../setup';
 import { issued, letterhead, prescription } from './fixtures';
 
@@ -82,6 +82,7 @@ describe('<RecentPrescriptionsCard>', () => {
     renderCard();
     await userEvent.click(screen.getByRole('button', { name: 'Repeat prescription RX-2026-00001 in visit ENC-00009' }));
     await waitFor(() => expect(prescriptionsApi.create).toHaveBeenCalledWith('e9', { repeat_of: 'rx2' }));
+    await flushRouteCommit(() => screen.queryByText('Visit page') !== null);
     expect(await screen.findByText('Visit page')).toBeInTheDocument();
     expect(await screen.findByText('Not added: Ibuprofen (switched off)')).toBeInTheDocument();
   });

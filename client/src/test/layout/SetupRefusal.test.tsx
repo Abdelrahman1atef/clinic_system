@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { Route } from 'react-router-dom';
 import SetupRefusal from '../../layout/SetupRefusal';
 import { ApiError, SETUP_REQUIRED_EVENT, isSetupRefusal } from '../../api/client';
-import { renderPage } from '../render';
+import { flushRouteCommit, renderPage } from '../render';
 import { adminUser, receptionistUser } from '../mocks/api';
 import { switchLanguage } from '../setup';
 
@@ -27,6 +27,7 @@ describe('<SetupRefusal>', () => {
     refuse({ item: 'consultation_fees', provider_id: 'd1', path: '/admin/billing?provider=d1' });
     expect(await screen.findByText(MESSAGE)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Fix it' }));
+    await flushRouteCommit(() => screen.queryByText('billing settings page') !== null);
     expect(await screen.findByText('billing settings page')).toBeInTheDocument();
   });
 

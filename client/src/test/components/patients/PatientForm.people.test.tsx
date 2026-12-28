@@ -7,7 +7,7 @@ import EditPatient from '../../../pages/EditPatient';
 import * as patientsApi from '../../../api/patients';
 import * as imagesApi from '../../../api/images';
 import { clearImageCache } from '../../../components/imageStore';
-import { renderPage } from '../../render';
+import { flushRouteCommit, renderPage } from '../../render';
 import { makeApiError } from '../../mocks/api';
 
 vi.mock('../../../api/patients');
@@ -62,6 +62,9 @@ describe('patient form — nationality and photo', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Register Patient' }));
     await waitFor(() => expect(patientsApi.create).toHaveBeenCalledWith(expect.objectContaining({ nationality: 'JO' })));
     await waitFor(() => expect(patientsApi.uploadPhoto).toHaveBeenCalledWith('p1', file));
+    // #1020: the register form navigates once the photo is uploaded, and that navigation commits in a transition
+    // that an already-flushed act scope can swallow - flush it rather than wait longer for it.
+    await flushRouteCommit(() => screen.queryByText('profile page') !== null);
     expect(await screen.findByText('profile page')).toBeInTheDocument();
   });
 
@@ -101,6 +104,9 @@ describe('patient form — nationality and photo', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(patientsApi.update).toHaveBeenCalledWith('p1', { nationality: null }));
     await waitFor(() => expect(patientsApi.uploadPhoto).toHaveBeenCalledWith('p1', file));
+    // #1020: the register form navigates once the photo is uploaded, and that navigation commits in a transition
+    // that an already-flushed act scope can swallow - flush it rather than wait longer for it.
+    await flushRouteCommit(() => screen.queryByText('profile page') !== null);
     expect(await screen.findByText('profile page')).toBeInTheDocument();
   });
 });
