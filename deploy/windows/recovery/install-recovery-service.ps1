@@ -479,9 +479,12 @@ try {
   if (@($ApiAccounts).Count -gt 0) {
     $apiRead = @()
     $apiWrite = @()
-    foreach ($account in $ApiAccounts) {
-      $apiRead += ($account + ':(OI)(CI)R')
-      $apiWrite += ($account + ':(OI)(CI)M')
+    # `$apiAccount` and not `$account`: this loop used to reuse the name, which left `$account` - the recovery account, set above and written into the
+    # installation marker - holding the last of the clinic's accounts, `NT SERVICE\clinic-worker`. The marker said the backup service ran as the worker,
+    # and #1041's read-back asks each service's descriptor about an account that is not the fence's. Issue #1042.
+    foreach ($apiAccount in $ApiAccounts) {
+      $apiRead += ($apiAccount + ':(OI)(CI)R')
+      $apiWrite += ($apiAccount + ':(OI)(CI)M')
     }
     Add-DirectoryAcl -Path $publishedDir -Grant $apiRead
     Add-DirectoryAcl -Path $requestsDir -Grant $apiWrite
