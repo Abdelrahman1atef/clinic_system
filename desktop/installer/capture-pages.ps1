@@ -43,6 +43,14 @@ public class Native {
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
   [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr hwnd);
   [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] public static extern IntPtr GetWindowLongPtr(IntPtr hwnd, int index);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessageText(IntPtr hwnd, uint msg, IntPtr wParam, StringBuilder lParam);
+  // An edit control's text is not its window text to `GetWindowTextW` from another process - that call answers with the cached title, which for a
+  // control is empty. `WM_GETTEXT` is the question the control itself answers, and it is the only one that can see what was typed.
+  public static string TypedText(IntPtr hwnd, int max) {
+    var buffer = new StringBuilder(max);
+    SendMessageText(hwnd, 0x000D, (IntPtr)max, buffer);
+    return buffer.ToString();
+  }
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
   [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hwnd, IntPtr hdc, uint flags);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr w, IntPtr l);
@@ -273,7 +281,9 @@ function Test-DeleteWordBox {
   }
   Write-Host ('the box answered the six keystrokes with: ' + ($sent -join ','))
   Start-Sleep -Milliseconds 300
-  $typed = [Native]::TextOf($box)
+  # `TypedText` and not `TextOf`: run 52287676103 sent the six characters and got `1,1,1,1,1,1` back from the control, then read the box as `[]` -
+  # the read was the broken half. `GetWindowTextW` on a control in another process returns the cached title, which for an edit is empty.
+  $typed = [Native]::TypedText($box, 4096)
   Write-Host ('typed into the box, and it now reads: [' + $typed + ']')
   $shot = Join-Path $Out ($Prefix + '-uninstall-typed.png')
   Save-Shot -Window $Window -Path $shot
