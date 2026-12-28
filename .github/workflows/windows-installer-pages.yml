@@ -153,9 +153,16 @@ jobs:
           # #591: and the arm that has to fail. The field was created disabled until `e382ee1a` (24 December), and the owner met exactly that build
           # on 23 December - so the same page, compiled from the commit before that one, must refuse the word. If it takes it, the green arms above
           # are proving nothing and this arm says so.
-          git checkout e382ee1a^ -- $strings
+          # One file, not `$strings`: at `e382ee1a^` there was no `backup-page.nsh` and no `setup-messages.nsh`, and `git checkout` refuses the whole
+          # pathspec list when one entry is unknown - run 52294015620 printed "pathspec ... did not match any file(s)" and then compiled this branch's
+          # page, so the arm that was supposed to fail passed and the case failed instead. The file under test is `installer.nsh`, and the checkout is
+          # checked before the build rather than assumed.
+          git checkout e382ee1a^ -- desktop/installer/installer.nsh
+          if ($LASTEXITCODE -ne 0) { throw 'the pre-#591 installer.nsh could not be checked out' }
+          $before = Get-Content desktop/installer/installer.nsh -Raw
+          if ($before -notmatch 'EnableWindow \$DataDeleteWordField 0') { throw 'the checked-out installer.nsh is not the pre-#591 one: it does not disable the word field' }
           try { Build-And-Capture -label 'before-591' -define '-DARABIC_CAPTURE' -ExpectDisabledBox } catch { $failures += "before-591: $_" }
-          finally { git checkout HEAD -- $strings }
+          finally { git checkout HEAD -- desktop/installer/installer.nsh }
           git status --short
           if ($failures.Count -gt 0) { throw ($failures -join "`n") }
 
