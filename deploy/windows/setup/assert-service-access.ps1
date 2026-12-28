@@ -756,7 +756,9 @@ foreach ($recovery in $RecoveryServiceNames) {
       Bad ($fenceAccount + ' to have the right to stop and start ' + $name + ' could not be checked: the descriptor could not be read (' + $_.Exception.Message + ')')
       continue
     }
-    if ($fenceMask -eq $script:ServiceControlMask) {
+    # 0x34 is the expectation, written here rather than read from the grant's constant: a check that takes its expected value from the thing it
+    # checks agrees with a wrong value. SERVICE_QUERY_STATUS 0x0004 | SERVICE_START 0x0010 | SERVICE_STOP 0x0020.
+    if ($fenceMask -eq 0x34) {
       Say ('  ok ' + $fenceAccount + ' may query, stop and start ' + $name + ' - by the service object''s own security descriptor (' + (Format-ServiceRights $fenceMask) + ')')
     }
     else {

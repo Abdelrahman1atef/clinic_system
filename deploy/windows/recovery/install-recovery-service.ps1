@@ -481,9 +481,12 @@ try {
   if (@($ApiAccounts).Count -gt 0) {
     $apiRead = @()
     $apiWrite = @()
-    foreach ($account in $ApiAccounts) {
-      $apiRead += ($account + ':(OI)(CI)R')
-      $apiWrite += ($account + ':(OI)(CI)M')
+    # `$apiAccount`, not `$account`: the outer `$account` is the account the recovery service logs on as, and this loop used to overwrite it - so the
+    # marker written further down recorded `NT SERVICE\clinic-worker` as the service's own account, and the fence check below asked whether the worker
+    # may stop the gateway. A loop variable that shadows the thing the rest of the step is about.
+    foreach ($apiAccount in $ApiAccounts) {
+      $apiRead += ($apiAccount + ':(OI)(CI)R')
+      $apiWrite += ($apiAccount + ':(OI)(CI)M')
     }
     Add-DirectoryAcl -Path $publishedDir -Grant $apiRead
     Add-DirectoryAcl -Path $requestsDir -Grant $apiWrite
@@ -529,12 +532,15 @@ Say ('    ' + $requestsDir + ': write for ' + ($ApiAccounts -join ', ') + ' - th
 # objects it lives on and the one re-run by `-ServicesOnly` when they are reinstalled. A service object's descriptor is not a file ACL, so nothing above
 # can see it; this is the read-back, and it fails rather than warning, because an installation without it refuses every restore with `writers-running`
 # and tells the operator to stop a service by hand.
+# The expectation is a literal here, not the grant's own constant: a check that takes its expected value from the thing it checks agrees with a wrong
+# value. SERVICE_QUERY_STATUS 0x0004 | SERVICE_START 0x0010 | SERVICE_STOP 0x0020 = 0x34.
+$fenceExpected = 0x34
 try {
   $fence = @()
   foreach ($name in @('clinic-gateway', 'clinic-api', 'clinic-worker')) {
     $mask = Get-ServiceControlMask -Name $name -Account $account
-    if ($mask -ne $script:ServiceControlMask) {
-      throw ('the descriptor of ' + $name + ' grants ' + (Format-ServiceRights $mask) + ' to ' + $account + ', and the restore needs ' + (Format-ServiceRights $script:ServiceControlMask))
+    if ($mask -ne $fenceExpected) {
+      throw ('the descriptor of ' + $name + ' grants ' + (Format-ServiceRights $mask) + ' to ' + $account + ', and the restore needs query status, start and stop')
     }
     $fence += ($name + ' ' + (Format-ServiceRights $mask))
   }

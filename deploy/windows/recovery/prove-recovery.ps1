@@ -497,11 +497,21 @@ foreach ($writer in $writers) {
   $mask = -1
   try { $mask = Get-ServiceControlMask -Name $writer -Account $recoveryAccount }
   catch { Fail 2 ('the security descriptor of ' + $writer + ' to be readable') ($_.Exception.Message) 'sc sdshow needs an administrator. A descriptor this proof cannot read is not evidence that the right is there.' }
-  if ($mask -ne $script:ServiceControlMask) {
+  # The expectation is a literal, not the grant's constant: a check that takes its expected value from the thing it checks agrees with a wrong value.
+  # SERVICE_QUERY_STATUS 0x0004 | SERVICE_START 0x0010 | SERVICE_STOP 0x0020 = 0x34.
+  if ($mask -ne 0x34) {
     Fail 2 ($recoveryAccount + ' to be able to query, stop and start ' + $writer) ('the descriptor grants ' + (Format-ServiceRights $mask)) 'The restore stops these three services and starts them again; without stop and start on this object every restore refuses with writers-running and the clinic cannot be restored at all. native-stack.ps1 grants it with sc sdset; a service reinstalled since has the default descriptor again.'
   }
 }
-Say ('    ' + $recoveryAccount + ' can query, stop and start ' + ($writers -join ', ') + ' (' + (Format-ServiceRights $script:ServiceControlMask) + ')')
+Say ('    ' + $recoveryAccount + ' can query, stop and start ' + ($writers -join ', ') + ' (LCRPWP)')
+
+# 079 (#1034): and the row has to be shown to be able to fail. A probe service is created, granted FullControl, and the same read has to refuse it;
+# then the three rights are applied and the same read has to accept it. Without the first half the row above is a check that has only ever seen the
+# good state, which is not evidence that it would notice the bad one.
+$fenceCase = Invoke-Native -Exe 'powershell.exe' -ArgList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'test-service-control.ps1'), '-Account', $recoveryAccount)
+if ($fenceCase.Code -ne 0) {
+  Fail 2 'the grant row to refuse a FullControl service and accept the three rights' ('the probe exited ' + $fenceCase.Code) 'Its rows are above: the first grants the probe service FullControl and requires the read to refuse it, the second applies the three rights and requires the read to accept it.'
+}
 
 # 3 - a clinic, and a real backup of it
 # The service's own backup, asked for the way the product asks for one: a `backup_now` request in the queue the API writes to. The service claims it, runs

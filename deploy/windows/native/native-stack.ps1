@@ -521,6 +521,17 @@ if ($ServicesOnly) {
   }
   Say ''
   Say ('repaired: ' + $DataRoot + '\{Uploads,Uploads\images,Logs,Configuration} for ' + (@($repaired.ApiAccounts) -join ', '))
+  # 079 (#1034): and the fence's right, which this path used to leave behind. `-ServicesOnly` is the documented repair, and the right the restore needs
+  # lives on the service objects, not on a directory - so a repair that only walked the directories left a machine whose every restore refused with
+  # writers-running while the installer's own error text told the operator to run exactly this. Both instructions were true about the directories and
+  # silent about the service objects, which is the same shape as the defect this PR exists for.
+  try {
+    $repairedFence = Grant-ServiceControl -Services @($GatewayServiceName, $ApiServiceName, $WorkerServiceName) -Account 'NT SERVICE\clinic-recovery'
+    Say ('repaired: ' + (($repairedFence | ForEach-Object { $_.Service + ' ' + $_.Rights }) -join ', ') + ' for NT SERVICE\clinic-recovery')
+  }
+  catch {
+    Fail 8 'the recovery account to be able to query, stop and start the clinic''s services' ($_.Exception.Message) 'The restore stops these three while it replaces the database. sc sdset needs an administrator.'
+  }
   Say '    the services were not restarted and nothing was re-created: run this, then ask the clinic for the upload that failed'
   exit 0
 }
