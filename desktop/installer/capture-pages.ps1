@@ -20,7 +20,10 @@ param(
   # #912: the harness built with `CAPTURE_ONE_PAGE` asks one page and installs nothing, so the wizard can be walked to its end and the
   # uninstaller it writes photographed. The uninstaller's first page is the data question, which is the other page the owner was shown.
   [switch]$ToTheEnd,
-  [string]$Uninstaller
+  [string]$Uninstaller,
+  # #591: the arm that compiles the installer as it was *before* the field was created enabled. Its whole purpose is to be refused, so the probe
+  # asserts the opposite: the box must not take the word, and a build that takes it is the failure. A guard nobody has seen fail is not a guard.
+  [switch]$ExpectDisabledBox
 )
 
 $ErrorActionPreference = 'Stop'
@@ -273,7 +276,7 @@ function Test-DeleteWordBox {
   # the window, and killing it leaves the real one running for the next arm to type into. Read here, before a character is sent: the first version of
   # this check ran after the typing and reported the word it had just typed as pre-existing.
   $before = [Native]::TypedText($box, 4096)
-  if ($before -ne '') { throw ('the word box already held [' + $before + '] before a keystroke: this is a window left by an earlier arm, not a fresh page') }
+  if ((-not $ExpectDisabledBox) -and ($before -ne '')) { throw ('the word box already held [' + $before + '] before a keystroke: this is a window left by an earlier arm, not a fresh page') }
   # `SendMessage` and not `PostMessage`: posted, the six characters came back as an empty box on the lane (run 52285904894 - the control was
   # enabled, the style had neither bit, and the read-back was `[]`), because a posted message is delivered by the target's own message loop and this
   # one is a dialog in another process. Sent, the keystroke reaches the control's window procedure in the caller's own call, and the return value says
@@ -294,6 +297,14 @@ function Test-DeleteWordBox {
   $shot = Join-Path $Out ($Prefix + '-uninstall-typed.png')
   Save-Shot -Window $Window -Path $shot
   Write-PageText -Window $Window -Path ([System.IO.Path]::ChangeExtension($shot, '.txt'))
+  $refuses = ((-not $enabled) -or $disabledStyle -or $readOnly -or ($typed -ne 'DELETE'))
+  if ($ExpectDisabledBox) {
+    # The red arm: this build is the one before the field was created enabled, so the probe has to find it refusing. If it accepts the word, the arm
+    # fails - which is what makes the green arms above evidence of something.
+    if (-not $refuses) { throw ('this build was expected to refuse the word and it took it: the field is enabled=' + $enabled + ' and reads [' + $typed + '], so the arm that is supposed to fail did not') }
+    Write-Host ('the word box refuses the word, as the pre-#591 build should: enabled=' + $enabled + ' WS_DISABLED=' + $disabledStyle + ' ES_READONLY=' + $readOnly + ' read back [' + $typed + ']')
+    return
+  }
   if ((-not $enabled) -or $disabledStyle) { throw ('the word box is disabled (enabled=' + $enabled + ', WS_DISABLED=' + $disabledStyle + '), so a person cannot type the word at all - the defect the owner hit on 23 December') }
   if ($readOnly) { throw 'the word box carries ES_READONLY, so a person can put the caret in it and no keystroke arrives' }
   if ($typed -ne 'DELETE') { throw ('six keystrokes posted at the word box left it reading [' + $typed + '] instead of DELETE') }
