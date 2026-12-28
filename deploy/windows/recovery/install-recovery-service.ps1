@@ -84,6 +84,8 @@ $SYSTEM = '*S-1-5-18'
 # it named only this service - so installing the recovery service took `clinic-api` and `clinic-worker` off `Uploads` entirely, and the clinic could
 # not upload a photo until somebody read the ACL. One definition, in the directory both scripts share.
 . (Join-Path $PSScriptRoot '..\native\instance-acl.ps1')
+# 079 (#1034): the one grant in this installer that is not a file or a folder - the service object's own descriptor.
+. (Join-Path $PSScriptRoot 'service-control.ps1')
 
 function Say {
   param([string]$Text)
@@ -522,6 +524,23 @@ if (Test-Path -LiteralPath $uploadsDir) { $readOnly += 'Uploads' }
 Say ('    read only, for the account that runs the service: ' + ($readOnly -join ', '))
 Say ('    ' + $publishedDir + ': read for ' + ($ApiAccounts -join ', ') + ' - the status document and the backup heartbeat, and nothing else under Recovery')
 Say ('    ' + $requestsDir + ': write for ' + ($ApiAccounts -join ', ') + ' - the request queue, which holds requests and nothing else')
+
+# 079 (#1034): the right the restore's fence depends on, and the only permission here that is not a file or a folder. The restore runs as this account
+# and stops `clinic-gateway`, `clinic-api` and `clinic-worker`, then starts them again. A virtual service account holds no such right on another
+# service's object: the default service DACL grants NT AUTHORITY\SERVICE query status and nothing else, so `sc query` answers and `sc stop` is refused at
+# `OpenService` with "Access is denied" - which is what the first Windows run of the restore proof found, on a real installation, with every folder grant
+# in place. It is granted here because this is the step where the account exists; the read-back is in `prove-recovery.ps1`, because a folder ACL row
+# cannot see a service's own descriptor.
+#
+# Three rights and no others - query status, stop, start. Not SERVICE_ALL_ACCESS, not the change-config right, not a generic mask: an account that can
+# rewrite a service's command line is an account that can run anything as that service, and this one only needs to close the clinic and open it again.
+try {
+  $control = Grant-ServiceControl -Services @('clinic-gateway', 'clinic-api', 'clinic-worker') -Account $account
+  foreach ($row in $control) { Say ('    ' + $row.Service + ': ' + $row.State + ' (' + $row.Detail + ') for ' + $account) }
+}
+catch {
+  Fail 4 'the recovery account to be able to query, stop and start the clinic''s services' ($_.Exception.Message) 'The restore stops these three while it replaces the database and starts them again afterwards. sc sdset needs an administrator; the account is the service SID, so it cannot be granted anything before step 3 registered the service.'
+}
 
 # T092: the marker the API reads to tell "there is no backup service on this machine" from "there is one and it has not published anything yet". Written
 # here, by the only thing that knows the service was registered, and written before the start so a service that never comes up is still "installed".

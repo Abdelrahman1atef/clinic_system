@@ -476,6 +476,25 @@ if ($access.Code -ne 0) {
   Fail 2 'every service, as the account it runs as, to reach what the product needs' ('the probe exited ' + $access.Code) 'Its rows are above, and each names the service, the account, the directory and the right. This is the moment the recovery install has just written those ACLs.'
 }
 
+# 079 (#1034): the one permission in this file that is not a file or a folder ACL, and the one the restore cannot run without. The restore runs inside
+# this service, as `NT SERVICE\clinic-recovery`, and stops the clinic's three services before it renames the database and starts them again afterwards.
+# A virtual service account holds no such right by default - the default service DACL grants NT AUTHORITY\SERVICE query status and nothing else - so the
+# first Windows run of the restore proof met exactly that split: the query answered and `sc stop` was refused at OpenService with "Access is denied",
+# and every restore on a real installation refused with `writers-running`. `assert-service-access.ps1` above cannot see this: it reads file and folder
+# ACLs, and this is a service object's own descriptor. So it is read back here, from the service, and the rights are compared exactly rather than
+# "an ACE exists" - a grant that widens to SERVICE_ALL_ACCESS must not pass a proof written for three rights.
+. (Join-Path $PSScriptRoot 'service-control.ps1')
+$writers = @('clinic-gateway', 'clinic-api', 'clinic-worker')
+foreach ($writer in $writers) {
+  $rights = ''
+  try { $rights = Get-ServiceControlRights -Name $writer -Account 'NT SERVICE\clinic-recovery' }
+  catch { Fail 2 ('the security descriptor of ' + $writer + ' to be readable') ($_.Exception.Message) 'sc sdshow needs an administrator. A descriptor this proof cannot read is not evidence that the right is there.' }
+  if ($rights -ne 'RPWPLC') {
+    Fail 2 ('clinic-recovery to be able to query, stop and start ' + $writer) ('the account holds "' + $rights + '" on it') 'The restore stops these three services and starts them again; without stop and start on this object every restore refuses with writers-running and the clinic cannot be restored at all. install-recovery-service.ps1 grants it with sc sdset in step 4.'
+  }
+}
+Say ('    the recovery account can query, stop and start ' + ($writers -join ', '))
+
 # 3 - a clinic, and a real backup of it
 # The service's own backup, asked for the way the product asks for one: a `backup_now` request in the queue the API writes to. The service claims it, runs
 # the tick as itself - not as the runner, which is what every other backup in this file does - and answers with the attempt it ran. Everything asserted
