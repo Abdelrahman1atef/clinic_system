@@ -961,6 +961,11 @@ $uploadName = 'proof-upload-' + [guid]::NewGuid().ToString('N').Substring(0, 8) 
 $uploadPatientId = ''
 $uploadDocumentId = ''
 $storedFile = ''
+# Every document this row creates, so the clean-up removes what it made and not what it hoped it made. The negative leg below adds two more answers
+# to this list - the one that must be refused, and the one that must succeed after the write is given back.
+$uploadedDocuments = @()
+# The account the installer grants the folder to, named once: the deny, the evidence and the clean-up all have to be about the same principal.
+$apiAccount = 'NT SERVICE\clinic-api'
 
 # The evidence a failed row carries, because the summary line cannot say which half of it is true: the directory's own entries, the account the API
 # runs as, and - when the API answered with something other than a document - its body, which the caller prints beside this. The clinic's report was
@@ -973,6 +978,21 @@ function Get-UploadEvidence {
   if ($null -eq $apiService) { $account = 'clinic-api is not registered on this machine' }
   else { $account = [string]$apiService.StartName }
   return ("`n--- icacls " + $Path + " ---`n" + $acl + "`n--- the account clinic-api logs on as ---`n" + $account)
+}
+
+# The deny entries a directory carries for one account, by name or by SID - the two shapes `install-recovery-service.ps1` compares, because `Get-Acl`
+# hands back a SecurityIdentifier where `icacls` writes the name. A deny left on the clinic's documents folder is a clinic that cannot save a document,
+# so every caller fails on a non-empty answer rather than tidying it away.
+function Get-DenyEntriesFor {
+  param([string]$Path, [string]$Account, [int]$Step)
+  $sid = ''
+  try { $sid = (New-Object System.Security.Principal.NTAccount($Account)).Translate([System.Security.Principal.SecurityIdentifier]).Value }
+  catch { Fail $Step ($Account + ' to be an account this machine can resolve') $_.Exception.Message 'The deny this stage writes names that account, so the check that it is gone cannot be asked without resolving it - and a check that cannot be asked is not a pass.' }
+  $acl = Get-Acl -LiteralPath $Path
+  return @($acl.Access | Where-Object {
+    if ($_.AccessControlType -ne 'Deny') { return $false }
+    ($_.IdentityReference.Value -eq $Account) -or ($_.IdentityReference.Value -eq $sid)
+  })
 }
 
 $signIn = Invoke-ApiJson -Client $apiClient -Method 'POST' -Path 'auth/login' -Body @{ email = $ownerEmail; password = $ownerPassword }
@@ -1057,6 +1077,7 @@ if (-not $storedFile.Equals($expectedPath, [System.StringComparison]::OrdinalIgn
   Fail 7 'the path the document row records to be the file on disk' ($recordedPath + ' / ' + $storedFile) ('The row names ' + $expectedPath + ' and the bytes are somewhere else, which is a document the clinic has saved and cannot serve.')
 }
 Say ('    the document is on disk in the restored Uploads: ' + $storedFile + ' (' + $storedBytes.Length + ' bytes)')
+$uploadedDocuments = @($uploadedDocuments) + @(@{ Id = $uploadDocumentId; File = $storedFile })
 
 # And the clinic can serve it back, which is the other half of the same question: a folder the API can write into and a read path that answers 500
 # would leave a clinic with photographs it cannot open.
@@ -1073,31 +1094,103 @@ if (-not (Test-SameBytes -Left $readBack.Bytes -Right $uploadBytes)) {
 }
 Say '    the clinic serves the same bytes back through its own API'
 
+# The same row, made able to fail. The defect this row exists for was an ACL that said yes while the application said no, and a row that has only
+# ever seen a writable folder cannot tell those two apart. So the write is taken away from the account the grant names and the same upload is asked
+# for again: the answer has to be the clinic's own refusal, with its body, and then the write is given back and a third upload has to succeed. A row
+# that proves it can fail and does not prove it can pass again would leave a clinic unable to save a document, which is worse than not asking.
+#
+# It sits last in the stage on purpose. A deny that is still there when a later assertion runs must not be able to turn a row that would have passed
+# into a failure about something else, and the clean-up fails loudly if it finds the deny rather than removing it quietly.
+$denyGrant = $apiAccount + ':(OI)(CI)(W)'
+$deny = Invoke-Native -Exe 'icacls.exe' -ArgList @($uploadsRoot, '/deny', $denyGrant)
+if ($deny.Code -ne 0) {
+  Fail 7 ('the folder to be able to refuse ' + $apiAccount) ('icacls exit ' + $deny.Code + ': ' + $deny.Output) ('Without the deny there is no negative row, and a row that cannot fail is the row this one replaces. The directory is ' + $uploadsRoot + '.' + (Get-UploadEvidence -Path $uploadsRoot))
+}
+Say ('    the write is denied to ' + $apiAccount + ' on ' + $uploadsRoot + ', so the same upload has to be refused')
+$refused = $null
+try {
+  $refused = Invoke-ApiUpload -Client $apiClient -Path 'documents/upload' -Token $apiToken -Fields @{ patient_id = $uploadPatientId; category = 'other'; title = 'prove-recovery refused round trip' } -FileName ('proof-upload-refused-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.jpg') -Bytes $uploadBytes -MimeType 'image/jpeg'
+}
+catch {
+  Fail 7 'the clinic to answer the refused upload, rather than the client to throw' ($_.Exception.Message) 'The row has to read the clinic''s own answer and print its body; a client that throws has lost the sentence a person acts on, and that loss is itself worth knowing.'
+}
+Say ('    with the write denied the clinic answered ' + $refused.Status + ': ' + $refused.Body)
+if ($refused.Status -eq 201) {
+  Fail 7 ('the upload to be refused while ' + $apiAccount + ' cannot write the folder') ('201 Created: ' + $refused.Body) ('The deny is on ' + $uploadsRoot + ' and the clinic saved a document anyway, which means it is not writing where this row looks - the defect in its other form: a document stored somewhere no backup takes.' + (Get-UploadEvidence -Path $uploadsRoot))
+}
+$givenBack = Invoke-Native -Exe 'icacls.exe' -ArgList @($uploadsRoot, '/remove:d', $apiAccount)
+if ($givenBack.Code -ne 0) {
+  Fail 7 ('the deny to be removed from ' + $uploadsRoot) ('icacls exit ' + $givenBack.Code + ': ' + $givenBack.Output) ('Every later run of this proof writes there as the clinic. Remove it by hand: icacls "' + $uploadsRoot + '" /remove:d "' + $apiAccount + '".' + (Get-UploadEvidence -Path $uploadsRoot))
+}
+$leftBehind = @(Get-DenyEntriesFor -Path $uploadsRoot -Account $apiAccount -Step 7)
+if ($leftBehind.Count -ne 0) {
+  Fail 7 ('no deny to be left on ' + $uploadsRoot) ([string]$leftBehind.Count + ' deny entries still name ' + $apiAccount) ('`icacls` exited 0 and the deny is still there. Remove it by hand: icacls "' + $uploadsRoot + '" /remove:d "' + $apiAccount + '".' + (Get-UploadEvidence -Path $uploadsRoot))
+}
+Say ('    the deny is gone: ' + $uploadsRoot + ' carries no deny for ' + $apiAccount)
+$again = $null
+try {
+  $again = Invoke-ApiUpload -Client $apiClient -Path 'documents/upload' -Token $apiToken -Fields @{ patient_id = $uploadPatientId; category = 'other'; title = 'prove-recovery round trip, after the write was given back' } -FileName ('proof-upload-again-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.jpg') -Bytes $uploadBytes -MimeType 'image/jpeg'
+}
+catch {
+  Fail 7 'the clinic to answer the second upload, rather than the client to throw' ($_.Exception.Message) 'The write was given back a moment ago; a client that throws here has lost the clinic''s own answer about a folder that should be writable again.'
+}
+Say ('    with the write given back the clinic answered ' + $again.Status + ': ' + $again.Body)
+if ($again.Status -ne 201) {
+  Fail 7 'the clinic to save a document again once the write is given back' ([string]$again.Status + ' ' + $again.Body) ('A row that proves it can fail and does not prove it can pass again leaves a clinic unable to save a document. The deny was removed and the folder is ' + $uploadsRoot + '.' + (Get-UploadEvidence -Path $uploadsRoot))
+}
+$againDocumentId = [string]$again.Json.data.id
+if ($againDocumentId -eq '') {
+  Fail 7 'the second upload to name its document' $again.Body 'This row checks that one on disk too; an answer without an id leaves it with nothing to look for.'
+}
+$againFiles = @()
+try { $againFiles = @(Get-ChildItem -LiteralPath $uploadsRoot -Recurse -File -Filter ($againDocumentId + '.*') -ErrorAction Stop) }
+catch { Fail 7 'the folder to be searchable for the second document' ($_.Exception.Message) ('A scan that cannot read ' + $uploadsRoot + ' is not evidence that the file is not there.' + (Get-UploadEvidence -Path $uploadsRoot)) }
+if ($againFiles.Count -ne 1) {
+  Fail 7 'the second document to be on disk once the write is given back' ([string]$againFiles.Count + ' file(s) named ' + $againDocumentId + '.*') ('The clinic answered 201 after the deny was removed. A save that answers and writes nothing here would mean the first upload never depended on the folder at all.' + (Get-UploadEvidence -Path $uploadsRoot))
+}
+if (-not (Test-SameBytes -Left ([System.IO.File]::ReadAllBytes($againFiles[0].FullName)) -Right $uploadBytes)) {
+  Fail 7 'the second document to be the bytes the clinic uploaded' $againFiles[0].FullName 'The same upload, the same bytes: a different file here is the clinic writing something other than what it was given.'
+}
+$uploadedDocuments = @($uploadedDocuments) + @(@{ Id = $againDocumentId; File = $againFiles[0].FullName })
+Say ('    the clinic saved the same document again once the write was given back: ' + $againFiles[0].FullName)
+
 # 8 - the clean-up
 Head 8 'the clean-up'
 # The synthetic upload from step 3 goes with the proof: it was never a patient's, and a clinic's Uploads is not a place to leave one.
 if ($null -ne $syntheticFile -and (Test-Path -LiteralPath $syntheticFile)) { Remove-Item -LiteralPath $syntheticFile -Force }
 if ($null -ne $syntheticDir -and (Test-Path -LiteralPath $syntheticDir) -and @(Get-ChildItem -LiteralPath $syntheticDir -Force).Count -eq 0) { Remove-Item -LiteralPath $syntheticDir -Force }
 Say '    the synthetic upload is gone'
-# The document this proof saved through the API goes with it: the rows and then the file, so a removal that fails leaves a row naming a file rather
-# than a file nothing accounts for. The directories the upload created go too - the restored Uploads is the clinic's, and this row added three levels
+# The deny this stage writes is checked here too, and loudly: the row removes it before its last upload, so finding one means a run died between the
+# two - and a clinic whose documents folder refuses its own application is not something a clean-up step tidies away.
+$leftoverDeny = @(Get-DenyEntriesFor -Path $uploadsRoot -Account $apiAccount -Step 8)
+if ($leftoverDeny.Count -ne 0) {
+  Fail 8 ('no deny to be left on ' + $uploadsRoot) ([string]$leftoverDeny.Count + ' deny entries still name ' + $apiAccount) ('The stage denies ' + $apiAccount + ' write to prove the row can fail, and removes it before its last upload. Remove it by hand: icacls "' + $uploadsRoot + '" /remove:d "' + $apiAccount + '".')
+}
+Say ('    no deny is left on the clinic''s documents folder')
+# The documents this proof saved through the API go with it: the rows and then the files, so a removal that fails leaves a row naming a file rather
+# than a file nothing accounts for. The directories the uploads created go too - the restored Uploads is the clinic's, and this row added three levels
 # to it that were never in the backup.
-if ($uploadDocumentId -ne '') {
+if (@($uploadedDocuments).Count -gt 0) {
   $cleanupUrl = Get-LibpqUrl (Get-DotEnvValue $envFile 'DATABASE_MIGRATION_URL')
-  $cleanupSql = "DELETE FROM documents WHERE id = '$uploadDocumentId'; DELETE FROM patients WHERE id = '$uploadPatientId'"
+  $documentIds = @($uploadedDocuments | ForEach-Object { "'" + [string]$_.Id + "'" }) -join ', '
+  $cleanupSql = "DELETE FROM documents WHERE id IN ($documentIds); DELETE FROM patients WHERE id = '$uploadPatientId'"
   $cleanup = Invoke-Native -Exe $psqlExe -ArgList @('-X', '-q', '-w', '-v', 'ON_ERROR_STOP=1', '-c', $cleanupSql, $cleanupUrl) -Quiet
   if ($cleanup.Code -ne 0) {
-    Fail 8 'the proof''s own document and patient to be removed' ('psql exit ' + $cleanup.Code + ': ' + $cleanup.Output) ('The statement was: ' + $cleanupSql)
+    Fail 8 'the proof''s own documents and patient to be removed' ('psql exit ' + $cleanup.Code + ': ' + $cleanup.Output) ('The statement was: ' + $cleanupSql)
   }
-  if (Test-Path -LiteralPath $storedFile) { Remove-Item -LiteralPath $storedFile -Force }
+  foreach ($entry in $uploadedDocuments) {
+    if (([string]$entry.File -ne '') -and (Test-Path -LiteralPath $entry.File)) { Remove-Item -LiteralPath $entry.File -Force }
+  }
   # The year and the patient directory, if this row was all that was in them. `Uploads\<organisation>` stays: the restore made it.
   foreach ($level in @((Split-Path -Parent $storedFile), (Split-Path -Parent (Split-Path -Parent $storedFile)))) {
     if ($level -ne '' -and (Test-Path -LiteralPath $level) -and @(Get-ChildItem -LiteralPath $level -Force).Count -eq 0) { Remove-Item -LiteralPath $level -Force }
   }
-  if (Test-Path -LiteralPath $storedFile) {
-    Fail 8 'the document the proof uploaded to be gone' $storedFile 'The removal above said nothing went wrong; a file that is still there means it did not land, and a second run would find two documents where the clinic has one.'
+  foreach ($entry in $uploadedDocuments) {
+    if (([string]$entry.File -ne '') -and (Test-Path -LiteralPath $entry.File)) {
+      Fail 8 'the documents the proof uploaded to be gone' ([string]$entry.File) 'The removals above said nothing went wrong; a file that is still there means one did not land, and a second run would find two documents where the clinic has one.'
+    }
   }
-  Say ('    the document the clinic saved is gone from the Uploads and from the database: ' + $uploadDocumentId)
+  Say ('    the documents the clinic saved are gone from the Uploads and from the database: ' + (@($uploadedDocuments | ForEach-Object { [string]$_.Id }) -join ', '))
 }
 $stop = Invoke-Native -Exe 'sc.exe' -ArgList @('stop', 'clinic-recovery') -Quiet
 # The stop is asserted, not printed. It used to be a `Say` of `$stopped.Status`, so a service that never stopped - or had already gone - printed an empty

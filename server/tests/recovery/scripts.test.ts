@@ -598,6 +598,15 @@ describe('the backup shell outside the image', () => {
       expect({ call, present: executed.includes(call) }).toEqual({ call, present: true });
     }
     expect(executed).not.toContain("Get-Acl -LiteralPath (Join-Path $DataRoot 'Uploads')");
+    // And the row is made able to fail: the write is denied to the account the grant names, the refusal is the clinic's own answer, the deny is
+    // removed, and the same upload has to succeed again. A row that has only ever seen a writable folder cannot tell the clinic's report (an ACL that
+    // said yes, an application that said no) from a folder that works, and a row that proves it can fail without proving it can pass again leaves a
+    // clinic unable to save a document.
+    for (const marker of ["'/deny'", "'/remove:d'", 'save a document again once the write is given back', 'no deny to be left on']) {
+      expect({ marker, present: executed.includes(marker) }).toEqual({ marker, present: true });
+    }
+    // The deny is removed before the last upload, and the clean-up fails on one left behind rather than removing it quietly.
+    expect(executed.indexOf("'/remove:d'")).toBeLessThan(executed.indexOf('save a document again once the write is given back'));
   });
 
   it('still parses, because a shell script that does not parse is a backup that does not happen', () => {
