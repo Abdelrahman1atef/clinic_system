@@ -42,6 +42,7 @@ public class Native {
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
   [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr hwnd);
+  [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] public static extern IntPtr GetWindowLongPtr(IntPtr hwnd, int index);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
   [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hwnd, IntPtr hdc, uint flags);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr w, IntPtr l);
@@ -235,6 +236,46 @@ function Assert-Page {
   throw "the window captured as the $What page is not that page: none of its controls says any of $($Markers -join ', '). What it does say: $($texts -join ' | ')"
 }
 
+# The uninstaller's confirmation box, as a person would meet it: can it take a keystroke, and does the word arrive.
+#
+# Why this is a case and not a picture: the owner could not type `DELETE` at all (23 December, before #591 created the field enabled), and a
+# photograph of an empty box looks exactly like a photograph of a box that refuses a keystroke. So the control is asked directly - enabled, not
+# read-only, and the six characters posted at it come back as the word - and the picture is taken with the word in it, which is evidence a person
+# can read without trusting the dump.
+#
+# `WM_CHAR` and not `SetWindowText`: setting the text works on a disabled control and on a read-only one, so it would prove nothing about typing.
+# The characters are posted to the edit control itself, which is what a keyboard sends to it once it has the focus.
+$WM_CHAR = 0x0102
+$WS_DISABLED = 0x08000000
+$ES_READONLY = 0x00000800
+
+function Test-DeleteWordBox {
+  param([IntPtr]$Window, [string]$Out, [string]$Prefix)
+  $edits = @([Native]::Children($Window) | Where-Object { [Native]::ClassOf($_) -eq 'Edit' -and [Native]::IsWindowVisible($_) })
+  if ($edits.Count -eq 0) { throw 'the uninstaller page has no visible edit box, so there is nothing to type the word into' }
+  if ($edits.Count -gt 1) { throw ('the uninstaller page has ' + $edits.Count + ' visible edit boxes and this case knows only the one') }
+  $box = $edits[0]
+  $style = [int64][Native]::GetWindowLongPtr($box, -16)
+  $enabled = [Native]::IsWindowEnabled($box)
+  $readOnly = (($style -band $ES_READONLY) -ne 0)
+  $disabledStyle = (($style -band $WS_DISABLED) -ne 0)
+  Write-Host ('the word box: enabled=' + $enabled + ' style=0x' + $style.ToString('x8') + ' WS_DISABLED=' + $disabledStyle + ' ES_READONLY=' + $readOnly)
+  foreach ($character in 'DELETE'.ToCharArray()) {
+    [Native]::PostMessage($box, $WM_CHAR, [IntPtr][int]$character, [IntPtr]::Zero) | Out-Null
+    Start-Sleep -Milliseconds 60
+  }
+  Start-Sleep -Milliseconds 400
+  $typed = [Native]::TextOf($box)
+  Write-Host ('typed into the box, and it now reads: [' + $typed + ']')
+  $shot = Join-Path $Out ($Prefix + '-uninstall-typed.png')
+  Save-Shot -Window $Window -Path $shot
+  Write-PageText -Window $Window -Path ([System.IO.Path]::ChangeExtension($shot, '.txt'))
+  if ((-not $enabled) -or $disabledStyle) { throw ('the word box is disabled (enabled=' + $enabled + ', WS_DISABLED=' + $disabledStyle + '), so a person cannot type the word at all - the defect the owner hit on 23 December') }
+  if ($readOnly) { throw 'the word box carries ES_READONLY, so a person can put the caret in it and no keystroke arrives' }
+  if ($typed -ne 'DELETE') { throw ('six keystrokes posted at the word box left it reading [' + $typed + '] instead of DELETE') }
+  Write-Host 'the word box takes a keystroke, and the six characters arrive as DELETE'
+}
+
 $process = Start-Process -FilePath $Exe -PassThru
 try {
   $deadline = (Get-Date).AddSeconds(60)
@@ -324,6 +365,7 @@ try {
       $shot = Join-Path $Out ("{0}-uninstall.png" -f $Prefix)
       Save-Shot -Window $window -Path $shot
       Write-PageText -Window $window -Path ([System.IO.Path]::ChangeExtension($shot, '.txt'))
+      Test-DeleteWordBox -Window $window -Out $Out -Prefix $Prefix
     } finally {
       if (-not $uninstall.HasExited) { $uninstall.Kill() }
       $uninstall.WaitForExit(5000) | Out-Null
