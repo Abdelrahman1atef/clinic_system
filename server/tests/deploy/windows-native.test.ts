@@ -1,3 +1,4 @@
+import { spawnSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import { DATA_DIRS } from '../../src/deploy/windows-layout';
@@ -29,6 +30,9 @@ const EXAMPLE = path.join(ROOT, 'deploy/env.local.example');
 
 const script = fs.readFileSync(SCRIPT, 'utf8');
 const workflow = fs.readFileSync(WORKFLOW, 'utf8');
+
+/** What the Docker installation's one-shot `migrate` service runs, as the shell receives it. */
+const migrateCommand = (): string => /command:\s*\['sh', '-c', '([^']+)'\]/.exec(fs.readFileSync(COMPOSE, 'utf8'))?.[1] ?? '';
 
 /** The script's executable lines: the comments explain, they do not run. */
 const code = script
@@ -290,17 +294,14 @@ describe('the native Windows stack, as a file', () => {
     expect(script).toContain('[string]$ServicePassword');
   });
 
-  it('runs the same four database steps the Docker installation runs, in the same order', () => {
+  it('runs the same database steps the Docker installation runs, in the same order', () => {
     // Step 8 failed the first time it ran against a database this script built: the API started, connected, and exited with "pg-boss is not installed".
     // `20261219030000_queue_schema` creates the schema and grants it, but the tables inside it are pg-boss's own, created by `queue-schema.js` - and this
-    // script ran the roles and the migrations and stopped there. The Docker installation runs four steps, so this is held against its own list rather than
-    // against a copy of it: a fifth step added there has to be added here or this case fails.
-    const compose = fs.readFileSync(COMPOSE, 'utf8');
-    const command = /command:\s*\['sh', '-c', '([^']+)'\]/.exec(compose)?.[1] ?? '';
-    const steps = command.split('&&').map((step) => step.trim()).filter(Boolean);
-    expect(steps.length).toBeGreaterThanOrEqual(4);
-    const marker = (step: string): string =>
-      step.includes('db-roles') ? 'dist/cli/db-roles.js' : step.includes('queue-schema') ? 'dist/cli/queue-schema.js' : 'prisma';
+    // script ran the roles and the migrations and stopped there. This is held against the Docker installation's own list rather than against a copy of it:
+    // a step added there has to be added here or this case fails.
+    const steps = migrateCommand().split('&&').map((step) => step.trim()).filter(Boolean);
+    expect(steps.length).toBeGreaterThanOrEqual(5);
+    const marker = (step: string): string => /dist\/cli\/[\w-]+\.js/.exec(step)?.[0] ?? 'prisma';
     let previous = -1;
     for (const step of steps) {
       const index = script.indexOf(marker(step), previous + 1);
@@ -309,6 +310,25 @@ describe('the native Windows stack, as a file', () => {
     }
     // Two role runs, not one: the second grants on the objects the migrations created.
     expect(script.split("'dist/cli/db-roles.js'").length - 1).toBe(2);
+  });
+
+  it('places stock that predates the shelf on every upgrade, and a failure there does not keep the clinic from its release (#870)', () => {
+    // The command is run by a real shell with `node` and `npx` replaced by functions, so what is proven is the operators and not their spelling.
+    const run = (failing: string) => {
+      const stub = `step() { echo "ran $*"; case "$*" in *${failing}*) return 1;; esac; }; node() { step "$@"; }; npx() { step "$@"; }; `;
+      const { status, stdout } = spawnSync('sh', ['-c', stub + migrateCommand()], { encoding: 'utf8' });
+      return { status, placed: stdout.includes('ran dist/cli/backfill-stock-allocations.js --apply'), said: stdout.includes('was not placed on a shelf') };
+    };
+    expect(run('nothing-fails')).toEqual({ status: 0, placed: true, said: false });
+    expect(run('backfill-stock-allocations')).toEqual({ status: 0, placed: true, said: true });
+    // The other steps still stop the upgrade, and nothing is placed on a database they left half done.
+    expect(run('migrate')).toEqual({ status: 1, placed: false, said: false });
+    expect(run('queue-schema')).toEqual({ status: 1, placed: false, said: false });
+
+    const native = /\$placed = Invoke-Native[^\n]*\n(if \(\$placed\.Code -ne 0\)[^\n]*)/.exec(script.replace(/\r\n/g, '\n'));
+    expect(native?.[0]).toContain("@('dist/cli/backfill-stock-allocations.js', '--apply')");
+    expect(native?.[1]).toContain('Say ');
+    expect(native?.[1]).not.toContain('Fail ');
   });
 
   it('waits for the API rather than assuming it started, and says what was not ready', () => {
