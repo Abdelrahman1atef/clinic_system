@@ -53,17 +53,6 @@ InstallDir "$TEMP\kelancare-compile-check"
     !insertmacro customUnInstall
   SectionEnd
 !else
-  Function .onInit
-    ; 079 (#912): the capture job photographs the pages in Arabic, and the harness has no language dialog to pick it with - the real
-    ; setup gets that from electron-builder's `MUI_LANGDLL_DISPLAY`, which is not here. 1025 is `${LANG_ARABIC}`, written as its number
-    ; for the reason `clinic-page.nsh` writes it as its number: at this point in the file the constant does not exist yet, because
-    ; `MUI_LANGUAGE "Arabic"` is what loads it and that comes further down.
-    !ifdef ARABIC_CAPTURE
-      StrCpy $LANGUAGE 1025
-    !endif
-    !insertmacro customInit
-  FunctionEnd
-
   ; 079 (#393): the folder question, in the place electron-builder puts it - `assistedInstaller.nsh` inserts this page under exactly this define and
   ; nowhere else. The harness had the build's gap as well as the build: it went from the welcome page straight to the clinic's own page, so it
   ; compiled happily on a setup that never asks where to install. `installer.nsh` now refuses to compile without the define, so this block is the
@@ -90,6 +79,17 @@ InstallDir "$TEMP\kelancare-compile-check"
   !insertmacro MUI_LANGUAGE "English"
   !insertmacro MUI_LANGUAGE "Arabic"
   !insertmacro customHeader
+
+  ; 079 (#592): the question the real setup asks before it draws anything. electron-builder's generated `.onInit` opens with
+  ; `!insertmacro MUI_LANGDLL_DISPLAY` when `nsis.displayLanguageSelector` is set, so the harness asks it too - otherwise the pictures are of a
+  ; wizard the owner never sees, and the one window that comes before every page is the only one no job has ever looked at. It is written after
+  ; `customHeader` because the macro reads the two title strings that header defines, and after `MUI_LANGUAGE`, which is the order the generated
+  ; script uses: `addLangs`, `customHeader`, `.onInit`. Writing `$LANGUAGE` by hand under a define, which is what this replaced, proved the pages
+  ; but not the question that comes before them.
+  Function .onInit
+    !insertmacro MUI_LANGDLL_DISPLAY
+    !insertmacro customInit
+  FunctionEnd
 
   Section "Install"
     ; The real setup writes the uninstaller it ships, which is also what makes the uninstall section below valid.

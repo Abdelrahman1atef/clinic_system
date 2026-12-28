@@ -20,7 +20,10 @@ param(
   # #912: the harness built with `CAPTURE_ONE_PAGE` asks one page and installs nothing, so the wizard can be walked to its end and the
   # uninstaller it writes photographed. The uninstaller's first page is the data question, which is the other page the owner was shown.
   [switch]$ToTheEnd,
-  [string]$Uninstaller
+  [string]$Uninstaller,
+  # 079 (#592): the language the setup is told to run in, answered the way a person answers it - in the dialog, before the first page. This
+  # replaced forcing `$LANGUAGE` with a define, which photographed the pages in Arabic without ever showing that the question exists.
+  [ValidateSet('english', 'arabic')][string]$Language = 'english'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -89,6 +92,9 @@ public class Native {
 '@
 
 $WM_COMMAND = 0x0111
+$LB_GETCOUNT = 0x018B
+$LB_GETTEXT = 0x0189
+$LB_SETCURSEL = 0x0186
 $BM_CLICK = 0x00F5
 $BM_GETCHECK = 0x00F0
 $CB_SETCURSEL = 0x014E
@@ -113,6 +119,65 @@ function Get-WizardWindow {
   $handles = [Native]::TopLevel([uint32]$Process.Id)
   if ($handles.Count -eq 0) { return [IntPtr]::Zero }
   return $handles | Sort-Object { $r = New-Object Native+RECT; [Native]::GetWindowRect($_, [ref]$r) | Out-Null; ($r.Right - $r.Left) * ($r.Bottom - $r.Top) } -Descending | Select-Object -First 1
+}
+
+# 079 (#592): the window the real setup opens before it draws anything. electron-builder's generated `.onInit` asks `MUI_LANGDLL_DISPLAY`
+# first when `nsis.displayLanguageSelector` is set, so this is the first thing a person sees, and it is the only window in the wizard that no
+# photograph has ever been taken of. It is asserted three ways, each of which can fail: it appears, nothing of the wizard is on screen while it
+# is up, and it offers the two languages the build carries. The answer is then given the way a person gives it - a selection and OK.
+function Assert-LanguageDialog {
+  param($Process, [string]$Out, [string]$Prefix, [string]$Language)
+  # The two titles are `MUI_LANGDLL_WINDOWTITLE` in `installer.nsh`, one per language. Anything else means the macro expanded before that
+  # define existed, which is MUI's own default ("Installer Language") and would be a dialog with no title of ours on it.
+  $titles = @('KelanCare - choose the language', 'KelanCare - اختر اللغة')
+  $wizardTitle = 'Kelan Care installer compile check'
+  $deadline = (Get-Date).AddSeconds(60)
+  $dialog = [IntPtr]::Zero
+  while ((Get-Date) -lt $deadline) {
+    foreach ($handle in [Native]::TopLevel([uint32]$Process.Id)) {
+      if ([Native]::ClassOf($handle) -ne '#32770') { continue }
+      $text = [Native]::TextOf($handle)
+      foreach ($title in $titles) { if ($text -like "*$title*") { $dialog = $handle } }
+      if ($dialog -ne [IntPtr]::Zero) { break }
+    }
+    if ($dialog -ne [IntPtr]::Zero) { break }
+    if ($Process.HasExited) { throw "the setup exited before it asked which language to use: exit code $($Process.ExitCode)" }
+    Start-Sleep -Milliseconds 500
+  }
+  if ($dialog -eq [IntPtr]::Zero) {
+    $seen = @([Native]::TopLevel([uint32]$Process.Id) | ForEach-Object { [Native]::ClassOf($_) + ' "' + [Native]::TextOf($_) + '"' })
+    throw ("the setup never asked which language to use. It showed: " + ($seen -join '; '))
+  }
+  # The question is the first window: no page of the wizard is on screen while it is up. If the dialog were inserted after the welcome page,
+  # this is the assertion that says so.
+  $onScreen = @([Native]::TopLevel([uint32]$Process.Id) | Where-Object { [Native]::TextOf($_) -like "*$wizardTitle*" })
+  if ($onScreen.Count -gt 0) { throw ('the language dialog is up and so is the wizard (' + [Native]::TextOf($onScreen[0]) + '), so the question is not the first window the setup shows') }
+  $shot = Join-Path $Out ("{0}-00-language.png" -f $Prefix)
+  Save-Shot -Window $dialog -Path $shot
+  Write-PageText -Window $dialog -Path ([System.IO.Path]::ChangeExtension($shot, '.txt'))
+  Write-Host ('the language question is the first window: "' + [Native]::TextOf($dialog) + '"')
+  $lists = @([Native]::Children($dialog) | Where-Object { [Native]::ClassOf($_) -eq 'ListBox' })
+  if ($lists.Count -ne 1) { throw ('the language dialog has ' + $lists.Count + ' list boxes and this case knows only the one') }
+  $list = $lists[0]
+  $count = [int][Native]::SendMessage($list, $LB_GETCOUNT, [IntPtr]::Zero, [IntPtr]::Zero)
+  $names = @()
+  for ($i = 0; $i -lt $count; $i++) {
+    $buffer = New-Object System.Text.StringBuilder 256
+    [Native]::SendMessageText($list, $LB_GETTEXT, [IntPtr]$i, $buffer) | Out-Null
+    $names += $buffer.ToString()
+  }
+  Write-Host ('the question offers ' + $count + ' languages: ' + ($names -join ', '))
+  if ($count -ne 2) { throw ('the language dialog offers ' + $count + ' languages, and this build carries two') }
+  # Selected by position, not by name: the names are the language files' own, and the order is the order `MUI_LANGUAGE` loads them in -
+  # English first, Arabic second, the same order as `installerLanguages` in `desktop/package.json`.
+  $index = if ($Language -eq 'arabic') { 1 } else { 0 }
+  [Native]::SendMessage($list, $LB_SETCURSEL, [IntPtr]$index, [IntPtr]::Zero) | Out-Null
+  Start-Sleep -Milliseconds 250
+  [Native]::PostMessage($dialog, $WM_COMMAND, $IDOK, [IntPtr]::Zero) | Out-Null
+  $gone = (Get-Date).AddSeconds(30)
+  while (((Get-Date) -lt $gone) -and ([Native]::IsWindowVisible($dialog))) { Start-Sleep -Milliseconds 250 }
+  if ([Native]::IsWindowVisible($dialog)) { throw 'the language dialog stayed up after the answer was given' }
+  Write-Host ("the language question was answered: $Language")
 }
 
 function Save-Shot {
@@ -306,6 +371,7 @@ function Test-DeleteWordBox {
 
 $process = Start-Process -FilePath $Exe -PassThru
 try {
+  Assert-LanguageDialog -Process $process -Out $Out -Prefix $Prefix -Language $Language
   $deadline = (Get-Date).AddSeconds(60)
   $wizard = [IntPtr]::Zero
   while ((Get-Date) -lt $deadline) {
