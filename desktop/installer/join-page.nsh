@@ -10,6 +10,11 @@
 !include "nsDialogs.nsh"
 !include "LogicLib.nsh"
 
+; Everything below belongs to the pass that installs: electron-builder compiles this script twice, and the uninstaller's pass has neither MUI2 nor
+; the pages - nor `$ClinicInstalled`, which is declared inside the same guard in `installer.nsh`. A page compiled into that pass reads a variable
+; that pass does not declare, and the compile treats that warning as an error. The two neighbour page files are wrapped the same way.
+!ifndef BUILD_UNINSTALLER
+
 Var JoinPageDialog
 Var JoinHostRadio
 Var JoinWorkstationRadio
@@ -81,3 +86,5 @@ Function JoinPageLeave
     StrCpy $ClinicIsWorkstation ""
   ${EndIf}
 FunctionEnd
+
+!endif

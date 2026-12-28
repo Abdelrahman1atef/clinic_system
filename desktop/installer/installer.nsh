@@ -122,8 +122,10 @@ Var UninstallResultOpen
 !ifndef BUILD_UNINSTALLER
   !define MUI_LANGDLL_ALWAYSSHOW
 !endif
-!include "${__FILEDIR__}\join-page.nsh"
 !include "${__FILEDIR__}\clinic-page.nsh"
+; T029 (079 WP-06): after `clinic-page.nsh`, because that file carries the `LANG_ARABIC` guard this page needs and the guard is
+; compiled where it is written - a page included before it reaches the constant first and the compiler refuses the constant, not the page.
+!include "${__FILEDIR__}\join-page.nsh"
 !include "${__FILEDIR__}\backup-page.nsh"
 !include "${__FILEDIR__}\setup-messages.nsh"
 
@@ -1522,9 +1524,9 @@ FunctionEnd
   ; T029 (079 WP-06): a workstation's record of which clinic it joined, if this machine has one. Removed before the certificate, because the record
   ; is what points the shell at an address and the certificate is what makes that address trustworthy: a machine that no longer has the product
   ; must not keep either. A host has no such file, so a host's uninstall reads this line and does nothing.
-  ${If} ${FileExists} "$COMMONAPPDATA\Kelancare\clinic-address.json"
+  ${If} ${FileExists} "C:\ProgramData\KelanCare\clinic-address.json"
     DetailPrint "Removing the record of the clinic this computer joined..."
-    Delete "$COMMONAPPDATA\Kelancare\clinic-address.json"
+    Delete "C:\ProgramData\KelanCare\clinic-address.json"
     FileWrite $9 "join record: removed$\r$\n"
     FileSeek $9 0 END
   ${Else}
