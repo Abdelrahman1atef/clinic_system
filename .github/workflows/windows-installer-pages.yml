@@ -157,12 +157,20 @@ jobs:
           # pathspec list when one entry is unknown - run 52294015620 printed "pathspec ... did not match any file(s)" and then compiled this branch's
           # page, so the arm that was supposed to fail passed and the case failed instead. The file under test is `installer.nsh`, and the checkout is
           # checked before the build rather than assumed.
-          git checkout e382ee1a^ -- desktop/installer/installer.nsh
-          if ($LASTEXITCODE -ne 0) { throw 'the pre-#591 installer.nsh could not be checked out' }
-          $before = Get-Content desktop/installer/installer.nsh -Raw
-          if ($before -notmatch 'EnableWindow \$DataDeleteWordField 0') { throw 'the checked-out installer.nsh is not the pre-#591 one: it does not disable the word field' }
-          try { Build-And-Capture -label 'before-591' -define '-DARABIC_CAPTURE' -ExpectDisabledBox } catch { $failures += "before-591: $_" }
-          finally { git checkout HEAD -- desktop/installer/installer.nsh }
+          # The commit before `e382ee1a` cannot be compiled against today's other page files - run 52295401560 died on `unknown variable/constant
+          # "ClinicInstalled"` at `clinic-page.nsh:330`, because the old `installer.nsh` does not declare a variable the current page uses. So the arm
+          # mutates this branch's page instead, with the one line the old one had: `EnableWindow $DataDeleteWordField 0` right after the field is
+          # created. Same page, same harness, same compiler, one line older - which is what the probe has to catch.
+          $pagePath = 'desktop/installer/installer.nsh'
+          $original = Get-Content $pagePath -Raw
+          $mutated = $original.Replace('  Pop $DataDeleteWordField', '  Pop $DataDeleteWordField' + [Environment]::NewLine + '  EnableWindow $DataDeleteWordField 0')
+          if ($mutated -eq $original) { throw 'the mutation did not apply: no Pop $DataDeleteWordField to put the disabling line after' }
+          Set-Content -Path $pagePath -Value $mutated -NoNewline
+          try {
+            if (-not (Select-String -Path $pagePath -Pattern 'EnableWindow \$DataDeleteWordField 0' -Quiet)) { throw 'the mutated page does not carry the disabling line' }
+            Build-And-Capture -label 'before-591' -define '-DARABIC_CAPTURE' -ExpectDisabledBox
+          } catch { $failures += "before-591: $_" }
+          finally { git checkout HEAD -- $pagePath }
           git status --short
           if ($failures.Count -gt 0) { throw ($failures -join "`n") }
 
