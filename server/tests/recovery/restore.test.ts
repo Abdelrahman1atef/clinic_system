@@ -911,25 +911,31 @@ describe('a crash between a statement and the line that records it', () => {
  * has to cover the checkpoint too, because a checkpoint taken from a database that is being written to is not a checkpoint.
  */
 describe('the clinic\'s processes are stopped for the length of the restore', () => {
-  it('stops them before the first statement that reads the database, and starts them after the restore is done', async () => {
+  it('stops them for the swap and not for the restore, and starts them when it is done', async () => {
     fs.mkdirSync(path.join(dataRoot, 'Uploads'), { recursive: true });
     const run = harness();
     const { record } = await runRestore(run.deps, input);
 
     expect(record.outcome).toBe('completed');
-    // The order is the property: a stop that happened after the first statement would be a stop after the checkpoint was already taken.
     expect(run.writerCalls).toEqual(['stop', 'start']);
+    // The restore contract keeps the clinic working while the archive is staged, verified and backed up - and a `pg_dump` is a consistent snapshot on
+    // its own. So the first statement of the restore is issued with the clinic up: no `writers-stopped` step exists yet when it runs.
     expect(run.sql.length).toBeGreaterThan(0);
-    const stoppedStep = record.steps.findIndex((entry) => entry.name === 'writers-stopped');
-    const startedStep = record.steps.findIndex((entry) => entry.name === 'writers-started');
-    expect(stoppedStep).toBeGreaterThanOrEqual(0);
-    expect(startedStep).toBeGreaterThan(stoppedStep);
-    // And it is recorded before the freeze, not after the rename.
-    const frozen = record.steps.findIndex((entry) => entry.name === 'live-connections-closed');
-    expect(stoppedStep).toBeLessThan(frozen);
+    const stepsAtFirstStatement = run.sql[0].journalAtCall?.steps.map((entry) => entry.name) ?? [];
+    expect(stepsAtFirstStatement).not.toContain('writers-stopped');
+    // The fence is recorded before the first rename, which is the only reason it exists: the pool the API holds across it.
+    const rename = run.sql.findIndex((entry) => /RENAME TO "clinic_system"/.test(entry.statement));
+    expect(rename).toBeGreaterThan(0);
+    const stepsAtRename = run.sql[rename].journalAtCall?.steps.map((entry) => entry.name) ?? [];
+    expect(stepsAtRename).toContain('writers-stopped');
+    // And the checkpoint is taken before the fence, not under it.
+    const steps = record.steps.map((entry) => entry.name);
+    expect(steps.indexOf('pre-restore-backup')).toBeLessThan(steps.indexOf('writers-stopped'));
+    expect(steps.indexOf('writers-stopped')).toBeLessThan(steps.indexOf('live-connections-closed'));
+    expect(steps.indexOf('writers-started')).toBeGreaterThan(steps.indexOf('writers-stopped'));
   });
 
-  it('refuses while the clinic is still whole when a writer will not stop, and starts back what the stop took down', async () => {
+  it('refuses before anything is replaced when a writer will not stop, and leaves the clinic as it found it', async () => {
     fs.mkdirSync(path.join(dataRoot, 'Uploads'), { recursive: true });
     const run = harness({ stopWriters: { ok: false, detail: 'clinic-api did not reach STOPPED within 60s (it is STOP_PENDING)' } });
     const { record } = await runRestore(run.deps, input);
@@ -937,8 +943,9 @@ describe('the clinic\'s processes are stopped for the length of the restore', ()
     expect(record.outcome).toBe('failed');
     expect(record.reason_code).toBe('writers-running');
     expect(record.detail).toContain('clinic-api did not reach STOPPED');
-    // Nothing was touched: no statement was issued at all.
-    expect(run.sql).toEqual([]);
+    // The staging work ran with the clinic up, and none of it is left behind: no rename, and the scratch database this restore made is dropped.
+    expect(run.sql.some((entry) => /RENAME TO/.test(entry.statement))).toBe(false);
+    expect(run.sql.some((entry) => /DROP DATABASE/.test(entry.statement))).toBe(true);
     // The refusal is about the restore, not about the clinic: the gateway was already down when the API would not stop, so the clinic is put
     // back up rather than left half closed.
     expect(run.writerCalls).toEqual(['stop', 'start']);
@@ -955,7 +962,7 @@ describe('the clinic\'s processes are stopped for the length of the restore', ()
     expect(record.outcome).toBe('failed');
     expect(record.reason_code).toBe('writers-running');
     expect(record.detail).toContain('spawn sc.exe ENOENT');
-    expect(run.sql).toEqual([]);
+    expect(run.sql.some((entry) => /RENAME TO/.test(entry.statement))).toBe(false);
     expect(run.writerCalls).toEqual(['stop', 'start']);
     expect(record.next_step).toContain('running again');
     // And the refusal is filed: the archive exists, and the working journal is gone rather than left for the next process to resolve.

@@ -1219,24 +1219,8 @@ export const runRestore = async (deps: RestoreDeps, input: RestoreInput): Promis
   }
   state.record.names = ready.names;
 
-  // #1034: every writer is stopped before the checkpoint is taken, not before the rename. A checkpoint taken from a database that is being
-  // written to is not a checkpoint, and the pool that survives the rename is the same pool that would have been writing to it.
-  const writers = await stopWriters(deps, state);
-  if (!writers.ok) {
-    writeJournal(deps.config, state.record);
-    // Nothing has been replaced and no statement has been issued, so the clinic is whole - but the stop may have got partway through, and the
-    // refusal is about the restore rather than about the clinic. What the stop took down is brought back up here, and the record says whether
-    // that worked instead of assuming it.
-    const back = await restartWriters(deps);
-    const record = finish(deps, state, 'failed', 'failed', {
-      reason_code: 'writers-running',
-      detail: writers.detail,
-      next_step: back.ok
-        ? 'The clinic was not changed and is running again. Stop the service that would not stop, then run the restore again.'
-        : `The clinic was not changed, but its services are not all running: ${back.detail}. Start them by hand (docs/operations/clinic-recovery.md) before staff use the clinic.`,
-    });
-    return { record, recordPath: archiveJournal(deps.config, record) };
-  }
+  // #1034: the fence is the swap's, not the restore's, so this is assigned inside the `try` where the swap begins.
+  let writers: { ok: true; stopped: boolean } | { ok: false; detail: string } = { ok: true, stopped: false };
   try {
 
   // The disk is asked before the person is asked to wait: a copy that cannot fit is refused here, while the clinic is still whole.
@@ -1260,6 +1244,29 @@ export const runRestore = async (deps: RestoreDeps, input: RestoreInput): Promis
   state.record.documents_since_backup = countDocumentsSince(ready.names.uploads_dir, pointInTime);
   writeJournal(deps.config, state.record);
 
+  // #1034: **the fence covers the swap, and nothing before it.** The restore contract (`docs/operations/clinic-recovery.md`) has the clinic working
+  // while the archive is staged, verified and backed up - and `pg_dump` is a consistent snapshot on its own, so consistency is not what this is for.
+  // It is for the pool the API holds across the rename: after the live database is renamed away, every connection in that pool answers "does not
+  // exist". Stopping the writers is the only way to remove that window today, and it is deliberately narrow: the clinic is down for the swap, not for
+  // the restore.
+  writers = await stopWriters(deps, state);
+  if (!writers.ok) {
+    writeJournal(deps.config, state.record);
+    // Nothing has been replaced: the scratch database and the staged documents are this restore's own work and are removed, so the clinic is left
+    // exactly as it was found. The stop may have got partway through, so what it took down is brought back up and the record says whether that worked.
+    await dropScratch(deps, ready.names).catch(() => undefined);
+    try { fs.rmSync(ready.names.staging_dir, { recursive: true, force: true }); } catch { /* already gone */ }
+    const back = await restartWriters(deps);
+    const record = finish(deps, state, 'failed', 'failed', {
+      reason_code: 'writers-running',
+      detail: writers.detail,
+      next_step: back.ok
+        ? 'The clinic was not changed and is running again. Stop the service that would not stop, then run the restore again.'
+        : `The clinic was not changed, but its services are not all running: ${back.detail}. Start them by hand (docs/operations/clinic-recovery.md) before staff use the clinic.`,
+    });
+    return { record, recordPath: archiveJournal(deps.config, record) };
+  }
+
   const swapped = await swapDatabase(deps, state);
   if (!swapped.ok) return await failedAfter(deps, state, swapped);
 
@@ -1280,7 +1287,7 @@ export const runRestore = async (deps: RestoreDeps, input: RestoreInput): Promis
   const record = finish(deps, state, 'completed', 'completed', {});
   return { record, recordPath: archiveJournal(deps.config, record) };
   } finally {
-    if (writers.stopped) {
+    if (writers.ok && writers.stopped) {
       await startWriters(deps, state);
       // What the finally records happens after the record was archived, and `step()` writes the working journal to do it - so a restore that
       // is over would leave a journal behind for the next process to resolve. The archive is written again here (the same file for the same
