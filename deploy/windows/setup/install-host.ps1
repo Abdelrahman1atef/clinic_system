@@ -129,7 +129,10 @@ Say ('the clinic, from the payload in ' + $PayloadRoot)
 # One definition, shared with `native-stack.ps1`, and the call sits above every write in both: a refusal that left a tree behind would be the
 # half-applied state wearing a different hat. Exit 14, because 1-9 are the steps, 10 is a payload fault, 11 and 12 are the backup answers, and 3 is
 # already "the answers file is missing" three lines above.
-. (Join-Path $PSScriptRoot '..\native\assert-install-elevation.ps1')
+# The elevation check is reached through the payload root, not beside this file: `build-payload.ps1` copies `install-host.ps1` to the payload's
+# root, so `$PSScriptRoot` there is that root and `..\native\` points above it, at nothing. Every other file this script reaches for is named
+# under `$PayloadRoot` for the same reason.
+. (Join-Path $PayloadRoot 'deploy\windows\native\assert-install-elevation.ps1')
 Assert-InstallElevation -EntryPoint 'install-host.ps1'
 
 # Every piece is named before anything runs, because the alternative is a step that fails half way through with a message about a file nobody can
