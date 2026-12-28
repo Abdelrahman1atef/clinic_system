@@ -958,7 +958,11 @@ if ($stoppedStep.Count -eq 0 -or $startedStep.Count -eq 0) {
 }
 $fenceSeconds = ([datetime]$startedStep.at - [datetime]$stoppedStep.at).TotalSeconds
 $outageSeconds = ($readyAt - [datetime]$stoppedStep.at).TotalSeconds
-Say ('  measured the clinic was not serving for ' + [math]::Round($outageSeconds, 1) + 's from the stop, of which ' + [math]::Round($fenceSeconds, 1) + 's was the fence itself (writers-stopped to writers-started); the health answer above lands within one poll interval of it')
+# What is measured, and what is not, said in the line itself: the fence's own length is `writers-stopped` to `writers-started`, and the start verifies
+# every service RUNNING before it records that step - so all three services are up at the fence number. The API's own health answer is the second
+# number. The gateway's HTTP answer after activation is **not** measured here; nothing in this proof requests `https://clinic.local` after the restore,
+# and claiming otherwise would be the kind of line this file exists to avoid.
+Say ('  measured: the fence itself was ' + [math]::Round($fenceSeconds, 1) + 's (writers-stopped to writers-started, and the start verifies all three services RUNNING), and the API answered health again ' + [math]::Round($outageSeconds, 1) + 's after the stop; the gateway''s own HTTP answer after activation is not measured here')
 
 # And the app can use the folder it was given. The deciding row is the readiness answer itself: its storage condition is `LocalFileStorage.ready()`, the
 # API's own create-and-check against `UPLOAD_DIR` running as the API - which is why it went red this morning with `failing:["storage"]` and a green here is

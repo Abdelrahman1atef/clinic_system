@@ -1254,8 +1254,17 @@ export const runRestore = async (deps: RestoreDeps, input: RestoreInput): Promis
     writeJournal(deps.config, state.record);
     // Nothing has been replaced: the scratch database and the staged documents are this restore's own work and are removed, so the clinic is left
     // exactly as it was found. The stop may have got partway through, so what it took down is brought back up and the record says whether that worked.
-    await dropScratch(deps, ready.names).catch(() => undefined);
-    try { fs.rmSync(ready.names.staging_dir, { recursive: true, force: true }); } catch { /* already gone */ }
+    try {
+      await dropScratch(deps, ready.names);
+    } catch (error) {
+      // Not swallowed: a scratch database left behind is disk the clinic needs, and the record is where the next person looks for it.
+      deps.log('restore_scratch_not_dropped', { restore_id: state.record.restore_id, detail: error instanceof Error ? error.message : String(error) });
+    }
+    try {
+      fs.rmSync(ready.names.staging_dir, { recursive: true, force: true });
+    } catch (error) {
+      deps.log('restore_staging_not_removed', { restore_id: state.record.restore_id, detail: error instanceof Error ? error.message : String(error) });
+    }
     const back = await restartWriters(deps);
     const record = finish(deps, state, 'failed', 'failed', {
       reason_code: 'writers-running',
