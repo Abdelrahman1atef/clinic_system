@@ -1013,6 +1013,20 @@ function Get-DenyEntriesFor {
   return $found
 }
 
+# The entries a directory carries for one account that are its own rather than inherited. The negative row below writes a deny on a directory and
+# gives the write back by removing it, and that only works where the account has nothing of its own to lose - see the comment on the deny for the
+# run that measured what happens otherwise. This is the pre-condition, asked before anything is written.
+function Get-ExplicitEntriesFor {
+  param([string]$Path, [string]$Account, [int]$Step)
+  $sid = ''
+  try { $sid = (New-Object System.Security.Principal.NTAccount($Account)).Translate([System.Security.Principal.SecurityIdentifier]).Value }
+  catch { Fail $Step ($Account + ' to be an account this machine can resolve') $_.Exception.Message 'The deny this stage writes names that account, so the check on where it is safe to write it cannot be asked without resolving it.' }
+  return @((Get-Acl -LiteralPath $Path).Access | Where-Object {
+    if ($_.IsInherited) { return $false }
+    ($_.IdentityReference.Value -eq $Account) -or ($_.IdentityReference.Value -eq $sid)
+  })
+}
+
 $signIn = Invoke-ApiJson -Client $apiClient -Method 'POST' -Path 'auth/login' -Body @{ email = $ownerEmail; password = $ownerPassword }
 Say ('    the clinic answered the sign-in with ' + $signIn.Status + ': ' + $signIn.Body)
 if ($signIn.Status -ne 200) {
@@ -1138,12 +1152,24 @@ Say '    the clinic serves the same bytes back through its own API'
 #
 # It sits last in the stage on purpose. A deny that is still there when a later assertion runs must not be able to turn a row that would have passed
 # into a failure about something else, and the clean-up fails loudly if it finds the deny rather than removing it quietly.
-$denyGrant = $apiAccount + ':(OI)(CI)(W)'
-$deny = Invoke-Native -Exe 'icacls.exe' -ArgList @($uploadsRoot, '/deny', $denyGrant)
-if ($deny.Code -ne 0) {
-  Fail 7 ('the folder to be able to refuse ' + $apiAccount) ('icacls exit ' + $deny.Code + ': ' + $deny.Output) ('Without the deny there is no negative row, and a row that cannot fail is the row this one replaces. The directory is ' + $uploadsRoot + '.' + (Get-UploadEvidence -Path $uploadsRoot))
+#
+# The deny goes on the organisation's own directory under `Uploads`, not on `Uploads` itself, and that is the whole difference between a row that
+# gives the write back and one that does not. `icacls /deny` does not only add a deny entry: where the account already has an explicit grant, the
+# grant comes back reduced by the denied rights. Run 52239557929 is that, measured - `Uploads` carried `clinic-api:(OI)(CI)(M)` before the deny, the
+# upload wrote, and after the deny and its removal the same folder carried `clinic-api:(OI)(CI)(RX,D)` and the next upload answered EPERM. A
+# directory whose grant is *inherited* has nothing of the account's own to rewrite: the deny is an explicit entry beside inherited allows, removing
+# it returns the directory to pure inheritance, and the write comes back because the parent still grants it.
+$orgDir = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $storedFile))
+$orgOwn = @(Get-ExplicitEntriesFor -Path $orgDir -Account $apiAccount -Step 7)
+if ($orgOwn.Count -ne 0) {
+  Fail 7 'the directory the upload writes into to hold its grant by inheritance' ($orgDir + ' carries ' + $orgOwn.Count + ' entr(y/ies) of its own for ' + $apiAccount) ('The negative row takes the write away with a deny here and gives it back by removing that deny, which only restores the account if this directory owns no entry of its own - see the comment above for what that cost in run 52239557929. Move the deny to a directory that inherits.')
 }
-Say ('    the write is denied to ' + $apiAccount + ' on ' + $uploadsRoot + ', so the same upload has to be refused')
+$denyGrant = $apiAccount + ':(OI)(CI)(W)'
+$deny = Invoke-Native -Exe 'icacls.exe' -ArgList @($orgDir, '/deny', $denyGrant)
+if ($deny.Code -ne 0) {
+  Fail 7 ('the directory to be able to refuse ' + $apiAccount) ('icacls exit ' + $deny.Code + ': ' + $deny.Output) ('Without the deny there is no negative row, and a row that cannot fail is the row this one replaces. The directory is ' + $orgDir + '.' + (Get-UploadEvidence -Path $uploadsRoot))
+}
+Say ('    the write is denied to ' + $apiAccount + ' on ' + $orgDir + ', so the same upload has to be refused')
 $refused = $null
 try {
   $refused = Invoke-ApiUpload -Client $apiClient -Path 'documents/upload' -Token $apiToken -Fields @{ patient_id = $uploadPatientId; category = 'other'; title = 'prove-recovery refused round trip' } -FileName ('proof-upload-refused-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.jpg') -Bytes $uploadBytes -MimeType 'image/jpeg'
@@ -1153,19 +1179,18 @@ catch {
 }
 Say ('    with the write denied the clinic answered ' + $refused.Status + ': ' + $refused.Body)
 if ($refused.Status -eq 201) {
-  Fail 7 ('the upload to be refused while ' + $apiAccount + ' cannot write the folder') ('201 Created: ' + $refused.Body) ('The deny is on ' + $uploadsRoot + ' and the clinic saved a document anyway, which means it is not writing where this row looks - the defect in its other form: a document stored somewhere no backup takes.' + (Get-UploadEvidence -Path $uploadsRoot))
+  Fail 7 ('the upload to be refused while ' + $apiAccount + ' cannot write the folder') ('201 Created: ' + $refused.Body) ('The deny is on ' + $orgDir + ' and the clinic saved a document anyway, which means it is not writing where this row looks - the defect in its other form: a document stored somewhere no backup takes.' + (Get-UploadEvidence -Path $uploadsRoot))
 }
-$givenBack = Invoke-Native -Exe 'icacls.exe' -ArgList @($uploadsRoot, '/remove:d', $apiAccount, '/T', '/C')
+$givenBack = Invoke-Native -Exe 'icacls.exe' -ArgList @($orgDir, '/remove:d', $apiAccount, '/T', '/C')
 if ($givenBack.Code -ne 0) {
-  Fail 7 ('the deny to be removed from ' + $uploadsRoot) ('icacls exit ' + $givenBack.Code + ': ' + $givenBack.Output) ('Every later run of this proof writes there as the clinic. Remove it by hand: icacls "' + $uploadsRoot + '" /remove:d "' + $apiAccount + '" /T /C.' + (Get-UploadEvidence -Path $uploadsRoot))
+  Fail 7 ('the deny to be removed from ' + $orgDir) ('icacls exit ' + $givenBack.Code + ': ' + $givenBack.Output) ('Every later run of this proof writes there as the clinic. Remove it by hand: icacls "' + $orgDir + '" /remove:d "' + $apiAccount + '" /T /C.' + (Get-UploadEvidence -Path $uploadsRoot))
 }
-# `/T` because a deny written with `(OI)(CI)` lands on the children that already existed too. Run 52237407947 is why: the parent read clean and the
-# next upload still answered 500, because `Uploads\<organisation>\<patient>\<year>` was still refusing the account.
+# `/T` because a deny written with `(OI)(CI)` lands on the children that already exist as well, and those children are where the upload writes.
 $leftBehind = @(Get-DenyEntriesFor -Path $uploadsRoot -Account $apiAccount -Step 7)
 if ($leftBehind.Count -ne 0) {
-  Fail 7 ('no deny to be left anywhere under ' + $uploadsRoot) ([string]$leftBehind.Count + ' director(ies) still deny ' + $apiAccount + ': ' + ($leftBehind -join ', ')) ('The removal above said nothing went wrong and a deny is still there. Remove it by hand: icacls "' + $uploadsRoot + '" /remove:d "' + $apiAccount + '" /T /C.' + (Get-UploadEvidence -Path $uploadsRoot))
+  Fail 7 ('no deny to be left anywhere under ' + $uploadsRoot) ([string]$leftBehind.Count + ' director(ies) still deny ' + $apiAccount + ': ' + ($leftBehind -join ', ')) ('The removal above said nothing went wrong and a deny is still there. Remove it by hand: icacls "' + $orgDir + '" /remove:d "' + $apiAccount + '" /T /C.' + (Get-UploadEvidence -Path $uploadsRoot))
 }
-Say ('    the deny is gone, from ' + $uploadsRoot + ' and every directory under it: no deny names ' + $apiAccount)
+Say ('    the deny is gone, from ' + $orgDir + ' and every directory under it: no deny names ' + $apiAccount)
 $again = $null
 try {
   $again = Invoke-ApiUpload -Client $apiClient -Path 'documents/upload' -Token $apiToken -Fields @{ patient_id = $uploadPatientId; category = 'other'; title = 'prove-recovery round trip, after the write was given back' } -FileName ('proof-upload-again-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.jpg') -Bytes $uploadBytes -MimeType 'image/jpeg'
