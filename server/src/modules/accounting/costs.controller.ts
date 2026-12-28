@@ -163,13 +163,17 @@ export async function listAccountingStockHolds(req: AuthRequest, res: Response) 
   rejectSupport(req);
   const { organization_id: organizationId } = currentUser(req);
   const query = stockHoldQuery(req);
-  const holds = await withRequestOrganization(organizationId, (tx) => listOpenHolds(tx, { organizationId, branchId: query.branch_id }));
+  // The caller's branch access, the same way the balance, movement and reconciliation reads take it: a member restricted to one branch does not read
+  // another branch's holds by leaving the filter off, and naming a branch outside their access is refused rather than answered with nothing.
+  const holds = await withRequestOrganization(organizationId, (tx) => listOpenHolds(tx, { organizationId, branchIds: allowedBranchIds(),
+    branchId: query.branch_id, skip: Number(query.skip ?? 0), take: Number(query.take ?? 50) }));
   return successResponse(res, { holds: holds.map((hold) => ({ ...hold, quantity_milli: hold.quantity_milli.toString() })) });
 }
 
 export async function releaseAccountingStockHold(req: AuthRequest, res: Response) {
   rejectSupport(req);
   const { id: actorId, organization_id: organizationId } = currentUser(req);
-  const released = await withRequestOrganization(organizationId, (tx) => releaseHold(tx, { organizationId, actorId, holdId: req.params.id }));
+  const released = await withRequestOrganization(organizationId, (tx) => releaseHold(tx, { organizationId, actorId,
+    holdId: req.params.id, branchIds: allowedBranchIds() }));
   return successResponse(res, { ...released, quantity_milli: released.quantity_milli.toString() });
 }

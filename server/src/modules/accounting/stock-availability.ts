@@ -72,19 +72,36 @@ export const placeHold = async (tx: Prisma.TransactionClient, key: StockKey & { 
  * Release one hold: the stock does not move, it stops being held. Releasing a hold that is already released answers with the row it found, so a retry
  * after a lost response is not an error - the second call cannot make more stock available, because the first one already did.
  */
-export const releaseHold = async (tx: Prisma.TransactionClient, input: { organizationId: string; holdId: string; actorId: string }) => {
-  const hold = await tx.accountingStockHold.findFirst({ where: { id: input.holdId, organization_id: input.organizationId } });
+export const releaseHold = async (tx: Prisma.TransactionClient, input: {
+  organizationId: string; holdId: string; actorId: string; branchIds?: readonly string[];
+}) => {
+  // Scoped to the caller's branches as well as the clinic: a hold of a branch this member cannot see is not one they may release.
+  const scope = { id: input.holdId, organization_id: input.organizationId,
+    ...(input.branchIds ? { branch_id: { in: [...input.branchIds] } } : {}) };
+  // One statement, so two releases racing cannot both read the row open and the second cannot overwrite who released it. `count === 0` then means the
+  // row was already released, not that it was missing - the read below is what tells those apart.
+  const updated = await tx.accountingStockHold.updateMany({ where: { ...scope, released_at: null },
+    data: { released_at: new Date(), released_by: input.actorId } });
+  const hold = await tx.accountingStockHold.findFirst({ where: scope });
   if (!hold) throw notFound();
-  if (hold.released_at) return { ...hold, replayed: true };
-  const released = await tx.accountingStockHold.update({ where: { id: hold.id }, data: { released_at: new Date(), released_by: input.actorId } });
-  return { ...released, replayed: false };
+  return { ...hold, replayed: updated.count === 0 };
 };
 
-/** Every open hold of one branch, newest first: what a screen has to show before anyone can decide to release it. */
-export const listOpenHolds = async (tx: Prisma.TransactionClient, input: { organizationId: string; branchId?: string }) =>
-  tx.accountingStockHold.findMany({
-    where: { organization_id: input.organizationId, released_at: null, ...(input.branchId ? { branch_id: input.branchId } : {}) },
-    orderBy: [{ placed_at: 'desc' }],
+/**
+ * Every open hold the caller may see, newest first: what a screen has to show before anyone can decide to release it.
+ *
+ * `branchIds` is the caller's branch access, not a filter - the same shape the balance and movement reads take - and a requested `branchId` outside it is
+ * refused rather than quietly answered with nothing. A member restricted to one branch must not be able to read another's holds by leaving the filter off.
+ */
+export const listOpenHolds = async (tx: Prisma.TransactionClient, input: {
+  organizationId: string; branchIds?: readonly string[]; branchId?: string; skip?: number; take?: number;
+}) => {
+  if (input.branchId && input.branchIds && !input.branchIds.includes(input.branchId)) throw notFound('errors.branch_not_found');
+  return tx.accountingStockHold.findMany({
+    where: { organization_id: input.organizationId, released_at: null,
+      ...(input.branchId ? { branch_id: input.branchId } : input.branchIds ? { branch_id: { in: [...input.branchIds] } } : {}) },
+    orderBy: [{ placed_at: 'desc' }], skip: input.skip ?? 0, take: input.take ?? 50,
     select: { id: true, item_id: true, branch_id: true, storage_location_id: true, reason_code: true, quantity_milli: true,
       receipt_line_id: true, note: true, placed_by: true, placed_at: true },
   });
+};

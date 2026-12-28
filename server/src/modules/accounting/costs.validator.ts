@@ -131,5 +131,10 @@ export const reversalBody = (req: Request) => matchedData<{ reason: string }>(re
 
 /** 079 T102-01: releasing a hold names the hold and nothing else. The stock does not move, so there is no quantity and no shelf to send. */
 export const validateStockHoldRelease = [uuidParam('id')];
-export const validateStockHoldQuery = [query('branch_id').optional().isUUID().withMessage(msg('validation.invalid_value', 'branch_id'))];
-export const stockHoldQuery = (req: Request) => matchedData<{ branch_id?: string }>(req, { locations: ['query'] });
+export const validateStockHoldQuery = [
+  query('branch_id').optional().isUUID().withMessage(msg('validation.invalid_value', 'branch_id')),
+  // Every other list in this module pages; a year of open holds is a real answer, and returning all of it is not.
+  query('skip').optional().isInt({ min: 0 }).toInt().withMessage(msg('validation.invalid_value', 'skip')),
+  query('take').optional().isInt({ min: 1, max: 200 }).toInt().withMessage(msg('validation.invalid_value', 'take')),
+];
+export const stockHoldQuery = (req: Request) => matchedData<{ branch_id?: string; skip?: number; take?: number }>(req, { locations: ['query'] });

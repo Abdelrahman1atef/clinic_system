@@ -1,7 +1,8 @@
 import request from 'supertest';
 import { randomUUID } from 'node:crypto';
 import app from '../../src/app';
-import { bearer } from '../setup/auth';
+import bcrypt from 'bcryptjs';
+import { ADMIN_PASSWORD, bearer, loginAs } from '../setup/auth';
 import { disconnectDb, prisma, resetDb } from '../setup/db';
 import { seedCycleContext, type CycleContext } from '../cycle/fixtures';
 import { bust } from '../../src/modules/entitlement/entitlement.service';
@@ -80,6 +81,41 @@ describe('079 T102-01 stock held for inspection', () => {
     await post(receiptBody(itemId, '3000')).expect(200);
     expect(await availability(itemId)).toEqual({ balance_milli: 3_000n, held_milli: 0n, available_milli: 3_000n });
     expect(await prisma.accountingStockHold.count({ where: { organization_id: ctx.organizationId, item_id: itemId } })).toBe(0);
+  });
+
+  it('a member restricted to one branch does not read another branch holds, and cannot release one', async () => {
+    // A hold that belongs to a branch this member is not assigned to. It is a real row with its own balance and shelf, not a filter on an empty table.
+    const itemId = await newItem('HOLD-5');
+    const otherBranch = await prisma.branch.create({ data: { organization_id: ctx.organizationId, name: 'Second', code: 'SECOND' } });
+    const warehouse = await prisma.warehouse.create({ data: { organization_id: ctx.organizationId, branch_id: otherBranch.id, code: 'WH-2', name: 'Store 2' } });
+    const location = await prisma.storageLocation.create({ data: { organization_id: ctx.organizationId, warehouse_id: warehouse.id, code: 'SHELF-2', name: 'Shelf 2' } });
+    await prisma.accountingStockBalance.create({ data: { organization_id: ctx.organizationId, book_id: bookId, item_id: itemId,
+      branch_id: otherBranch.id, quantity_milli: 1_000n, value_minor: 0n } });
+    const otherHold = await prisma.accountingStockHold.create({ data: { organization_id: ctx.organizationId, book_id: bookId, item_id: itemId,
+      branch_id: otherBranch.id, storage_location_id: location.id, reason_code: 'inspection', quantity_milli: 1_000n, placed_by: ctx.userId } });
+
+    // A role that may read stock and not every branch: the two grants the route asks for are inventory read and prepare, and `branches:access_all` is
+    // deliberately not one of them, so this member's access is the one branch they are assigned to.
+    const read = await prisma.permission.findFirstOrThrow({ where: { resource: 'inventory', action: 'read' } });
+    const prepare = await prisma.permission.findFirstOrThrow({ where: { resource: 'inventory', action: 'prepare' } });
+    const role = await prisma.role.create({ data: { organization_id: ctx.organizationId, name: 'Shelf reader', slug: 'shelf-reader',
+      role_permissions: { create: [{ permission_id: read.id }, { permission_id: prepare.id }] } } });
+    const email = `shelf-reader-${randomUUID().slice(0, 8)}@test.clinic`;
+    await prisma.user.create({ data: { organization_id: ctx.organizationId, branch_id: ctx.branchId, email,
+      password_hash: await bcrypt.hash(ADMIN_PASSWORD, 4), first_name: 'Shelf', last_name: 'Reader', user_roles: { create: [{ role_id: role.id }] } } });
+    const token = await loginAs(app, email);
+
+    // Their own branch's holds are theirs to see; the other branch's are not there, and the row is the one that exists rather than an empty table.
+    await post(receiptBody(itemId, '7000', true)).expect(200);
+    const mine = await request(app).get('/api/v1/accounting/stock-holds').set(bearer(token)).expect(200);
+    const ids = (mine.body.data.holds as Array<{ id: string; branch_id: string }>).map((row) => row.id);
+    expect(ids).not.toContain(otherHold.id);
+    expect((mine.body.data.holds as Array<{ branch_id: string }>).every((row) => row.branch_id === ctx.branchId)).toBe(true);
+    // Naming a branch outside their access is refused, not answered with an empty list - the difference between "nothing is held there" and "you may not ask".
+    await request(app).get(`/api/v1/accounting/stock-holds?branch_id=${otherBranch.id}`).set(bearer(token)).expect(404);
+    await request(app).post(`/api/v1/accounting/stock-holds/${otherHold.id}/release`).set(bearer(token)).expect(404);
+    const untouched = await prisma.accountingStockHold.findFirstOrThrow({ where: { id: otherHold.id } });
+    expect(untouched.released_at).toBeNull();
   });
 
   it('a retry that changes the flag is a conflict, not the earlier receipt', async () => {
