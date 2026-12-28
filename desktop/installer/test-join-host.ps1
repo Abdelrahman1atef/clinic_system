@@ -58,7 +58,7 @@ try {
     $ours = Get-Fingerprint256 -Der $der
     $platform = ([System.Security.Cryptography.X509Certificates.X509Certificate2]::new($der)).GetCertHashString('SHA256')
     $platformColons = (($platform -split '(.{2})' | Where-Object { $_ -ne '' }) -join ':')
-    Check 'the fingerprint is the platform's own SHA-256, written with colons' ($ours -eq $platformColons) ('ours ' + $ours + ', the platform ' + $platformColons)
+    Check 'the fingerprint is the platform''s own SHA-256, written with colons' ($ours -eq $platformColons) ('ours ' + $ours + ', the platform ' + $platformColons)
     Check 'it is upper-case, colon-separated pairs' (($ours -match '^[0-9A-F]{2}(:[0-9A-F]{2}){31}$')) ('it is ' + $ours)
     Check 'the same value with the colons removed is the same value' (Test-FingerprintMatch -Served $ours -Expected ($ours -replace ':', '')) 'the comparison refuses a value it should accept'
     Check 'and the same value in lower case is the same value' (Test-FingerprintMatch -Served $ours.ToLowerInvariant() -Expected $ours) 'the comparison is case-sensitive'
