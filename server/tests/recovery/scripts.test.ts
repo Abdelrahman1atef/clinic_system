@@ -602,7 +602,7 @@ describe('the backup shell outside the image', () => {
     // removed, and the same upload has to succeed again. A row that has only ever seen a writable folder cannot tell the clinic's report (an ACL that
     // said yes, an application that said no) from a folder that works, and a row that proves it can fail without proving it can pass again leaves a
     // clinic unable to save a document.
-    for (const marker of ["'/deny'", "'/remove:d'", 'save a document again once the write is given back', 'no deny to be left on']) {
+    for (const marker of ["'/deny'", "'/remove:d'", 'save a document again once the write is given back', 'no deny to be left on', 'recovery_mode', 'still read-only in this process']) {
       expect({ marker, present: executed.includes(marker) }).toEqual({ marker, present: true });
     }
     // The deny is removed before the last upload, and the clean-up fails on one left behind rather than removing it quietly.
