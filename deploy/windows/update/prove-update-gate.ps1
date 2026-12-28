@@ -423,10 +423,14 @@ try {
   $a12Code = $LASTEXITCODE
   $a12Lines = @(@($a12) | ForEach-Object { [string]$_ } | Where-Object { $_.Trim() -ne '' })
   $a12Expected = 'REFUSED  the update gate could not finish checking this package:'
-  if ($a12Code -eq 4 -and $a12Lines.Count -eq 1 -and $a12Lines[0].StartsWith($a12Expected)) {
+  # The marker, not just the shape: a REFUSED line proves something escaped, and only this proves *which* statement did. `New-Item` names the
+  # path it could not create, so the drive the proof broke has to appear in the line - otherwise the row would pass on a fault from anywhere else
+  # in the gate and say nothing about the statement it exists for.
+  $a12Named = ($a12Lines.Count -eq 1 -and $a12Lines[0].Contains($noTemp))
+  if ($a12Code -eq 4 -and $a12Lines.Count -eq 1 -and $a12Lines[0].StartsWith($a12Expected) -and $a12Named) {
     Pass ('A12 an unexpected fault is a refusal, not a crash: exit ' + $a12Code + '  ' + $a12Lines[0])
   } else {
-    Fail ('A12 an unexpected fault: expected exit 4 and one line starting "' + $a12Expected + '"; got exit ' + $a12Code + ' and ' + $a12Lines.Count + ' line(s): ' + ($a12Lines -join ' | '))
+    Fail ('A12 an unexpected fault: expected exit 4 and one line starting "' + $a12Expected + '" naming ' + $noTemp + '; got exit ' + $a12Code + ' and ' + $a12Lines.Count + ' line(s): ' + ($a12Lines -join ' | '))
   }
 
   # A1: no trust file at all, which is the state of every clinic machine today.
