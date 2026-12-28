@@ -29,6 +29,7 @@ import { evaluateSignature, type SignatureState } from './signature';
 import { evaluateTrustEpoch, readTrust } from './trust';
 import { evaluateFreeSpace, evaluateSchema, evaluateVersion, PRODUCT_INSTALLED, readFreeBytes, readInstalledVersion } from './machine';
 import { applyPackage, JOURNAL_FILE, type ApplyPhase } from './apply';
+import { fenceClinic } from './fence';
 import { spawnSync } from 'child_process';
 
 export interface VerifyInputs {
@@ -104,7 +105,8 @@ export const verify = (inputs: VerifyInputs): Verdict => {
 
 const USAGE =
   'usage: kelancare-update verify --package <dir> [--installation <dir>] [--configuration <dir>] [--signature <file>] [--migrations <file>] [--free-bytes <n>]\n'
-  + '       kelancare-update apply  --package <dir> --driver <script> [--journal <file>] [the same verify flags]';
+  + '       kelancare-update apply  --package <dir> --driver <script> [--journal <file>] [the same verify flags]\n'
+  + '       kelancare-update fence  stop the clinic and verify every service answered STOPPED';
 
 interface Flags {
   packageDir?: string;
@@ -256,7 +258,13 @@ export const main = (argv: readonly string[]): number => {
 };
 
 if (require.main === module) {
-  try {
+  if (process.argv[2] === 'fence') {
+    // The fence is the restore's own (`recovery/writers.ts`), not a second implementation: one answer to "is this clinic stopped" on a machine.
+    void fenceClinic().then((outcome) => {
+      process.stdout.write(`${outcome.line}\n`);
+      process.exitCode = outcome.code;
+    });
+  } else try {
     process.exitCode = main(process.argv.slice(2));
   } catch (error) {
     // A stack trace is not a sentence (acceptance B3). An unexpected fault is refused, never accepted.
