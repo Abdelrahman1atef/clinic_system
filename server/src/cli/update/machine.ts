@@ -13,7 +13,7 @@
 import fs from 'fs';
 import path from 'path';
 
-import type { UpdateManifest } from './manifest';
+import { PRODUCT, type UpdateManifest } from './manifest';
 
 export interface MachineFacts {
   /** The version this installation is, as the setup recorded it. */
@@ -97,11 +97,11 @@ const sameSet = (left: Set<string>, right: string[]): boolean => left.size === r
  * database that matches nothing this product knows.
  */
 export const compareWithMachine = (manifest: UpdateManifest, facts: MachineFacts): MachineVerdict => {
-  if (manifest.product !== 'kelancare') {
-    return refuse(`the update package is for ${manifest.product} ${manifest.version}, and this installation is kelancare ${facts.installedVersion}`);
+  if (manifest.product !== PRODUCT) {
+    return refuse(`the update package is for ${manifest.product} ${manifest.version}, and this installation is ${PRODUCT} ${facts.installedVersion}`);
   }
   if (compareVersions(manifest.version, facts.installedVersion) <= 0) {
-    return refuse(`the update package is for ${manifest.product} ${manifest.version}, and this installation is kelancare ${facts.installedVersion}`);
+    return refuse(`the update package is for ${manifest.product} ${manifest.version}, and this installation is ${PRODUCT} ${facts.installedVersion}`);
   }
 
   const applied = asSet(facts.appliedMigrations);
@@ -118,7 +118,9 @@ export const compareWithMachine = (manifest: UpdateManifest, facts: MachineFacts
 };
 
 /**
- * Space, reported but not refused on: `spec.md` §4.1's manifest carries no size requirement, and the refusal table's "this
+ * Space, reported but not refused on. When the manifest does carry a size requirement, note where the number has to be measured:
+ * `freeBytesAt(packageDirectory)` is the drive holding `Updates\`, and an installation that puts its data on a separate volume
+ * needs the space where the installer writes, not where the package was staged. `spec.md` §4.1's manifest carries no size requirement, and the refusal table's "this
  * machine has <n> GB free, and the update needs <m> GB" has no `<m>` to compare against yet. Inventing one here - a multiple of
  * the installer's size, say - would be this file deciding a number the package never stated, so the fact is exposed and the
  * refusal waits for the manifest field that gives it meaning.

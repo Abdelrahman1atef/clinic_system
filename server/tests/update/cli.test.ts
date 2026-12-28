@@ -88,6 +88,55 @@ it('answers 3 when the installation cannot say which version it is', async () =>
   expect(answer).toEqual({ exitCode: 3, line: 'this installation does not record which version it is, so no update can be checked against it' });
 });
 
+/**
+ * The reviewer's property, asserted rather than described: on a package that fails its signature, the machine is never read.
+ * `facts` throws if it is called at all, so a refactor that moved the machine step above the signature step fails here instead of
+ * quietly reading a database on behalf of a package nobody has vouched for.
+ */
+it('never reads the machine before a package has passed its signatures', async () => {
+  const dir = packageWith();
+  let factsCalled = false;
+  const answer = await verify(dir, deps({
+    trustPath: path.join(directory, 'absent.json'),
+    facts: async () => {
+      factsCalled = true;
+      return { installedVersion: '0.1.0', appliedMigrations: [], freeBytes: 0 };
+    },
+  }));
+  expect(answer.exitCode).toBe(3);
+  expect(factsCalled).toBe(false);
+});
+
+it('answers 3, with its own sentence, when the database cannot be read at all', async () => {
+  const dir = packageWith();
+  const answer = await verify(dir, deps({ facts: async () => { throw new Error('connect ECONNREFUSED 127.0.0.1:5433'); } }));
+  expect(answer).toEqual({ exitCode: 3, line: 'this installation could not be read, so no update can be checked against it' });
+});
+
+it('answers 4, not a crash, when PowerShell itself cannot be started', async () => {
+  const dir = packageWith();
+  const answer = await verify(dir, deps({ run: async () => { throw new Error('spawn powershell.exe ENOENT'); } }));
+  expect(answer).toEqual({ exitCode: 4, line: 'the update package could not be checked, and a package this machine cannot check is one it will not apply' });
+});
+
+it('can only ever return 0, 3 or 4 - an exception becomes one of them rather than a bare 1', async () => {
+  const dir = packageWith();
+  const written: string[] = [];
+  const spy = jest.spyOn(process.stdout, 'write').mockImplementation((chunk: string | Uint8Array) => {
+    written.push(String(chunk));
+    return true;
+  });
+  try {
+    expect(await main(['verify', '--package', dir], deps({ facts: async () => { throw new Error('no database'); } }))).toBe(3);
+    expect(written).toHaveLength(1);
+    written.length = 0;
+    expect(await main(['verify', '--package', dir], deps({ run: async () => { throw new Error('no powershell'); } }))).toBe(4);
+    expect(written).toHaveLength(1);
+  } finally {
+    spy.mockRestore();
+  }
+});
+
 it('prints exactly one line and returns its code, for each of the three answers', async () => {
   const dir = packageWith();
   const written: string[] = [];

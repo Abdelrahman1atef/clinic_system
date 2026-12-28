@@ -44,6 +44,15 @@ export interface VerifyDeps {
 const ACCEPTED = 'the update package is signed, trusted, and this installation can take it';
 
 /**
+ * The two sentences an exception becomes. Neither call can be allowed to end the command: `facts()` reads a database that may be
+ * down or half-migrated - a machine being updated is exactly a machine whose database may not answer - and `run()` starts
+ * PowerShell, which can fail to start at all. A thrown exception would leave the caller with no line and exit 1, which is
+ * neither of the three codes this command promises.
+ */
+const FACTS_FAILED = 'this installation could not be read, so no update can be checked against it';
+const SIGNATURE_FAILED = 'the update package could not be checked, and a package this machine cannot check is one it will not apply';
+
+/**
  * The verdict, without printing it. A missing installed version is exit `3`: this machine cannot say what it is, so it cannot
  * say whether it can take the package, and that is a machine problem rather than a package problem.
  */
@@ -51,10 +60,24 @@ export const verify = async (packageDirectory: string, deps: VerifyDeps): Promis
   const read = readManifest(packageDirectory);
   if (!read.ok) return { exitCode: read.exitCode, line: read.message };
 
-  const signatures = await verifySignatures(read.package, deps.trustPath, deps.run);
+  let signatures: Awaited<ReturnType<typeof verifySignatures>>;
+  try {
+    signatures = await verifySignatures(read.package, deps.trustPath, deps.run);
+  } catch {
+    // PowerShell did not run, or wrote something this file could not read. That is "cannot be trusted" rather than "not ready":
+    // the machine never established what the package is, and a package nobody established anything about is not one to install.
+    return { exitCode: 4, line: SIGNATURE_FAILED };
+  }
   if (!signatures.ok) return { exitCode: signatures.exitCode, line: signatures.message };
 
-  const facts = await deps.facts();
+  let facts: MachineFacts | null;
+  try {
+    facts = await deps.facts();
+  } catch {
+    // The database did not answer. The package is fine and this machine cannot be read, so the answer is 3 - and the sentence
+    // says which of the two happened, because "check the database" and "this package is wrong" are different phone calls.
+    return { exitCode: 3, line: FACTS_FAILED };
+  }
   if (facts === null) {
     return { exitCode: 3, line: 'this installation does not record which version it is, so no update can be checked against it' };
   }
@@ -142,7 +165,14 @@ export const main = async (argv: string[], overrides: Partial<VerifyDeps> = {}):
   return answer.exitCode;
 };
 
-// Only when run as a program: importing this file from a test must not read a package or print anything.
+// Only when run as a program: importing this file from a test must not read a package or print anything. The catch is the last
+// line of defence for the promise the three codes make: whatever escapes `main`, the process exits with 4 and says so, never with
+// node's own 1.
 if (require.main === module) {
-  void main(process.argv.slice(2)).then((code) => process.exit(code));
+  void main(process.argv.slice(2))
+    .catch(() => {
+      process.stdout.write(`REFUSED  ${SIGNATURE_FAILED}\n`);
+      return 4 as ExitCode;
+    })
+    .then((code) => process.exit(code));
 }
