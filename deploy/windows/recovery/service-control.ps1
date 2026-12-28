@@ -27,6 +27,10 @@
 # The rights this file grants and the proof compares, as a mask and as the abbreviations that name it.
 $script:ServiceRightBits = [ordered]@{
   CC = 0x0001; DC = 0x0002; LC = 0x0004; SW = 0x0008; RP = 0x0010; WP = 0x0020; DT = 0x0040; LO = 0x0080; CR = 0x0100
+  # The standard rights. They appear in a service descriptor because `sc.exe sdset` canonicalises what it is given: `GA` comes back as
+  # `CCDCLCSWRPWPDTLOCRSDRCWDWO`, which is the mask BUILTIN\Administrators carries by default. Without these four, reading a descriptor that grants
+  # everything threw on `SD` instead of answering with a mask that is not the three rights - found by the probe on its first Windows run.
+  SD = 0x00010000; RC = 0x00020000; WD = 0x00040000; WO = 0x00080000
   # The generic rights, kept so a descriptor that grants everything is read as something other than the three rights rather than as an unknown
   # abbreviation. None of them is ever written by this file.
   GA = 0x10000000; GR = 0x80000000; GW = 0x40000000; GE = 0x20000000
