@@ -42,6 +42,10 @@ CREATE INDEX "accounting_stock_holds_organization_id_storage_location_id_idx" ON
 -- `organization_id` with it. A single-column key to `id` would let a hold in one clinic point at another clinic's stock.
 ALTER TABLE "accounting_stock_holds" ADD CONSTRAINT "accounting_stock_holds_organization_id_book_id_item_id_bra_fkey"
   FOREIGN KEY ("organization_id","book_id","item_id","branch_id") REFERENCES "accounting_stock_balances"("organization_id","book_id","item_id","branch_id") ON DELETE CASCADE ON UPDATE CASCADE;
+-- A hold that names the receipt line it came from says so, and that line cannot be deleted out from under it. Nullable, so a hold placed by hand or by a
+-- count carries none; the key still travels with the clinic and the book, so it can only point at a line of its own book.
+ALTER TABLE "accounting_stock_holds" ADD CONSTRAINT "accounting_stock_holds_organization_id_book_id_receipt_lin_fkey"
+  FOREIGN KEY ("organization_id","book_id","receipt_line_id") REFERENCES "accounting_stock_receipt_lines"("organization_id","book_id","id") ON DELETE RESTRICT ON UPDATE CASCADE;
 ALTER TABLE "accounting_stock_holds" ADD CONSTRAINT "accounting_stock_holds_organization_id_storage_location_fkey"
   FOREIGN KEY ("organization_id","storage_location_id") REFERENCES "storage_locations"("organization_id","id") ON DELETE RESTRICT ON UPDATE CASCADE;
 

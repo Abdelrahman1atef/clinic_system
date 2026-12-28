@@ -1131,9 +1131,10 @@ model AccountingStockHold {
   released_by         String?               @db.Uuid
   balance             AccountingStockBalance @relation(fields: [organization_id, book_id, item_id, branch_id], references: [organization_id, book_id, item_id, branch_id], onDelete: Cascade)
   location            StorageLocation       @relation(fields: [organization_id, storage_location_id], references: [organization_id, id], onDelete: Restrict)
+  receipt_line        AccountingStockReceiptLine? @relation(fields: [organization_id, book_id, receipt_line_id], references: [organization_id, book_id, id], onDelete: Restrict)
 
-  @@index([organization_id, book_id, item_id, branch_id, released_at])
-  @@index([organization_id, storage_location_id])
+  @@index([organization_id, book_id, item_id, branch_id, released_at], map: "accounting_stock_holds_open_idx")
+  @@index([organization_id, storage_location_id], map: "accounting_stock_holds_organization_id_storage_location_id_idx")
   @@map("accounting_stock_holds")
 }
 
@@ -1187,6 +1188,7 @@ model AccountingStockReceiptLine {
   item            AccountingStockItem          @relation(fields: [organization_id, book_id, item_id], references: [organization_id, book_id, id], onDelete: Restrict)
   bill_lines      AccountingSupplierBillLine[]
   stock_layers    AccountingStockLayer[]
+  holds           AccountingStockHold[]
 
   @@unique([organization_id, book_id, id])
   @@unique([organization_id, book_id, receipt_id, line_number])

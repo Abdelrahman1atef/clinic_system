@@ -25,12 +25,19 @@ export type HoldQuantity = { quantity_milli: bigint };
 /** What the open holds add up to. A released hold is history, not availability, so the caller passes only the open ones. */
 export const heldMilli = (holds: readonly HoldQuantity[]): bigint => holds.reduce((sum, hold) => sum + hold.quantity_milli, 0n);
 
-/** Available = held - held-back. May be negative when the two facts disagree; see the note at the top of this file. */
+/** Available = the balance minus the open holds. May be negative when the two facts disagree; see the note at the top of this file. */
 export const availableMilli = (balanceMilli: bigint, holds: readonly HoldQuantity[]): bigint => balanceMilli - heldMilli(holds);
 
 export type Availability = { balance_milli: bigint; held_milli: bigint; available_milli: bigint };
 
-/** The same derivation against one row of the database, so a reader does not have to remember which query to run. */
+/**
+ * The same derivation against one row of the database, so a reader does not have to remember which query to run.
+ *
+ * Two statements, and that is a fact a caller has to know: at READ COMMITTED each one takes its own snapshot, so a receipt committing between them can
+ * be counted in the holds and not yet in the balance, or in the balance and not yet in the holds. The answer is a reading, not a lock - right for a
+ * screen, and not the number to refuse a consumption against. A caller that must not issue stock on a stale answer takes the item's advisory lock first
+ * (78002, as `receiveStock` does) and reads inside that transaction; T102-02 does exactly that.
+ */
 export const availabilityOf = async (tx: Prisma.TransactionClient, key: StockKey): Promise<Availability> => {
   const balance = await tx.accountingStockBalance.findUnique({
     where: { organization_id_book_id_item_id_branch_id: {
