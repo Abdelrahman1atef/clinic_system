@@ -164,6 +164,15 @@ export const receiveAccountingStock = async (input: { supplier_id: string; branc
 export const createAccountingStockMovement = async (input: { branch_id: string; target_branch_id?: string; movement_kind: 'consumption' | 'transfer' | 'write_down' | 'loss';
   effective_day: string; reason: string; lines: Array<{ item_id: string; quantity_milli: string }> }, key: string) =>
   api.post('/accounting/stock-movements', input, { headers: { 'Idempotency-Key': key } });
+/** #990: the receipts still waiting for a supplier bill. The bill step outlives the tab that received the stock, so the
+ *  accounting page reads what is outstanding instead of remembering the receipt it just created. */
+export interface AccountingPendingReceiptLine { id: string; item_id: string; quantity_milli: string; unit_cost_minor: string; billed_milli: string;
+  item: { sku: string; name: string; unit: string } }
+export interface AccountingPendingReceipt { id: string; supplier_id: string; branch_id: string; receipt_number: string; received_on: string;
+  received_milli: string; billed_milli: string; pending_milli: string;
+  supplier: { id: string; code: string; name: string }; branch: { id: string; name: string }; lines: AccountingPendingReceiptLine[] }
+export const listAccountingPendingReceipts = async () =>
+  (await api.get<{ items: AccountingPendingReceipt[]; total: number }>('/accounting/receipts', { cache: false })).data;
 export const listAccountingStockMovements = async () => (await api.get<{ items: Array<{ id: string; movement_kind: string; effective_day: string; reason: string; total_minor: string }> }>('/accounting/stock-movements?take=50', { cache: false })).data.items;
 export const listAccountingSupplierBills = async () => (await api.get<{ items: AccountingSupplierBill[] }>('/accounting/supplier-bills', { cache: false })).data.items;
 export const createAccountingSupplierBill = async (input: { receipt_id: string; supplier_number: string; invoice_day: string; due_day: string; net_minor: string; tax_minor: string;

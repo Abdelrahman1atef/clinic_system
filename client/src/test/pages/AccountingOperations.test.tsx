@@ -11,7 +11,7 @@ import { switchLanguage } from '../setup';
 vi.mock('../../api/accounting', async (importOriginal) => ({ ...await importOriginal<typeof import('../../api/accounting')>(),
   listAccountingChartAccounts: vi.fn(), listAccountingSuppliers: vi.fn(), listAccountingStockItems: vi.fn(), listAccountingStockBalances: vi.fn(),
   listAccountingStockMovements: vi.fn(), listAccountingSupplierBills: vi.fn(), listAccountingCostSchedules: vi.fn(), createAccountingSupplier: vi.fn(),
-  receiveAccountingStock: vi.fn(), createAccountingSupplierBill: vi.fn(), payAccountingSupplierBill: vi.fn(),
+  receiveAccountingStock: vi.fn(), createAccountingSupplierBill: vi.fn(), payAccountingSupplierBill: vi.fn(), listAccountingPendingReceipts: vi.fn(),
   createAccountingContract: vi.fn(), createAccountingAsset: vi.fn(),
   listBankStatements: vi.fn(), listBankStatementLines: vi.fn(), listBankMatchCandidates: vi.fn(), matchBankStatementLine: vi.fn(), importBankStatement: vi.fn(),
   listManualAccountingEntries: vi.fn(), prepareManualAccountingEntry: vi.fn(), approveManualAccountingEntry: vi.fn(),
@@ -34,7 +34,7 @@ const setUp = () => {
   vi.mocked(accounting.listBankStatementLines).mockResolvedValue([]);
   vi.mocked(accounting.listBankMatchCandidates).mockResolvedValue([]);
   vi.mocked(accounting.listManualAccountingEntries).mockResolvedValue([]);
-  vi.mocked(accounting.receiveAccountingStock).mockClear();
+  vi.mocked(accounting.listAccountingPendingReceipts).mockResolvedValue({ items: [], total: 0 });
   vi.mocked(accounting.payAccountingSupplierBill).mockClear();
   vi.mocked(branchesApi.list).mockResolvedValue([{ id: 'branch-1', organization_id: 'org-1', name: 'Main', name_ar: 'الرئيسي', code: 'MAIN', address: null,
     city: null, country: 'SA', phone: null, email: null, is_main: true, status: 'active' }]);
@@ -81,26 +81,29 @@ it('renders operations in Arabic RTL and hides preparation forms from read-only 
   expect(document.documentElement.dir).toBe('rtl');
 });
 
-it('records stock receipt and supplier invoice against the returned receipt line', async () => {
+/**
+ * #990: receiving left this page, so the bill step can no longer ride on the receipt it just created. It starts from the
+ * receipts the server says are still waiting for a bill - which is also what makes it survive a closed tab and a different
+ * person doing the billing.
+ */
+it('records a supplier bill against a receipt the server says is still waiting for one', async () => {
   setUp();
-  vi.mocked(accounting.listAccountingSuppliers).mockResolvedValue([{ id: 'supplier-1', code: 'SUP', name: 'Supplier', tax_reference: null }]);
-  vi.mocked(accounting.receiveAccountingStock).mockResolvedValue({ id: 'receipt-1', lines: [{ id: 'receipt-line-1', item_id: 'item-1', quantity_milli: '3000', unit_cost_minor: '200' }] });
+  vi.mocked(accounting.listAccountingPendingReceipts).mockResolvedValue({ total: 1, items: [{
+    id: 'receipt-1', supplier_id: 'supplier-1', branch_id: 'branch-1', receipt_number: 'GRN-42', received_on: '2026-12-01',
+    received_milli: '3000', billed_milli: '0', pending_milli: '3000',
+    supplier: { id: 'supplier-1', code: 'SUP', name: 'Supplier' }, branch: { id: 'branch-1', name: 'Main' },
+    lines: [{ id: 'receipt-line-1', item_id: 'item-1', quantity_milli: '3000', unit_cost_minor: '200', billed_milli: '0',
+      item: { sku: 'GLOVE', name: 'Gloves', unit: 'box' } }],
+  }] });
   vi.mocked(accounting.createAccountingSupplierBill).mockResolvedValue({} as never);
   await switchLanguage('en');
   const actor = userEvent.setup();
   renderPage(<AccountingOperations />, { user: accountUser });
   await screen.findByRole('heading', { name: 'Accounting operations' });
-  await actor.type(document.querySelector<HTMLInputElement>('input[name="receipt_number"]')!, 'GRN-42');
-  // 079/#927: the operator types 3 boxes at 2.00 - what the shelf count says - and the API receives thousandths and
-  // minor units. Before this, the form asked for 3000 and 200 and a person typing 3 stored 0.003 of a box.
-  await actor.type(document.querySelector<HTMLInputElement>('input[name="quantity_milli"]')!, '3');
-  await actor.type(document.querySelector<HTMLInputElement>('input[name="unit_cost_minor"]')!, '2.00');
-  await actor.click(screen.getByRole('button', { name: 'Record stock receipt' }));
-  // What the form sent, not what the mocked response says: 3 boxes at 2.00 in, thousandths and minor units out.
-  await waitFor(() => expect(accounting.receiveAccountingStock).toHaveBeenCalledWith(expect.objectContaining({
-    supplier_id: 'supplier-1', branch_id: 'branch-1', receipt_number: 'GRN-42',
-    lines: [{ item_id: 'item-1', quantity_milli: '3000', unit_cost_minor: '200' }],
-  }), expect.any(String)));
+
+  // The receipt is on the page with what is still unbilled, and the bill form opens from it.
+  expect(await screen.findByText(/GRN-42/)).toBeInTheDocument();
+  await actor.click(screen.getByRole('button', { name: 'Record the bill' }));
   await screen.findByRole('heading', { name: 'Supplier invoice for receipt GRN-42' });
   await actor.type(document.querySelector<HTMLInputElement>('input[name="supplier_invoice_number"]')!, 'SUP-INV-42');
   await actor.type(document.querySelector<HTMLInputElement>('input[name="supplier_net_minor"]')!, '6.00');
@@ -144,16 +147,12 @@ it('submits contract schedules and fixed asset acquisition through accounting AP
   }), expect.any(String)));
 });
 
-it('takes the digits an Arabic keyboard produces, and prints the balance the way the inventory page prints it', async () => {
+it('prints the balance the way the inventory page prints it', async () => {
   setUp();
-  vi.mocked(accounting.listAccountingSuppliers).mockResolvedValue([{ id: 'supplier-1', code: 'SUP', name: 'Supplier', tax_reference: null }]);
   // The same balance the read-only inventory page shows as 10 and 855.00. This table used to print the stored 10000.
   vi.mocked(accounting.listAccountingStockBalances).mockResolvedValue([{ id: 'balance-1', branch_id: 'branch-1', quantity_milli: '10000', value_minor: '85500',
     item: { id: 'item-1', sku: 'GLOVE', name: 'Gloves', unit: 'box' }, branch: { id: 'branch-1', name: 'Main', name_ar: 'الرئيسي' } }]);
-  vi.mocked(accounting.receiveAccountingStock).mockClear();
-  vi.mocked(accounting.receiveAccountingStock).mockResolvedValue({ id: 'receipt-1', lines: [{ id: 'receipt-line-1', item_id: 'item-1', quantity_milli: '10000', unit_cost_minor: '8550' }] });
   await switchLanguage('en');
-  const actor = userEvent.setup();
   renderPage(<AccountingOperations />, { user: accountUser });
   await screen.findByRole('heading', { name: 'Accounting operations' });
 
@@ -162,31 +161,6 @@ it('takes the digits an Arabic keyboard produces, and prints the balance the way
   expect(within(row as HTMLElement).getByText('10')).toBeInTheDocument();
   expect(within(row as HTMLElement).getByText('855.00')).toBeInTheDocument();
   expect(within(row as HTMLElement).queryByText('10000')).toBeNull();
-
-  await actor.type(document.querySelector<HTMLInputElement>('input[name="receipt_number"]')!, 'GRN-43');
-  await actor.type(document.querySelector<HTMLInputElement>('input[name="quantity_milli"]')!, '١٠');
-  await actor.type(document.querySelector<HTMLInputElement>('input[name="unit_cost_minor"]')!, '٨٥٫٥٠');
-  await actor.click(screen.getByRole('button', { name: 'Record stock receipt' }));
-  await waitFor(() => expect(accounting.receiveAccountingStock).toHaveBeenCalledWith(expect.objectContaining({
-    lines: [{ item_id: 'item-1', quantity_milli: '10000', unit_cost_minor: '8550' }],
-  }), expect.any(String)));
-});
-
-it('refuses more decimals than the quantity holds instead of rounding them away', async () => {
-  setUp();
-  vi.mocked(accounting.listAccountingSuppliers).mockResolvedValue([{ id: 'supplier-1', code: 'SUP', name: 'Supplier', tax_reference: null }]);
-  vi.mocked(accounting.receiveAccountingStock).mockClear();
-  await switchLanguage('en');
-  const actor = userEvent.setup();
-  renderPage(<AccountingOperations />, { user: accountUser });
-  await screen.findByRole('heading', { name: 'Accounting operations' });
-  await actor.type(document.querySelector<HTMLInputElement>('input[name="receipt_number"]')!, 'GRN-44');
-  await actor.type(document.querySelector<HTMLInputElement>('input[name="quantity_milli"]')!, '1.2345');
-  await actor.type(document.querySelector<HTMLInputElement>('input[name="unit_cost_minor"]')!, '2.00');
-  await actor.click(screen.getByRole('button', { name: 'Record stock receipt' }));
-  // The message says what the field holds, not that something was "too precise": the operator has to know what to type.
-  expect(await screen.findByText('The quantity takes numbers only, with at most 3 decimals.')).toBeInTheDocument();
-  expect(accounting.receiveAccountingStock).not.toHaveBeenCalled();
 });
 
 it('keeps the pay button off for an amount the server would refuse', async () => {
@@ -207,21 +181,4 @@ it('keeps the pay button off for an amount the server would refuse', async () =>
   await actor.clear(amount);
   await actor.type(amount, '10.00');
   expect(screen.getByRole('button', { name: 'Pay supplier' })).toBeEnabled();
-});
-
-it('refuses a receipt of zero, which parses and is not a quantity', async () => {
-  setUp();
-  vi.mocked(accounting.listAccountingSuppliers).mockResolvedValue([{ id: 'supplier-1', code: 'SUP', name: 'Supplier', tax_reference: null }]);
-  vi.mocked(accounting.receiveAccountingStock).mockClear();
-  await switchLanguage('en');
-  const actor = userEvent.setup();
-  renderPage(<AccountingOperations />, { user: accountUser });
-  await screen.findByRole('heading', { name: 'Accounting operations' });
-  await actor.type(document.querySelector<HTMLInputElement>('input[name="receipt_number"]')!, 'GRN-45');
-  await actor.type(document.querySelector<HTMLInputElement>('input[name="quantity_milli"]')!, '0');
-  await actor.type(document.querySelector<HTMLInputElement>('input[name="unit_cost_minor"]')!, '2.00');
-  await actor.click(screen.getByRole('button', { name: 'Record stock receipt' }));
-  // The server refuses `quantity <= 0n`; the form says why in the operator's terms instead of sending it.
-  expect(await screen.findByText('The quantity has to be more than zero.')).toBeInTheDocument();
-  expect(accounting.receiveAccountingStock).not.toHaveBeenCalled();
 });

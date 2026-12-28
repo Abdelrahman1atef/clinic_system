@@ -481,7 +481,12 @@
     },
     "inventory": {
       "title": "Inventory and purchasing",
-      "description": "What is on the shelf, what moved, who supplies it and what they billed. Read-only.",
+      "record_title": "Record stock",
+      "item_title": "New item",
+      "no_suppliers": "No suppliers yet. Add one from Accounting operations first.",
+      "pending_receipts": "Receipts waiting for a bill",
+      "record_bill": "Record the bill",
+      "description": "What is on the shelf, what moved, who supplies it and what they billed.",
       "on_hand": "On hand",
       "branch": "Branch",
       "quantity": "Quantity",

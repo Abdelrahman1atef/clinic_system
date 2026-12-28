@@ -37,6 +37,8 @@ beforeEach(async () => {
   for (const list of [mock.listAccountingSuppliers, mock.listAccountingStockItems, mock.listAccountingStockBalances, mock.listAccountingStockMovements,
     mock.listAccountingSupplierBills, mock.listBankStatements, mock.listBankStatementLines, mock.listBankMatchCandidates, mock.listManualAccountingEntries]) list.mockResolvedValue([]);
   mock.listAccountingCostSchedules.mockResolvedValue({ contracts: [], assets: [] });
+  // #990: the receipts waiting for a bill are their own list now, and an unmocked one leaves the page in an error state.
+  mock.listAccountingPendingReceipts.mockResolvedValue({ items: [], total: 0 });
   mock.listAccountingChartAccounts.mockResolvedValue([chart('fee', 'expense', 'processing_fee_expense'), chart('processor', 'asset', 'processor_clearing')] as accounting.AccountingChartAccount[]);
   vi.mocked(branchesApi.list).mockResolvedValue([{ id: 'branch-1', name: 'Main' }] as branchesApi.Branch[]);
   vi.mocked(plansApi.list).mockResolvedValue({ items: [] } as never);
