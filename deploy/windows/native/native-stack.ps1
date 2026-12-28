@@ -1470,6 +1470,18 @@ catch {
   Fail 9 'the services to be able to read what they run' ($_.Exception.Message) 'icacls needs to run as an administrator to change these.'
 }
 
+# 079 (T029, G19): the one inbound rule the clinic needs, and the read-back that says it is really there. Windows' default inbound policy blocks 443,
+# so without this a workstation on the same network cannot reach the host at all - the join would fail for a reason that has nothing to do with the
+# join. It sits before the gateway's start rather than beside it, so that the update path - which registers the services and does not start them - still
+# leaves the clinic reachable: an update replaces the service definitions, and a rule that only an install writes is a rule an update can lose.
+# A failure here fails the step rather than warning: a clinic nobody can reach is not an installed clinic.
+$firewallScript = Join-Path $PSScriptRoot 'firewall-rule.ps1'
+if (-not (Test-Path -LiteralPath $firewallScript)) { Fail 9 'the clinic''s firewall rule to be written' $firewallScript 'It is deploy\windows\native\firewall-rule.ps1 in this tree; a payload carries it.' }
+$firewall = Invoke-Native -Exe 'powershell' -ArgList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $firewallScript, '-Add', '-Port', [string]$clinicPort, '-DataRoot', $DataRoot)
+if ($firewall.Code -ne 0) {
+  Fail 9 ('the clinic''s firewall rule for port ' + $clinicPort) ('firewall-rule.ps1 exited ' + $firewall.Code) ('The line above says what Windows answered. The rule is inbound TCP on Domain and Private only; a machine whose firewall policy is managed elsewhere refuses it, and the clinic is then reachable only from itself.')
+}
+
 # **The account first, then the start.** This block used to start the gateway and set its account afterwards, and a process keeps the token it started
 # with - so the gateway ran as `NT AUTHORITY\SYSTEM` for a whole install while the line under it reported the account the XML asked for. The `Logs` grant
 # is written for `NT SERVICE\clinic-gateway`, and SYSTEM was the account that opened the wrapper log: the check that exists to catch a missing grant was

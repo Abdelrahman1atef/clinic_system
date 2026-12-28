@@ -1545,6 +1545,13 @@ FunctionEnd
   Pop $0
   DetailPrint "trust-root.ps1 -Remove exited $0 (0 = removed, 3 = no record of one this product added, so nothing was removed)"
 
+  ; 079 (T029): the inbound rule the install added for the clinic's port, removed the same way and for the same reason - only what this product
+  ; added, named by the record the install wrote. `3` is "there was no record", which is the state of a machine that never finished an install.
+  DetailPrint "Removing the clinic's firewall rule, if this install added one..."
+  nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$ClinicHost\app\deploy\windows\native\firewall-rule.ps1" -Remove'
+  Pop $0
+  DetailPrint "firewall-rule.ps1 -Remove exited $0 (0 = removed or already gone, 3 = no record of one this product added, so nothing was removed)"
+
   ; 2. The program itself - the API, the runtime, the database's binaries, the gateway: the tree `native-stack.ps1` installed, which the setup's own folder
   ;    does not contain. Not during an upgrade, where the new version installs over it. Removed only when it is recognisably the clinic's, so a folder
   ;    somebody else put there is left alone.
