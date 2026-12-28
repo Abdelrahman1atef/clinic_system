@@ -137,8 +137,10 @@ export default function AccountingOperations() {
           {pendingReceipts.length === 0
             ? <p className="text-sm text-text-secondary">{t('accounting.operations.no_bills')}</p>
             : <ul className="space-y-1 text-sm">{pendingReceipts.map((row) => <li key={row.id} className="flex flex-wrap items-center gap-2">
-              <span>{row.receipt_number} · {row.supplier.code} · {row.received_on.slice(0, 10)} · {quantity(row.pending_milli)}</span>
-              <Button type="button" variant="secondary" onClick={() => setReceiptForBill(row)}>{t('accounting.inventory.record_bill')}</Button>
+              <span>{row.receipt_number} · {row.supplier ? row.supplier.code : t(`accounting.operations.source_${row.source}`, { defaultValue: row.source })} · {row.received_on.slice(0, 10)} · {quantity(row.pending_milli)}</span>
+              {/* #1002: a receipt that arrived without a supplier has no supplier to bill, and the API refuses the bill with a
+                  409 by design. The button is the only way in from here, so it is not offered for that row. */}
+              {row.supplier && <Button type="button" variant="secondary" onClick={() => setReceiptForBill(row)}>{t('accounting.inventory.record_bill')}</Button>}
             </li>)}</ul>}
           {receiptForBill && <form className="grid gap-3 rounded border p-3 sm:grid-cols-3" onSubmit={(event) => void issueSupplierBill(event)}>
             <h3 className="font-medium sm:col-span-3">{t('accounting.operations.issue_bill_for', { receipt: receiptForBill.receipt_number })}</h3>
