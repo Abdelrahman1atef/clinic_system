@@ -2,7 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { checkAddress } from '../scripts/address.mjs';
 import { BROWSER, DROP, KEEP, decide, sameOrigin } from '../src/navigation.js';
 
@@ -109,4 +111,69 @@ test('a link leaves the window only through the system browser, and only when it
   assert.equal(decide(address, 'smb://fileserver/share'), DROP);
   assert.equal(decide(address, 'javascript:alert(1)'), DROP);
   assert.equal(decide(address, 'not a url'), DROP);
+});
+
+// T029 (079 WP-06, the machine that joins): a workstation's setup is built once and installed on many machines, so the address it must open is the
+// host's and not the one compiled into it. The rules that make reading a recorded address safe are asserted here rather than described in a comment.
+const require = createRequire(import.meta.url);
+const { RECORD_FILE, readRecorded, recordedFile, resolveAddress } = require('../src/address.js');
+
+test('the join\'s record is what the shell opens, and the compiled address is only the fallback', () => {
+  assert.equal(resolveAddress({ recorded: 'https://host.local', compiled: 'https://built.local' }), 'https://host.local');
+  assert.equal(resolveAddress({ recorded: null, compiled: 'https://built.local' }), 'https://built.local');
+  // Neither is a refusal, not a guess: a machine that joined nothing and was built for nothing has nowhere to go.
+  assert.throws(() => resolveAddress({ recorded: null, compiled: '' }), /has no clinic address/);
+});
+
+test('a record that exists and cannot be used refuses rather than falling back to the compiled address', () => {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'clinic-address-'));
+  try {
+    const file = path.join(work, RECORD_FILE);
+    fs.writeFileSync(file, JSON.stringify({ address: 'https://clinic.local' }));
+    assert.equal(readRecorded(file), 'https://clinic.local');
+    // Absent is not an error: that is every machine that was installed as its own host.
+    assert.equal(readRecorded(path.join(work, 'nothing.json')), null);
+    // Present and wrong is an error, and the refusal names which rule it broke - the same rules the build applies.
+    for (const [body, pattern] of [
+      [JSON.stringify({ address: 'http://clinic.local' }), /not-https/],
+      [JSON.stringify({ address: 'https://clinic.local/app' }), /has-path/],
+      [JSON.stringify({ address: 'https://user:pw@clinic.local' }), /has-credentials/],
+      [JSON.stringify({}), /missing/],
+      ['not json at all', /not JSON/],
+    ]) {
+      fs.writeFileSync(file, body);
+      assert.throws(() => readRecorded(file), pattern);
+    }
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test('the record is read from ProgramData, where the installer\'s ACLs already apply', () => {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'clinic-programdata-'));
+  try {
+    const dir = path.join(work, 'KelanCare');
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, RECORD_FILE), JSON.stringify({ address: 'https://host.clinic.local' }));
+    // Run the resolution the way the shell does it, in a process whose ProgramData is the temporary one.
+    const out = execFileSync(process.execPath, ['-e',
+      "process.stdout.write(require(process.argv[1]).ADDRESS)",
+      path.join(root, 'src', 'address.js'),
+    ], { encoding: 'utf8', env: { ...process.env, ProgramData: work } }).trim();
+    assert.equal(out, 'https://host.clinic.local');
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+});
+
+// T029 (079 WP-06): the packaged shell ships `src/**` and `ui/**` and nothing else, so a `require` that reaches outside `src` throws before a window
+// exists - which is what a launch timeout on a real machine is, and what `desktop-check` could not see because it runs on disk, where the file it
+// reached for is still there.
+test('the shell reaches nothing outside src, because that is all the package ships', () => {
+  for (const file of ['address.js', 'address-rules.js']) {
+    const text = fs.readFileSync(path.join(root, 'src', file), 'utf8');
+    for (const match of text.matchAll(/require\(['"]([^'"]+)['"]\)/g)) {
+      assert.ok(!match[1].startsWith('../'), `${file} requires ${match[1]}, which is outside src: the packaged app ships src/** and ui/** only`);
+    }
+  }
 });

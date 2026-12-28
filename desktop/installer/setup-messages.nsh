@@ -4,6 +4,32 @@
 ;
 ; A value inside a sentence is a variable, read when the box is shown: `$R0` the recovery code, `$0` the step that stopped, `$R8` the old copy's folder.
 !macro SetupMessageStrings
+  ; T029 (079 WP-06): the page that decides what this machine is. The wording says "computer" rather than "installation", because the person
+  ; reading it is standing in front of a computer and has never used the word installation for anything.
+  LangString JoinIntro ${LANG_ENGLISH} "This setup can install the computer that holds the clinic, or a computer that joins a clinic already installed on another computer on this network."
+  LangString JoinIntro ${LANG_ARABIC} "يمكن لهذا التثبيت أن ينصّب الكمبيوتر الذي يحتضن العيادة، أو كمبيوترًا ينضم إلى عيادة مثبّتة بالفعل على كمبيوتر آخر في هذه الشبكة."
+
+  LangString JoinHostOption ${LANG_ENGLISH} "This computer holds the clinic (the host)"
+  LangString JoinHostOption ${LANG_ARABIC} "هذا الكمبيوتر يحتضن العيادة (الخادم)"
+
+  LangString JoinWorkstationOption ${LANG_ENGLISH} "This computer joins a clinic on another computer"
+  LangString JoinWorkstationOption ${LANG_ARABIC} "هذا الكمبيوتر ينضم إلى عيادة على كمبيوتر آخر"
+
+  LangString JoinAddressLabel ${LANG_ENGLISH} "The clinic's address"
+  LangString JoinAddressLabel ${LANG_ARABIC} "عنوان العيادة"
+
+  LangString JoinCodeLabel ${LANG_ENGLISH} "Pairing code"
+  LangString JoinCodeLabel ${LANG_ARABIC} "رمز الاقتران"
+
+  LangString JoinCodeNote ${LANG_ENGLISH} "The code is on the host's screen: its Owner opens the devices page and reads it out. It works once, and it lasts ten minutes."
+  LangString JoinCodeNote ${LANG_ARABIC} "الرمز على شاشة الخادم: يفتح المالك صفحة الأجهزة ويقرأه. يعمل مرة واحدة، وصلاحيته عشر دقائق."
+
+  LangString JoinAddressMissing ${LANG_ENGLISH} "Enter the clinic's address: it is the https address the host serves, and whoever set the host up has it."
+  LangString JoinAddressMissing ${LANG_ARABIC} "أدخل عنوان العيادة: هو العنوان https الذي يقدّمه الخادم، ومن أعدّ الخادم يعرفه."
+
+  LangString JoinCodeMissing ${LANG_ENGLISH} "Enter the pairing code the Owner read off the host."
+  LangString JoinCodeMissing ${LANG_ARABIC} "أدخل رمز الاقتران الذي قرأه المالك من الخادم."
+
   ; #741: the first thing the setup says when Windows did not give it an administrator's token. It names the exact action, because "run as administrator"
   ; is a thing to do to a file, not a setting, and a person who has just double-clicked the setup needs to be told which click to use instead.
   LangString MsgNeedAdministrator ${LANG_ENGLISH} "KelanCare is not installed yet, and it cannot be installed from this window: the setup installs Windows services and writes to C:\Program Files and C:\ProgramData, which only an administrator can do.$\r$\n$\r$\nClose this setup, then run it as administrator: right-click the setup file you downloaded and choose Run as administrator."

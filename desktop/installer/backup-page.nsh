@@ -195,6 +195,10 @@ Function BackupTargetChanged
 FunctionEnd
 
 Function BackupPageCreate
+  ; T029 (079 WP-06): a workstation names no backup disk - it holds no clinic to back up.
+  ${If} $ClinicIsWorkstation == "1"
+    Abort
+  ${EndIf}
   ; An installation that already has a destination keeps it: this page is shown on an upgrade too, and a default written over the folder a clinic has
   ; been backing up to for a year is the worst thing this page could do. A first install gets the default the product ships with - a folder on this
   ; machine, which is what a clinic with one disk has - and it is a prefill and not a decision: the box below has to be ticked for that folder to be

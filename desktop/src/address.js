@@ -1,20 +1,101 @@
 /**
- * T021 (079 WP-27): the address this build opens, read from the value `scripts/embed-address.mjs` compiled in.
+ * T021 (079 WP-27) and T029 (079 WP-06, the machine that joins): the address this shell opens.
  *
- * There is no fallback, no environment variable and no configuration file. A build with no address refuses to start, and the file it reads is
- * written before the app is packaged - so the one unverified request in `ca.js` is pointed at a value only a rebuild can change. That is the
- * whole reason the address is not a setting; see `README.md`.
+ * Two sources, in one order, and no third:
+ *
+ *   1. **what the join recorded** - `%ProgramData%\KelanCare\clinic-address.json`, written by the installer's join when this machine joined a
+ *      clinic that was built somewhere else, and by nothing else;
+ *   2. **what the build compiled in** - `src/generated/address.json`, written by `scripts/embed-address.mjs`, which refuses a build without one.
+ *
+ * With neither, the shell refuses to start rather than guess.
+ *
+ * **Why a recorded address is allowed here, when this file used to say the address is not a setting.** `desktop/address.md` §1(c) is the reason
+ * the address was compiled in: `ca.js` and `installer/trust-root.ps1` each make exactly one request with certificate verification off - the read of
+ * the local authority's root over the connection that root is meant to make trustworthy - so an address anyone could write would let them point
+ * that request at their own server and offer their own root.
+ *
+ * A joining machine changes that only in the one way that survives the argument: the pairing code carries the fingerprint of the root the host
+ * will serve (`server/src/modules/device/device.service.ts`), the join fetches the root from the recorded address and **refuses** when it does not
+ * match, and the record is written by the join into a directory only SYSTEM and Administrators can write - the same ACLs as the rest of
+ * `Configuration`. The fingerprint is the value a hijacked name cannot fake, which is why the record is safe to read and why nothing else may write
+ * it. The decision and the two options are recorded on the multi-device issue (#492).
  */
-let compiled;
-try {
-  compiled = require('./generated/address.json');
-} catch (error) {
-  throw new Error(
-    `this build has no clinic address (${error.code ?? error.message}): run \`npm run address\` with CLINIC_ADDRESS set, then package`,
-  );
-}
-if (typeof compiled.address !== 'string' || compiled.address === '') {
-  throw new Error('this build has no clinic address: src/generated/address.json holds no address');
+const fs = require('node:fs');
+const path = require('node:path');
+const { checkAddress } = require('./address-rules');
+
+/** The record's file name, in the directory the installer already owns (`ca.js` keeps its marker beside it). */
+const RECORD_FILE = 'clinic-address.json';
+
+/** Where the join writes, and the only place this reads. `ProgramData` is what the installer writes under; the literal is the Windows default. */
+function recordedFile() {
+  const programData = process.env.ProgramData ?? 'C:\\ProgramData';
+  return path.join(programData, 'KelanCare', RECORD_FILE);
 }
 
-module.exports = { ADDRESS: compiled.address };
+/**
+ * The address the join recorded, or `null` when this machine was not joined to another clinic's host.
+ *
+ * A record that exists and cannot be read is a refusal, not a fallback: a file that is present and unreadable is a machine whose state is not what
+ * it says, and starting on the compiled address instead would open the clinic's address on a workstation that was built for a different one.
+ */
+function readRecorded(file) {
+  let text;
+  try {
+    text = fs.readFileSync(file, 'utf8');
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw new Error(`the recorded clinic address could not be read (${file}): ${error.code ?? error.message}`);
+  }
+  let record;
+  try {
+    record = JSON.parse(text);
+  } catch (error) {
+    throw new Error(`the recorded clinic address is not JSON (${file}): ${error.message}`);
+  }
+  // The same rule the build applies to the address it compiles: https, an origin, no path, no credentials. One definition, so a recorded address
+  // cannot be a shape the build would have refused.
+  const checked = checkAddress(record?.address);
+  if (!checked.ok) throw new Error(`the recorded clinic address was refused (${checked.problem}): ${file}`);
+  return checked.address;
+}
+
+/** What `scripts/embed-address.mjs` compiled in. A build with no address refuses to start, as it always has. */
+function compiledAddress() {
+  let compiled;
+  try {
+    compiled = require('./generated/address.json');
+  } catch (error) {
+    throw new Error(
+      `this build has no clinic address (${error.code ?? error.message}): run \`npm run address\` with CLINIC_ADDRESS set, then package`,
+    );
+  }
+  if (typeof compiled.address !== 'string' || compiled.address === '') {
+    throw new Error('this build has no clinic address: src/generated/address.json holds no address');
+  }
+  return compiled.address;
+}
+
+/**
+ * The order, as a function so both branches are testable without a Windows installation: `recorded` first, `compiled` second, and a refusal when
+ * neither exists. `undefined` means "read it from disk", which is what the shell does; a test passes the values it means.
+ */
+function resolveAddress({ recorded, compiled } = {}) {
+  const fromRecord = recorded === undefined ? readRecorded(recordedFile()) : recorded;
+  if (typeof fromRecord === 'string' && fromRecord !== '') return fromRecord;
+  const fromBuild = compiled === undefined ? compiledAddress() : compiled;
+  if (typeof fromBuild !== 'string' || fromBuild === '') {
+    throw new Error('this machine has no clinic address: no join recorded one, and this build has none');
+  }
+  return fromBuild;
+}
+
+// A getter rather than a value: `main.js` destructures `ADDRESS` at load and therefore gets the same refusal at the same moment, while a test can
+// require this file without an installation behind it and call `resolveAddress` with the two inputs it means.
+module.exports = {
+  get ADDRESS() { return resolveAddress(); },
+  RECORD_FILE,
+  recordedFile,
+  readRecorded,
+  resolveAddress,
+};

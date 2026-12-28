@@ -34,6 +34,14 @@
         "to": "trust-root.ps1"
       },
       {
+        "from": "installer/join-host.ps1",
+        "to": "join-host.ps1"
+      },
+      {
+        "from": "installer/join-lib.ps1",
+        "to": "join-lib.ps1"
+      },
+      {
         "from": "installer/create-owner.ps1",
         "to": "create-owner.ps1"
       },
