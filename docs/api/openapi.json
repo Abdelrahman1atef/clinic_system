@@ -4441,6 +4441,9 @@
                     "type": "string"
                   },
                   "received_on": {},
+                  "source": {
+                    "type": "string"
+                  },
                   "supplier_id": {
                     "type": "string",
                     "format": "uuid"
@@ -4449,9 +4452,7 @@
                 "required": [
                   "branch_id",
                   "lines",
-                  "receipt_number",
-                  "received_on",
-                  "supplier_id"
+                  "received_on"
                 ]
               }
             }

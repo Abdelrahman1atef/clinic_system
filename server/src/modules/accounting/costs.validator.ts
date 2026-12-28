@@ -21,8 +21,17 @@ export const supplierBody = (req: Request) => matchedData<{ code: string; name: 
 export const validateStockItem = [text('sku', 100), text('name', 255), text('unit', 32)];
 export const stockItemBody = (req: Request) => matchedData<{ sku: string; name: string; unit: string }>(req, { locations: ['body'] });
 
+/** #1002: where a receipt's stock came from. `purchase` is the default so every caller written before this existed keeps its meaning. */
+export const RECEIPT_SOURCES = ['purchase', 'gift_or_sample', 'return', 'transfer'] as const;
+export type ReceiptSource = (typeof RECEIPT_SOURCES)[number];
+
 export const validateStockReceipt = [
-  uuidBody('supplier_id'), uuidBody('branch_id'), text('receipt_number', 100), dayField('received_on'),
+  // #1002: a sample, a gift or a return from another branch has no supplier and no invoice number, so both are optional
+  // here and the three rules at the end of this chain decide the pair. `unit_cost_minor` stays required: the client sends
+  // "0" for a blank price, because a missing key is a 500 at `BigInt(line.unit_cost_minor)`, not a free line.
+  uuidBody('supplier_id').optional(),
+  body('source').optional().isIn([...RECEIPT_SOURCES]).withMessage(msg('validation.invalid_value', 'source')),
+  uuidBody('branch_id'), text('receipt_number', 100).optional(), dayField('received_on'),
   body('lines').isArray({ min: 1, max: 200 }).withMessage(msg('validation.invalid_value', 'lines')),
   uuidBody('lines.*.item_id'), integerString('lines.*.quantity_milli', true), integerString('lines.*.unit_cost_minor', false),
   // 079 T101-01: where the stock lands. Omitted means the branch's default location, which is what every caller did before this existed.
@@ -35,9 +44,29 @@ export const validateStockReceipt = [
   })
     .withMessage(msg('validation.invalid_value', 'lines.expires_on')),
   header('Idempotency-Key').isString().bail().trim().isLength({ min: 8, max: 128 }).withMessage(msg('validation.invalid_value', 'Idempotency-Key')),
+  // #1002: the pair, not the fields. Each of these is valid alone and wrong together, and the database CHECK behind them
+  // only sees the first: a gift carrying a supplier would pass it. Each rule answers on its own field so the screen can
+  // point at the one the operator has to change.
+  // Whole-body rules rather than field chains, for a reason that is not style: the contract generator reads a field chain
+  // without `.optional()` as "required" (`scripts/lib/openapi.ts`), so a second chain on `supplier_id` would quietly make
+  // the now-nullable field required in `docs/api/openapi.json`, and `.optional()` would skip the rule that has to fire when
+  // the field is absent. A body chain is invisible to the generator and runs either way. Each refusal names the field in
+  // its message; the service repeats these three for callers that never pass through this chain.
+  body().custom((_value: unknown, { req }) => (req.body?.source ?? 'purchase') !== 'purchase' || Boolean(req.body?.supplier_id))
+    .withMessage(msg('accounting.receipt_supplier_required', 'supplier_id')),
+  body().custom((_value: unknown, { req }) => !req.body?.supplier_id || (req.body?.source ?? 'purchase') === 'purchase')
+    .withMessage(msg('accounting.receipt_supplier_not_allowed', 'supplier_id')),
+  body().custom((_value: unknown, { req }) => Boolean(req.body?.supplier_id) || !String(req.body?.receipt_number ?? '').trim())
+    .withMessage(msg('accounting.receipt_number_not_allowed', 'receipt_number')),
+  // The other half of the same pair: a purchase keeps the requirement the field had for everyone before this change. Without
+  // this rule a purchase with a supplier and no number would pass, and `receiveStock` would number it `SAMPLE-000001` - a
+  // purchase in the clinic's records numbered as a sample, refused by nothing.
+  body().custom((_value: unknown, { req }) => (req.body?.source ?? 'purchase') !== 'purchase'
+    || String(req.body?.receipt_number ?? '').trim() !== '')
+    .withMessage(msg('accounting.receipt_number_required', 'receipt_number')),
 ];
 export const stockReceiptBody = (req: Request) => matchedData<{
-  supplier_id: string; branch_id: string; receipt_number: string; received_on: string;
+  supplier_id?: string; source?: ReceiptSource; branch_id: string; receipt_number?: string; received_on: string;
   lines: Array<{ item_id: string; quantity_milli: string; unit_cost_minor: string; lot_number?: string; expires_on?: string }>;
 }>(req, { locations: ['body'] });
 

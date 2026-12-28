@@ -1103,11 +1103,21 @@ model AccountingStockAllocation {
   @@map("accounting_stock_allocations")
 }
 
+/// #1002: where a receipt's stock came from. `purchase` is every receipt written before this column existed, and the
+/// only source that has a supplier.
+enum AccountingStockReceiptSource {
+  purchase
+  gift_or_sample
+  return
+  transfer
+}
+
 model AccountingStockReceipt {
   id              String                       @id @default(uuid()) @db.Uuid
   organization_id String                       @db.Uuid
   book_id         String                       @db.Uuid
-  supplier_id     String                       @db.Uuid
+  supplier_id     String?                      @db.Uuid
+  source          AccountingStockReceiptSource @default(purchase)
   branch_id       String                       @db.Uuid
   receipt_number  String                       @db.VarChar(100)
   received_on     DateTime                     @db.Date
@@ -1116,7 +1126,7 @@ model AccountingStockReceipt {
   request_hash    String                       @db.VarChar(64)
   created_at      DateTime                     @default(now())
   book            AccountingBook               @relation(fields: [organization_id, book_id], references: [organization_id, id], onDelete: Restrict)
-  supplier        AccountingSupplier           @relation(fields: [organization_id, book_id, supplier_id], references: [organization_id, book_id, id], onDelete: Restrict)
+  supplier        AccountingSupplier?          @relation(fields: [organization_id, book_id, supplier_id], references: [organization_id, book_id, id], onDelete: Restrict)
   branch          Branch                       @relation(fields: [organization_id, branch_id], references: [organization_id, id], onDelete: Restrict)
   lines           AccountingStockReceiptLine[]
   bills           AccountingSupplierBill[]
