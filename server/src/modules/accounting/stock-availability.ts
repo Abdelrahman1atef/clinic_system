@@ -11,6 +11,7 @@
  */
 import type { Prisma } from '@prisma/client';
 import { notFound, validationError } from '../../shared/errors';
+import { recordWithin } from '../audit/audit.service';
 
 /** The reasons this release writes. Not a closed set: `reason_code` is a varchar so a clinic can name one this release has not thought of. */
 export const HOLD_REASONS = ['inspection', 'rejected'] as const;
@@ -84,6 +85,14 @@ export const releaseHold = async (tx: Prisma.TransactionClient, input: {
     data: { released_at: new Date(), released_by: input.actorId } });
   const hold = await tx.accountingStockHold.findFirst({ where: scope });
   if (!hold) throw notFound();
+  // A release changes what may be issued, so it is recorded where it happens: the route is not one the audit middleware can derive a resource from,
+  // and a stock decision with no record of who made it is the thing the audit exists to prevent. A replay records nothing, because nothing changed.
+  if (updated.count > 0) {
+    await recordWithin(tx, { organization_id: input.organizationId, user_id: input.actorId, action: 'update', entity_type: 'accounting_stock_hold',
+      entity_id: hold.id, description: `release stock hold: ${hold.reason_code}`,
+      changes: { released_at: { before: null, after: hold.released_at?.toISOString() ?? null },
+        quantity_milli: { before: hold.quantity_milli.toString(), after: hold.quantity_milli.toString() } } });
+  }
   return { ...hold, replayed: updated.count === 0 };
 };
 

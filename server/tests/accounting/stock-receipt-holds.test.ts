@@ -74,6 +74,11 @@ describe('079 T102-01 stock held for inspection', () => {
     const stored = await prisma.accountingStockHold.findFirstOrThrow({ where: { id: hold!.id } });
     expect(stored.released_at).not.toBeNull();
     expect(stored.released_by).toBe(ctx.userId);
+    // A release changes what may be issued, so it leaves a record of who decided it - the route is not one the audit middleware can derive a resource
+    // from, so the service writes the entry itself and this is what proves the route is not silently unrecorded.
+    const audited = await prisma.auditLog.count({ where: { organization_id: ctx.organizationId, entity_type: 'accounting_stock_hold',
+      entity_id: hold!.id, action: 'update' } });
+    expect(audited).toBe(1);
   });
 
   it('a receipt with no flag holds nothing', async () => {
