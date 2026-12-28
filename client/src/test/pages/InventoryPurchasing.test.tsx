@@ -1,5 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import * as branchesApi from '../../api/branches';
 import * as accounting from '../../api/accounting';
 import InventoryPurchasing from '../../components/accounting/InventoryPurchasing';
 import { adminUser } from '../mocks/api';
@@ -9,7 +11,9 @@ import { switchLanguage } from '../setup';
 vi.mock('../../api/accounting', async (importOriginal) => ({ ...await importOriginal<typeof import('../../api/accounting')>(),
   listAccountingStockBalances: vi.fn(), listAccountingStockMovements: vi.fn(),
   listAccountingSuppliers: vi.fn(), listAccountingSupplierBills: vi.fn(),
+  listAccountingStockItems: vi.fn(), createAccountingStockItem: vi.fn(), receiveAccountingStock: vi.fn(), createAccountingStockMovement: vi.fn(),
 }));
+vi.mock('../../api/branches', async (importOriginal) => ({ ...await importOriginal<typeof import('../../api/branches')>(), list: vi.fn() }));
 afterEach(() => vi.restoreAllMocks());
 
 const user = { ...adminUser, permissions: [...adminUser.permissions, 'core.inventory:read'] };
@@ -65,4 +69,96 @@ it('reports a shelf failure as an error without taking the bills card with it', 
 
   expect(await screen.findByText(/database is unreachable/i)).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: /bills/i })).toBeInTheDocument();
+});
+
+/**
+ * #990: the receive and movement forms live here now, unchanged. These are the same cases the accounting page carried - the
+ * point of moving a form is that its behaviour moves with it, not that it is rewritten.
+ */
+const writer = { ...adminUser, permissions: [...adminUser.permissions, 'core.inventory:read', 'inventory:prepare'] };
+const shelf = () => {
+  vi.mocked(accounting.listAccountingStockBalances).mockResolvedValue([]);
+  vi.mocked(accounting.listAccountingStockMovements).mockResolvedValue([]);
+  vi.mocked(accounting.listAccountingSuppliers).mockResolvedValue([{ id: 'supplier-1', code: 'SUP', name: 'Supplier', tax_reference: null }]);
+  vi.mocked(accounting.listAccountingSupplierBills).mockResolvedValue([]);
+  vi.mocked(accounting.listAccountingStockItems).mockResolvedValue([{ id: 'item-1', sku: 'GLOVE', name: 'Gloves', unit: 'box' }]);
+  vi.mocked(branchesApi.list).mockResolvedValue([{ id: 'branch-1', organization_id: 'org-1', name: 'Main', name_ar: 'الرئيسي', code: 'MAIN', address: null,
+    city: null, country: 'SA', phone: null, email: null, is_main: true, status: 'active' }]);
+  vi.mocked(accounting.receiveAccountingStock).mockClear();
+};
+
+it('records a receipt from the shelf, sending thousandths and minor units for what the operator typed', async () => {
+  shelf();
+  vi.mocked(accounting.receiveAccountingStock).mockResolvedValue({ id: 'receipt-1', lines: [{ id: 'line-1', item_id: 'item-1', quantity_milli: '3000', unit_cost_minor: '200' }] });
+  await switchLanguage('en');
+  const actor = userEvent.setup();
+  renderPage(<InventoryPurchasing />, { user: writer });
+  await screen.findByRole('heading', { name: 'Inventory and purchasing' });
+
+  await actor.type(document.querySelector<HTMLInputElement>('input[name="receipt_number"]')!, 'GRN-42');
+  // 3 boxes at 2.00 is what the shelf count says; the API takes 3000 and 200.
+  await actor.type(document.querySelector<HTMLInputElement>('input[name="quantity_milli"]')!, '3');
+  await actor.type(document.querySelector<HTMLInputElement>('input[name="unit_cost_minor"]')!, '2.00');
+  await actor.click(screen.getByRole('button', { name: 'Record stock receipt' }));
+  await waitFor(() => expect(accounting.receiveAccountingStock).toHaveBeenCalledWith(expect.objectContaining({
+    supplier_id: 'supplier-1', branch_id: 'branch-1', receipt_number: 'GRN-42',
+    lines: [{ item_id: 'item-1', quantity_milli: '3000', unit_cost_minor: '200' }],
+  }), expect.any(String)));
+});
+
+it('takes the digits an Arabic keyboard produces', async () => {
+  shelf();
+  vi.mocked(accounting.receiveAccountingStock).mockResolvedValue({ id: 'receipt-1', lines: [{ id: 'line-1', item_id: 'item-1', quantity_milli: '10000', unit_cost_minor: '8550' }] });
+  await switchLanguage('en');
+  const actor = userEvent.setup();
+  renderPage(<InventoryPurchasing />, { user: writer });
+  await screen.findByRole('heading', { name: 'Inventory and purchasing' });
+
+  await actor.type(document.querySelector<HTMLInputElement>('input[name="receipt_number"]')!, 'GRN-43');
+  await actor.type(document.querySelector<HTMLInputElement>('input[name="quantity_milli"]')!, '١٠');
+  await actor.type(document.querySelector<HTMLInputElement>('input[name="unit_cost_minor"]')!, '٨٥٫٥٠');
+  await actor.click(screen.getByRole('button', { name: 'Record stock receipt' }));
+  await waitFor(() => expect(accounting.receiveAccountingStock).toHaveBeenCalledWith(expect.objectContaining({
+    lines: [{ item_id: 'item-1', quantity_milli: '10000', unit_cost_minor: '8550' }],
+  }), expect.any(String)));
+});
+
+it('refuses more decimals than the quantity holds instead of rounding them away', async () => {
+  shelf();
+  await switchLanguage('en');
+  const actor = userEvent.setup();
+  renderPage(<InventoryPurchasing />, { user: writer });
+  await screen.findByRole('heading', { name: 'Inventory and purchasing' });
+
+  await actor.type(document.querySelector<HTMLInputElement>('input[name="receipt_number"]')!, 'GRN-44');
+  await actor.type(document.querySelector<HTMLInputElement>('input[name="quantity_milli"]')!, '1.2345');
+  await actor.type(document.querySelector<HTMLInputElement>('input[name="unit_cost_minor"]')!, '2.00');
+  await actor.click(screen.getByRole('button', { name: 'Record stock receipt' }));
+  expect(await screen.findByText('The quantity takes numbers only, with at most 3 decimals.')).toBeInTheDocument();
+  expect(accounting.receiveAccountingStock).not.toHaveBeenCalled();
+});
+
+it('refuses a receipt of zero, which parses and is not a quantity', async () => {
+  shelf();
+  await switchLanguage('en');
+  const actor = userEvent.setup();
+  renderPage(<InventoryPurchasing />, { user: writer });
+  await screen.findByRole('heading', { name: 'Inventory and purchasing' });
+
+  await actor.type(document.querySelector<HTMLInputElement>('input[name="receipt_number"]')!, 'GRN-45');
+  await actor.type(document.querySelector<HTMLInputElement>('input[name="quantity_milli"]')!, '0');
+  await actor.type(document.querySelector<HTMLInputElement>('input[name="unit_cost_minor"]')!, '2.00');
+  await actor.click(screen.getByRole('button', { name: 'Record stock receipt' }));
+  expect(await screen.findByText('The quantity has to be more than zero.')).toBeInTheDocument();
+  expect(accounting.receiveAccountingStock).not.toHaveBeenCalled();
+});
+
+it('hides every form from a viewer who may only read the shelf', async () => {
+  shelf();
+  await switchLanguage('en');
+  renderPage(<InventoryPurchasing />, { user });
+  await screen.findByRole('heading', { name: 'Inventory and purchasing' });
+  expect(screen.queryByRole('button', { name: 'Record stock receipt' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Record movement' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Add stock item' })).not.toBeInTheDocument();
 });

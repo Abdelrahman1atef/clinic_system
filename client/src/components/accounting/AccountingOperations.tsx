@@ -8,7 +8,7 @@ import { useConfirm } from '../../hooks/useConfirm';
 import { useCurrency } from '../../hooks/useCurrency';
 import { formatMoney, formatPlainAmount } from '../../utils/money';
 import { fromMinor, toMinor } from '../../utils/currencyUnits';
-import { QUANTITY_DIGITS, formatQuantity, lineValueMinor, toMilli } from '../../utils/quantityUnits';
+import { formatQuantity } from '../../utils/quantityUnits';
 import { parseDecimal, parsePositiveDecimal } from '../../utils/numberInput';
 import AccountingReconciliation from './AccountingReconciliation';
 
@@ -21,32 +21,31 @@ export default function AccountingOperations() {
   const [accounts, setAccounts] = useState<accounting.AccountingChartAccount[]>([]);
   const [branches, setBranches] = useState<branchesApi.Branch[]>([]);
   const [suppliers, setSuppliers] = useState<accounting.AccountingSupplier[]>([]);
-  const [stockItems, setStockItems] = useState<accounting.AccountingStockItem[]>([]);
   const [balances, setBalances] = useState<accounting.AccountingStockBalance[]>([]);
   const [movements, setMovements] = useState<Array<{ id: string; movement_kind: string; effective_day: string; reason: string; total_minor: string }>>([]);
   const [bills, setBills] = useState<accounting.AccountingSupplierBill[]>([]);
   const [schedules, setSchedules] = useState<{ contracts: accounting.AccountingContractSchedule[]; assets: accounting.AccountingFixedAsset[] }>({ contracts: [], assets: [] });
   const [error, setError] = useState(''); const [notice, setNotice] = useState(''); const [loading, setLoading] = useState(true); const [saving, setSaving] = useState(false);
   const [paymentAmounts, setPaymentAmounts] = useState<Record<string, string>>({});
-  const [receiptForBill, setReceiptForBill] = useState<accounting.AccountingStockReceipt | null>(null);
+  /** #990: the bill step no longer follows the receive, because receiving left this page. It starts from the receipts the
+   *  server says are still waiting for a bill, so it survives a closed tab and a different person. */
+  const [pendingReceipts, setPendingReceipts] = useState<accounting.AccountingPendingReceipt[]>([]);
+  const [receiptForBill, setReceiptForBill] = useState<accounting.AccountingPendingReceipt | null>(null);
   const [supplierForm, setSupplierForm] = useState({ code: '', name: '', tax_reference: '' });
-  const [itemForm, setItemForm] = useState({ sku: '', name: '', unit: '' });
-  const [receipt, setReceipt] = useState({ supplier_id: '', branch_id: '', item_id: '', receipt_number: '', received_on: today(), quantity_milli: '', unit_cost_minor: '' });
   const [supplierInvoice, setSupplierInvoice] = useState({ supplier_number: '', invoice_day: today(), due_day: today(), net_minor: '', tax_minor: '0' });
-  const [movement, setMovement] = useState({ branch_id: '', item_id: '', movement_kind: 'consumption' as 'consumption' | 'transfer' | 'write_down' | 'loss', target_branch_id: '', quantity_milli: '', effective_day: today(), reason: '' });
   const [contract, setContract] = useState({ branch_id: '', name: '', mode: 'prepaid' as 'prepaid' | 'accrual', start_month: month(), end_month: month(), total_minor: '', expense_account_id: '', prepayment_account_id: '', funding_account_id: '' });
   const [asset, setAsset] = useState({ branch_id: '', asset_number: '', name: '', location: '', asset_account_id: '', funding_account_id: '', cost_minor: '', residual_minor: '0', acquired_on: today(), in_service_on: today(), useful_months: '36' });
   const writable = can('accounting', 'prepare');
   const reload = useCallback(async () => {
     try {
-      const [accountRows, branchRows, supplierRows, stockItemRows, balanceRows, movementRows, billRows, schedulesRow] = await Promise.all([
-        accounting.listAccountingChartAccounts(), branchesApi.list(), accounting.listAccountingSuppliers(), accounting.listAccountingStockItems(),
+      const [accountRows, branchRows, supplierRows, balanceRows, movementRows, billRows, schedulesRow, receiptRows] = await Promise.all([
+        accounting.listAccountingChartAccounts(), branchesApi.list(), accounting.listAccountingSuppliers(),
         accounting.listAccountingStockBalances(), accounting.listAccountingStockMovements(), accounting.listAccountingSupplierBills(), accounting.listAccountingCostSchedules(),
+        accounting.listAccountingPendingReceipts(),
       ]);
-      setAccounts(accountRows); setBranches(branchRows); setSuppliers(supplierRows); setStockItems(stockItemRows); setBalances(balanceRows); setMovements(movementRows); setBills(billRows); setSchedules(schedulesRow);
+      setAccounts(accountRows); setBranches(branchRows); setSuppliers(supplierRows); setBalances(balanceRows); setMovements(movementRows); setBills(billRows); setSchedules(schedulesRow);
+      setPendingReceipts(receiptRows.items);
       const branchId = branchRows[0]?.id ?? '';
-      setReceipt((value) => ({ ...value, supplier_id: value.supplier_id || supplierRows[0]?.id || '', item_id: value.item_id || stockItemRows[0]?.id || '', branch_id: value.branch_id || branchId }));
-      setMovement((value) => ({ ...value, item_id: value.item_id || stockItemRows[0]?.id || '', branch_id: value.branch_id || branchId }));
       setContract((value) => ({ ...value, branch_id: value.branch_id || branchId,
         expense_account_id: value.expense_account_id || accountRows.find((account) => account.type === 'expense' && !account.is_control)?.id || '',
         prepayment_account_id: value.prepayment_account_id || accountRows.find((account) => account.source_mapping === 'prepaid_expense')?.id || '',
@@ -69,7 +68,6 @@ export default function AccountingOperations() {
   const expenseAccounts = accounts.filter((row) => row.type === 'expense' && !row.is_control && row.allows_posting).map((row) => ({ value: row.id, label: `${row.code} · ${row.name_en}` }));
   const cashAccounts = accounts.filter((row) => row.type === 'asset' && row.allows_posting && ['bank', 'cash_drawer'].includes(row.source_mapping ?? '')).map((row) => ({ value: row.id, label: `${row.code} · ${row.name_en}` }));
   const branchOptions = [{ value: '', label: t('accounting.operations.choose_branch') }, ...branches.map((branch) => ({ value: branch.id, label: branch.name }))];
-  const itemOptions = [{ value: '', label: t('accounting.operations.choose_item') }, ...stockItems.map((item) => ({ value: item.id, label: `${item.sku} · ${item.name}` }))];
   const choose = (label: string, name: string, value: string, onChange: (next: string) => void, options: Array<{ value: string; label: string }>) =>
     <Select name={name} label={label} value={value} onChange={(event) => onChange(event.target.value)} options={options} />;
   async function onSubmit(event: FormEvent, action: () => Promise<unknown>, success: string) { event.preventDefault(); await save(action, success); }
@@ -84,29 +82,8 @@ export default function AccountingOperations() {
   const language = i18n.language;
   const money = (minor: number | string) => formatPlainAmount(fromMinor(Number(minor), clinic.digits), clinic.currency, language);
   const quantity = (milli: number | string) => formatQuantity(milli, language);
-  const quantityError = t('accounting.operations.quantity_invalid', { digits: QUANTITY_DIGITS });
   const moneyError = t('accounting.operations.money_invalid', { digits: clinic.digits });
-  /** Zero parses and is not a quantity: the server refuses it, so the control must not offer it. */
-  const quantityMessage = (code: string) => (code === 'zero' ? t('accounting.operations.quantity_positive') : quantityError);
   const moneyMessage = (code: string) => (code === 'zero' ? t('accounting.operations.money_positive') : moneyError);
-  const unitOf = (itemId: string) => stockItems.find((item) => item.id === itemId)?.unit ?? '';
-  const nameOf = (itemId: string) => stockItems.find((item) => item.id === itemId)?.name ?? '';
-
-  const receiptQuantity = parsePositiveDecimal(receipt.quantity_milli, QUANTITY_DIGITS);
-  const receiptCost = parseDecimal(receipt.unit_cost_minor, clinic.digits);
-  const receiptSummary = receiptQuantity.ok && receiptCost.ok
-    ? t('accounting.operations.receive_summary', {
-      quantity: quantity(toMilli(receiptQuantity.value)), unit: unitOf(receipt.item_id),
-      money: formatMoney(fromMinor(lineValueMinor(toMilli(receiptQuantity.value), toMinor(receiptCost.value, clinic.digits)), clinic.digits), clinic.currency, language),
-    })
-    : '';
-  const movementQuantity = parsePositiveDecimal(movement.quantity_milli, QUANTITY_DIGITS);
-  const movementSummary = movementQuantity.ok
-    ? t('accounting.operations.movement_summary', {
-      kind: t(`accounting.operations.${movement.movement_kind}`), quantity: quantity(toMilli(movementQuantity.value)),
-      unit: unitOf(movement.item_id), item: nameOf(movement.item_id),
-    })
-    : '';
   const billNet = parseDecimal(supplierInvoice.net_minor, clinic.digits);
   const billTax = parseDecimal(supplierInvoice.tax_minor, clinic.digits);
   const billSummary = billNet.ok && billTax.ok
@@ -117,18 +94,6 @@ export default function AccountingOperations() {
     })
     : '';
 
-  async function receiveStock(event: FormEvent) {
-    event.preventDefault(); setSaving(true); setError(''); setNotice('');
-    try {
-      if (!receiptQuantity.ok) { setError(quantityMessage(receiptQuantity.code)); return; }
-      if (!receiptCost.ok) { setError(moneyError); return; }
-      const created = await accounting.receiveAccountingStock({ supplier_id: receipt.supplier_id, branch_id: receipt.branch_id, receipt_number: receipt.receipt_number,
-        received_on: receipt.received_on, lines: [{ item_id: receipt.item_id, quantity_milli: String(toMilli(receiptQuantity.value)),
-          unit_cost_minor: String(toMinor(receiptCost.value, clinic.digits)) }] }, crypto.randomUUID());
-      setReceiptForBill(created); setNotice(t('accounting.operations.received')); await reload();
-    } catch (e) { setError(e instanceof Error ? e.message : t('accounting.operations.save_error')); }
-    finally { setSaving(false); }
-  }
   async function issueSupplierBill(event: FormEvent) {
     event.preventDefault(); if (!receiptForBill?.lines[0]) return;
     if (!billNet.ok || !billTax.ok) { setError(moneyError); return; }
@@ -139,14 +104,6 @@ export default function AccountingOperations() {
       lines: [{ receipt_line_id: receiptForBill.lines[0].id, quantity_milli: receiptForBill.lines[0].quantity_milli,
         net_minor: net, tax_minor: tax }] }, crypto.randomUUID()), 'accounting.operations.bill_saved');
     setReceiptForBill(null); setSupplierInvoice({ supplier_number: '', invoice_day: today(), due_day: today(), net_minor: '', tax_minor: '0' });
-  }
-  async function recordMovement(event: FormEvent) {
-    event.preventDefault();
-    if (!movementQuantity.ok) { setError(quantityMessage(movementQuantity.code)); return; }
-    await save(() => accounting.createAccountingStockMovement({ branch_id: movement.branch_id,
-      ...(movement.movement_kind === 'transfer' ? { target_branch_id: movement.target_branch_id } : {}), movement_kind: movement.movement_kind,
-      effective_day: movement.effective_day, reason: movement.reason,
-      lines: [{ item_id: movement.item_id, quantity_milli: String(toMilli(movementQuantity.value)) }] }, crypto.randomUUID()), 'accounting.operations.moved');
   }
   async function payBill(billId: string) {
     const parsed = parsePositiveDecimal(paymentAmounts[billId] ?? '', clinic.digits);
@@ -170,31 +127,21 @@ export default function AccountingOperations() {
           <ul className="text-sm">{suppliers.map((supplier) => <li key={supplier.id}>{supplier.code} · {supplier.name}</li>)}</ul>
         </Card>
         <Card className="space-y-3 p-4"><h2 className="font-semibold">{t('accounting.operations.stock')}</h2>
-          <form className="grid gap-3 sm:grid-cols-4" onSubmit={(event) => void onSubmit(event, () => accounting.createAccountingStockItem(itemForm), 'accounting.operations.saved')}>
-            <Input name="stock_sku" label={t('accounting.operations.sku')} value={itemForm.sku} onChange={(event) => setItemForm({ ...itemForm, sku: event.target.value })} required />
-            <Input name="stock_name" label={t('accounting.operations.name')} value={itemForm.name} onChange={(event) => setItemForm({ ...itemForm, name: event.target.value })} required />
-            <Input name="stock_unit" label={t('accounting.operations.unit')} value={itemForm.unit} onChange={(event) => setItemForm({ ...itemForm, unit: event.target.value })} required />
-            <div className="self-end"><Button type="submit" disabled={saving}>{t('accounting.operations.add_item')}</Button></div>
-          </form>
           {/* 079/#927: the same balance the read-only inventory page prints as 10 is printed as 10 here. It used to print the
               stored thousandths (10000), so the two screens disagreed and the operator could not tell which was true. */}
           <div className="overflow-x-auto"><Table numbered={false}><TableHead><TableRow><TableHeaderCell>{t('accounting.operations.item')}</TableHeaderCell><TableHeaderCell>{t('accounting.operations.branch')}</TableHeaderCell><TableHeaderCell>{t('accounting.operations.quantity_milli')}</TableHeaderCell><TableHeaderCell>{t('accounting.operations.value_minor', { currency: clinic.currency })}</TableHeaderCell></TableRow></TableHead>
             <TableBody>{balances.map((row) => <TableRow key={row.id}><TableCell>{row.item.sku} · {row.item.name}</TableCell><TableCell>{row.branch.name}</TableCell><TableCell>{quantity(row.quantity_milli)}</TableCell><TableCell>{money(row.value_minor)}</TableCell></TableRow>)}</TableBody></Table></div>
           <h3 className="font-medium">{t('accounting.operations.movement_history')}</h3>
           <ul className="space-y-1 text-sm">{movements.map((row) => <li key={row.id}>{row.effective_day.slice(0, 10)} · {t(`accounting.operations.${row.movement_kind}`, { defaultValue: row.movement_kind })} · {money(row.total_minor)} · {row.reason}</li>)}</ul>
-          <form className="grid gap-3 sm:grid-cols-3" onSubmit={(event) => void receiveStock(event)}>
-            {choose(t('accounting.operations.supplier'), 'receipt_supplier', receipt.supplier_id, (v) => setReceipt({ ...receipt, supplier_id: v }), [{ value: '', label: t('accounting.operations.choose_supplier') }, ...suppliers.map((row) => ({ value: row.id, label: `${row.code} · ${row.name}` }))])}
-            {choose(t('accounting.operations.item'), 'receipt_item', receipt.item_id, (v) => setReceipt({ ...receipt, item_id: v }), itemOptions)}
-            {choose(t('accounting.operations.branch'), 'receipt_branch', receipt.branch_id, (v) => setReceipt({ ...receipt, branch_id: v }), branchOptions)}
-            <Input name="receipt_number" label={t('accounting.operations.receipt_number')} value={receipt.receipt_number} onChange={(event) => setReceipt({ ...receipt, receipt_number: event.target.value })} required />
-            <Input name="received_on" label={t('accounting.operations.date')} type="date" value={receipt.received_on} onChange={(event) => setReceipt({ ...receipt, received_on: event.target.value })} required />
-            <Input name="quantity_milli" label={t('accounting.operations.quantity_milli')} inputMode="decimal" hint={unitOf(receipt.item_id) ? t('accounting.operations.quantity_hint', { unit: unitOf(receipt.item_id) }) : undefined} value={receipt.quantity_milli} onChange={(event) => setReceipt({ ...receipt, quantity_milli: event.target.value })} required />
-            <Input name="unit_cost_minor" label={t('accounting.operations.unit_cost_minor', { currency: clinic.currency })} inputMode="decimal" value={receipt.unit_cost_minor} onChange={(event) => setReceipt({ ...receipt, unit_cost_minor: event.target.value })} required />
-            <Button type="submit" disabled={saving || !receipt.supplier_id || !receipt.item_id}>{t('accounting.operations.receive_stock')}</Button>
-            {receiptSummary && <p className="text-sm text-text-secondary sm:col-span-3">{receiptSummary}</p>}
-          </form>
+          <h3 className="font-medium">{t('accounting.inventory.pending_receipts')}</h3>
+          {pendingReceipts.length === 0
+            ? <p className="text-sm text-text-secondary">{t('accounting.operations.no_bills')}</p>
+            : <ul className="space-y-1 text-sm">{pendingReceipts.map((row) => <li key={row.id} className="flex flex-wrap items-center gap-2">
+              <span>{row.receipt_number} · {row.supplier.code} · {row.received_on.slice(0, 10)} · {quantity(row.pending_milli)}</span>
+              <Button type="button" variant="secondary" onClick={() => setReceiptForBill(row)}>{t('accounting.inventory.record_bill')}</Button>
+            </li>)}</ul>}
           {receiptForBill && <form className="grid gap-3 rounded border p-3 sm:grid-cols-3" onSubmit={(event) => void issueSupplierBill(event)}>
-            <h3 className="font-medium sm:col-span-3">{t('accounting.operations.issue_bill_for', { receipt: receipt.receipt_number })}</h3>
+            <h3 className="font-medium sm:col-span-3">{t('accounting.operations.issue_bill_for', { receipt: receiptForBill.receipt_number })}</h3>
             <Input name="supplier_invoice_number" label={t('accounting.operations.supplier_invoice_number')} value={supplierInvoice.supplier_number} onChange={(event) => setSupplierInvoice({ ...supplierInvoice, supplier_number: event.target.value })} required />
             <Input name="supplier_invoice_day" label={t('accounting.operations.invoice_date')} type="date" value={supplierInvoice.invoice_day} onChange={(event) => setSupplierInvoice({ ...supplierInvoice, invoice_day: event.target.value })} required />
             <Input name="supplier_due_day" label={t('accounting.operations.due_date')} type="date" value={supplierInvoice.due_day} onChange={(event) => setSupplierInvoice({ ...supplierInvoice, due_day: event.target.value })} required />
@@ -203,17 +150,6 @@ export default function AccountingOperations() {
             <Button type="submit" disabled={saving}>{t('accounting.operations.issue_bill')}</Button>
             {billSummary && <p className="text-sm text-text-secondary sm:col-span-3">{billSummary}</p>}
           </form>}
-          <form className="grid gap-3 sm:grid-cols-3" onSubmit={(event) => void recordMovement(event)}>
-            {choose(t('accounting.operations.item'), 'movement_item', movement.item_id, (v) => setMovement({ ...movement, item_id: v }), itemOptions)}
-            {choose(t('accounting.operations.branch'), 'movement_branch', movement.branch_id, (v) => setMovement({ ...movement, branch_id: v }), branchOptions)}
-            {choose(t('accounting.operations.movement_kind'), 'movement_kind', movement.movement_kind, (v) => setMovement({ ...movement, movement_kind: v as typeof movement.movement_kind }), ['consumption', 'transfer', 'write_down', 'loss'].map((v) => ({ value: v, label: t(`accounting.operations.${v}`) })))}
-            {movement.movement_kind === 'transfer' && choose(t('accounting.operations.target_branch'), 'target_branch', movement.target_branch_id, (v) => setMovement({ ...movement, target_branch_id: v }), branchOptions.filter((row) => row.value !== movement.branch_id))}
-            <Input name="movement_quantity" label={t('accounting.operations.quantity_milli')} inputMode="decimal" hint={unitOf(movement.item_id) ? t('accounting.operations.quantity_hint', { unit: unitOf(movement.item_id) }) : undefined} value={movement.quantity_milli} onChange={(event) => setMovement({ ...movement, quantity_milli: event.target.value })} required />
-            <Input name="movement_date" label={t('accounting.operations.date')} type="date" value={movement.effective_day} onChange={(event) => setMovement({ ...movement, effective_day: event.target.value })} required />
-            <Input name="movement_reason" label={t('accounting.operations.reason')} value={movement.reason} onChange={(event) => setMovement({ ...movement, reason: event.target.value })} required />
-            <Button type="submit" disabled={saving || !movement.item_id || (movement.movement_kind === 'transfer' && !movement.target_branch_id)}>{t('accounting.operations.record_movement')}</Button>
-            {movementSummary && <p className="text-sm text-text-secondary sm:col-span-3">{movementSummary}</p>}
-          </form>
         </Card>
       </div>}
       <div className="grid gap-4 xl:grid-cols-2">
