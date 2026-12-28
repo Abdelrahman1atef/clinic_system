@@ -268,6 +268,12 @@ function Test-DeleteWordBox {
   $readOnly = (($style -band $ES_READONLY) -ne 0)
   $disabledStyle = (($style -band $WS_DISABLED) -ne 0)
   Write-Host ('the word box: enabled=' + $enabled + ' style=0x' + $style.ToString('x8') + ' WS_DISABLED=' + $disabledStyle + ' ES_READONLY=' + $readOnly)
+  # Empty before a keystroke, and said out loud when it is not: run 52290060813 found `DELETEDELETE` on the second arm because the first arm's
+  # uninstaller was still on screen - an NSIS uninstaller re-launches itself from %TEMP%, so the process this script started is not the one that owns
+  # the window, and killing it leaves the real one running for the next arm to type into. Read here, before a character is sent: the first version of
+  # this check ran after the typing and reported the word it had just typed as pre-existing.
+  $before = [Native]::TypedText($box, 4096)
+  if ($before -ne '') { throw ('the word box already held [' + $before + '] before a keystroke: this is a window left by an earlier arm, not a fresh page') }
   # `SendMessage` and not `PostMessage`: posted, the six characters came back as an empty box on the lane (run 52285904894 - the control was
   # enabled, the style had neither bit, and the read-back was `[]`), because a posted message is delivered by the target's own message loop and this
   # one is a dialog in another process. Sent, the keystroke reaches the control's window procedure in the caller's own call, and the return value says
@@ -283,11 +289,6 @@ function Test-DeleteWordBox {
   Start-Sleep -Milliseconds 300
   # `TypedText` and not `TextOf`: run 52287676103 sent the six characters and got `1,1,1,1,1,1` back from the control, then read the box as `[]` -
   # the read was the broken half. `GetWindowTextW` on a control in another process returns the cached title, which for an edit is empty.
-  $before = [Native]::TypedText($box, 4096)
-  # Empty before a keystroke, and said out loud when it is not: run 52290060813 found `DELETEDELETE` on the second arm because the first arm's
-  # uninstaller was still on screen - an NSIS uninstaller re-launches itself from %TEMP%, so the process this script started is not the one that owns
-  # the window, and killing it leaves the real one running for the next arm to type into.
-  if ($before -ne '') { throw ('the word box already held [' + $before + '] before a keystroke: this is a window left by an earlier arm, not a fresh page') }
   $typed = [Native]::TypedText($box, 4096)
   Write-Host ('typed into the box, and it now reads: [' + $typed + ']')
   $shot = Join-Path $Out ($Prefix + '-uninstall-typed.png')
@@ -388,12 +389,16 @@ try {
       $shot = Join-Path $Out ("{0}-uninstall.png" -f $Prefix)
       Save-Shot -Window $window -Path $shot
       Write-PageText -Window $window -Path ([System.IO.Path]::ChangeExtension($shot, '.txt'))
-      Test-DeleteWordBox -Window $window -Out $Out -Prefix $Prefix
-      # Closed rather than left to `Kill()`: the window belongs to the copy the uninstaller re-launched from %TEMP%, which is not the process handle
-      # this script holds. Closing it is also the honest end of a page nobody is going to answer.
-      [Native]::PostMessage($window, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
-      $gone = (Get-Date).AddSeconds(10)
-      while (((Get-Date) -lt $gone) -and ([Native]::IsWindowVisible($window))) { Start-Sleep -Milliseconds 250 }
+      # Closed whether the probe passes or throws: the window belongs to the copy the uninstaller re-launched from %TEMP%, which is not the process
+      # handle this script holds, and a page left open is a page the next arm types into.
+      try {
+        Test-DeleteWordBox -Window $window -Out $Out -Prefix $Prefix
+      }
+      finally {
+        [Native]::PostMessage($window, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+        $gone = (Get-Date).AddSeconds(10)
+        while (((Get-Date) -lt $gone) -and ([Native]::IsWindowVisible($window))) { Start-Sleep -Milliseconds 250 }
+      }
     } finally {
       if (-not $uninstall.HasExited) { $uninstall.Kill() }
       $uninstall.WaitForExit(5000) | Out-Null
