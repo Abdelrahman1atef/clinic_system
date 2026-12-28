@@ -5,7 +5,7 @@ import { Route, useLocation } from 'react-router-dom';
 import AddPatient from '../../pages/AddPatient';
 import * as patientsApi from '../../api/patients';
 import { fillRequiredPatientFields } from '../patients/required-fields';
-import { renderPage } from '../render';
+import { flushRouteCommit, renderPage } from '../render';
 import { switchLanguage } from '../setup';
 import { adminUser } from '../mocks/api';
 
@@ -39,6 +39,7 @@ describe('<AddPatient> — 037 Register and check in', () => {
     fillRequiredPatientFields();
     await user.click(screen.getByRole('button', { name: 'Register and check in' }));
     await waitFor(() => expect(patientsApi.create).toHaveBeenCalled());
+    await flushRouteCommit(() => screen.queryByText('at /patients/p1?walk_in=1') !== null);
     expect(await screen.findByText('at /patients/p1?walk_in=1')).toBeInTheDocument();
   });
 

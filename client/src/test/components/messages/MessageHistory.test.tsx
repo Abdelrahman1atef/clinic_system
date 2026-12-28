@@ -7,7 +7,7 @@ import { MessagesTab } from '../../../components/messages/MessagesTab';
 import * as messagesApi from '../../../api/messages';
 import * as templatesApi from '../../../api/message-templates';
 import * as consentApi from '../../../api/consent';
-import { renderPage } from '../../render';
+import { flushRouteCommit, renderPage } from '../../render';
 import { switchLanguage } from '../../setup';
 import { doctorUser, makeApiError } from '../../mocks/api';
 import { PATIENT } from '../patients/hub/fixtures';
@@ -214,6 +214,7 @@ describe('<MessageHistory> — campaign messages (024)', () => {
     await screen.findByTestId('message-c1');
     expect(row('c1').getByText('Marketing')).toBeInTheDocument();
     await userEvent.click(row('c1').getByRole('button', { name: 'Campaign: Autumn offer' }));
+    await flushRouteCommit(() => screen.queryByText('campaign page') !== null);
     expect(await screen.findByText('campaign page')).toBeInTheDocument();
   });
 

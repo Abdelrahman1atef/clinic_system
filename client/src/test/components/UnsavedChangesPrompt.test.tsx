@@ -3,7 +3,7 @@ import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Link, Route } from 'react-router-dom';
 import UnsavedChangesPrompt from '../../components/UnsavedChangesPrompt';
-import { renderPage } from '../render';
+import { flushRouteCommit, renderPage } from '../render';
 
 const Page = ({ dirty }: { dirty: boolean }) => (
   <>
@@ -32,6 +32,7 @@ describe('<UnsavedChangesPrompt> (013 R1)', () => {
 
     await user.click(screen.getByText('away'));
     await user.click(await screen.findByRole('button', { name: 'Leave' }));
+    await flushRouteCommit(() => screen.queryByText('elsewhere page') !== null);
     expect(await screen.findByText('elsewhere page')).toBeInTheDocument();
   });
 
@@ -39,10 +40,12 @@ describe('<UnsavedChangesPrompt> (013 R1)', () => {
     const user = userEvent.setup();
     renderPage(<Page dirty />, { route: '/work', path: '/work', extraRoutes });
     await user.click(screen.getByText('sign out'));
+    await flushRouteCommit(() => screen.queryByText('login page') !== null);
     expect(await screen.findByText('login page')).toBeInTheDocument();
 
     renderPage(<Page dirty={false} />, { route: '/work', path: '/work', extraRoutes });
     await user.click(screen.getAllByText('away').at(-1)!);
+    await flushRouteCommit(() => screen.queryByText('elsewhere page') !== null);
     expect(await screen.findByText('elsewhere page')).toBeInTheDocument();
   });
 

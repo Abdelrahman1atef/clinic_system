@@ -5,7 +5,7 @@ import { Route } from 'react-router-dom';
 import { PlanFormDialog } from '../../../components/treatment-plans/PlanFormDialog';
 import * as treatmentPlansApi from '../../../api/treatment-plans';
 import * as providersApi from '../../../api/providers';
-import { renderPage } from '../../render';
+import { flushRouteCommit, renderPage } from '../../render';
 import { adminUser } from '../../mocks/api';
 
 vi.mock('../../../api/treatment-plans', async (importOriginal) => {
@@ -41,6 +41,7 @@ describe('<PlanFormDialog> — create', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
     await waitFor(() => expect(treatmentPlansApi.addPhase).toHaveBeenCalledWith('newplan', { name: 'Phase 1' }));
     expect(treatmentPlansApi.create).toHaveBeenCalledWith(expect.objectContaining({ patient_id: 'pt1', title: 'Full mouth' }));
+    await flushRouteCommit(() => screen.queryByText('Plan page') !== null);
     expect(await screen.findByText('Plan page')).toBeInTheDocument();
   });
 
@@ -50,6 +51,7 @@ describe('<PlanFormDialog> — create', () => {
     const dialog = await screen.findByRole('dialog');
     await userEvent.type(within(dialog).getByLabelText(/^Title/), 'Full mouth');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+    await flushRouteCommit(() => screen.queryByText('Plan page') !== null);
     expect(await screen.findByText('Plan page')).toBeInTheDocument();
     expect(await screen.findByText(/first phase could not be added/)).toBeInTheDocument();
   });

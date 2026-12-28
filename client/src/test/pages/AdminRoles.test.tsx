@@ -6,7 +6,7 @@ import AdminRoles from '../../pages/AdminRoles';
 import * as rolesApi from '../../api/roles';
 import * as permissionsApi from '../../api/permissions';
 import { ToastProvider } from '../../components/ui/Toast';
-import { renderPage } from '../render';
+import { flushRouteCommit, renderPage } from '../render';
 import { switchLanguage } from '../setup';
 
 vi.mock('../../api/roles');
@@ -257,6 +257,7 @@ describe('<AdminRoles>', () => {
     await userEvent.click(screen.getByText('away'));
     expect(await screen.findByRole('dialog', { name: 'Leave without saving?' })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Leave' }));
+    await flushRouteCommit(() => screen.queryByText('elsewhere page') !== null);
     expect(await screen.findByText('elsewhere page')).toBeInTheDocument();
   });
 
