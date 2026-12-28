@@ -48,7 +48,7 @@ Var BackupErrorField
   LangString BackupSubtitle ${LANG_ARABIC} "إلى أين تُحفظ نسخ العيادة الاحتياطية، وأين يُحفظ المفتاح الذي يفتحها."
 
   LangString BackupIntro ${LANG_ENGLISH} "This setup installs a service that copies the clinic's database and documents every hour, encrypted. Two answers decide where.$\r$\n$\r$\nThe folder is where the copies are written. The key folder is a USB stick or another removable disk: the private key lives there and nowhere else, and without it no copy can be opened - keep a second copy of it somewhere else."
-  LangString BackupIntro ${LANG_ARABIC} "هذا التثبيت ينصّب خدمة تنسخ قاعدة بيانات العيادة ومستنداتها كل ساعة، مشفّرة. إجابتان تحدّدان المكان.$\r$\n$\r$\nالمجلد هو مكان كتابة النسخ. ومجلد المفتاح هو ذاكرة USB أو قرص آخر قابل للإزالة: المفتاح الخاص يُحفظ هناك ولا يُحفظ على هذا الجهاز، وبدونه لا تُفتح أي نسخة - واحفظ نسخة ثانية منه في مكان آخر."
+  LangString BackupIntro ${LANG_ARABIC} "هذا التثبيت ينصّب خدمة تنسخ قاعدة بيانات العيادة ومستنداتها كل ساعة، مشفّرة. إجابتان تحدّدان المكان.$\r$\n$\r$\nالمجلد هو مكان كتابة النسخ. ومجلد المفتاح هو ذاكرة قابلة للإزالة أو قرص آخر مثلها: المفتاح الخاص يُحفظ هناك ولا يُحفظ على هذا الجهاز، وبدونه لا تُفتح أي نسخة - واحفظ نسخة ثانية منه في مكان آخر."
 
   LangString BackupTargetLabel ${LANG_ENGLISH} "Backup folder"
   LangString BackupTargetLabel ${LANG_ARABIC} "مجلد النسخ الاحتياطي"
@@ -64,13 +64,13 @@ Var BackupErrorField
   LangString BackupErrOneOnly ${LANG_ENGLISH} "The backup folder and the key folder go together.$\r$\n$\r$\nA destination with no key cannot encrypt anything, and a key with no destination has nothing to open. Fill in both, or leave both empty."
   LangString BackupErrOneOnly ${LANG_ARABIC} "مجلد النسخ ومجلد المفتاح يجب أن يُملأا معًا.$\r$\n$\r$\nوجهة بلا مفتاح لا تُشفّر شيئًا، ومفتاح بلا وجهة لا يفتح شيئًا. املأ الاثنين، أو اترك الاثنين فارغين."
   LangString BackupErrTarget ${LANG_ENGLISH} "The backup folder has to be a full path, like D:\clinic-backup.$\r$\n$\r$\nChoose it with the button beside the box rather than typing it."
-  LangString BackupErrTarget ${LANG_ARABIC} "مجلد النسخ يجب أن يكون مسارًا كاملًا، مثل D:\clinic-backup.$\r$\n$\r$\nاختره بالزر المجاور للحقل بدلًا من كتابته."
+  LangString BackupErrTarget ${LANG_ARABIC} "مجلد النسخ يجب أن يكون مسارًا كاملًا، مثل:$\r$\n$\r$\nD:\clinic-backup$\r$\n$\r$\nاختره بالزر المجاور للحقل بدلًا من كتابته."
   LangString BackupErrSameDevice ${LANG_ENGLISH} "The backup folder is on the same disk as the clinic's data.$\r$\n$\r$\nIf that is what you want, tick the box that says what such a copy does and does not protect against. If you have a USB stick or a second disk, choose a folder on it instead."
-  LangString BackupErrSameDevice ${LANG_ARABIC} "مجلد النسخ على القرص نفسه الذي عليه بيانات العيادة.$\r$\n$\r$\nإن كان هذا ما تريده، فعلّم المربع الذي يوضّح ما تحميك منه هذه النسخة وما لا تحميك منه. وإن كان لديك قرص USB أو قرص آخر، فاختر مجلدًا عليه."
+  LangString BackupErrSameDevice ${LANG_ARABIC} "مجلد النسخ على القرص نفسه الذي عليه بيانات العيادة.$\r$\n$\r$\nإن كان هذا ما تريده، فعلّم المربع الذي يوضّح ما تحميك منه هذه النسخة وما لا تحميك منه. وإن كان لديك قرص قابل للإزالة أو قرص آخر، فاختر مجلدًا عليه."
   LangString BackupErrKeyOnSystem ${LANG_ENGLISH} "The key folder is on the clinic's own disk.$\r$\n$\r$\nThe key that opens the backups must not be lost with the machine it protects. Plug the clinic's USB stick in and choose a folder on it."
-  LangString BackupErrKeyOnSystem ${LANG_ARABIC} "مجلد المفتاح على قرص العيادة نفسه.$\r$\n$\r$\nالمفتاح الذي يفتح النسخ يجب ألا يضيع مع الجهاز الذي يحميه. وصّل ذاكرة USB الخاصة بالعيادة واختر مجلدًا عليها."
+  LangString BackupErrKeyOnSystem ${LANG_ARABIC} "مجلد المفتاح على قرص العيادة نفسه.$\r$\n$\r$\nالمفتاح الذي يفتح النسخ يجب ألا يضيع مع الجهاز الذي يحميه. وصّل ذاكرة العيادة القابلة للإزالة واختر مجلدًا عليها."
   LangString BackupErrKeyNetwork ${LANG_ENGLISH} "The key folder is a network share.$\r$\n$\r$\nThe key that opens the backups has to travel with a person, not stay reachable from the machine it protects. Plug the clinic's USB stick in and choose a folder on it."
-  LangString BackupErrKeyNetwork ${LANG_ARABIC} "مجلد المفتاح على مشاركة شبكة.$\r$\n$\r$\nالمفتاح الذي يفتح النسخ يجب أن ينتقل مع شخص، لا أن يبقى متاحًا من الجهاز الذي يحميه. وصّل ذاكرة USB الخاصة بالعيادة واختر مجلدًا عليها."
+  LangString BackupErrKeyNetwork ${LANG_ARABIC} "مجلد المفتاح على مشاركة شبكة.$\r$\n$\r$\nالمفتاح الذي يفتح النسخ يجب أن ينتقل مع شخص، لا أن يبقى متاحًا من الجهاز الذي يحميه. وصّل ذاكرة العيادة القابلة للإزالة واختر مجلدًا عليها."
 !macroend
 
 !macro BackupHeaderFunction
