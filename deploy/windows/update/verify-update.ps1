@@ -37,6 +37,13 @@ function Refuse([string]$sentence, [int]$code) {
   exit $code
 }
 
+# #1037: one guard around everything below. `$ErrorActionPreference = 'Stop'` turns an unexpected fault into a terminating error, and this script
+# promises one line and one of three codes - so without this a statement that throws (an installer that cannot be read, a `psql` that cannot be
+# started, a temp directory that cannot be created, the runtime failing to launch) leaves the caller with PowerShell's own exit 1 and no REFUSED
+# line at all. That is neither of the refusal codes and it is the state a person meets on the worst day: the setup stops with nothing said.
+# `Refuse` exits, and `exit` is not caught here, so every refusal below still answers with its own code and its own sentence.
+try {
+
 # 079 (#409): `SignedCms` lives in `System.Security`, and Windows PowerShell 5.1 - which is what a clinic's machine has, and what the setup runs -
 # does not load that assembly on its own. Under pwsh 7 it is loaded already, which is why no run ever showed this: the gate threw
 # `Cannot find type [System.Security.Cryptography.Pkcs.SignedCms]` on the first update it was asked about, on a machine of the kind it exists for, and
@@ -268,4 +275,10 @@ try {
   exit $code
 } finally {
   Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+} catch {
+  # Exit 4, not 3: the package's own trustworthiness was never established, and a package nobody finished checking is not one to apply. The sentence
+  # names the fault, because "the gate could not finish" with no reason is the same dead end as no line at all.
+  Refuse ('the update gate could not finish checking this package: ' + $_.Exception.Message) 4
 }

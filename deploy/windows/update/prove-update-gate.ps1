@@ -413,6 +413,22 @@ try {
   Check 'C1 require_signature: false' $accepted 3 'require_signature is false'
   Write-TrustFile 1 @($thumbprint)
 
+  # A12 (#1037): an unexpected fault is a refusal, not a crash. The four statements outside any catch in the gate - the Authenticode read, the `psql`
+  # call, the temp directory, the runtime launch - each leave the caller with PowerShell's own exit 1 and no line when they throw. The fault this row
+  # causes is one the proof controls and a machine really meets: a TEMP that cannot be written, so `New-Item` for the scratch directory throws. The
+  # package is the one A11 accepts and the trust file is in place, so the gate reaches that statement rather than refusing earlier for another reason.
+  $noTemp = 'Z:\kelancare-no-such-drive'
+  $a12Command = '$env:TEMP = ' + "'" + $noTemp + "'; & '" + $GateScript + "' -Package '" + $accepted + "' -InstallRoot '" + $InstallRoot + "' -DataRoot '" + $DataRoot + "'"
+  $a12 = & powershell -NoProfile -ExecutionPolicy Bypass -Command $a12Command 2>&1
+  $a12Code = $LASTEXITCODE
+  $a12Lines = @(@($a12) | ForEach-Object { [string]$_ } | Where-Object { $_.Trim() -ne '' })
+  $a12Expected = 'REFUSED  the update gate could not finish checking this package:'
+  if ($a12Code -eq 4 -and $a12Lines.Count -eq 1 -and $a12Lines[0].StartsWith($a12Expected)) {
+    Pass ('A12 an unexpected fault is a refusal, not a crash: exit ' + $a12Code + '  ' + $a12Lines[0])
+  } else {
+    Fail ('A12 an unexpected fault: expected exit 4 and one line starting "' + $a12Expected + '"; got exit ' + $a12Code + ' and ' + $a12Lines.Count + ' line(s): ' + ($a12Lines -join ' | '))
+  }
+
   # A1: no trust file at all, which is the state of every clinic machine today.
   Remove-Item -LiteralPath $trustFile -Force
   Check 'A1 no trust file' $accepted 3 'no signing certificate is configured on this machine, so no update can be applied'
