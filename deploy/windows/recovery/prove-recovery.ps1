@@ -943,7 +943,20 @@ if (-not $healthy) {
   if ($lastHealthBody -ne '') { $said = $said + ' and it said: ' + $lastHealthBody }
   Fail 7 ('the clinic to answer on ' + $healthUrl + ' after the restore') ('no 200 within three minutes; last refusal: ' + $said) 'The restore activates the installation, so a clinic that does not answer is a restore that left it unusable. Read the API log and Recovery\restores for the record.'
 }
+$readyAt = (Get-Date).ToUniversalTime()
 Say ('    the clinic answers on ' + $healthUrl + ' on the restored database')
+
+# 079 (#1034): the fence's cost, measured on this machine rather than estimated. The restore record carries the two timestamps of the fence itself, and
+# the answer above is the first moment the clinic could serve again - which is the number an operator cares about, and the one the PR quotes. Both are
+# printed so the run carries them; a run that fences without recording it cannot measure its own downtime, so the absence of the steps is a failure.
+$stoppedStep = @(@($restoreRecord.steps) | Where-Object { $_.name -eq 'writers-stopped' } | Select-Object -First 1)
+$startedStep = @(@($restoreRecord.steps) | Where-Object { $_.name -eq 'writers-started' } | Select-Object -First 1)
+if ($null -eq $stoppedStep -or $null -eq $startedStep) {
+  Fail 7 'the restore record to say when the clinic was stopped and started again' ('its steps are: ' + ((@($restoreRecord.steps) | ForEach-Object { [string]$_.name }) -join ', ')) 'The fence is what keeps the API from holding a pool across the rename. A restore that ran without those two steps either did not fence or did not record it, and either way the downtime cannot be measured.'
+}
+$fenceSeconds = ([datetime]$startedStep.at - [datetime]$stoppedStep.at).TotalSeconds
+$outageSeconds = ($readyAt - [datetime]$stoppedStep.at).TotalSeconds
+Say ('  measured the clinic was not serving for ' + [math]::Round($outageSeconds, 1) + 's from the stop, of which ' + [math]::Round($fenceSeconds, 1) + 's was the fence itself (writers-stopped to writers-started); the health answer above lands within one poll interval of it')
 
 # And the app can use the folder it was given. The deciding row is the readiness answer itself: its storage condition is `LocalFileStorage.ready()`, the
 # API's own create-and-check against `UPLOAD_DIR` running as the API - which is why it went red this morning with `failing:["storage"]` and a green here is
