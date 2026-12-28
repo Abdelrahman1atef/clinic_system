@@ -585,6 +585,30 @@ describe('the backup shell outside the image', () => {
     expect(code(proof)).not.toContain("Invoke-Native -Exe $psqlExe -ArgList @($ownerUrl");
   });
 
+  it('has the clinic save a document through its own API, rather than read the folder\'s entries and call that proof', () => {
+    // 079, the upload blocker of 2026-12-23. The clinic's report was a folder whose ACL named `clinic-api` and an API that answered EPERM on its first
+    // photo, and stage 7's last row was on the wrong side of that: it read `Get-Acl` on the restored `Uploads` and passed on exactly that folder, because
+    // an entry that names an account does not say a request from that account can create a directory three levels below it. The row is the clinic's own
+    // path now - a signed-in owner, an upload, the file on disk, the same bytes back - and this case is what stops the reading from coming back in its
+    // place, which is the shape the whole track kept producing: a function nobody invokes, a grant described and never applied, a row that describes
+    // the machine instead of asking it.
+    const proof = fs.readFileSync(path.resolve(__dirname, '../../../deploy/windows/recovery/prove-recovery.ps1'), 'utf8');
+    const executed = code(proof);
+    for (const call of ["Path 'auth/login'", "Path 'documents/upload'", "'/download'", 'Test-SameBytes']) {
+      expect({ call, present: executed.includes(call) }).toEqual({ call, present: true });
+    }
+    expect(executed).not.toContain("Get-Acl -LiteralPath (Join-Path $DataRoot 'Uploads')");
+    // And the row is made able to fail: the write is denied to the account the grant names, the refusal is the clinic's own answer, the deny is
+    // removed, and the same upload has to succeed again. A row that has only ever seen a writable folder cannot tell the clinic's report (an ACL that
+    // said yes, an application that said no) from a folder that works, and a row that proves it can fail without proving it can pass again leaves a
+    // clinic unable to save a document.
+    for (const marker of ["'/deny'", "'/remove:d'", "'/T'", 'save a document again once the write is given back', 'no deny to be left anywhere under', 'hold its grant by inheritance', 'recovery_mode', 'still read-only in this process']) {
+      expect({ marker, present: executed.includes(marker) }).toEqual({ marker, present: true });
+    }
+    // The deny is removed before the last upload, and the clean-up fails on one left behind rather than removing it quietly.
+    expect(executed.indexOf("'/remove:d'")).toBeLessThan(executed.indexOf('save a document again once the write is given back'));
+  });
+
   it('still parses, because a shell script that does not parse is a backup that does not happen', () => {
     for (const name of ['backup.sh', 'restore.sh', 'check-key.sh', 'restore-documents.sh', 'rehearsal-record.sh', 'target-guard.sh']) {
       const result = spawnSync('sh', ['-n', path.join(BACKUP, name)], { encoding: 'utf8' });

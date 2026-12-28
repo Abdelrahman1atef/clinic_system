@@ -250,6 +250,104 @@ function Publish-RecoveryRequest {
   return $id
 }
 
+# The clinic's own API, over the wire. Stage 7's last row asks the running product to save a document, so the proof needs a client rather than a
+# reading of the filesystem: the clinic's report was a folder whose entries said the application could write and an application that answered EPERM
+# on its first photo, and no `Get-Acl` can see the difference between those two. `System.Net.Http` and not `Invoke-WebRequest`, for one reason: the
+# latter throws on a non-2xx answer and carries the body in an exception. A refusal is exactly what this row has to read, print and act on - the
+# error key and the reference a person quotes - so a client that turns one into a throw hides the product's own sentence at the moment it matters.
+function New-ApiClient {
+  param([Parameter(Mandatory = $true)][string]$BaseAddress)
+  Add-Type -AssemblyName System.Net.Http
+  $client = [System.Net.Http.HttpClient]::new()
+  $client.BaseAddress = [System.Uri]::new($BaseAddress)
+  # Bounded: a proof that waits forever is a proof whose log ends at the request. The job has its own timeout and it takes the machine down with
+  # the answer unread, which is how a stall reads as a mystery rather than as a slow API.
+  $client.Timeout = [TimeSpan]::FromSeconds(60)
+  return $client
+}
+
+# One request, one answer, never a throw. The status, the body, the parsed JSON and the raw bytes come back together, so every row below can print
+# what the product actually said and assert on the part of it that means something.
+function Send-ApiRequest {
+  param(
+    [Parameter(Mandatory = $true)]$Client,
+    [Parameter(Mandatory = $true)][string]$Method,
+    [Parameter(Mandatory = $true)][string]$Path,
+    [string]$Token = '',
+    $Content = $null
+  )
+  $request = [System.Net.Http.HttpRequestMessage]::new([System.Net.Http.HttpMethod]::new($Method), [System.Uri]::new($Client.BaseAddress, $Path))
+  try {
+    if ($Token -ne '') { $request.Headers.Authorization = [System.Net.Http.Headers.AuthenticationHeaderValue]::new('Bearer', $Token) }
+    if ($null -ne $Content) { $request.Content = $Content }
+    $response = $Client.SendAsync($request).GetAwaiter().GetResult()
+    try {
+      $bytes = [byte[]]@()
+      $body = ''
+      $mediaType = ''
+      if ($null -ne $response.Content) {
+        $bytes = $response.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult()
+        $body = [System.Text.Encoding]::UTF8.GetString($bytes)
+        if ($null -ne $response.Content.Headers.ContentType) { $mediaType = [string]$response.Content.Headers.ContentType.MediaType }
+      }
+      # An answer that is not JSON is not an error here: a refusal from before the routers (the recovered-installation freeze, a proxy's own 404)
+      # is not the envelope, and the download is a photograph. So the parse is asked for only when the media type says JSON - a body of image bytes
+      # that failed to parse would print a line of noise on every read-back, which is how a real warning gets ignored. And when a JSON answer does
+      # not parse, the line goes to the log at the moment it happens rather than leaving a `null` for a later assertion to trip over.
+      $json = $null
+      if ($body -ne '' -and ($mediaType -eq 'application/json' -or $mediaType -like '*+json')) {
+        try { $json = $body | ConvertFrom-Json }
+        catch {
+          $shown = $body
+          if ($shown.Length -gt 200) { $shown = $shown.Substring(0, 200) + '...' }
+          Say ('    the answer is not JSON, so it is kept as text: ' + $shown)
+        }
+      }
+      return @{ Status = [int]$response.StatusCode; Body = $body; Json = $json; Bytes = $bytes; MediaType = $mediaType }
+    }
+    finally { $response.Dispose() }
+  }
+  finally { $request.Dispose() }
+}
+
+# A JSON call: the sign-in, the first-run set-password step and the chooser all take one.
+function Invoke-ApiJson {
+  param($Client, [string]$Method, [string]$Path, [string]$Token = '', $Body = $null)
+  $content = $null
+  if ($null -ne $Body) {
+    $content = [System.Net.Http.StringContent]::new(($Body | ConvertTo-Json -Compress), [System.Text.Encoding]::UTF8, 'application/json')
+  }
+  try { return Send-ApiRequest -Client $Client -Method $Method -Path $Path -Token $Token -Content $content }
+  finally { if ($null -ne $content) { $content.Dispose() } }
+}
+
+# The document upload: the field name `file` and the text fields beside it, exactly as `document.upload.ts` declares them - one file, memory storage,
+# the signature check reading the bytes. The multipart boundary is the framework's, because a boundary this script composed would be a boundary the
+# API has to agree with, and the two would drift silently.
+function Invoke-ApiUpload {
+  param($Client, [string]$Path, [string]$Token, [hashtable]$Fields, [string]$FileName, [byte[]]$Bytes, [string]$MimeType)
+  $content = [System.Net.Http.MultipartFormDataContent]::new()
+  try {
+    foreach ($name in @($Fields.Keys | Sort-Object)) {
+      $content.Add([System.Net.Http.StringContent]::new([string]$Fields[$name], [System.Text.Encoding]::UTF8), [string]$name)
+    }
+    $file = [System.Net.Http.ByteArrayContent]::new($Bytes)
+    $file.Headers.ContentType = [System.Net.Http.Headers.MediaTypeHeaderValue]::Parse($MimeType)
+    $content.Add($file, 'file', $FileName)
+    return Send-ApiRequest -Client $Client -Method 'POST' -Path $Path -Token $Token -Content $content
+  }
+  finally { $content.Dispose() }
+}
+
+# The bytes on disk, the bytes the clinic uploaded and the bytes it serves back, compared whole. A length check alone passes a file of zeros the
+# right size, and the file this row is about is a photo whose first three bytes are the only part the signature check ever looked at.
+function Test-SameBytes {
+  param([byte[]]$Left, [byte[]]$Right)
+  if ($null -eq $Left -or $null -eq $Right) { return $false }
+  if ($Left.Length -ne $Right.Length) { return $false }
+  return ([System.Convert]::ToBase64String($Left) -eq [System.Convert]::ToBase64String($Right))
+}
+
 
 # ---------------------------------------------------------------------------------------------------------------- the run
 
@@ -454,10 +552,16 @@ Head 3 'a clinic, created by the product, and two real backups of it: one from t
 # hand-seeded organisation would make the proof pass while testing this file's SQL instead of the product's.
 Import-DotEnv -Path $envFile
 $ownerPasswordFile = Join-Path $env:TEMP ('proof-owner-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.txt')
-[System.IO.File]::WriteAllText($ownerPasswordFile, ([guid]::NewGuid().ToString('N') + 'Aa1!'), (New-Object System.Text.UTF8Encoding($false)))
+# The password is generated here and kept in a variable, not only in the file the bootstrap reads: stage 7 signs in as this owner through the API,
+# and the clinic's first sign-in is the set-password step - so this variable is the only thing on the machine that can take it. A row that made a
+# second password would be signing in with one the clinic does not have, and a row that printed it would put a clinic's credential in a CI log that
+# outlives the machine.
+$ownerPassword = [guid]::NewGuid().ToString('N') + 'Aa1!'
+$ownerEmail = 'proof-owner@clinic.example'
+[System.IO.File]::WriteAllText($ownerPasswordFile, $ownerPassword, (New-Object System.Text.UTF8Encoding($false)))
 $env:OWNER_PASSWORD_FILE = $ownerPasswordFile
 Say '    creating the clinic with the product''s own bootstrap (dist/cli/bootstrap.js)'
-$bootstrap = Invoke-Native -Exe 'node.exe' -ArgList @($bootstrapCli, '--org-name', 'Proof Clinic', '--country', 'EG', '--owner-email', 'proof-owner@clinic.example', '--branch-name', 'Main')
+$bootstrap = Invoke-Native -Exe 'node.exe' -ArgList @($bootstrapCli, '--org-name', 'Proof Clinic', '--country', 'EG', '--owner-email', $ownerEmail, '--branch-name', 'Main')
 Remove-Item -LiteralPath $ownerPasswordFile -Force -ErrorAction SilentlyContinue
 Remove-Item -Path 'Env:OWNER_PASSWORD_FILE' -ErrorAction SilentlyContinue
 if ($bootstrap.Code -ne 0) {
@@ -835,26 +939,284 @@ Say ('    the clinic can read its backup record (' + [string]$backupAnswer.state
 
 # And it can save a document, not merely answer. Run 52097131589 completed a restore and then answered `/health/ready` with `failing:["storage"]` for
 # three minutes, because the directory that took the name carried the recovery service's entries and not the clinic's. The readiness answer above is the
-# API's own write probe; this row names the account the writes will happen as, so a directory that is writable by the runner and not by the API cannot
-# pass. A real upload through the API would be the stronger check and needs a signed-in session; this is the row the proof can hold today.
+# API's own write probe at the root of the folder; this row is the clinic's own path for a document - a signed-in owner, `POST /documents/upload`, a key
+# three directories deep, the file on disk in the Uploads the restore put back, and the same bytes back through the API. That is the row the clinic's
+# report was missing: an ACL whose entries said the app could write, and an app that answered EPERM on its first photo. A grant names an account; it
+# does not say that a request from that account can create a directory inside the one it names, and the readiness probe creates its file at the root.
+#
+# The proof signs in AFTER the restore, which is the only order that works: the restore moves the installation's session epoch, so a token minted
+# before it is refused by `authenticate` - and a row that reused one would be red about the epoch instead of about the folder.
+$apiBase = 'http://127.0.0.1:' + $port + '/api/v1/'
+$apiClient = New-ApiClient -BaseAddress $apiBase
+# The directory the clinic configured, read from the installation's own .env rather than assumed: that is the folder the restore replaced, and a row
+# that looked in `DataRoot\Uploads` because the installer puts it there would be right on this machine and wrong on the first installation that named
+# another one. The fallback is the installer's own value, so an .env without the key still asks about the folder the product would write to.
+$uploadsRoot = Get-DotEnvValue $envFile 'UPLOAD_DIR'
+if ($uploadsRoot -eq '') { $uploadsRoot = Join-Path $DataRoot 'Uploads' }
+Say ('    the clinic''s documents folder, as its .env names it: ' + $uploadsRoot)
+# A JPEG by its first three bytes, which is all `detectFileType` reads, plus a tail so the file is not a two-byte answer. Synthetic content: no
+# patient's photograph goes through a CI runner.
+$uploadBytes = [byte[]](0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0xFF, 0xD9)
+$uploadName = 'proof-upload-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.jpg'
+$uploadPatientId = ''
+$uploadDocumentId = ''
+$storedFile = ''
+# Every document this row creates, so the clean-up removes what it made and not what it hoped it made. The negative leg below adds two more answers
+# to this list - the one that must be refused, and the one that must succeed after the write is given back.
+$uploadedDocuments = @()
+# The account the installer grants the folder to, named once: the deny, the evidence and the clean-up all have to be about the same principal.
 $apiAccount = 'NT SERVICE\clinic-api'
-try { $apiSid = (New-Object System.Security.Principal.NTAccount($apiAccount)).Translate([System.Security.Principal.SecurityIdentifier]).Value }
-catch { Fail 7 ($apiAccount + ' to be an account this machine can resolve') $_.Exception.Message 'The row below cannot be asked without it, and a row that cannot be asked is not a pass.' }
-$newUploads = Get-Acl -LiteralPath (Join-Path $DataRoot 'Uploads')
-$apiWrite = @($newUploads.Access | Where-Object {
-  if ($_.AccessControlType -ne 'Allow') { return $false }
-  # The entry may print as the account or as its SID; both are the same principal, and matching either avoids a translate that throws on entries
-  # this machine cannot resolve - which the catch rule in `install.test.ts` refuses, rightly, because a swallowed one turns "could not ask" into "passed".
-  if (($_.IdentityReference.Value -ne $apiAccount) -and ($_.IdentityReference.Value -ne $apiSid)) { return $false }
-  # Modify covers create, write and delete of the files inside; `CreateFiles` alone is what an upload needs and is what the installer writes.
-  (($_.FileSystemRights -band [System.Security.AccessControl.FileSystemRights]::Modify) -eq [System.Security.AccessControl.FileSystemRights]::Modify) -or
-  (($_.FileSystemRights -band [System.Security.AccessControl.FileSystemRights]::CreateFiles) -ne 0)
-})
-if ($apiWrite.Count -eq 0) {
-  $shapes = @($newUploads.Access | ForEach-Object { $_.IdentityReference.Value + ':' + $_.FileSystemRights.ToString() + '/' + $_.InheritanceFlags.ToString() }) -join '; '
-  Fail 7 ('the restored Uploads folder to grant ' + $apiAccount + ' write') $shapes 'The swap copies the permissions of the directory it replaced, so this means the copy did not land: the clinic would restore successfully and then be unable to save a document.'
+
+# The evidence a failed row carries, because the summary line cannot say which half of it is true: the directory's own entries, the account the API
+# runs as, and - when the API answered with something other than a document - its body, which the caller prints beside this. The clinic's report was
+# an ACL that said write and an upload that said EPERM, and a row that prints only the first half of that is a row nobody can act on.
+function Get-UploadEvidence {
+  param([string]$Path)
+  $acl = 'the directory is not there'
+  if (Test-Path -LiteralPath $Path) { $acl = (Invoke-Native -Exe 'icacls.exe' -ArgList @($Path) -Quiet).Output.Trim() }
+  $apiService = Get-CimInstance -ClassName Win32_Service -Filter "Name='clinic-api'" -ErrorAction SilentlyContinue
+  if ($null -eq $apiService) { $account = 'clinic-api is not registered on this machine' }
+  else { $account = [string]$apiService.StartName }
+  # And the application's own words. A 500 from the upload carries `Internal Server Error` and a reference and nothing else, so the reason it could
+  # not write is only in its log - which is the same reason stage 3 reads the recovery service's log on a failed run rather than trusting the summary.
+  $logsDir = Join-Path $DataRoot 'Logs'
+  $apiLog = ''
+  foreach ($name in @('clinic-api.err.log', 'clinic-api.out.log')) {
+    $logFile = Join-Path $logsDir $name
+    if (Test-Path -LiteralPath $logFile) { $apiLog = $apiLog + "`n--- " + $logFile + " (last 25 lines) ---`n" + ((Get-Content -LiteralPath $logFile -Tail 25) -join "`n") }
+  }
+  if ($apiLog -eq '') { $apiLog = "`n(no API log under " + $logsDir + ")" }
+  return ("`n--- icacls " + $Path + " ---`n" + $acl + "`n--- the account clinic-api logs on as ---`n" + $account + $apiLog)
 }
-Say ('    the restored Uploads folder grants ' + $apiAccount + ' write, as the clinic''s own did')
+
+# The directories under the clinic's documents folder that carry a deny for one account, by name or by SID - the two shapes
+# `install-recovery-service.ps1` compares, because `Get-Acl` hands back a SecurityIdentifier where `icacls` writes the name. **Recursive**, and that
+# is the point: a deny written with `(OI)(CI)` lands on the children that already exist as well as on the directory, so removing it from the parent
+# leaves a folder that still refuses the application - which is exactly what run 52237407947 did, with the re-upload answering 500 after the parent
+# read clean. A deny left anywhere under here is a clinic that cannot save a document, so every caller fails on a non-empty answer rather than
+# tidying it away.
+function Get-DenyEntriesFor {
+  param([string]$Path, [string]$Account, [int]$Step)
+  $sid = ''
+  try { $sid = (New-Object System.Security.Principal.NTAccount($Account)).Translate([System.Security.Principal.SecurityIdentifier]).Value }
+  catch { Fail $Step ($Account + ' to be an account this machine can resolve') $_.Exception.Message 'The deny this stage writes names that account, so the check that it is gone cannot be asked without resolving it - and a check that cannot be asked is not a pass.' }
+  $directories = @($Path)
+  try { $directories = @($Path) + @(Get-ChildItem -LiteralPath $Path -Recurse -Directory -ErrorAction Stop | Select-Object -ExpandProperty FullName) }
+  catch { Fail $Step ('every directory under ' + $Path + ' to be readable for the deny check') ($_.Exception.Message) 'A scan that cannot read part of the tree is not evidence that no deny is left in it.' }
+  $found = @()
+  foreach ($directory in $directories) {
+    foreach ($entry in @((Get-Acl -LiteralPath $directory).Access)) {
+      if ($entry.AccessControlType -ne 'Deny') { continue }
+      if (($entry.IdentityReference.Value -eq $Account) -or ($entry.IdentityReference.Value -eq $sid)) { $found = @($found) + @($directory) }
+    }
+  }
+  return $found
+}
+
+# The entries a directory carries for one account that are its own rather than inherited. The negative row below writes a deny on a directory and
+# gives the write back by removing it, and that only works where the account has nothing of its own to lose - see the comment on the deny for the
+# run that measured what happens otherwise. This is the pre-condition, asked before anything is written.
+function Get-ExplicitEntriesFor {
+  param([string]$Path, [string]$Account, [int]$Step)
+  $sid = ''
+  try { $sid = (New-Object System.Security.Principal.NTAccount($Account)).Translate([System.Security.Principal.SecurityIdentifier]).Value }
+  catch { Fail $Step ($Account + ' to be an account this machine can resolve') $_.Exception.Message 'The deny this stage writes names that account, so the check on where it is safe to write it cannot be asked without resolving it.' }
+  return @((Get-Acl -LiteralPath $Path).Access | Where-Object {
+    if ($_.IsInherited) { return $false }
+    ($_.IdentityReference.Value -eq $Account) -or ($_.IdentityReference.Value -eq $sid)
+  })
+}
+
+$signIn = Invoke-ApiJson -Client $apiClient -Method 'POST' -Path 'auth/login' -Body @{ email = $ownerEmail; password = $ownerPassword }
+Say ('    the clinic answered the sign-in with ' + $signIn.Status + ': ' + [string]$signIn.Json.message)
+if ($signIn.Status -ne 200) {
+  Fail 7 'the owner to be able to sign in through the clinic''s own API' ([string]$signIn.Status + ' ' + $signIn.Body) ('The clinic answers on ' + $healthUrl + ', so this is the sign-in itself. The account is ' + $ownerEmail + ', created by dist/cli/bootstrap.js in stage 3; the API''s own log under ' + (Join-Path $DataRoot 'Logs') + ' names the reason when the body does not.')
+}
+$signInData = $signIn.Json.data
+if ($null -eq $signInData) {
+  Fail 7 'the sign-in answer to carry a data object' $signIn.Body 'Every answer in this API is `{status, message, data}`; a body without `data` is not a sign-in answer, and a row that read it as one would assert on null.'
+}
+
+# The three first-run answers, and which of them this machine can produce. `password_change_required` is the one it makes: the bootstrap creates the
+# owner with `must_change_password`, so the first sign-in is a single-use token for the set-password screen and no session at all - which is why the
+# password is a variable. `factor_required` needs an enrolled second factor and a code to type, and a bootstrapped owner has neither; `choose_clinic`
+# needs a person who belongs to more than one clinic, and this owner belongs to the one the bootstrap made. Neither of those two can be exercised on
+# this runner, so each is a failure that names its branch rather than a step the row pretends to have taken.
+if ($null -ne $signInData.password_change) {
+  $chosenPassword = 'Proof-' + [guid]::NewGuid().ToString('N').Substring(0, 10) + 'Aa1!'
+  Say ('    the first-run branch: a first-time password, so the sign-in is a set-password token and no session (' + [string]$signIn.Json.message + ')')
+  $setPassword = Invoke-ApiJson -Client $apiClient -Method 'POST' -Path 'auth/reset-password' -Body @{ token = [string]$signInData.password_change.token; newPassword = $chosenPassword }
+  Say ('    the clinic answered the set-password step with ' + $setPassword.Status + ': ' + [string]$setPassword.Json.message)
+  if ($setPassword.Status -ne 200) {
+    Fail 7 'the first-run set-password step to open the session' ([string]$setPassword.Status + ' ' + $setPassword.Body) 'The sign-in answered `password_change_required` and handed a single-use token for exactly this call. A refusal here is the clinic unable to take its own first password, and nothing below can run without the session it would have opened.'
+  }
+  $signInData = $setPassword.Json.data
+  if ($null -eq $signInData) {
+    Fail 7 'the set-password answer to carry the session' $setPassword.Body 'This row reads the token out of `data`; an answer without one leaves nothing to sign the upload with.'
+  }
+}
+elseif ($null -ne $signInData.challenge) {
+  Fail 7 'the owner to sign in with the password alone' ([string]$signInData.challenge + ' / ' + [string]$signIn.Json.message) 'The bootstrap creates an owner with no second factor, so this is the product asking for a code nobody on this machine can read. The row cannot take that step, and a row that skipped it would be asserting about a session it never had.'
+}
+elseif ($null -ne $signInData.choose) {
+  Fail 7 'the owner to belong to the one clinic the bootstrap made' (($signInData.choose.memberships | ConvertTo-Json -Compress -Depth 4)) 'The chooser branch needs a person to pick a clinic between, and the account this proof creates belongs to one. Seeing this answer means the installation has more memberships than this row knows how to choose between.'
+}
+$apiToken = [string]$signInData.token
+if ($apiToken -eq '') {
+  Fail 7 'a session token to sign the upload with' ([string]$signIn.Json.message) 'The sign-in answered 200 without a token in `data`; every row below depends on it.'
+}
+Say ('    signed in as ' + $ownerEmail + ' (' + $apiToken.Length + '-character token, expires in ' + [string]$signInData.expires_in + 's)')
+
+# The document needs a patient, and the restore brought back a clinic with none: the backup was taken of the clinic the bootstrap made, and the
+# bootstrap makes no patient. The row is inserted on the owner connection the way this stage already writes its post-backup patient - the subject of
+# this row is the file the API writes, not the patient, and a patient created through the API would be a second product path failing before the one
+# under test.
+$uploadPatientId = [guid]::NewGuid().ToString()
+$patientSql = "INSERT INTO patients (id, organization_id, branch_id, patient_number, first_name, last_name, phone, preferred_language, updated_at) VALUES ('$uploadPatientId', '$orgId', '$branchId', 'PROOF-UPLOAD', 'Upload', 'Proof', '+200000000001', 'en', now())"
+$patient = Invoke-Native -Exe $psqlExe -ArgList @('-X', '-q', '-w', '-v', 'ON_ERROR_STOP=1', '-c', $patientSql, $ownerUrl) -Quiet
+if ($patient.Code -ne 0) {
+  Fail 7 'a patient for the document to belong to' ('psql exit ' + $patient.Code + ': ' + $patient.Output) ('The statement was: ' + $patientSql)
+}
+
+# The clinic caches the installation state inside the process for thirty seconds (`installation-state.repository.ts`, CACHE_MS), so for up to half
+# a minute after the restore's activation it still answers `errors.recovery_mode` to a write. Run 52235164994 is that window: the arm at 06:06:04,
+# the restore recorded as completed at 06:06:11, and this upload refused at 06:06:13. That is a documented delay and not a refusal of the folder, so
+# the row waits it out - but only that one code is tolerated and every other answer ends the wait, each refusal is printed rather than slept past,
+# and a clinic that is still read-only when the deadline passes is the failure below with the last body it gave.
+$upload = $null
+$uploadDeadline = (Get-Date).AddSeconds(60)
+$readOnly = 0
+while ((Get-Date) -lt $uploadDeadline) {
+  $upload = Invoke-ApiUpload -Client $apiClient -Path 'documents/upload' -Token $apiToken -Fields @{ patient_id = $uploadPatientId; category = 'other'; title = 'prove-recovery round trip' } -FileName $uploadName -Bytes $uploadBytes -MimeType 'image/jpeg'
+  $refusalCode = ''
+  if ($null -ne $upload.Json -and $null -ne $upload.Json.error) { $refusalCode = [string]$upload.Json.error.code }
+  if (($upload.Status -ne 503) -or ($refusalCode -ne 'recovery_mode')) { break }
+  $readOnly = $readOnly + 1
+  Say ('    the clinic is still read-only in this process: ' + $upload.Body)
+  Start-Sleep -Seconds 5
+}
+Say ('    the clinic answered the upload with ' + $upload.Status + ': ' + $upload.Body)
+if ($readOnly -gt 0) {
+  Say ('    it refused ' + $readOnly + ' time(s) with `recovery_mode` before the activation reached the running process, and then answered')
+}
+if ($upload.Status -ne 201) {
+  Fail 7 'the clinic to save a document through its own API' ([string]$upload.Status + ' ' + $upload.Body) ('This is the clinic''s own upload path: POST /api/v1/documents/upload as ' + $ownerEmail + ' with a ' + $uploadBytes.Length + '-byte JPEG for patient ' + $uploadPatientId + '. The API writes it under ' + $uploadsRoot + ', three directories below it. A 503 `errors.recovery_mode` that never clears means the restore''s activation never reached this process; anything else is the folder or the account, and both follow.' + (Get-UploadEvidence -Path $uploadsRoot))
+}
+$uploadDocumentId = [string]$upload.Json.data.id
+if ($uploadDocumentId -eq '') {
+  Fail 7 'the upload answer to name the document' $upload.Body 'The row finds the file on disk by the id the product recorded; an answer without one leaves the assertion with nothing to look for.'
+}
+
+# The file on disk, found by the id the product recorded rather than by a path this script composed. `documentKey` builds
+# `<organisation>/<patient>/<year>/<document><ext>`, and a row that recomposed that string would pass on a file the API wrote somewhere else - which
+# is the class of row this one replaces.
+$onDisk = @()
+try { $onDisk = @(Get-ChildItem -LiteralPath $uploadsRoot -Recurse -File -Filter ($uploadDocumentId + '.*') -ErrorAction Stop) }
+catch { Fail 7 'the restored Uploads to be searchable for the document' ($_.Exception.Message) ('A scan that cannot read ' + $uploadsRoot + ' is not evidence that the file is not there.' + (Get-UploadEvidence -Path $uploadsRoot)) }
+if ($onDisk.Count -ne 1) {
+  Fail 7 'the document to be on disk in the restored Uploads' ([string]$onDisk.Count + ' file(s) named ' + $uploadDocumentId + '.* under ' + $uploadsRoot) ('The API answered 201 and named document ' + $uploadDocumentId + '. A save that answers and writes nothing is the false success this row exists for.' + (Get-UploadEvidence -Path $uploadsRoot))
+}
+$storedFile = $onDisk[0].FullName
+$storedBytes = [System.IO.File]::ReadAllBytes($storedFile)
+if (-not (Test-SameBytes -Left $storedBytes -Right $uploadBytes)) {
+  Fail 7 'the stored file to be the bytes the clinic uploaded' ($storedFile + ' is ' + $storedBytes.Length + ' bytes; the upload was ' + $uploadBytes.Length) 'The same length with different content is a file nobody notices until the photo will not open.'
+}
+# The record and the disk agree: the row the product wrote names the path this row just found, so the clinic can serve the file it saved.
+$recordedPath = Read-Scalar -Url $ownerUrl -Sql "SELECT file_path FROM documents WHERE id = '$uploadDocumentId'" -What 'the path the document row records'
+$expectedPath = Join-Path $uploadsRoot ($recordedPath -replace '/', '\')
+if (-not $storedFile.Equals($expectedPath, [System.StringComparison]::OrdinalIgnoreCase)) {
+  Fail 7 'the path the document row records to be the file on disk' ($recordedPath + ' / ' + $storedFile) ('The row names ' + $expectedPath + ' and the bytes are somewhere else, which is a document the clinic has saved and cannot serve.')
+}
+Say ('    the document is on disk in the restored Uploads: ' + $storedFile + ' (' + $storedBytes.Length + ' bytes)')
+$uploadedDocuments = @($uploadedDocuments) + @(@{ Id = $uploadDocumentId; File = $storedFile })
+
+# And the clinic can serve it back, which is the other half of the same question: a folder the API can write into and a read path that answers 500
+# would leave a clinic with photographs it cannot open.
+$readBack = Send-ApiRequest -Client $apiClient -Method 'GET' -Path ('documents/' + $uploadDocumentId + '/download') -Token $apiToken
+Say ('    the clinic answered the read-back with ' + $readBack.Status + ' (' + $readBack.MediaType + ', ' + $readBack.Bytes.Length + ' bytes)')
+if ($readBack.Status -ne 200) {
+  Fail 7 'the clinic to read the document back through its own API' ([string]$readBack.Status + ' ' + $readBack.Body) ('The same document, the same session: GET /api/v1/documents/' + $uploadDocumentId + '/download. A refusal here is a clinic that saved a file it cannot serve, and the file on disk is ' + $storedFile + '.')
+}
+if ($readBack.MediaType -ne 'image/jpeg') {
+  Fail 7 'the download to be served as the type the upload was' $readBack.MediaType 'The row stores the type the signature check detected; another one here is the clinic serving a file as something it is not.'
+}
+if (-not (Test-SameBytes -Left $readBack.Bytes -Right $uploadBytes)) {
+  Fail 7 'the bytes the clinic reads back to be the bytes it saved' ($readBack.Bytes.Length + ' bytes, media type ' + $readBack.MediaType) ('The file on disk is ' + $storedFile + ' and holds the upload. Different bytes from the download means the clinic serves something other than what it stored.')
+}
+Say '    the clinic serves the same bytes back through its own API'
+
+# The same row, made able to fail. The defect this row exists for was an ACL that said yes while the application said no, and a row that has only
+# ever seen a writable folder cannot tell those two apart. So the write is taken away from the account the grant names and the same upload is asked
+# for again: the answer has to be the clinic's own refusal, with its body, and then the write is given back and a third upload has to succeed. A row
+# that proves it can fail and does not prove it can pass again would leave a clinic unable to save a document, which is worse than not asking.
+#
+# It sits last in the stage on purpose. A deny that is still there when a later assertion runs must not be able to turn a row that would have passed
+# into a failure about something else, and the clean-up fails loudly if it finds the deny rather than removing it quietly.
+#
+# The deny goes on the organisation's own directory under `Uploads`, not on `Uploads` itself, and that is the whole difference between a row that
+# gives the write back and one that does not. `icacls /deny` does not only add a deny entry: where the account already has an explicit grant, the
+# grant comes back reduced by the denied rights. Run 52239557929 is that, measured - `Uploads` carried `clinic-api:(OI)(CI)(M)` before the deny, the
+# upload wrote, and after the deny and its removal the same folder carried `clinic-api:(OI)(CI)(RX,D)` and the next upload answered EPERM. A
+# directory whose grant is *inherited* has nothing of the account's own to rewrite: the deny is an explicit entry beside inherited allows, removing
+# it returns the directory to pure inheritance, and the write comes back because the parent still grants it.
+$orgDir = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $storedFile))
+$orgOwn = @(Get-ExplicitEntriesFor -Path $orgDir -Account $apiAccount -Step 7)
+if ($orgOwn.Count -ne 0) {
+  Fail 7 'the directory the upload writes into to hold its grant by inheritance' ($orgDir + ' carries ' + $orgOwn.Count + ' entr(y/ies) of its own for ' + $apiAccount) ('The negative row takes the write away with a deny here and gives it back by removing that deny, which only restores the account if this directory owns no entry of its own - see the comment above for what that cost in run 52239557929. Move the deny to a directory that inherits.')
+}
+$denyGrant = $apiAccount + ':(OI)(CI)(W)'
+$deny = Invoke-Native -Exe 'icacls.exe' -ArgList @($orgDir, '/deny', $denyGrant)
+if ($deny.Code -ne 0) {
+  Fail 7 ('the directory to be able to refuse ' + $apiAccount) ('icacls exit ' + $deny.Code + ': ' + $deny.Output) ('Without the deny there is no negative row, and a row that cannot fail is the row this one replaces. The directory is ' + $orgDir + '.' + (Get-UploadEvidence -Path $uploadsRoot))
+}
+Say ('    the write is denied to ' + $apiAccount + ' on ' + $orgDir + ', so the same upload has to be refused')
+$refused = $null
+try {
+  $refused = Invoke-ApiUpload -Client $apiClient -Path 'documents/upload' -Token $apiToken -Fields @{ patient_id = $uploadPatientId; category = 'other'; title = 'prove-recovery refused round trip' } -FileName ('proof-upload-refused-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.jpg') -Bytes $uploadBytes -MimeType 'image/jpeg'
+}
+catch {
+  Fail 7 'the clinic to answer the refused upload, rather than the client to throw' ($_.Exception.Message) 'The row has to read the clinic''s own answer and print its body; a client that throws has lost the sentence a person acts on, and that loss is itself worth knowing.'
+}
+Say ('    with the write denied the clinic answered ' + $refused.Status + ': ' + $refused.Body)
+if ($refused.Status -eq 201) {
+  Fail 7 ('the upload to be refused while ' + $apiAccount + ' cannot write the folder') ('201 Created: ' + $refused.Body) ('The deny is on ' + $orgDir + ' and the clinic saved a document anyway, which means it is not writing where this row looks - the defect in its other form: a document stored somewhere no backup takes.' + (Get-UploadEvidence -Path $uploadsRoot))
+}
+$givenBack = Invoke-Native -Exe 'icacls.exe' -ArgList @($orgDir, '/remove:d', $apiAccount, '/T', '/C')
+if ($givenBack.Code -ne 0) {
+  Fail 7 ('the deny to be removed from ' + $orgDir) ('icacls exit ' + $givenBack.Code + ': ' + $givenBack.Output) ('Every later run of this proof writes there as the clinic. Remove it by hand: icacls "' + $orgDir + '" /remove:d "' + $apiAccount + '" /T /C.' + (Get-UploadEvidence -Path $uploadsRoot))
+}
+# `/T` because a deny written with `(OI)(CI)` lands on the children that already exist as well, and those children are where the upload writes.
+$leftBehind = @(Get-DenyEntriesFor -Path $uploadsRoot -Account $apiAccount -Step 7)
+if ($leftBehind.Count -ne 0) {
+  Fail 7 ('no deny to be left anywhere under ' + $uploadsRoot) ([string]$leftBehind.Count + ' director(ies) still deny ' + $apiAccount + ': ' + ($leftBehind -join ', ')) ('The removal above said nothing went wrong and a deny is still there. Remove it by hand: icacls "' + $orgDir + '" /remove:d "' + $apiAccount + '" /T /C.' + (Get-UploadEvidence -Path $uploadsRoot))
+}
+Say ('    the deny is gone, from ' + $orgDir + ' and every directory under it: no deny names ' + $apiAccount)
+$again = $null
+try {
+  $again = Invoke-ApiUpload -Client $apiClient -Path 'documents/upload' -Token $apiToken -Fields @{ patient_id = $uploadPatientId; category = 'other'; title = 'prove-recovery round trip, after the write was given back' } -FileName ('proof-upload-again-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.jpg') -Bytes $uploadBytes -MimeType 'image/jpeg'
+}
+catch {
+  Fail 7 'the clinic to answer the second upload, rather than the client to throw' ($_.Exception.Message) 'The write was given back a moment ago; a client that throws here has lost the clinic''s own answer about a folder that should be writable again.'
+}
+Say ('    with the write given back the clinic answered ' + $again.Status + ': ' + $again.Body)
+if ($again.Status -ne 201) {
+  Fail 7 'the clinic to save a document again once the write is given back' ([string]$again.Status + ' ' + $again.Body) ('A row that proves it can fail and does not prove it can pass again leaves a clinic unable to save a document. The deny was removed and the folder is ' + $uploadsRoot + '.' + (Get-UploadEvidence -Path $uploadsRoot))
+}
+$againDocumentId = [string]$again.Json.data.id
+if ($againDocumentId -eq '') {
+  Fail 7 'the second upload to name its document' $again.Body 'This row checks that one on disk too; an answer without an id leaves it with nothing to look for.'
+}
+$againFiles = @()
+try { $againFiles = @(Get-ChildItem -LiteralPath $uploadsRoot -Recurse -File -Filter ($againDocumentId + '.*') -ErrorAction Stop) }
+catch { Fail 7 'the folder to be searchable for the second document' ($_.Exception.Message) ('A scan that cannot read ' + $uploadsRoot + ' is not evidence that the file is not there.' + (Get-UploadEvidence -Path $uploadsRoot)) }
+if ($againFiles.Count -ne 1) {
+  Fail 7 'the second document to be on disk once the write is given back' ([string]$againFiles.Count + ' file(s) named ' + $againDocumentId + '.*') ('The clinic answered 201 after the deny was removed. A save that answers and writes nothing here would mean the first upload never depended on the folder at all.' + (Get-UploadEvidence -Path $uploadsRoot))
+}
+if (-not (Test-SameBytes -Left ([System.IO.File]::ReadAllBytes($againFiles[0].FullName)) -Right $uploadBytes)) {
+  Fail 7 'the second document to be the bytes the clinic uploaded' $againFiles[0].FullName 'The same upload, the same bytes: a different file here is the clinic writing something other than what it was given.'
+}
+$uploadedDocuments = @($uploadedDocuments) + @(@{ Id = $againDocumentId; File = $againFiles[0].FullName })
+Say ('    the clinic saved the same document again once the write was given back: ' + $againFiles[0].FullName)
 
 # 8 - the clean-up
 Head 8 'the clean-up'
@@ -862,6 +1224,38 @@ Head 8 'the clean-up'
 if ($null -ne $syntheticFile -and (Test-Path -LiteralPath $syntheticFile)) { Remove-Item -LiteralPath $syntheticFile -Force }
 if ($null -ne $syntheticDir -and (Test-Path -LiteralPath $syntheticDir) -and @(Get-ChildItem -LiteralPath $syntheticDir -Force).Count -eq 0) { Remove-Item -LiteralPath $syntheticDir -Force }
 Say '    the synthetic upload is gone'
+# The deny this stage writes is checked here too, and loudly: the row removes it before its last upload, so finding one means a run died between the
+# two - and a clinic whose documents folder refuses its own application is not something a clean-up step tidies away.
+$leftoverDeny = @(Get-DenyEntriesFor -Path $uploadsRoot -Account $apiAccount -Step 8)
+if ($leftoverDeny.Count -ne 0) {
+  Fail 8 ('no deny to be left anywhere under ' + $uploadsRoot) ([string]$leftoverDeny.Count + ' director(ies) still deny ' + $apiAccount + ': ' + ($leftoverDeny -join ', ')) ('The stage denies ' + $apiAccount + ' write to prove the row can fail, and removes it with `/T` before its last upload. Remove it by hand: icacls "' + $uploadsRoot + '" /remove:d "' + $apiAccount + '" /T /C.')
+}
+Say ('    no deny is left on the clinic''s documents folder')
+# The documents this proof saved through the API go with it: the rows and then the files, so a removal that fails leaves a row naming a file rather
+# than a file nothing accounts for. The directories the uploads created go too - the restored Uploads is the clinic's, and this row added three levels
+# to it that were never in the backup.
+if (@($uploadedDocuments).Count -gt 0) {
+  $cleanupUrl = Get-LibpqUrl (Get-DotEnvValue $envFile 'DATABASE_MIGRATION_URL')
+  $documentIds = @($uploadedDocuments | ForEach-Object { "'" + [string]$_.Id + "'" }) -join ', '
+  $cleanupSql = "DELETE FROM documents WHERE id IN ($documentIds); DELETE FROM patients WHERE id = '$uploadPatientId'"
+  $cleanup = Invoke-Native -Exe $psqlExe -ArgList @('-X', '-q', '-w', '-v', 'ON_ERROR_STOP=1', '-c', $cleanupSql, $cleanupUrl) -Quiet
+  if ($cleanup.Code -ne 0) {
+    Fail 8 'the proof''s own documents and patient to be removed' ('psql exit ' + $cleanup.Code + ': ' + $cleanup.Output) ('The statement was: ' + $cleanupSql)
+  }
+  foreach ($entry in $uploadedDocuments) {
+    if (([string]$entry.File -ne '') -and (Test-Path -LiteralPath $entry.File)) { Remove-Item -LiteralPath $entry.File -Force }
+  }
+  # The year and the patient directory, if this row was all that was in them. `Uploads\<organisation>` stays: the restore made it.
+  foreach ($level in @((Split-Path -Parent $storedFile), (Split-Path -Parent (Split-Path -Parent $storedFile)))) {
+    if ($level -ne '' -and (Test-Path -LiteralPath $level) -and @(Get-ChildItem -LiteralPath $level -Force).Count -eq 0) { Remove-Item -LiteralPath $level -Force }
+  }
+  foreach ($entry in $uploadedDocuments) {
+    if (([string]$entry.File -ne '') -and (Test-Path -LiteralPath $entry.File)) {
+      Fail 8 'the documents the proof uploaded to be gone' ([string]$entry.File) 'The removals above said nothing went wrong; a file that is still there means one did not land, and a second run would find two documents where the clinic has one.'
+    }
+  }
+  Say ('    the documents the clinic saved are gone from the Uploads and from the database: ' + (@($uploadedDocuments | ForEach-Object { [string]$_.Id }) -join ', '))
+}
 $stop = Invoke-Native -Exe 'sc.exe' -ArgList @('stop', 'clinic-recovery') -Quiet
 # The stop is asserted, not printed. It used to be a `Say` of `$stopped.Status`, so a service that never stopped - or had already gone - printed an empty
 # line and the step passed, which is the same shape as every other check fixed in this patch. Bounded, because `sc.exe stop` returns while the SCM is
