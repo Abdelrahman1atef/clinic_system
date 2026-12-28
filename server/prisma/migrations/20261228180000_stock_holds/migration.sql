@@ -46,7 +46,7 @@ ALTER TABLE "accounting_stock_holds" ADD CONSTRAINT "accounting_stock_holds_orga
 -- count carries none; the key still travels with the clinic and the book, so it can only point at a line of its own book.
 ALTER TABLE "accounting_stock_holds" ADD CONSTRAINT "accounting_stock_holds_organization_id_book_id_receipt_lin_fkey"
   FOREIGN KEY ("organization_id","book_id","receipt_line_id") REFERENCES "accounting_stock_receipt_lines"("organization_id","book_id","id") ON DELETE RESTRICT ON UPDATE CASCADE;
-ALTER TABLE "accounting_stock_holds" ADD CONSTRAINT "accounting_stock_holds_organization_id_storage_location_fkey"
+ALTER TABLE "accounting_stock_holds" ADD CONSTRAINT "accounting_stock_holds_organization_id_storage_location_id_fkey"
   FOREIGN KEY ("organization_id","storage_location_id") REFERENCES "storage_locations"("organization_id","id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 ALTER TABLE "accounting_stock_holds" ENABLE ROW LEVEL SECURITY;

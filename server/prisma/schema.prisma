@@ -1131,8 +1131,7 @@ model AccountingStockHold {
   released_by         String?               @db.Uuid
   balance             AccountingStockBalance @relation(fields: [organization_id, book_id, item_id, branch_id], references: [organization_id, book_id, item_id, branch_id], onDelete: Cascade)
   location            StorageLocation       @relation(fields: [organization_id, storage_location_id], references: [organization_id, id], onDelete: Restrict)
-  /// The migration names this key by hand (`..._receipt_lin_fkey`, 63 characters), so the schema names it too rather than letting Prisma derive one.
-  receipt_line        AccountingStockReceiptLine? @relation(fields: [organization_id, book_id, receipt_line_id], references: [organization_id, book_id, id], onDelete: Restrict, map: "accounting_stock_holds_organization_id_book_id_receipt_lin_fkey")
+  receipt_line        AccountingStockReceiptLine? @relation(fields: [organization_id, book_id, receipt_line_id], references: [organization_id, book_id, id], onDelete: Restrict)
 
   @@index([organization_id, book_id, item_id, branch_id, released_at], map: "accounting_stock_holds_open_idx")
   @@index([organization_id, storage_location_id], map: "accounting_stock_holds_organization_id_storage_location_id_idx")
