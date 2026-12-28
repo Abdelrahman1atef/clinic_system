@@ -96,6 +96,15 @@ jobs:
 
       # Before the stack, because it needs nothing from it: the installer's wait for the service, against a fake SCM. The installer once read
       # `Get-Service` once and exited 5 on a `StartPending` service that was starting perfectly well; this is the case for the poll that replaced it.
+      # 079 (#1042): the recovery installer's own account, read as text because the file installs a Windows service and cannot be run for a unit test.
+      # It exists because one variable meant two accounts: `$account` was the recovery account, then the loop over the clinic's accounts left it holding
+      # `NT SERVICE\clinic-worker`, and both the installation marker and (#1041) the service-descriptor read-back read it afterwards.
+      - name: the installer names its own account and does not lose it
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\recovery\test-install-account.ps1
+          if ($LASTEXITCODE -ne 0) { throw "test-install-account.ps1 failed at its case above" }
+
       - name: the installer waits for the service
         shell: powershell
         run: |
