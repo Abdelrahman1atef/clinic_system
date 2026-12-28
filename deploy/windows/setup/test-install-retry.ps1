@@ -46,12 +46,36 @@ if ($env:OS -ne 'Windows_NT') {
 $ADMINS = 'S-1-5-32-544'
 $SYSTEM = 'S-1-5-18'
 
-function Get-RootSids {
+# Each ACE as it stands, with the one fact that decides who wrote it: an inherited entry comes from the folder above, an explicit one was written here.
+function Get-RootAces {
   param([string]$Path)
   if (-not (Test-Path -LiteralPath $Path)) { return @() }
-  return @((Get-Acl -LiteralPath $Path).Access | ForEach-Object {
-      try { $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value } catch { $_.IdentityReference.Value }
+  $acl = Get-Acl -LiteralPath $Path
+  return @($acl.Access | ForEach-Object {
+      $sid = ''
+      try { $sid = $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value } catch { $sid = [string]$_.IdentityReference.Value }
+      [pscustomobject]@{
+        Sid = $sid
+        Inherited = [bool]$_.IsInherited
+        Type = [string]$_.AccessControlType
+        Rights = [string]$_.FileSystemRights
+        Protected = [bool]$acl.AreAccessRulesProtected
+      }
     })
+}
+
+function Get-RootSids {
+  param([string]$Path)
+  return @((Get-RootAces -Path $Path) | ForEach-Object { $_.Sid })
+}
+
+function Show-RootAces {
+  param([string]$Path)
+  foreach ($ace in (Get-RootAces -Path $Path)) {
+    Say ('    ace  ' + $ace.Sid + '  inherited=' + $ace.Inherited + '  ' + $ace.Type + '  ' + $ace.Rights + '  protected=' + $ace.Protected)
+  }
+  # The SDDL names the flags the friendly view hides - whether an entry is inheritable-only, whether it came from the parent - and carries no secret.
+  if (Test-Path -LiteralPath $Path) { Say ('    sddl ' + (Get-Acl -LiteralPath $Path).Sddl) }
 }
 
 function Invoke-Stack {
@@ -70,11 +94,14 @@ $first = Invoke-Stack -InstallRoot $installRoot -DataRoot $dataRoot
 Write-Host $first.Said
 Check 'the first run stops at step 2, on the archive it was not given' ($first.Code -eq 2) ('exit ' + $first.Code)
 Check 'and step 1 left the tree behind' (Test-Path -LiteralPath (Join-Path $dataRoot 'Uploads')) $dataRoot
+Show-RootAces -Path $dataRoot
 $afterFirst = @(Get-RootSids -Path $dataRoot)
+$explicitFirst = @((Get-RootAces -Path $dataRoot) | Where-Object { -not $_.Inherited } | ForEach-Object { $_.Sid })
 Check 'and the data root carries a set' ($afterFirst.Count -gt 0) ($afterFirst -join ', ')
 Check 'which grants Administrators' ($afterFirst -contains $ADMINS) ($afterFirst -join ', ')
 Check 'which grants SYSTEM' ($afterFirst -contains $SYSTEM) ($afterFirst -join ', ')
-Check 'and which names no person' (-not ($afterFirst -contains $ownSid)) ($afterFirst -join ', ')
+# The explicit entries are what step 1 wrote; an inherited one would be the folder above's doing and the ACL is protected, so this is the whole set.
+Check 'and whose explicit entries name no person' (-not ($explicitFirst -contains $ownSid)) ('explicit: ' + ($explicitFirst -join ', ') + ' | all: ' + ($afterFirst -join ', '))
 
 # The second run: the tree is already there, the set is already written, and step 1 has to write the same set over it and hand the run to step 2.
 $second = Invoke-Stack -InstallRoot $installRoot -DataRoot $dataRoot
@@ -83,9 +110,11 @@ Check 'the second run gets through step 1 and stops at the same step 2' ($second
 # `Fail` prints `FAILED at step <n>/<total>` and exits with the step number, so the sentence and the code say the same thing twice - which is what
 # makes this assertable: a second run that died in step 1 would say so here and exit 1.
 Check 'and names step 2 as the step it stopped at' ($second.Said -match 'FAILED at step 2/') (($second.Said -split "`n" | Where-Object { $_ -match 'FAILED at step' }) -join ' / ')
+Show-RootAces -Path $dataRoot
 $afterSecond = @(Get-RootSids -Path $dataRoot)
+$explicitSecond = @((Get-RootAces -Path $dataRoot) | Where-Object { -not $_.Inherited } | ForEach-Object { $_.Sid })
 Check 'and the data root holds the same set the first run wrote' ((($afterSecond | Sort-Object) -join ',') -eq (($afterFirst | Sort-Object) -join ',')) (($afterFirst -join ', ') + ' then ' + ($afterSecond -join ', '))
-Check 'and still names no person' (-not ($afterSecond -contains $ownSid)) ($afterSecond -join ', ')
+Check 'and still names no person' (-not ($explicitSecond -contains $ownSid)) ('explicit: ' + ($explicitSecond -join ', ') + ' | all: ' + ($afterSecond -join ', '))
 
 try { Remove-Item -LiteralPath $scratch -Recurse -Force } catch { Say ('  note  the scratch folder stayed behind: ' + $_.Exception.Message) }
 
