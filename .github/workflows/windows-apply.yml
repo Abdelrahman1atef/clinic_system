@@ -270,16 +270,19 @@ jobs:
           $lastSeen = 'no journal'
           while (((Get-Date) - $pollStarted).TotalSeconds -lt $pollBudgetSeconds) {
             Start-Sleep -Milliseconds 200
-            # A process that has exited will not write a journal later, so waiting out the rest of the budget answers nothing. The first version of this loop
-            # looked only at the clock, and a gate that refused the package in its first second spent ten minutes learning that no journal appeared.
-            if ($apply.HasExited -and -not (Test-Path -LiteralPath $journal)) { $exitedEarly = $true; break }
-            if (-not (Test-Path -LiteralPath $journal)) { continue }
-            try { $state = Get-Content -LiteralPath $journal -Raw | ConvertFrom-Json } catch { continue }
-            if ($null -eq $state.entries -or $state.entries.Count -eq 0) { continue }
-            $last = $state.entries[$state.entries.Count - 1]
-            $lastSeen = $last.phase + '/' + $last.state
-            if ($last.phase -eq 'migrating' -and $last.state -eq 'started') { $stopped = $true; break }
-            if ($state.entries.Count -ge 6) { break }
+            if (Test-Path -LiteralPath $journal) {
+              try { $state = Get-Content -LiteralPath $journal -Raw | ConvertFrom-Json } catch { $state = $null }
+              if ($null -ne $state -and $null -ne $state.entries -and $state.entries.Count -gt 0) {
+                $last = $state.entries[$state.entries.Count - 1]
+                $lastSeen = $last.phase + '/' + $last.state
+                if ($last.phase -eq 'migrating' -and $last.state -eq 'started') { $stopped = $true; break }
+                if ($state.entries.Count -ge 6) { break }
+              }
+            }
+            # A process that has exited will not write again, whatever the journal says - so the wait ends here and the verdict below says what the journal
+            # left behind. The first version of this loop looked only at the clock, and the second only ended the wait when the process had exited with no
+            # journal at all: a run whose apply failed in `backing_up` at 11:14:02 sat until 11:23:45 with a dead process and a journal saying so.
+            if ($apply.HasExited) { $exitedEarly = $true; break }
           }
           $waited = [math]::Round(((Get-Date) - $pollStarted).TotalSeconds, 1)
           Write-Host ('the poll waited ' + $waited + 's of its ' + $pollBudgetSeconds + 's budget; the last entry it saw was ' + $lastSeen)

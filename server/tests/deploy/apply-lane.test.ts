@@ -178,6 +178,15 @@ describe('the apply lane, as a file', () => {
     expect(workflow).toContain('s after the previous entry');
   });
 
+  it('tells "no backup destination" apart from "a backup ran and failed"', () => {
+    // The phase refused correctly - it will not stop the API without a backup - but it said "the backup exited 1" about a backup that never ran, and
+    // the operator's next move (set a destination) was nowhere in the sentence. Both stop the update; they are different facts.
+    const applier = fs.readFileSync(path.join(ROOT, 'deploy/windows/update/apply-update.ps1'), 'utf8');
+    expect(applier).toContain('not-configured');
+    expect(applier).toContain('has no backup destination, so it will not be stopped and replaced without one');
+    expect(applier).toContain("Stop-Phase ('the backup exited ' + $code + ', so nothing was stopped and nothing was replaced')");
+  });
+
   it('installs a clinic with a backup destination, so the first phase can take a backup', () => {
     // `backing_up` runs `clinic-recovery once`, and on an installation with no destination that answers
     // `{"event":"tick_skipped","reason":"not-configured"}`, exits 1, and the apply stops before anything is stopped - which is what this lane hit the
@@ -221,7 +230,14 @@ describe('the apply lane, as a file', () => {
     // that the process was gone. Both are cheap to keep: the output goes to a file, and a process that has exited ends the wait.
     expect(workflow).toContain('-RedirectStandardOutput $applyLog -RedirectStandardError $applyErr');
     expect(workflow).toContain('=== what the apply said');
-    expect(workflow).toContain('if ($apply.HasExited -and -not (Test-Path -LiteralPath $journal)) { $exitedEarly = $true; break }');
+    // And the wait ends the moment the process is gone, whatever the journal says: a run whose apply failed in `backing_up` at 11:14:02 sat until
+    // 11:23:45 because the exit was only noticed when no journal existed at all.
+    expect(workflow).toContain('if ($apply.HasExited) { $exitedEarly = $true; break }');
+    const journalReadAt = workflow.indexOf('if (Test-Path -LiteralPath $journal) {', workflow.indexOf('while (((Get-Date) - $pollStarted)'));
+    const exitCheckAt = workflow.indexOf('if ($apply.HasExited) { $exitedEarly = $true; break }');
+    expect(journalReadAt).toBeGreaterThan(-1);
+    // The journal is read first, so a run that reached `migrating` and then exited is still the interruption and not an early exit.
+    expect(exitCheckAt).toBeGreaterThan(journalReadAt);
     expect(workflow).toContain('before it wrote a journal');
   });
 

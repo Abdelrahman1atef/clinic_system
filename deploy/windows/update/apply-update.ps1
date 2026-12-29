@@ -122,9 +122,18 @@ switch ($Phase) {
     # taken while it was still answering.
     $recovery = Join-Path $appDir 'dist\cli\clinic-recovery.js'
     if (-not (Test-Path -LiteralPath $recovery)) { Stop-Phase ('the recovery program is not in this installation: ' + $recovery) }
-    & $nodeExe $recovery 'once' '--env-file' $envFile '--data-root' $DataRoot '--install-root' $InstallRoot
+    # Captured rather than left to the console, so the phase can tell two different facts apart: a backup that ran and failed, and a machine that was
+    # never given a backup destination - which the setup permits, and which answers `not-configured` without running anything. Both stop the update, and
+    # "the backup exited 1" is a sentence about a backup that did not happen. stdout only: a native command's stderr is an error record under `Stop`.
+    $backupOutput = @(& $nodeExe $recovery 'once' '--env-file' $envFile '--data-root' $DataRoot '--install-root' $InstallRoot)
     $code = $LASTEXITCODE
-    if ($code -ne 0) { Stop-Phase ('the backup exited ' + $code + ', so nothing was stopped and nothing was replaced') }
+    foreach ($line in $backupOutput) { Say ([string]$line) }
+    if ($code -ne 0) {
+      if ((@($backupOutput) -join "`n") -match 'not-configured') {
+        Stop-Phase 'this installation has no backup destination, so it will not be stopped and replaced without one: set a destination from the clinic''s screen (Clinic Data, Backup service) and run the update again'
+      }
+      Stop-Phase ('the backup exited ' + $code + ', so nothing was stopped and nothing was replaced')
+    }
     Say ('OK  backing_up: a backup of this machine was taken and the clinic was answering while it was')
   }
 
