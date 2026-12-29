@@ -169,8 +169,8 @@ jobs:
           $servedText = [System.IO.File]::ReadAllText($servedPath)
           $pem = [regex]::Match($servedText, '-----BEGIN CERTIFICATE-----([\s\S]+?)-----END CERTIFICATE-----').Value
           if ($pem -eq '') {
-            $head = $servedText.Substring(0, [Math]::Min(200, $servedText.Length))
-            throw ("the gateway answered /local-ca.crt with " + (Get-Item -LiteralPath $servedPath).Length + " bytes and no certificate in them: " + $head)
+            $preview = $servedText.Substring(0, [Math]::Min(200, $servedText.Length))
+            throw ("the gateway answered /local-ca.crt with " + (Get-Item -LiteralPath $servedPath).Length + " bytes and no certificate in them: " + $preview)
           }
           $public = [System.Security.Cryptography.X509Certificates.X509Certificate2]::CreateFromPem($pem)
           $servedHash = $public.GetCertHashString('SHA256')
