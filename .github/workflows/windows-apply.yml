@@ -237,6 +237,44 @@ jobs:
       # What is asserted is a state the product writes on purpose: `apply.ts` writes the journal with `state: started` **before** it runs a phase, and
       # writes it through a temporary file and a rename, so a process killed inside a phase leaves that phase recorded as started and nothing half
       # written. A lane that asserted "the journal says migrating" against a journal only written on success would be proving a state that never exists.
+      # #1096: the apply's CLI is terminated during `replacing` - exit -1, and no Application Error, Windows Error Reporting or Application Hang record
+      # for `node.exe` - so something holding terminate rights ends it, and the elevated installer is the only candidate that window offers. *Which*
+      # process it ends is what this step is for. Three probes write a heartbeat every second and differ only in what they are:
+      #
+      #   installed-node  `node.exe` from the installation's own runtime, inside the folder the installer replaces
+      #   temp-node       the same image copied to %TEMP%, outside that folder - which is what the apply's CLI is now
+      #   cmd             `cmd.exe`, a control: a teardown that ends everything it started takes this too, and one that names `node` does not
+      #
+      # The reader in the last step prints the last moment each was alive, to compare with the moment the apply died. A probe that stops at that second
+      # was ended by the same thing; one still writing was not, and the pair that differs is the answer.
+      - name: three processes that write a heartbeat, so a failure names what the teardown ends
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = 'C:\pkg\probes'
+          New-Item -ItemType Directory -Path $dir -Force | Out-Null
+          $beat = Join-Path $dir 'beat.js'
+          # A newline a second: the file's own timestamp is the clock, so nothing inside the file has to be parsed.
+          [System.IO.File]::WriteAllText($beat, "const fs = require('fs'); setInterval(() => fs.appendFileSync(process.argv[2], '.'), 1000);")
+          $installedNode = 'C:\Program Files\KelanCare\Host\node\node.exe'
+          if (-not (Test-Path -LiteralPath $installedNode)) { throw ('the installation has no node to probe with: ' + $installedNode) }
+          $tempNode = Join-Path $dir 'node.exe'
+          Copy-Item -LiteralPath $installedNode -Destination $tempNode -Force
+          $ids = @()
+          foreach ($probe in @(@{ name = 'installed-node'; exe = $installedNode }, @{ name = 'temp-node'; exe = $tempNode })) {
+            $process = Start-Process -FilePath $probe.exe -ArgumentList @($beat, (Join-Path $dir ('beat-' + $probe.name + '.txt'))) -WindowStyle Hidden -PassThru
+            $ids += $process.Id
+          }
+          $cmdFile = Join-Path $dir 'beat-cmd.txt'
+          $cmd = Start-Process -FilePath 'cmd.exe' -ArgumentList @('/c', 'for /l %i in (1) do @(echo . >> "' + $cmdFile + '" & timeout /t 1 >nul)') -WindowStyle Hidden -PassThru
+          $ids += $cmd.Id
+          [System.IO.File]::WriteAllLines((Join-Path $dir 'pids.txt'), [string[]]$ids)
+          Start-Sleep -Seconds 4
+          foreach ($name in @('installed-node', 'temp-node', 'cmd')) {
+            $file = Join-Path $dir ('beat-' + $name + '.txt')
+            Write-Host ('  ' + $name + ': ' + $(if (Test-Path -LiteralPath $file) { 'writing' } else { 'NOT WRITING - the probe itself is broken, not the teardown' }))
+          }
+
       - name: an apply killed inside migrating is refused, and the phase is named
         shell: pwsh
         run: |
@@ -430,6 +468,16 @@ jobs:
               Write-Host ('  ' + $entry.phase + '/' + $entry.state + ' at ' + $at.ToString('HH:mm:ss') + $since)
               $previous = $at
             }
+          }
+          Write-Host '=== the probes: the last moment each was alive'
+          foreach ($name in @('installed-node', 'temp-node', 'cmd')) {
+            $file = 'C:\pkg\probes\beat-' + $name + '.txt'
+            if (Test-Path -LiteralPath $file) {
+              Write-Host ('  ' + $name + ': last beat ' + (Get-Item -LiteralPath $file).LastWriteTime.ToString('HH:mm:ss'))
+            } else { Write-Host ('  ' + $name + ': never wrote') }
+          }
+          foreach ($probeId in @(Get-Content 'C:\pkg\probes\pids.txt' -ErrorAction SilentlyContinue)) {
+            Stop-Process -Id $probeId -Force -ErrorAction SilentlyContinue
           }
           Write-Host '=== what this lane does not prove'          Write-Host '  the certificate is one this run minted: it proves the gate reads a signature and compares a thumbprint, not that a clinic holds a real one'
           Write-Host '  the second package is built from the same commit one patch higher: it proves the phases, not a release'
