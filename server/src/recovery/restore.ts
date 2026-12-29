@@ -967,6 +967,16 @@ const activate = async (deps: RestoreDeps, state: RunState): Promise<{ ok: true 
     timeoutMs: deps.config.keyCheckTimeoutMs,
     env: { ...buildChildEnv(deps.config, deps.env), DATABASE_URL: owner },
   });
+  // Exit 3 is the one code that means the clinic is live: the activation committed and the command could not finish reporting it. Reporting
+  // that as a failed restore is what sends an operator to restore again onto a machine that is already serving, so it is recorded as
+  // activated, with the command's own words as the detail.
+  if (result.code === 3) {
+    step(deps, state, 'activated', null);
+    deps.log.warn('the restore activated the installation and could not finish reporting it; the clinic is live', {
+      detail: lastLine(result.stderr) ?? lastLine(result.stdout) ?? 'recovery-activate exited 3',
+    });
+    return { ok: true };
+  }
   if (result.code !== 0) {
     return { ok: false, reason: 'activation', detail: lastLine(result.stderr) ?? lastLine(result.stdout) ?? `recovery-activate exited ${result.code}`, nextStep: 'The restored data is in place and read-only. Run clinic-recovery activate on the machine, or start the restore again.' };
   }

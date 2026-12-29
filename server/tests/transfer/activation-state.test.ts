@@ -6,7 +6,11 @@ import path from 'node:path';
 import { PrismaClient } from '@prisma/client';
 import { Client } from 'pg';
 
-import { activate } from '../../src/shared/installation-state/installation-state.repository';
+import {
+  ActivationCommittedError,
+  activate,
+  activationExitCode,
+} from '../../src/shared/installation-state/installation-state.repository';
 import { TEST_DATABASE_URL } from '../setup/env';
 
 /**
@@ -118,8 +122,43 @@ describe('an activation cites a completed transfer, and records the two promises
     const activated = await activate({ operator: 'operator@activation.test', reason: 'restored after a disk failure', identityKeyFile: keyFile }, owner);
 
     expect(activated.state.mode).toBe('live');
-    expect(activated.transferId).toBeNull();
-    expect(activated.downtimeSeconds).toBeNull();
+    expect(activated.path).toBe('same-host');
+    // Absent, not null: there is no transfer on this path, so there is nothing to report about one and nothing to dereference.
+    expect('transferId' in activated).toBe(false);
+    expect('downtimeSeconds' in activated).toBe(false);
+    expect('backupAgeSeconds' in activated).toBe(false);
+  });
+
+  it('says the commit happened when the reporting after it fails, and exits 3 rather than 1', async () => {
+    // The failure this exists for: the activation commits, the installation is live, and something in the reporting after the commit throws.
+    // A command that exits 1 there sends an operator to restore again onto a machine that is already serving. The read-back is what throws,
+    // identified by its own SQL, so the commit itself is untouched.
+    await client.query(`UPDATE installation_identities SET public_key = $1 WHERE id = 'installation'`, [matchingPublicKey]);
+    const failing = new Proxy(owner, {
+      get(target, prop, receiver) {
+        if (prop === '$queryRaw') {
+          return (strings: TemplateStringsArray, ...values: unknown[]) => {
+            if (strings.join('?').includes('FROM "installation_states" s')) throw new Error('the read-back could not be served');
+            return (target.$queryRaw as unknown as (...args: unknown[]) => unknown)(strings, ...values);
+          };
+        }
+        return Reflect.get(target, prop, receiver);
+      },
+    }) as typeof owner;
+
+    const failed = await activate(
+      { operator: 'operator@activation.test', reason: 'restored after a disk failure', identityKeyFile: keyFile },
+      failing
+    ).catch((err: Error) => err);
+
+    expect(failed).toBeInstanceOf(ActivationCommittedError);
+    const message = (failed as Error).message;
+    expect(message).toContain('is LIVE');
+    expect(message).toContain('could not finish reporting it');
+    expect(message).toContain('Do not restore again');
+    expect(activationExitCode(failed)).toBe(3);
+    // And the commit stands: the clinic is live, which is why the message says so rather than the code pretending nothing happened.
+    expect((await stateRow()).mode).toBe('live');
   });
 
   it('refuses a restore from another computer with no transfer, and says so', async () => {
@@ -148,6 +187,7 @@ describe('an activation cites a completed transfer, and records the two promises
     );
 
     expect(activated.state.mode).toBe('live');
+    if (activated.path !== 'move') throw new Error(`expected the move path, got ${activated.path}`);
     expect(activated.downtimeSeconds).toBeNull();
     const row = await client.query(
       `SELECT downtime_seconds, isolation_attested_by, isolation_attested_at, isolation_attestation FROM installation_transfers WHERE id = $1`,
@@ -182,6 +222,7 @@ describe('an activation cites a completed transfer, and records the two promises
       { operator: 'operator@activation.test', reason: 'moved to a new host', transferId: TRANSFER, identityKeyFile: keyFile },
       owner
     );
+      if (activated.path !== 'move') throw new Error(`expected the move path, got ${activated.path}`);
       expect(activated.downtimeSeconds).toBeGreaterThanOrEqual(55);
       expect(activated.downtimeSeconds).toBeLessThanOrEqual(120);
     } finally {
@@ -200,6 +241,7 @@ describe('an activation cites a completed transfer, and records the two promises
     );
 
     expect(activated.state.mode).toBe('live');
+    if (activated.path !== 'move') throw new Error(`expected the move path, got ${activated.path}`);
     expect(activated.transferId).toBe(TRANSFER);
     expect(activated.downtimeSeconds).toBeGreaterThanOrEqual(55);
     expect(activated.downtimeSeconds).toBeLessThanOrEqual(90);

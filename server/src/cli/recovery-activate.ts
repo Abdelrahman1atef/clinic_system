@@ -10,11 +10,14 @@
  * where an operator will read it.
  *
  *   node dist/cli/recovery-activate.js --operator "<name>" --reason "<why this installation may take writes again>"
+ *
+ * Exit codes: 0 activated and reported; 1 refused or failed before the commit, the clinic is still read-only; 3 **the activation committed and
+ * the command could not finish reporting it** - the clinic is live, do not restore again.
  */
 import fs from 'fs';
 import path from 'path';
 
-import { activate, currentRole } from '../shared/installation-state/installation-state.repository';
+import { ActivationCommittedError, activate, activationExitCode, currentRole } from '../shared/installation-state/installation-state.repository';
 import { ownerOnlyRefusal } from '../shared/installation-state/installation-state.rules';
 import { logEvent } from '../shared/log/events';
 import { logger } from '../config/logger';
@@ -91,9 +94,10 @@ const main = async () => {
   logEvent('installation.activated', {
     operator,
     reason,
-    transfer_id: activated.transferId,
-    downtime_seconds: activated.downtimeSeconds,
-    backup_age_seconds: activated.backupAgeSeconds,
+    path: activated.path,
+    transfer_id: activated.path === 'move' ? activated.transferId : null,
+    downtime_seconds: activated.path === 'move' ? activated.downtimeSeconds : null,
+    backup_age_seconds: activated.path === 'move' ? activated.backupAgeSeconds : null,
     session_epoch: state.session_epoch?.toISOString() ?? null,
     armed_at: state.armed_at?.toISOString() ?? null,
   });
@@ -101,13 +105,13 @@ const main = async () => {
     `recovery-activate: installation is LIVE again (activated ${state.activated_at?.toISOString()} by ${operator}).\n` +
       'recovery-activate: every session issued before now is refused, including the ones opened while it was read-only.\n' +
       'recovery-activate: retire the previous host before this installation is used — nothing here can check that it is gone.\n' +
-      (activated.transferId === null
-        ? 'recovery-activate: this was a restore onto the computer the clinic came from, so no transfer was cited and no downtime is recorded.\n'
-        : '') +
-      `recovery-activate: recorded under transfer ${activated.transferId}: the clinic was down for ` +
-      `${activated.downtimeSeconds === null ? 'an unrecorded time' : `${activated.downtimeSeconds}s`}, and the ` +
-      `backup it was restored from was ${activated.backupAgeSeconds === null ? 'of unrecorded age' : `${activated.backupAgeSeconds}s old`} ` +
-      'when the transfer started. The two are separate promises and are not added together.\n',
+      (activated.path === 'same-host'
+        ? 'recovery-activate: this was a restore onto the computer the clinic came from - the data carried this installation\'s identity and ' +
+          'the key matched it - so no transfer was cited and no downtime is recorded.\n'
+        : `recovery-activate: recorded under transfer ${activated.transferId}: the clinic was down for ` +
+          `${activated.downtimeSeconds === null ? 'an unrecorded time' : `${activated.downtimeSeconds}s`}, and the ` +
+          `backup it was restored from was ${activated.backupAgeSeconds === null ? 'of unrecorded age' : `${activated.backupAgeSeconds}s old`} ` +
+          'when the transfer started. The two are separate promises and are not added together.\n'),
   );
 };
 
@@ -117,9 +121,18 @@ main()
     redis.disconnect();
   })
   .catch(async (err: Error) => {
+    // A failure after the commit is not an activation failure. It exits 3, not 1, so a caller - and the restore that runs this - can tell
+    // "the clinic is live and the report failed" from "the clinic is still read-only", and no operator is sent to restore again.
+    if (err instanceof ActivationCommittedError) {
+      logger.error('recovery-activate committed but could not report', { error: err.message });
+      process.stderr.write(`recovery-activate: ${err.message}\n`);
+      await prisma.$disconnect().catch(() => undefined);
+      redis.disconnect();
+      process.exit(activationExitCode(err));
+    }
     logger.error('recovery-activate failed', { error: err.message });
     process.stderr.write(`recovery-activate: ${err.message}\n`);
     await prisma.$disconnect().catch(() => undefined);
     redis.disconnect();
-    process.exit(1);
+    process.exit(activationExitCode(err));
   });

@@ -155,15 +155,50 @@ export const arm = async (input: { operator: string; reason: string }): Promise<
  * produce a "recovered" installation that looks authorised. What it does is make the hand-over deliberate, dated and attributable, and it
  * moves the session epoch again so every session minted while the installation was read-only is refused too.
  */
-export interface ActivationResult {
+/**
+ * The two paths return different things, and the type says so rather than one shape carrying a null where a transfer would be. A same-host
+ * restore has no transfer, so it has no downtime and no backup age to report: those fields are absent, not null, and nothing can dereference
+ * a transfer that does not exist.
+ */
+export interface SameHostActivation {
   state: InstallationState;
-  /** The transfer this activation cites, or null on a same-host restore, where nothing moved and none exists. */
-  transferId: string | null;
-  /** From the fence closing to this activation. Null when the record carries no fence instant - unknown, not zero - and on a same-host restore. */
+  path: 'same-host';
+}
+
+export interface MoveActivation {
+  state: InstallationState;
+  path: 'move';
+  /** The transfer this activation cites. */
+  transferId: string;
+  /** From the fence closing to this activation. Null when the record carries no fence instant, or an attestation stands in for one. */
   downtimeSeconds: number | null;
   /** How old the recovery point was when the transfer started. Null when the record did not carry it. */
   backupAgeSeconds: number | null;
 }
+
+export type ActivationResult = SameHostActivation | MoveActivation;
+
+/**
+ * Thrown when the activation committed and something after the commit failed. The transaction is the point of no return: the installation is
+ * live, and a command that exits saying "failed" sends an operator to restore again onto a machine that is already serving. So this is not an
+ * activation failure, it is a reporting failure, and the message says both facts in that order.
+ */
+export class ActivationCommittedError extends Error {
+  constructor(detail: string) {
+    super(
+      'the installation is LIVE - the activation was committed - and this command could not finish reporting it: ' +
+        `${detail}. Do not restore again: the clinic is already activated. Read "installation_states" to see who activated it and when, ` +
+        'and the installation log for the record.'
+    );
+    this.name = 'ActivationCommittedError';
+  }
+}
+
+/**
+ * The exit code for an activation that did not return normally: 3 when the commit happened and only the reporting failed, 1 otherwise. One
+ * place decides it, so the CLI cannot drift from the meaning of its own exit codes.
+ */
+export const activationExitCode = (err: unknown): number => (err instanceof ActivationCommittedError ? 3 : 1);
 
 export const activate = async (
   input: {
@@ -294,23 +329,37 @@ export const activate = async (
     });
   }
   forgetCache();
-  // Read back rather than return the application's guess: `activated_at`, `session_epoch` and the downtime were all written by the database's
-  // clock, and a caller that printed the application's `now` would report an instant the record does not carry.
-  const recorded = await db.$queryRaw<Array<{ activated_at: Date; session_epoch: Date; downtime_seconds: number | null }>>`
-    SELECT s."activated_at", s."session_epoch",
-           ${input.transferId === undefined ? null : db.$queryRaw`(SELECT "downtime_seconds" FROM "installation_transfers" WHERE "id" = ${input.transferId})`} AS "downtime_seconds"
-      FROM "installation_states" s
-     WHERE s."id" = 'installation'`;
-  const after = recorded[0];
-  return {
-    state: {
+  // Everything below runs after the commit, so nothing below may report a failure: the clinic is live, and the only honest outcome of a
+  // problem here is a message that says the commit happened and the reporting did not.
+  try {
+    // Read back rather than return the application's guess: `activated_at`, `session_epoch` and the downtime were all written by the database's
+    // clock, and a caller that printed the application's `now` would report an instant the record does not carry.
+    const recorded = await db.$queryRaw<Array<{ activated_at: Date; session_epoch: Date }>>`
+      SELECT s."activated_at", s."session_epoch"
+        FROM "installation_states" s
+       WHERE s."id" = 'installation'`;
+    const after = recorded[0];
+    const state = {
       mode: 'live', armed_at: current.armed_at, session_epoch: after?.session_epoch ?? now, operator: current.operator, reason: current.reason,
       activated_at: after?.activated_at ?? now, activated_by: input.operator, activation_reason: input.reason,
-    } as InstallationState,
+    } as InstallationState;
+    if (input.transferId === undefined) {
+      // The data decided this path: nothing moved, so there is no transfer to read and none to report.
+      return { state, path: 'same-host' };
+    }
     // The two promises, returned as two numbers so the operator sees what was recorded rather than having to read the row back. They are
     // never added together and never reported as one figure: they are an outage and a data-loss window.
-    transferId: input.transferId ?? null,
-    downtimeSeconds: after?.downtime_seconds ?? null,
-    backupAgeSeconds: (transfer as { backupAgeSeconds: number | null }).backupAgeSeconds,
-  };
+    const measured = await db.$queryRaw<Array<{ downtime_seconds: number | null }>>`
+      SELECT "downtime_seconds" FROM "installation_transfers" WHERE "id" = ${input.transferId}`;
+    return {
+      state,
+      path: 'move',
+      transferId: input.transferId,
+      downtimeSeconds: measured[0]?.downtime_seconds ?? null,
+      backupAgeSeconds: transfer?.backupAgeSeconds ?? null,
+    };
+  } catch (err) {
+    if (err instanceof ActivationCommittedError) throw err;
+    throw new ActivationCommittedError((err as Error).message);
+  }
 };
