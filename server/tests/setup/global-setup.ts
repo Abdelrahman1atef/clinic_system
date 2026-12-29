@@ -1,12 +1,12 @@
 // 026 (R23 CI shards): imported first so its `dotenv.config()` runs before `@prisma/client`'s own auto-load of
 // `server/.env` can set `DATABASE_URL` to the development database — see the comment in ./env.
 import { assertTestDatabaseIdentity, TEST_DATABASE_URL, TEST_UPLOAD_DIR, TEST_DB_ROLE_PASSWORD } from './env';
-import { execSync } from 'child_process';
 import path from 'path';
 import fs from 'fs';
 import { PrismaClient } from '@prisma/client';
 import { ensureRoles } from '../../src/cli/db-roles';
 import { truncateTables } from './truncate';
+import { migrateEnv, runMigrate } from './migrate';
 
 /**
  * Jest globalSetup: make sure the test database exists and is migrated to the
@@ -59,16 +59,9 @@ export default async function globalSetup() {
   // 079 (#279): and the queue role, on the same test-only password.
   const passwords = { app: TEST_DB_ROLE_PASSWORD, bypass: TEST_DB_ROLE_PASSWORD, store: TEST_DB_ROLE_PASSWORD, queue: TEST_DB_ROLE_PASSWORD };
   await ensureRoles(TEST_DATABASE_URL, passwords);
-  execSync('npx prisma migrate deploy', {
-    cwd: path.resolve(__dirname, '../..'),
-    stdio: 'inherit',
-    env: {
-      ...process.env,
-      TEST_DATABASE_URL,
-      DATABASE_URL: TEST_DATABASE_URL,
-      DATABASE_MIGRATION_URL: TEST_DATABASE_URL,
-    },
-  });
+  // 079 (#1088): with a lock_timeout, a statement_timeout and a wall-clock deadline, because this call waits on PostgreSQL's migration advisory lock in
+  // silence and jest does not time out globalSetup - two shards on master's `CI main` sat here for over two hours with no output. See ./migrate.
+  runMigrate({ cwd: path.resolve(__dirname, '../..'), env: migrateEnv(TEST_DATABASE_URL, process.env) });
   await ensureRoles(TEST_DATABASE_URL, passwords);
 
   // 3. Start from a clean slate.
