@@ -230,7 +230,15 @@ jobs:
           [System.IO.File]::WriteAllLines($migrationsFile, [string[]]$applied)
           $to = (Get-ChildItem -LiteralPath 'server\prisma\migrations' -Directory | Sort-Object Name | Select-Object -Last 1).Name
           Write-Host ('the second build''s last migration is ' + $to)
+          # One certificate for both packages, made here and passed to both. The builder mints its own when it is not given one, and it writes the trust file
+          # with whatever it used - so two calls meant two certificates, the second call's thumbprint replaced the first's in the trust file, and the package
+          # the lane actually applies became "signed, but not by a certificate this machine trusts" (exit 4, 14.6s, no journal). That is what the run on
+          # `1b8322b6` did. `-Certificate` exists for exactly this: one builder, several packages that must trust each other.
+          $certificate = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=KelanCare update package (test)' `
+            -CertStoreLocation 'Cert:\CurrentUser\My' -NotAfter (Get-Date).AddDays(2)
+          Write-Host ('one certificate for both packages: ' + $certificate.Thumbprint)
           & powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\update\new-update-package.ps1 `
+            -Certificate $certificate `
             -Installer $env:KELANCARE_SECOND_SETUP `
             -Version $env:KELANCARE_SECOND_VERSION `
             -OutputDir 'C:\pkg\v2' `
@@ -243,12 +251,12 @@ jobs:
           # property that matters: it has to be an upgrade over what the first attempt installed, so that the gate accepts it and the journal is what
           # refuses. A package that lied about its version would do the same job and prove nothing.
           & powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\update\new-update-package.ps1 `
+            -Certificate $certificate `
             -Installer $env:KELANCARE_THIRD_SETUP `
             -Version $env:KELANCARE_THIRD_VERSION `
             -OutputDir 'C:\pkg\v3' `
             -AppliedMigrationsFile $migrationsFile `
             -SchemaTo $to `
-            -TrustFile (Join-Path $data 'Configuration\update-trust.json') `
             -SignInstaller
           if ($LASTEXITCODE -ne 0) { throw ('the third package builder exited ' + $LASTEXITCODE) }
 

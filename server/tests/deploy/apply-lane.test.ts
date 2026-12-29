@@ -283,6 +283,16 @@ describe('the apply lane, as a file', () => {
     expect(workflow).toContain('KELANCARE_THIRD_SETUP');
     expect(workflow).toContain("-OutputDir 'C:\\pkg\\v3'");
     expect(workflow).toContain("$third = $parts[0] + '.' + $parts[1] + '.' + ([int]$parts[2] + 2)");
+    // And one certificate for both, or the second build's thumbprint replaces the first's in the trust file and the package the lane applies is refused as
+    // untrusted: exit 4, fourteen seconds in, no journal - which is what the run on `1b8322b6` did. `-Certificate` exists for exactly this case.
+    expect(workflow).toContain('$certificate = New-SelfSignedCertificate');
+    const packageStep = workflow.slice(workflow.indexOf('name: the applied migrations from the clinic'), workflow.indexOf('name: an apply killed inside migrating'));
+    const signed = packageStep.split('-SignInstaller').length - 1;
+    const withCertificate = packageStep.split('-Certificate $certificate').length - 1;
+    expect(signed).toBe(2);
+    expect(withCertificate).toBe(2);
+    // The trust file is written once, by the call that owns it.
+    expect(packageStep.split('update-trust.json').length - 1).toBe(1);
     // And the assertion stays strict: exit 5, the phase named, the journal byte-identical.
     expect(interruptedStep).toContain("if ($code -ne 5) { throw ('the second attempt exited '");
     expect(interruptedStep).toContain('the previous apply stopped in migrating');
