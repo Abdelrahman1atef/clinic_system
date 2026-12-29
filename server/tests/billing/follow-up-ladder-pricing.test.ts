@@ -56,7 +56,9 @@ describe('billing: a follow-up is priced by its number in the window', () => {
   const arriveFollowUp = async (patientId: string) => {
     const apt = await createAppointment(ctx, { patientId, startTime: nextStart() });
     const res = await post(ctx.receptionist.token, `appointments/${apt.id}/check-in`);
-    expect(res.status).toBe(200);
+    // The code, not only the status: a 409 here is either the desk's payment rule or a booking that cannot be checked in at all, and the two are different
+    // bugs - one in this fixture, one in the pricing path - so the refusal has to say which before anyone guesses.
+    if (res.status !== 200) throw new Error(`check-in failed (${res.status}): ${JSON.stringify(res.body)}`);
     const stored = await prisma.appointment.findUniqueOrThrow({ where: { id: apt.id } });
     expect(stored.visit_category).toBe('follow_up');
     const redemption = await prisma.followUpRedemption.findUnique({ where: { appointment_id: apt.id } });
