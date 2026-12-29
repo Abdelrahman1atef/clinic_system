@@ -105,6 +105,17 @@ jobs:
       # 079 (WP-06): the readiness wait's failure handling, before the stack that depends on it. A `catch` that read `.Response` off an exception that
       # was not a WebException killed step 8 of the native stack instead of retrying; this runs the three functions against a closed port, a real 503
       # and a fabricated non-network failure, and takes about ten seconds.
+      - name: the firewall rule's cases, and a rule that is wrong to prove they can fail
+        shell: pwsh
+        run: |
+          # 079 (T029, G19): the case file drives the read-back through five refusals and one acceptance. The second run puts one defect back - a rule
+          # that also opens on the Public profile - and requires the cases to fail, which is the only thing that makes the first run mean anything. The
+          # same two-run shape as the gate-room row below, and for the same reason.
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\native\test-firewall-rule.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'test-firewall-rule.ps1 failed against the script as written' }
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\native\test-firewall-rule.ps1 -ProveItBites
+          if ($LASTEXITCODE -ne 0) { throw 'test-firewall-rule.ps1 does not bite: a rule that opens Public passes its cases' }
+
       - name: the readiness wait survives a failure it does not recognise
         shell: powershell
         run: |
@@ -137,6 +148,35 @@ jobs:
         shell: powershell
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\native\native-stack.ps1 -PostgresZip C:\pg\postgresql-16.11-1-windows-x64-binaries.zip
+
+      - name: the pairing root the installation records, against the one the gateway serves
+        shell: pwsh
+        run: |
+          # 079 (T029, G19): a pairing code carries the SHA-256 fingerprint of the root the clinic serves, and the API reads that certificate from the path
+          # `LOCAL_CA_ROOT` names. The unit cases set that variable themselves, which is how an installation that never wrote it could pass them - so this
+          # reads the configuration the installed service actually receives, and then checks the file against the certificate the gateway actually serves.
+          $envFile = Join-Path $env:ProgramData 'Kelancare\Configuration\.env'
+          $line = Select-String -LiteralPath $envFile -Pattern '^LOCAL_CA_ROOT=(.+)$'
+          if (-not $line) { throw "the installation's .env sets no LOCAL_CA_ROOT, so every pairing code minted on this machine would be refused" }
+          $root = $line.Matches[0].Groups[1].Value.Trim()
+          Write-Host "LOCAL_CA_ROOT = $root"
+          if (-not (Test-Path -LiteralPath $root)) { throw "LOCAL_CA_ROOT names $root, and no certificate is there: the gateway has not issued its root" }
+          $local = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($root).GetCertHashString('SHA256')
+          # Read from a file rather than from `Content`: Caddy serves a `.crt` as `application/x-x509-ca-cert`, and `Invoke-WebRequest` hands a non-text
+          # content type back as bytes, whose string form is a row of numbers and matches nothing - which is how this step's first run failed.
+          $servedPath = Join-Path $env:TEMP 'served-local-ca.crt'
+          Invoke-WebRequest -Uri 'https://clinic.local/local-ca.crt' -SkipCertificateCheck -OutFile $servedPath
+          $servedText = [System.IO.File]::ReadAllText($servedPath)
+          $pem = [regex]::Match($servedText, '-----BEGIN CERTIFICATE-----([\s\S]+?)-----END CERTIFICATE-----').Value
+          if ($pem -eq '') {
+            $preview = $servedText.Substring(0, [Math]::Min(200, $servedText.Length))
+            throw ("the gateway answered /local-ca.crt with " + (Get-Item -LiteralPath $servedPath).Length + " bytes and no certificate in them: " + $preview)
+          }
+          $public = [System.Security.Cryptography.X509Certificates.X509Certificate2]::CreateFromPem($pem)
+          $servedHash = $public.GetCertHashString('SHA256')
+          Write-Host "the file the API reads: $local"
+          Write-Host "the certificate the gateway serves: $servedHash"
+          if ($local -ne $servedHash) { throw "the API would hand out $local and the gateway serves ${servedHash}: a joining machine would refuse a correct clinic" }
 
       # T021 (079 WP-27): the desktop shell, installed and opened. This is the assertion the desktop piece exists for and the one `desktop-check`
       # cannot make on Linux: the NSIS installer's elevated step runs, `certutil` reaches `LocalMachine\Root`, the app reads that store back and

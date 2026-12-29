@@ -21,6 +21,9 @@ vi.mock('../../utils/navigateExternal', () => ({ navigateExternal: vi.fn() }));
 vi.mock('../../api/backups', () => ({ getStatus: vi.fn(), changeDestination: vi.fn(), runNow: vi.fn(), getRestoreOptions: vi.fn(), previewRestore: vi.fn(), startRestore: vi.fn() }));
 // T038-02: the custody record is its own request too.
 vi.mock('../../api/backup-key', () => ({ getCustody: vi.fn() }));
+// T029 (079 WP-06): the pairing card is a fourth request on this page. The repo's guard fails every case in a suite that makes an unanswered request,
+// which is how the card's first CI run found it - one mock, and the page's own cases stay about the page.
+vi.mock('../../api/devices', () => ({ listDevices: vi.fn().mockResolvedValue([]), mintPairingCode: vi.fn() }));
 
 const row = (over: Partial<lifecycleApi.TenantExport> = {}): lifecycleApi.TenantExport => ({
   id: 'e1', status: 'ready', progress: 100, size_bytes: 5_242_880, counts: {}, requested_by: 'owner',
