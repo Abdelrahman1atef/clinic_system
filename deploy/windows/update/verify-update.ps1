@@ -20,8 +20,11 @@
   report. Every decision is `server/src/cli/update/cli.ts`'s, where it is a unit test on any operating system. That is what makes the acceptance
   table (A0-A11) provable in a job instead of by hand on a clinic's machine.
 
-  Nothing here needs a module: `SignedCms` is in the .NET framework every supported Windows carries, and `Get-AuthenticodeSignature` is the same
-  kind of built-in as `Get-FileHash`, for the reason `native-stack.ps1` records.
+  This script does need a module, and the sentence that used to stand here said it did not - it called `Get-AuthenticodeSignature` the same kind of
+  built-in as `Get-FileHash`. It is not. `Get-AuthenticodeSignature` comes from `Microsoft.PowerShell.Security`, and a Windows
+  PowerShell 5.1 started from a PowerShell 7 session - which is how the update lane starts this script, and how an operator with a pwsh window open starts
+  it - inherits PS7's `PSModulePath`, finds the Core-edition copy of that module first, and cannot load it. The gate then refused with exit 4 on a package
+  that was fine, which is what a clinic would have seen too. The module path is set and the module imported below, before the first cmdlet that needs it.
 #>
 param(
   [Parameter(Mandatory = $true)][string]$Package,
@@ -57,6 +60,20 @@ function Refuse([string]$sentence, [int]$code) {
 # line at all. That is neither of the refusal codes and it is the state a person meets on the worst day: the setup stops with nothing said.
 # `Refuse` exits, and `exit` is not caught here, so every refusal below still answers with its own code and its own sentence.
 try {
+
+# The module path, before the first cmdlet that comes from a module, because a cmdlet that is "found in the module but could not be loaded" is a refusal
+# about the shell and reads like a refusal about the package. A 5.1 child started from pwsh inherits PS7's `PSModulePath`; naming the two directories this
+# shell's own modules live in puts its copy first. `install-host.ps1:99-103` sets the same path for an installer whose `PSModulePath` pointed nowhere, and
+# `:208-214` imports and names the module rather than assuming it, which is the half that turns a mystery into a sentence.
+$systemModules = Join-Path $env:SystemRoot 'system32\WindowsPowerShell\v1.0\Modules'
+$modulePath = (Join-Path $PSHOME 'Modules') + ';' + $systemModules
+if ($env:PSModulePath) { $modulePath = $modulePath + ';' + $env:PSModulePath }
+$env:PSModulePath = $modulePath
+try {
+  Import-Module -Name 'Microsoft.PowerShell.Security' -ErrorAction Stop
+} catch {
+  Refuse ('the PowerShell module Microsoft.PowerShell.Security cannot be loaded, so the installer''s signature cannot be checked: ' + $_.Exception.Message + ' (PSModulePath is "' + $env:PSModulePath + '")') 4
+}
 
 # 079 (#409): `SignedCms` lives in `System.Security`, and Windows PowerShell 5.1 - which is what a clinic's machine has, and what the setup runs -
 # does not load that assembly on its own. Under pwsh 7 it is loaded already, which is why no run ever showed this: the gate threw

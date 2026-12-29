@@ -143,7 +143,8 @@ describe('the apply lane, as a file', () => {
       .replace(/^\$lines = @\(& \$Psql /, '')
       .replace(/\s*2>\$null\).*$/, '')
       .split(/\s+/);
-    // The connection string is the last argument, and the flags are three separate words: `-tAc` is a single argument psql does not know.
+    // The connection string is the last argument, and the flags are three separate words. Not because `-tAc` is wrong - psql accepts it, and
+    // `prove-recovery.ps1` uses it successfully three times in this tree - but because this file should read the way the two that had it right read.
     expect(tokens[tokens.length - 1]).toBe('$DatabaseUrl');
     expect(tokens.slice(0, -1)).toEqual(expect.arrayContaining(['-t', '-A', '-c']));
     expect(tokens).not.toContain('-tAc');
@@ -175,6 +176,27 @@ describe('the apply lane, as a file', () => {
     expect(workflow).toContain('the last entry seen was ');
     expect(workflow).toContain('=== how long each phase took');
     expect(workflow).toContain('s after the previous entry');
+  });
+
+  it('makes its own module path usable before it asks for a signature', () => {
+    // The gate refused with exit 4 in 0.9s on a package that was fine: `Get-AuthenticodeSignature` was "found in the module 'Microsoft.PowerShell.Security',
+    // but the module could not be loaded". The lane starts this script as `powershell` from a pwsh step, so the 5.1 child inherits PowerShell 7's
+    // `PSModulePath` and resolves the Core-edition copy first. The header used to say the script needed no module at all, which is why nothing here
+    // imported one - a comment that told the next reader a guard was unnecessary, and was believed.
+    //
+    // So the file names its module directories and imports the module it uses, and the import is checked rather than assumed. `install-host.ps1:99-103`
+    // and `:208-214` are the same two steps, learned from an installer whose `PSModulePath` pointed nowhere.
+    const modulePathAt = entry.indexOf('$env:PSModulePath = $modulePath');
+    const importAt = entry.indexOf("Import-Module -Name 'Microsoft.PowerShell.Security' -ErrorAction Stop");
+    const signatureAt = entry.indexOf('Get-AuthenticodeSignature -LiteralPath');
+    expect(modulePathAt).toBeGreaterThan(-1);
+    expect(importAt).toBeGreaterThan(modulePathAt);
+    expect(signatureAt).toBeGreaterThan(importAt);
+    expect(entry).toContain('if ($env:PSModulePath) { $modulePath = $modulePath + ');
+    // A failure says which module and which path, and still refuses: the check itself is not weakened.
+    expect(entry).toContain('the PowerShell module Microsoft.PowerShell.Security cannot be loaded');
+    expect(entry).toContain('PSModulePath is ');
+    expect(entry).not.toContain('Nothing here needs a module');
   });
 
   it('keeps what the apply said, and stops waiting once the apply has exited', () => {

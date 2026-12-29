@@ -10,6 +10,11 @@
 # third copy with the connection string first, and its own lane redded on the membership rule with `psql: warning: extra command-line argument "-A"
 # ignored` in the log - the rule doing its job on a step that had run no query at all.
 #
+# Why reading the source did not catch it: a wrong-order invocation is green on Linux and red only on Windows. The Linux build of psql permutes its
+# arguments the way `getopt` does, so `psql $url -t -A -c '<query>'` runs the query there and passes; the Windows build does not permute, so the same line
+# runs nothing. Every check on this side of the lane would have agreed with the broken line, which is why the lane is the judge and why the order is
+# asserted as source rather than inferred from a passing run.
+#
 # A rule that has to be remembered in three places gets remembered differently, so it is written once here and the three call it. What keeps it that way
 # is `server/tests/deploy/apply-lane.test.ts`: it reads this file for the order and reads the callers to check that none of them writes the invocation
 # itself.
