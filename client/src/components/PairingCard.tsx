@@ -27,6 +27,9 @@ import { Alert, Button, Table, TableBody, TableCell, TableEmpty, TableHead, Tabl
  * It renders nothing for a user without `organization:write`: the routes refuse that user anyway, and a card whose every control is refused is a hole
  * where a control belongs.
  */
+/** Five seconds while a code is live: the same cadence the export list above it polls at, and short enough that a person who walks back finds the machine. */
+const POLL_MS = 5000;
+
 export const PairingCard = () => {
   const { t, i18n } = useTranslation();
   const { can } = usePermissions();
@@ -51,6 +54,21 @@ export const PairingCard = () => {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // While a code is outstanding the list is read again every few seconds: the person mints a code, walks to the other machine, and comes back to a
+  // page that should already show what happened rather than one they have to reload. The poll is bounded by the code itself - it stops when the code
+  // expires, and the card then says so by going back to "create a code" instead of showing a value that no longer works.
+  useEffect(() => {
+    if (!minted || !allowed) return undefined;
+    const timer = setInterval(() => {
+      if (Date.now() > new Date(minted.expires_at).getTime()) {
+        setMinted(null);
+        return;
+      }
+      void load();
+    }, POLL_MS);
+    return () => clearInterval(timer);
+  }, [minted, allowed, load]);
 
   if (!allowed) return null;
 
@@ -113,7 +131,9 @@ export const PairingCard = () => {
       <div className="mt-ds-4">
         <h3 className="mb-ds-2 text-md font-medium">{t('clinic_data.pairing_devices')}</h3>
         {devices === null ? (
-          <p className="text-md text-text-secondary">{t('clinic_data.pairing_devices_loading')}</p>
+          // A list that could not be read says so above, in the alert. Saying "Reading the machines..." underneath it would be a page that looks like
+          // it is still working when it has already failed.
+          error ? null : <p className="text-md text-text-secondary">{t('clinic_data.pairing_devices_loading')}</p>
         ) : (
           <Table>
             <TableHead>
