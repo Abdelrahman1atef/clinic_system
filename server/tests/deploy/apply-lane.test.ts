@@ -82,6 +82,19 @@ describe('the apply lane, as a file', () => {
     expect(interruptedStep).not.toMatch(/Start-Sleep -Seconds \d/);
   });
 
+  it('reports the poll budget and the phase it last saw, and prints each phase duration', () => {
+    // The poll has to survive `backing_up`, `stopping` and `replacing` before it can see `migrating`, and `replacing` runs the NSIS installer for real.
+    // A bare "never reached migrating" would be read as a product failure when it is the budget, and the repair somebody reaches for is loosening the
+    // case. So the budget is named, the failure prints the elapsed time and the last entry, and the run prints each phase's own duration - which is the
+    // measurement the budget should be set from.
+    expect(workflow).toContain('$pollBudgetSeconds = 600');
+    expect(workflow).toContain("$lastSeen = 'no journal'");
+    expect(workflow).toContain('the poll waited ');
+    expect(workflow).toContain('the last entry seen was ');
+    expect(workflow).toContain('=== how long each phase took');
+    expect(workflow).toContain('s after the previous entry');
+  });
+
   it('runs the interruption before the successful apply, while the older version is still installed', () => {
     // The gate refuses a package that is not an upgrade. Run after the successful apply, the second attempt would be answered by the gate before the
     // driver started, no journal would be written, and the poll would time out - a case that proves only that something stopped.

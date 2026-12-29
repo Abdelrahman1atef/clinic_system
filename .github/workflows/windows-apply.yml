@@ -213,16 +213,26 @@ jobs:
             '-Driver', $interrupting
           ) -PassThru -WindowStyle Hidden
           $stopped = $false
-          for ($i = 0; $i -lt 600; $i++) {
+          # The budget, named, and reported when it runs out. It is an upper bound rather than a measurement, and it says so: the three phases before
+          # `migrating` include `replacing`, which runs the NSIS installer for real, and this lane's own runs are where that gets measured. A red here
+          # prints how long it waited and the last entry it saw, which tells the two failures apart - a budget too small, or an apply that never got there -
+          # and the last step prints each phase's duration from the journal, which is the measurement this number should be replaced with.
+          $pollBudgetSeconds = 600
+          $pollStarted = Get-Date
+          $lastSeen = 'no journal'
+          while (((Get-Date) - $pollStarted).TotalSeconds -lt $pollBudgetSeconds) {
             Start-Sleep -Milliseconds 200
             if (-not (Test-Path -LiteralPath $journal)) { continue }
             try { $state = Get-Content -LiteralPath $journal -Raw | ConvertFrom-Json } catch { continue }
             if ($null -eq $state.entries -or $state.entries.Count -eq 0) { continue }
             $last = $state.entries[$state.entries.Count - 1]
+            $lastSeen = $last.phase + '/' + $last.state
             if ($last.phase -eq 'migrating' -and $last.state -eq 'started') { $stopped = $true; break }
             if ($state.entries.Count -ge 6) { break }
           }
-          if (-not $stopped) { throw 'the apply never reached a journal entry saying migrating/started, so there was nothing to interrupt' }
+          $waited = [math]::Round(((Get-Date) - $pollStarted).TotalSeconds, 1)
+          Write-Host ('the poll waited ' + $waited + 's of its ' + $pollBudgetSeconds + 's budget; the last entry it saw was ' + $lastSeen)
+          if (-not $stopped) { throw ('the apply never reached a journal entry saying migrating/started in ' + $waited + 's (budget ' + $pollBudgetSeconds + 's); the last entry seen was ' + $lastSeen + ' - either the budget is too small for the phases before it or the apply never got there, and that entry is what tells them apart') }
           Write-Host 'the journal says migrating/started; killing the process tree there'
           & taskkill /T /F /PID $apply.Id | ForEach-Object { Write-Host $_ }
           # Long enough that a driver which survived the kill has finished its delay and written the marker. Derived from the same constant the driver
@@ -298,6 +308,18 @@ jobs:
           $journal = 'C:\ProgramData\Kelancare\apply-journal.json'
           Write-Host '=== the journal'
           if (Test-Path -LiteralPath $journal) { Get-Content -LiteralPath $journal | ForEach-Object { Write-Host $_ } } else { Write-Host '(no journal)' }
+          Write-Host '=== how long each phase took'
+          if (Test-Path -LiteralPath $journal) {
+            $parsed = Get-Content -LiteralPath $journal -Raw | ConvertFrom-Json
+            $previous = $null
+            foreach ($entry in $parsed.entries) {
+              $at = [datetime]$entry.at
+              $since = ''
+              if ($null -ne $previous) { $since = ' (' + [math]::Round(($at - $previous).TotalSeconds, 1) + 's after the previous entry)' }
+              Write-Host ('  ' + $entry.phase + '/' + $entry.state + ' at ' + $at.ToString('HH:mm:ss') + $since)
+              $previous = $at
+            }
+          }
           Write-Host '=== what this lane does not prove'
           Write-Host '  the certificate is one this run minted: it proves the gate reads a signature and compares a thumbprint, not that a clinic holds a real one'
           Write-Host '  the second package is built from the same commit one patch higher: it proves the phases, not a release'
