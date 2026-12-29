@@ -77,7 +77,12 @@ describe('billing: a follow-up is priced by its number in the window', () => {
     await startAudit();
     ctx = await seedCycleContext(app);
     // The clinic holds two follow-ups in a 14-day window, prices the first 30 and the second 60, and the doctor has no fee of their own.
-    await prisma.organization.update({ where: { id: ctx.organizationId }, data: { follow_up_window_days: 14, free_follow_ups: 2 } });
+    // The desk's payment-before-the-waiting-room rule is off for this file (039, on by default): what it measures is the price the doctor's screen quotes
+    // for a numbered follow-up, and a clinic that collects at the desk would make every case here a case about the desk instead.
+    await prisma.organization.update({
+      where: { id: ctx.organizationId },
+      data: { follow_up_window_days: 14, free_follow_ups: 2, checkin_payment_required: false },
+    });
     await prisma.user.update({ where: { id: ctx.doctor.id }, data: { new_consultation_fee: 200, follow_up_fee: null } });
     const saved = await request(app)
       .put('/api/v1/billing-settings')

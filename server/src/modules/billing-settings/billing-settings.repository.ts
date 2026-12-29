@@ -14,7 +14,8 @@ const SETTINGS_SELECT = {
   follow_up_fees: { select: { sequence: true, amount: true }, orderBy: { sequence: 'asc' } },
 } as const;
 
-export const findSettings = (organization_id: string) => prisma.organization.findUnique({ where: { id: organization_id }, select: SETTINGS_SELECT });
+export const findSettings = (organization_id: string, tx?: Prisma.TransactionClient) =>
+  (tx ?? prisma).organization.findUnique({ where: { id: organization_id }, select: SETTINGS_SELECT });
 
 /**
  * F1 (audit C5-20): one transaction that holds the clinic's currency lock exclusively (shared/currency-lock.ts) - the check for money records

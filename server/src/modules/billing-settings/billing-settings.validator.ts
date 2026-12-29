@@ -1,6 +1,6 @@
 import type { $Enums } from '@prisma/client';
 import { body } from 'express-validator';
-import { enumIn, clinicMoney, clinicWholeMoney, msg, optionalBoolean, uuidParam } from '../../shared/validation';
+import { enumIn, clinicMoney, msg, optionalBoolean, uuidParam } from '../../shared/validation';
 import { currencyCode } from '../../shared/currencies';
 import { clinicDigits } from '../../shared/currency-context';
 import { minorDigits } from '../../shared/currency-units';
@@ -55,9 +55,11 @@ export const validateUpdateSettings = [
     .withMessage(msg('validation.invalid_value', 'vat_rate'))
     .customSanitizer((v) => Number(String(v).trim())),
   optionalBoolean('vat_exempt_citizens').toBoolean(true),
-  // Owner decision 2026-12-29: a clinic fee is a whole number of its currency's units, on every path that writes one.
-  clinicWholeMoney('default_new_consultation_fee'),
-  clinicWholeMoney('default_follow_up_fee'),
+  // 045 (§12 rule 36): the two default fees keep the rule they already had - checked in the currency's digits, and in the digits of a currency the
+  // same request changes to. The owner's whole-number decision is about the ladder's amounts, not these: `default_follow_up_fee` is still the price a
+  // follow-up with no row takes, so it stays accepted exactly as it was, decimals and all, and a client that still sends it keeps working (#1128).
+  clinicMoney('default_new_consultation_fee', { digits: digitsOfSave }),
+  clinicMoney('default_follow_up_fee', { digits: digitsOfSave }),
   body('payment_terms_days').optional({ values: 'null' }).isInt({ min: 0, max: 365 }).withMessage(msg('validation.invalid_value', 'payment_terms_days')).toInt(),
   // 037 (MVP v1.33 §12 rule 30): the maximum invoice discount in percent, or `null` for no cap.
   body('max_discount_pct')
@@ -75,6 +77,6 @@ export const validateUpdateSettings = [
 ];
 
 /** A fee is a whole number of the clinic currency's units, or `null` (back to the default; 045, §12 rule 36). */
-const fee = (field: string) => clinicWholeMoney(field, { nullable: true });
+const fee = (field: string) => clinicMoney(field, { nullable: true });
 
 export const validateUpdateFees = [uuidParam('id'), fee('new_consultation_fee'), fee('follow_up_fee')];

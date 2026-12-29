@@ -18,6 +18,11 @@ describe('billing settings: the follow-up ladder', () => {
 
   const get = () => request(app).get('/api/v1/billing-settings').set(bearer(token));
   const put = (body: Record<string, unknown>) => request(app).put('/api/v1/billing-settings').set(bearer(token)).send(body);
+  /** What is actually stored, read from the table rather than from any answer: a save that returns the ladder it was sent and writes nothing is the
+   * failure this file exists for, and a body assertion cannot see it. */
+  const stored = async () =>
+    (await prisma.followUpFee.findMany({ where: { organization_id: ctx.organizationId }, orderBy: { sequence: 'asc' } }))
+      .map((row) => ({ sequence: row.sequence, amount: row.amount.toFixed(2) }));
 
   beforeAll(async () => {
     await resetDb();
@@ -39,6 +44,11 @@ describe('billing settings: the follow-up ladder', () => {
       { sequence: 1, amount: '30.00' },
       { sequence: 2, amount: '60.00' },
     ]);
+    // And the rows themselves: the answer above is read back from the database now, and this is the assertion that says so.
+    expect(await stored()).toEqual([
+      { sequence: 1, amount: '30.00' },
+      { sequence: 2, amount: '60.00' },
+    ]);
   });
 
   it('keeps the rows the clinic typed, not the ones the migration wrote', async () => {
@@ -51,6 +61,7 @@ describe('billing settings: the follow-up ladder', () => {
 
   it('refuses a fractional price, a repeated number, a number outside 1-20 and a list longer than the allowance', async () => {
     const before = (await get()).body.data.follow_up_fees;
+    const beforeStored = await stored();
     for (const rows of [
       [{ sequence: 1, amount: 30.5 }],
       [{ sequence: 1, amount: '0.07' }],
@@ -62,14 +73,17 @@ describe('billing settings: the follow-up ladder', () => {
       const res = await put({ follow_up_fees: rows });
       expect(res.status).toBe(422);
     }
-    // And nothing above was stored: a refused save leaves the ladder exactly as it was.
+    // And nothing above was stored: a refused save leaves the ladder exactly as it was, in the answer and in the table.
     expect((await get()).body.data.follow_up_fees).toEqual(before);
+    expect(await stored()).toEqual(beforeStored);
   });
 
   it('clears the ladder with an empty list, which is a decision and not a missing answer', async () => {
     const res = await put({ follow_up_fees: [] });
     expect(res.status).toBe(200);
     expect(res.body.data.follow_up_fees).toEqual([]);
+    // The table, not only the answer: this case failed as a 200 whose body still carried the row it had just been asked to delete.
+    expect(await stored()).toEqual([]);
     expect(await prisma.followUpFee.count({ where: { organization_id: ctx.organizationId } })).toBe(0);
   });
 });

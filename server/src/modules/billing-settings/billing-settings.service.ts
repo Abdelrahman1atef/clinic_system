@@ -130,8 +130,12 @@ export const updateSettings = async (body: Record<string, unknown>, actor: Actor
   const ladder = body.follow_up_fees as { sequence: number; amount: number }[] | undefined;
   const writeAll = async (tx?: Prisma.TransactionClient) => {
     const written = await repo.updateSettings(actor.organization_id, data, tx);
-    if (ladder !== undefined) await repo.replaceFollowUpFees(actor.organization_id, ladder, tx);
-    return written;
+    if (ladder === undefined) return written;
+    await repo.replaceFollowUpFees(actor.organization_id, ladder, tx);
+    // Read back inside the same transaction, after both writes, and answer with that. The organisation update carries the ladder as it was *before*
+    // this call - its rows are written after it - so a save that worked answered with the old ladder, and a clear that worked answered with the row it
+    // had just deleted. Both were 200 and both were wrong about what was stored, which is the worst way to be wrong (#1128).
+    return (await repo.findSettings(actor.organization_id, tx)) ?? written;
   };
   const after =
     Object.keys(data).length > 0 || ladder !== undefined
