@@ -135,6 +135,37 @@ jobs:
           $bytes = (Get-ChildItem -LiteralPath 'desktop\payload' -Recurse -File | Measure-Object -Property Length -Sum).Sum
           Write-Host ('payload: ' + [math]::Round($bytes / 1MB) + ' MB')
 
+      # 079 (#1081): the preflight has only ever seen a complete payload. Every lane hands `install-host.ps1` the payload `build-payload.ps1` just
+      # built, so `Fail-Preflight` has never printed its sentence for a file that is actually missing - and a list nobody has tested is a claim about a
+      # list. This copies the payload, removes the file whose absence is exactly the failure the contract exists to prevent (`schema.ps1` is dot-sourced
+      # at the top of `native-stack.ps1`), and requires the refusal, the exit code and the sentence that names the file.
+      - name: a payload missing a required file is refused, and the sentence names it
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $source = 'desktop\payload'
+          if (-not (Test-Path -LiteralPath $source)) { throw ('there is no payload to take a file out of: ' + $source) }
+          $copy = Join-Path $env:TEMP 'payload-missing-schema'
+          if (Test-Path -LiteralPath $copy) { Remove-Item -LiteralPath $copy -Recurse -Force }
+          Copy-Item -LiteralPath $source -Destination $copy -Recurse
+          $missing = Join-Path $copy 'deploy\windows\native\schema.ps1'
+          if (-not (Test-Path -LiteralPath $missing)) { throw ('the copy does not carry the file this case removes, so it proves nothing: ' + $missing) }
+          Remove-Item -LiteralPath $missing -Force
+          $installRoot = Join-Path $env:TEMP 'preflight-must-not-create'
+          if (Test-Path -LiteralPath $installRoot) { Remove-Item -LiteralPath $installRoot -Recurse -Force }
+          $log = Join-Path $env:TEMP 'preflight-missing-file.log'
+          & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $copy 'install-host.ps1') -PayloadRoot $copy -InstallRoot $installRoot 2>&1 | Tee-Object -FilePath $log
+          $code = $LASTEXITCODE
+          $text = Get-Content -LiteralPath $log -Raw
+          if ($code -eq 0) { throw 'install-host.ps1 accepted a payload with no schema.ps1' }
+          if ($code -ne 10) { throw ('install-host.ps1 exited ' + $code + ' for a payload missing a required file; the preflight answers 10, so this is a different failure') }
+          if ($text -notmatch 'schema\.ps1') { throw 'the refusal did not name the file it was missing' }
+          if (Test-Path -LiteralPath $installRoot) { throw 'a refused payload still created the installation folder: the preflight ran after something else did' }
+          Write-Host ('refused with exit ' + $code + ', and named the file: ' + (($text -split "`n") | Where-Object { $_ -match 'schema\.ps1' } | Select-Object -First 1))
+          # The refusal's exit code is the finding, not this step's: the runner ends a PowerShell step with `exit $LASTEXITCODE`, so leaving the child's 10
+          # there fails the step that just proved the refusal was correct. That is what the first run of this step did.
+          exit 0
+
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: kelancare-setup

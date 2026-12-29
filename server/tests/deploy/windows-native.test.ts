@@ -35,6 +35,8 @@ const EXAMPLE = path.join(ROOT, 'deploy/env.local.example');
 const script = fs.readFileSync(SCRIPT, 'utf8');
 const schema = fs.readFileSync(SCHEMA, 'utf8');
 const workflow = fs.readFileSync(WORKFLOW, 'utf8');
+const installHost = fs.readFileSync(path.join(ROOT, 'deploy/windows/setup/install-host.ps1'), 'utf8');
+const installerNsh = fs.readFileSync(path.join(ROOT, 'desktop/installer/installer.nsh'), 'utf8');
 
 /** What the Docker installation's one-shot `migrate` service runs, as the shell receives it. */
 const migrateCommand = (): string => /command:\s*\['sh', '-c', '([^']+)'\]/.exec(fs.readFileSync(COMPOSE, 'utf8'))?.[1] ?? '';
@@ -434,6 +436,60 @@ describe('the native stack, as an installation rather than a database', () => {
     // Carried rather than shared, that is the drift this shape exists to stop: two copies of what a clinic writer must run as.
     expect(script).not.toContain('function Get-RunningAccount');
     expect(script).not.toContain('function Test-RunningAccount');
+  });
+
+  it('names in the payload preflight every script the installation loads or runs', () => {
+    // The preflight is the payload's contract: a file missing from it is a step that fails half way through with a message about a file nobody can find.
+    // `service-account.ps1` was added to the tree and to native-stack's dot-sources and not to this list (#1080's review), so a payload missing it would
+    // have failed at the moment it was dot-sourced on a clinic's machine rather than before anything ran.
+    //
+    // Three sources, because the payload's contract is wider than one file's loads (#1081's review): what `native-stack.ps1` loads, what `install-host.ps1`
+    // loads, and what `installer.nsh` runs straight out of the payload. Each script resolves against its own folder, which is what `Join-Path` does.
+    const loads = (text: string, folder: string): string[] => {
+      const found: string[] = [];
+      for (const match of text.matchAll(/Join-Path \$PSScriptRoot '([^']+\.ps1)'/g)) found.push(match[1]);
+      // The named form of the same call, and a path built by hand: a load this cannot see is a load nothing checks, so both are read rather than assumed
+      // absent.
+      for (const match of text.matchAll(/Join-Path -Path \$PSScriptRoot -ChildPath '([^']+\.ps1)'/g)) found.push(match[1]);
+      for (const match of text.matchAll(/"\$PSScriptRoot\\([^"]+\.ps1)"/g)) found.push(match[1]);
+      return found.map((file) => path.posix.normalize(`${folder}/${file.replace(/\\/g, '/')}`).replace(/\//g, '\\'));
+    };
+    const loaded = [
+      ...loads(script, 'deploy/windows/native'),
+      ...loads(installHost, 'deploy/windows/setup'),
+      // `installer.nsh` runs these out of the payload with `nsExec::ExecToStack`, which is a run rather than a load and just as fatal when missing. The
+      // entry point is excluded: it is the file whose preflight this is, so requiring it here would be circular, and the installer that runs it names
+      // it in the same macro.
+      ...[...installerNsh.matchAll(/\$INSTDIR\\resources\\payload\\([^"]+\.ps1)/g)]
+        .map((match) => match[1].replace(/\//g, '\\'))
+        .filter((file) => file !== 'install-host.ps1'),
+    ];
+    expect(loaded.length).toBeGreaterThanOrEqual(9);
+    // Bounded to the list itself, from its opening brace to the closing one: a name that appears anywhere in the file - at a load site, or inside the
+    // parameter text above the list - would otherwise satisfy this, and `install-host.ps1` was passing its own membership that way. The list is the
+    // contract; the rest of the file is not.
+    const required = (() => {
+      const start = installHost.indexOf('$required = @(');
+      expect(start).toBeGreaterThan(-1);
+      const end = installHost.indexOf('\n)', start);
+      expect(end).toBeGreaterThan(start);
+      return installHost.slice(start, end);
+    })();
+    expect(required).toContain("'deploy\\windows\\setup\\runtime-pin.ps1'");
+    expect(loaded.filter((file) => !required.includes(`'${file}'`))).toEqual([]);
+
+    // And no load form goes unread: every line that builds a `.ps1` path from `$PSScriptRoot` has to be one of the three shapes above. A fourth shape is
+    // a file this case cannot see, which is the same hole one syntax away - so it fails here rather than passing quietly.
+    const accepted = [
+      /Join-Path \$PSScriptRoot '[^']*\.ps1'/,
+      /Join-Path -Path \$PSScriptRoot -ChildPath '[^']*\.ps1'/,
+      /"\$PSScriptRoot\\[^"]*\.ps1"/,
+    ];
+    const unrecognised = [script, installHost]
+      .flatMap((text) => text.split('\n'))
+      .filter((line) => line.includes('$PSScriptRoot') && /\.ps1/.test(line))
+      .filter((line) => !accepted.some((pattern) => pattern.test(line)));
+    expect(unrecognised).toEqual([]);
   });
 
   it('puts the clinic behind its own gateway, on its own name', () => {
