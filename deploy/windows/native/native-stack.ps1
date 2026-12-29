@@ -1494,7 +1494,7 @@ catch {
 # A failure here fails the step rather than warning: a clinic nobody can reach is not an installed clinic.
 $firewallScript = Join-Path $PSScriptRoot 'firewall-rule.ps1'
 if (-not (Test-Path -LiteralPath $firewallScript)) { Fail 9 'the clinic''s firewall rule to be written' $firewallScript 'It is deploy\windows\native\firewall-rule.ps1 in this tree; a payload carries it.' }
-$firewall = Invoke-Native -Exe 'powershell' -ArgList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $firewallScript, '-Add', '-Port', [string]$clinicPort, '-DataRoot', $DataRoot)
+$firewall = Invoke-Native -Exe 'powershell' -ArgList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $firewallScript, '-Add', '-Port', [string]$clinicPort)
 if ($firewall.Code -ne 0) {
   Fail 9 ('the clinic''s firewall rule for port ' + $clinicPort) ('firewall-rule.ps1 exited ' + $firewall.Code) ('The line above says what Windows answered. The rule is inbound TCP on Domain and Private only; a machine whose firewall policy is managed elsewhere refuses it, and the clinic is then reachable only from itself.')
 }
