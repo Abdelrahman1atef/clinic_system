@@ -1,82 +1,100 @@
-import { activationRefusal, downtimeSeconds, type ActivationTransfer } from '../../src/shared/installation-transfer/activation';
+import { activationRefusal, downtimeSeconds, type ActivationTransfer, type ActivationEvidence } from '../../src/shared/installation-transfer/activation';
 
 /**
- * T132 (079 WP-04), slice 3: the activation cites the transfer, and the two promises are two numbers.
+ * T132 (079 WP-04), slice 3: activation requires evidence, and which evidence it needs is decided by a fact.
  *
- * Pure cases for the rule, and one for the arithmetic that the database case leans on. The rule's whole job is to refuse with a sentence that
- * names what it found - the state, the transfer, this computer - so each case asserts the words an operator would act on rather than only
- * that something was refused.
- *
- * The magnitude case is the one main asked for: two fields with different values pass if both were written from the same instant, so the
- * arithmetic is pinned against a four-hour-old backup and a one-minute outage and the numbers themselves are asserted.
+ * Two things both legitimately make a machine live: a restore onto the computer the clinic came from (nothing moved, no transfer exists) and
+ * a move to a replacement (a transfer is required). The fact that tells them apart is whether this machine holds the key for the identity the
+ * restored data carries - not a flag, because a flag can be left out, and a gate a caller skips by omission is not a gate.
  */
 
-const HERE = 'install-here';
-const ELSEWHERE = 'install-elsewhere';
+const IDENTITY = 'identity-of-this-clinic';
+const ELSEWHERE = 'identity-of-another-clinic';
 
 const completed = (overrides: Partial<ActivationTransfer> = {}): ActivationTransfer => ({
   id: 'transfer-1',
-  toInstallation: HERE,
+  fromInstallation: IDENTITY,
+  toInstallation: 'this-computer',
   state: 'completed',
   fenceClosedAt: new Date('2026-12-29T12:00:00Z'),
   backupAgeSeconds: 14_400,
   ...overrides,
 });
 
-describe('an activation cites a completed transfer naming this computer', () => {
-  it('lets a completed transfer that names this installation through', () => {
-    expect(activationRefusal(completed(), HERE, 'transfer-1')).toBeNull();
+const evidence = (overrides: Partial<ActivationEvidence> = {}): ActivationEvidence => ({
+  identity: IDENTITY,
+  sameHost: false,
+  transfer: completed(),
+  transferId: 'transfer-1',
+  ...overrides,
+});
+
+describe('the data decides which path this is', () => {
+  it('lets a same-host restore through with no transfer and no downtime', () => {
+    // The machine holds the key for the identity in its own data: nothing moved, so there is no transfer to cite and no outage to measure.
+    expect(activationRefusal(evidence({ sameHost: true, transfer: null, transferId: null }))).toBeNull();
   });
 
-  it('refuses when there is no transfer at all', () => {
-    expect(activationRefusal(null, HERE, 'transfer-1')).toContain('no transfer record transfer-1');
+  it('refuses a move with no transfer, and says the data belongs to another computer', () => {
+    const refusal = activationRefusal(evidence({ sameHost: false, transfer: null, transferId: null }));
+    expect(refusal).toContain(`belongs to installation ${IDENTITY}`);
+    expect(refusal).toContain('needs a transfer record');
+  });
+
+  it('refuses when the key was not offered, rather than guessing which path it is', () => {
+    const refusal = activationRefusal(evidence({ sameHost: null, transfer: null, transferId: null }));
+    expect(refusal).toContain('cannot tell a restore from a move');
+    expect(refusal).toContain('installation key file');
+  });
+
+  it('refuses data that carries no identity at all, with its own sentence', () => {
+    const refusal = activationRefusal(evidence({ identity: null, sameHost: null, transfer: null, transferId: null }));
+    expect(refusal).toContain('carries no installation identity');
+    expect(refusal).not.toContain('needs a transfer record');
+  });
+});
+
+describe('a move cites a completed transfer naming this computer', () => {
+  it('lets a completed transfer that names this installation through', () => {
+    expect(activationRefusal(evidence())).toBeNull();
   });
 
   it('names the state it found, because the three need three different actions', () => {
-    // Not "not completed": an operator holding a requested transfer approves it, one holding an approved transfer promotes, and one holding
-    // an abandoned transfer records a new one. A sentence that says only "not completed" leaves them with nothing to check.
-    expect(activationRefusal(completed({ state: 'requested' }), HERE, 'transfer-1')).toContain('is still requested');
-    expect(activationRefusal(completed({ state: 'approved' }), HERE, 'transfer-1')).toContain('is approved but this computer has not been promoted');
-    expect(activationRefusal(completed({ state: 'abandoned' }), HERE, 'transfer-1')).toContain('was abandoned');
+    expect(activationRefusal(evidence({ transfer: completed({ state: 'requested' }) }))).toContain('is still requested');
+    expect(activationRefusal(evidence({ transfer: completed({ state: 'approved' }) }))).toContain('has not been promoted');
+    expect(activationRefusal(evidence({ transfer: completed({ state: 'abandoned' }) }))).toContain('was abandoned');
   });
 
-  it('names the wrong computer before it names an unapproved transfer', () => {
-    // Which refusal comes first decides what the operator is told to do. A requested transfer that names another machine is a wrong-machine
-    // problem first: approving it would not help, and "get it approved" would send them to do something that changes nothing.
-    const refusal = activationRefusal(completed({ state: 'requested', toInstallation: ELSEWHERE }), HERE, 'transfer-1');
-    expect(refusal).toContain('this is not the computer that transfer was for');
+  it('names the wrong move before it names an unapproved transfer', () => {
+    // Approving a transfer of some other clinic changes nothing here, so the record being the wrong move is the operator's problem first.
+    const refusal = activationRefusal(evidence({ transfer: completed({ state: 'requested', fromInstallation: ELSEWHERE }) }));
+    expect(refusal).toContain('does not describe this move');
     expect(refusal).not.toContain('is still requested');
   });
 
-  it('refuses a transfer that moved the clinic to another computer, and names both', () => {
-    const refusal = activationRefusal(completed({ toInstallation: ELSEWHERE }), HERE, 'transfer-1');
-    expect(refusal).toContain(ELSEWHERE);
-    expect(refusal).toContain(HERE);
-  });
-
-  it('refuses when this installation has no identity, and says what to do about it', () => {
-    expect(activationRefusal(completed(), null, 'transfer-1')).toContain('no identity');
-  });
-
-  it('refuses a completed record with no observed isolation, and says the evidence is what is missing', () => {
-    // Completion is not isolation. The refusal has to be about the missing evidence rather than about the record being wrong, and it has to
-    // name both ways to supply it, or an operator is left with a record they cannot use and nothing to do about it.
-    const refusal = activationRefusal(completed({ fenceClosedAt: null }), HERE, 'transfer-1');
+  it('refuses a completed move with no observed isolation, and says the evidence is what is missing', () => {
+    const refusal = activationRefusal(evidence({ transfer: completed({ fenceClosedAt: null }) }));
     expect(refusal).toContain('no moment at which the old computer was isolated');
     expect(refusal).toContain('attestation');
-    expect(refusal).toContain('isolate it first');
   });
 
-  it('lets an attested record through, and the attestation is not a fence', () => {
+  it('lets an attested move through, and the attestation is not a fence', () => {
     const attested = completed({
       fenceClosedAt: null,
       isolationAttestedAt: new Date('2026-12-29T12:05:00Z'),
       isolationAttestedBy: 'operator@activation.test',
     });
-    expect(activationRefusal(attested, HERE, 'transfer-1')).toBeNull();
-    // The downtime cannot be computed from the attestation: there is no observed moment, and `downtimeSeconds` takes a fence, not an
-    // attestation. This is the type-level version of the same sentence the operator document carries.
+    expect(activationRefusal(evidence({ transfer: attested }))).toBeNull();
     expect(attested.fenceClosedAt).toBeNull();
+  });
+
+  it('does not accept a blank attester as evidence', () => {
+    const blank = completed({
+      fenceClosedAt: null,
+      isolationAttestedAt: new Date('2026-12-29T12:05:00Z'),
+      isolationAttestedBy: '   ',
+    });
+    expect(activationRefusal(evidence({ transfer: blank }))).toContain('no moment at which the old computer was isolated');
   });
 });
 
@@ -86,8 +104,6 @@ describe('the two promises are two numbers', () => {
   });
 
   it('is the outage and the backup age, and they are not the same number', () => {
-    // The case that a merged figure fails: a transfer whose recovery point was four hours old, fenced a minute before the activation, stores
-    // ~14400 seconds of backup age and ~60 seconds of downtime. If both were written from one instant they would agree, and this would fail.
     const fenceClosedAt = new Date('2026-12-29T11:59:00Z');
     const activatedAt = new Date('2026-12-29T12:00:00Z');
     const transfer = completed({ fenceClosedAt, backupAgeSeconds: 4 * 60 * 60 });
@@ -102,7 +118,6 @@ describe('the two promises are two numbers', () => {
   });
 
   it('never reports a negative outage when the clock moved backwards', () => {
-    // A machine whose clock stepped back between the fence and the activation would otherwise record a promise kept before it was made.
     expect(downtimeSeconds(new Date('2026-12-29T12:00:00Z'), new Date('2026-12-29T11:59:00Z'))).toBe(0);
   });
 });

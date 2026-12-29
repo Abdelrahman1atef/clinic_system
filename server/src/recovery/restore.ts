@@ -584,6 +584,7 @@ const stage = async (deps: RestoreDeps, state: RunState, files: { dump: string; 
   step(deps, state, 'documents-staged', names.staging_dir);
 
   const owner = (deps.config.env.DATABASE_MIGRATION_URL ?? '').trim();
+  const identityKey = (deps.config.env.IDENTITY_KEY_FILE ?? '').trim();
   const scratchUrl = withDatabase(owner, names.scratch_database);
   const restore = await run(deps, {
     file: deps.config.bashExe,
@@ -600,6 +601,7 @@ const stage = async (deps: RestoreDeps, state: RunState, files: { dump: string; 
       state.record.reason,
       '--files',
       toBashPath(names.staging_dir),
+      ...(identityKey === '' ? [] : ['--identity-key', toBashPath(identityKey)]),
     ],
     timeoutMs: deps.config.restoreTimeoutMs,
     env: {
@@ -948,9 +950,20 @@ const verify = async (deps: RestoreDeps, state: RunState): Promise<{ ok: true } 
 /** Activate the restored installation with the person's own name and reason: the fence was for a second host, and this machine has none. */
 const activate = async (deps: RestoreDeps, state: RunState): Promise<{ ok: true } | { ok: false; reason: string; detail: string; nextStep: string }> => {
   const owner = (deps.config.env.DATABASE_MIGRATION_URL ?? '').trim();
+  // T132: whether this restore is the clinic coming home or the clinic moving is decided by whether this machine holds the key for the identity
+  // in the restored data, so the activation is handed the key file the installer put on this machine. Without it the activation refuses - it
+  // cannot tell a restore from a move - and that refusal is the right answer, not a gap to paper over with a flag that says "same host".
+  const identityKeyFile = (deps.config.env.IDENTITY_KEY_FILE ?? '').trim();
   const result = await run(deps, {
     file: deps.config.nodeExe,
-    args: [path.join(deps.config.appDir, 'dist', 'cli', 'recovery-activate.js'), '--operator', state.record.operator, '--reason', state.record.reason],
+    args: [
+      path.join(deps.config.appDir, 'dist', 'cli', 'recovery-activate.js'),
+      '--operator',
+      state.record.operator,
+      '--reason',
+      state.record.reason,
+      ...(identityKeyFile === '' ? [] : ['--identity-key', toBashPath(identityKeyFile)]),
+    ],
     timeoutMs: deps.config.keyCheckTimeoutMs,
     env: { ...buildChildEnv(deps.config, deps.env), DATABASE_URL: owner },
   });

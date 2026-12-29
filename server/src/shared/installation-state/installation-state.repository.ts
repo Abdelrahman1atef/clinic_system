@@ -1,3 +1,6 @@
+import { createPublicKey } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+
 import prisma from '../../config/db';
 import { activationRefusal } from '../installation-transfer/activation';
 import type { TransferState } from '../installation-transfer/installation-transfer';
@@ -154,8 +157,9 @@ export const arm = async (input: { operator: string; reason: string }): Promise<
  */
 export interface ActivationResult {
   state: InstallationState;
-  transferId: string;
-  /** From the fence closing to this activation. Null when the record carries no fence instant - unknown, not zero. */
+  /** The transfer this activation cites, or null on a same-host restore, where nothing moved and none exists. */
+  transferId: string | null;
+  /** From the fence closing to this activation. Null when the record carries no fence instant - unknown, not zero - and on a same-host restore. */
   downtimeSeconds: number | null;
   /** How old the recovery point was when the transfer started. Null when the record did not carry it. */
   backupAgeSeconds: number | null;
@@ -169,6 +173,8 @@ export const activate = async (
     /** An operator's attestation that the old host was isolated. Recorded as an attestation, never as a fence timestamp. */
     attestedBy?: string;
     attestation?: string;
+    /** The installation key file on this machine. Its presence and match is what makes a restore a same-host restore. */
+    identityKeyFile?: string;
   },
   /**
    * The connection this runs on. The operator's, not the application role's: `installation_transfers` is owner-only, and the downtime is
@@ -189,13 +195,30 @@ export const activate = async (
   // their disagreement rather than of the outage, and the CHECK that refuses a negative would turn a machine whose application clock runs a
   // few seconds behind into an activation refused by a constraint violation that has nothing to do with the clinic.
   const now = new Date();
-  const identity = await db.$queryRaw<Array<{ identifier: string }>>`
-    SELECT "identifier" FROM "installation_identities" WHERE "id" = 'installation'`;
-  const transfers = await db.$queryRaw<Array<{
-    id: string; to_installation: string; state: string; fence_closed_at: Date | null; backup_age_seconds: number | null;
+  const identityRows = await db.$queryRaw<Array<{ identifier: string; public_key: string }>>`
+    SELECT "identifier", "public_key" FROM "installation_identities" WHERE "id" = 'installation'`;
+  const identity = identityRows[0]?.identifier ?? null;
+
+  // The evidence that decides which path this is: does this machine hold the key for the identity the restored data carries? A restore onto
+  // the computer the clinic came from holds it; a replacement does not, because the key never left the old machine. The answer is a fact
+  // about the disk, not a flag the caller asserts - which is why the two paths cannot be chosen by leaving an argument out.
+  const sameHost = ((): boolean | null => {
+    if (identityRows.length === 0) return null;
+    const keyFile = input.identityKeyFile;
+    if (keyFile === undefined) return null;
+    try {
+      if (!existsSync(keyFile)) return false;
+      const publicKey = createPublicKey(readFileSync(keyFile, 'utf8')).export({ type: 'spki', format: 'pem' }).toString();
+      return publicKey.trim() === identityRows[0].public_key.trim();
+    } catch {
+      return false;
+    }
+  })();
+  const transfers = input.transferId === undefined ? [] : await db.$queryRaw<Array<{
+    id: string; from_installation: string; to_installation: string; state: string; fence_closed_at: Date | null; backup_age_seconds: number | null;
     isolation_attested_at: Date | null; isolation_attested_by: string | null;
   }>>`
-    SELECT "id", "to_installation", "state", "fence_closed_at", "backup_age_seconds",
+    SELECT "id", "from_installation", "to_installation", "state", "fence_closed_at", "backup_age_seconds",
            "isolation_attested_at", "isolation_attested_by"
       FROM "installation_transfers" WHERE "id" = ${input.transferId}`;
   const row = transfers[0];
@@ -204,6 +227,7 @@ export const activate = async (
   const attesting = input.attestedBy !== undefined && input.attestation !== undefined;
   const transfer = row === undefined ? null : {
     id: row.id,
+    fromInstallation: row.from_installation,
     toInstallation: row.to_installation,
     state: row.state as TransferState,
     fenceClosedAt: row.fence_closed_at,
@@ -211,7 +235,7 @@ export const activate = async (
     isolationAttestedAt: row.isolation_attested_at ?? (attesting ? now : null),
     isolationAttestedBy: row.isolation_attested_by ?? (attesting ? input.attestedBy : null),
   };
-  const refusal = activationRefusal(transfer, identity[0]?.identifier ?? null, input.transferId);
+  const refusal = activationRefusal({ identity, sameHost, transfer, transferId: input.transferId ?? null });
   if (refusal !== null) throw new Error(refusal);
 
   // A record with no observed isolation has no downtime, and its attestation does not become one: nobody observed the moment the old host
@@ -226,7 +250,7 @@ export const activate = async (
     `;
     // The downtime is written beside the activation, in the same transaction: a record that says the clinic is live but not how long it was
     // down is a promise with a number missing, and the two must not be able to disagree about when the clinic came back.
-    if (attesting && row !== undefined && row.isolation_attested_at === null) {
+    if (attesting && input.transferId !== undefined && row !== undefined && row.isolation_attested_at === null) {
       // Recorded as what it is: a named person, the moment they said it, and what they did. `downtime_seconds` is not derived from it.
       const attested = await tx.$executeRaw`
         UPDATE "installation_transfers"
@@ -240,6 +264,9 @@ export const activate = async (
         );
       }
     }
+    // A same-host restore cites no transfer and records no downtime: nothing moved, so there is no outage to measure and no record to put it
+    // on. That is the path the data decided, not one the caller skipped a flag to reach.
+    if (input.transferId === undefined) return;
     // The downtime is computed here, by the database, from the same clock that wrote `fence_closed_at` and `activated_at`. Null when there is
     // no fence to measure from - an attested isolation has no observed moment, and an absent figure is honest where an inferred one is not.
     const written = await tx.$executeRaw`
@@ -266,9 +293,9 @@ export const activate = async (
   // Read back rather than return the application's guess: `activated_at`, `session_epoch` and the downtime were all written by the database's
   // clock, and a caller that printed the application's `now` would report an instant the record does not carry.
   const recorded = await db.$queryRaw<Array<{ activated_at: Date; session_epoch: Date; downtime_seconds: number | null }>>`
-    SELECT s."activated_at", s."session_epoch", t."downtime_seconds"
+    SELECT s."activated_at", s."session_epoch",
+           ${input.transferId === undefined ? null : db.$queryRaw`(SELECT "downtime_seconds" FROM "installation_transfers" WHERE "id" = ${input.transferId})`} AS "downtime_seconds"
       FROM "installation_states" s
-      LEFT JOIN "installation_transfers" t ON t."id" = ${input.transferId}
      WHERE s."id" = 'installation'`;
   const after = recorded[0];
   return {
@@ -278,7 +305,7 @@ export const activate = async (
     } as InstallationState,
     // The two promises, returned as two numbers so the operator sees what was recorded rather than having to read the row back. They are
     // never added together and never reported as one figure: they are an outage and a data-loss window.
-    transferId: input.transferId,
+    transferId: input.transferId ?? null,
     downtimeSeconds: after?.downtime_seconds ?? null,
     backupAgeSeconds: (transfer as { backupAgeSeconds: number | null }).backupAgeSeconds,
   };

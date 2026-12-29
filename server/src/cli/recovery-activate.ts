@@ -46,13 +46,10 @@ const main = async () => {
     process.exit(1);
   }
 
-  const transferId = value('transfer')?.trim();
-  if (!transferId) {
-    process.stderr.write(
-      'recovery-activate: --transfer is required (the transfer record that moved the clinic to this computer; activation cites it)\n'
-    );
-    process.exit(1);
-  }
+  // Which path this is comes from the data and the disk, not from this flag: the transfer is required only when the restored data belongs to
+  // another computer. `--identity-key` is the key file on this machine, and its match is what makes a restore a same-host restore.
+  const transferId = value('transfer')?.trim() || undefined;
+  const identityKeyFile = value('identity-key')?.trim() || undefined;
 
   // T132 slice 3: an operator may attest that the old host was isolated. That is recorded as an attestation - a named person, when they said
   // it, and what they did - and it is not a fence timestamp: the downtime stays unknown, because nobody observed the moment it stopped.
@@ -75,7 +72,7 @@ const main = async () => {
     process.exit(1);
   }
 
-  const activated = await activate({ operator, reason, transferId, attestedBy, attestation });
+  const activated = await activate({ operator, reason, transferId, attestedBy, attestation, identityKeyFile });
   const state = activated.state;
   logEvent('installation.activated', {
     operator,
@@ -90,6 +87,9 @@ const main = async () => {
     `recovery-activate: installation is LIVE again (activated ${state.activated_at?.toISOString()} by ${operator}).\n` +
       'recovery-activate: every session issued before now is refused, including the ones opened while it was read-only.\n' +
       'recovery-activate: retire the previous host before this installation is used — nothing here can check that it is gone.\n' +
+      (activated.transferId === null
+        ? 'recovery-activate: this was a restore onto the computer the clinic came from, so no transfer was cited and no downtime is recorded.\n'
+        : '') +
       `recovery-activate: recorded under transfer ${activated.transferId}: the clinic was down for ` +
       `${activated.downtimeSeconds === null ? 'an unrecorded time' : `${activated.downtimeSeconds}s`}, and the ` +
       `backup it was restored from was ${activated.backupAgeSeconds === null ? 'of unrecorded age' : `${activated.backupAgeSeconds}s old`} ` +

@@ -1,3 +1,8 @@
+import { generateKeyPairSync } from 'node:crypto';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
 import { PrismaClient } from '@prisma/client';
 import { Client } from 'pg';
 
@@ -22,6 +27,11 @@ describe('an activation cites a completed transfer, and records the two promises
   // The operator's connection: `installation_transfers` is owner-only and the downtime is written to it. `activate` takes the client for
   // exactly this reason, and the CLI passes nothing because its process is already on the owner connection (`ownerOnlyRefusal` checks it).
   let owner: PrismaClient;
+  // A real key file, so the question "does this machine hold the key for the identity in its data" is asked the way production asks it:
+  // `createPublicKey` over the file, compared with the row. The row carries a different public key for the cross-host cases, so the answer
+  // is false and the move path is the one taken.
+  let keyFile: string;
+  let matchingPublicKey: string;
   let savedState: { mode: string; armed_at: Date | null; session_epoch: Date | null; activated_at: Date | null } | null = null;
   let savedIdentity: string | null = null;
 
@@ -47,6 +57,10 @@ describe('an activation cites a completed transfer, and records the two promises
     client = new Client({ connectionString: TEST_DATABASE_URL });
     await client.connect();
     owner = new PrismaClient({ datasourceUrl: TEST_DATABASE_URL });
+    const pair = generateKeyPairSync('ed25519');
+    matchingPublicKey = pair.publicKey.export({ type: 'spki', format: 'pem' }).toString();
+    keyFile = path.join(mkdtempSync(path.join(tmpdir(), 'kelancare-activation-')), 'installation-key.pem');
+    writeFileSync(keyFile, pair.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(), 'utf8');
 
     const state = await client.query(`SELECT mode, armed_at, session_epoch, activated_at FROM installation_states WHERE id = 'installation'`);
     savedState = state.rows[0] ?? null;
@@ -90,10 +104,29 @@ describe('an activation cites a completed transfer, and records the two promises
     await transfer('requested', 60);
 
     await expect(
-      activate({ operator: 'operator@activation.test', reason: 'moved to a new host', transferId: TRANSFER }, owner)
+      activate({ operator: 'operator@activation.test', reason: 'moved to a new host', transferId: TRANSFER, identityKeyFile: keyFile }, owner)
     ).rejects.toThrow(/is still requested/);
     expect((await stateRow()).mode).toBe('recovered');
     expect((await stateRow()).downtime).toBeNull();
+  });
+
+  it('activates a same-host restore with no transfer and records no downtime', async () => {
+    // The machine holds the key for the identity in its own data: the clinic was restored onto the computer it came from. Nothing moved, so
+    // there is no transfer to cite and no outage to record - and no flag was passed to say so.
+    await client.query(`UPDATE installation_identities SET public_key = $1 WHERE id = 'installation'`, [matchingPublicKey]);
+
+    const activated = await activate({ operator: 'operator@activation.test', reason: 'restored after a disk failure', identityKeyFile: keyFile }, owner);
+
+    expect(activated.state.mode).toBe('live');
+    expect(activated.transferId).toBeNull();
+    expect(activated.downtimeSeconds).toBeNull();
+  });
+
+  it('refuses a restore from another computer with no transfer, and says so', async () => {
+    // The data belongs to another installation and the machine does not hold its key: a move, and a move needs a transfer.
+    const activated = activate({ operator: 'operator@activation.test', reason: 'restored from the old machine', identityKeyFile: keyFile }, owner);
+    await expect(activated).rejects.toThrow(/needs a transfer record/);
+    expect((await stateRow()).mode).toBe('recovered');
   });
 
   it('activates on an attestation with no observed isolation, and records no downtime', async () => {
@@ -107,6 +140,7 @@ describe('an activation cites a completed transfer, and records the two promises
         operator: 'operator@activation.test',
         reason: 'moved to a new host',
         transferId: TRANSFER,
+        identityKeyFile: keyFile,
         attestedBy: 'operator@activation.test',
         attestation: 'old host powered off and its disk removed, ticket 4417',
       },
@@ -129,7 +163,7 @@ describe('an activation cites a completed transfer, and records the two promises
     await transfer('completed', null);
 
     await expect(
-      activate({ operator: 'operator@activation.test', reason: 'moved to a new host', transferId: TRANSFER }, owner)
+      activate({ operator: 'operator@activation.test', reason: 'moved to a new host', transferId: TRANSFER, identityKeyFile: keyFile }, owner)
     ).rejects.toThrow(/no moment at which the old computer was isolated/);
     expect((await stateRow()).mode).toBe('recovered');
     expect((await stateRow()).downtime).toBeNull();
@@ -144,7 +178,10 @@ describe('an activation cites a completed transfer, and records the two promises
     jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'setTimeout', 'setInterval', 'queueMicrotask'] });
     jest.setSystemTime(new Date(realNow + 60 * 60 * 1000));
     try {
-      const activated = await activate({ operator: 'operator@activation.test', reason: 'moved to a new host', transferId: TRANSFER }, owner);
+      const activated = await activate(
+      { operator: 'operator@activation.test', reason: 'moved to a new host', transferId: TRANSFER, identityKeyFile: keyFile },
+      owner
+    );
       expect(activated.downtimeSeconds).toBeGreaterThanOrEqual(55);
       expect(activated.downtimeSeconds).toBeLessThanOrEqual(120);
     } finally {
@@ -157,7 +194,10 @@ describe('an activation cites a completed transfer, and records the two promises
     // of magnitude apart. If the activation wrote both from one instant they would agree, and this case would fail.
     await transfer('completed', 60);
 
-    const activated = await activate({ operator: 'operator@activation.test', reason: 'moved to a new host', transferId: TRANSFER }, owner);
+    const activated = await activate(
+      { operator: 'operator@activation.test', reason: 'moved to a new host', transferId: TRANSFER, identityKeyFile: keyFile },
+      owner
+    );
 
     expect(activated.state.mode).toBe('live');
     expect(activated.transferId).toBe(TRANSFER);

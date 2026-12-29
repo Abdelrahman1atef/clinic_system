@@ -442,9 +442,13 @@ MODE=$(timeout "$DOCKER_TIMEOUT" docker exec "$NAME-dst" psql -U postgres -d "$T
 # Activation is the owner's local procedure: the same CLI a clinic runs, against the restored database.
 # The image's own COMMON_ENV carries the Redis this stack runs, so the session purge has somewhere to go; DATABASE_URL names the restored copy.
 if in_image -e "DATABASE_URL=$DST_OWNER" "$IMAGE" \
-  node /app/dist/cli/recovery-activate.js --operator rehearsal --reason "rehearsal-local.sh step 7" >"$REHEARSAL_LOG" 2>&1; then
+  node /app/dist/cli/recovery-activate.js --operator rehearsal --reason "rehearsal-local.sh step 7" --identity-key /keys/identity.key >"$REHEARSAL_LOG" 2>&1; then
   ACTIVATED=$(timeout "$DOCKER_TIMEOUT" docker exec "$NAME-dst" psql -U postgres -d "$TARGET_DB" -X -A -t -c \
     "SELECT mode || '|' || coalesce(activated_by, '') FROM installation_states WHERE id = 'installation'" | tr -d '[:space:]')
+  # T132: the drill's data carries the identity minted in step 3a and this machine holds that key, so this is a same-host restore - nothing
+  # moved, no transfer is cited, and no downtime is recorded. A number here would be a measurement of nothing.
+  grep -q 'no downtime is recorded' "$REHEARSAL_LOG" && pass "the restore came home: no transfer cited, no downtime recorded" \
+    || failed "recovery-activate did not say this was a same-host restore: $(tail -3 "$REHEARSAL_LOG" 2>/dev/null)"
   [ "$ACTIVATED" = "live|rehearsal" ] && pass "recovery-activate turned it live and recorded who did it" \
     || failed "installation_states after activation: '$ACTIVATED' (expected live|rehearsal)"
 else

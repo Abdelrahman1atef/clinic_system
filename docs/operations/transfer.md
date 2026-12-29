@@ -31,13 +31,28 @@ no approved record is refused.
 transfer becomes `completed` with the instant the clinic changed hands, the certificate the record names becomes current for this computer, and
 the computer's own state row records which certificate it holds. If any of the three cannot be written, none of them is.
 
-**3. Activate.** The replacement comes up in recovery mode - it serves reads and refuses writes. Activation makes it live, cites the transfer,
-and records the downtime. It refuses unless the transfer it is given is `completed` and names this computer.
+**3. Activate.** A restored installation comes up in recovery mode - it serves reads and refuses writes. Activation makes it live, and what it
+must show depends on a fact rather than on a flag: the restored data carries `installation_identities`, and if this machine holds the key for
+that identity then the data came from here.
+
+- **The data is this machine's** (same-host restore - a failure, a disk, a restore onto the computer the clinic was already on). Nothing moved,
+  so no transfer exists and none is cited, and **no downtime is recorded**: there was no outage to measure, and a number would be invented.
+- **The data belongs to another installation.** The clinic moved. Activation refuses unless it is given a transfer that is `completed` and names
+  this computer, and the downtime is measured from the transfer's fence or recorded as unknown under an attestation (below).
+- **The data carries no identity** - a backup taken before identities existed. Activation refuses with its own sentence rather than falling through
+  to either path: nothing in the data says which computer the clinic came from. Restore a backup that carries the identity, or mint one and
+  record a transfer.
+
+Activation is handed this machine's key file (`--identity-key`, and `IDENTITY_KEY_FILE` for the restore that runs it): `recovery-activate
+--identity-key C:\clinic\keys\identity.key`. Without it, activation cannot tell a restore from a move and says so instead of guessing.
 
 ## The refusals, and what to do about them
 
 | What you see | What it means | What to do |
 |---|---|---|
+| "the restored data carries no installation identity …" | The backup predates installation identities, so nothing says which computer the clinic came from. | Restore a backup that carries the identity, or mint one and record a transfer. |
+| "this machine was not given the key that would prove the data is its own …" | Activation was run without the identity key file, so it cannot tell a restore from a move. | Run it again with `--identity-key` pointing at this machine's key file. |
+| "belongs to installation … which is another computer … needs a transfer record" | The data is another installation's and no transfer was cited. | Record and approve a transfer, promote under it, then activate with `--transfer`. |
 | "there is no transfer record …" | The id given does not exist on this computer. | Check the id against the transfer you recorded. |
 | "… is still requested" | The move was recorded and never approved. | Get it approved, promote, activate again. |
 | "… is approved but this computer has not been promoted" | Approval is not promotion. | Run the promotion under that transfer, then activate. |

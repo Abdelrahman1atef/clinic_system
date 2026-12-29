@@ -7,7 +7,13 @@
  *
  * Two rules, both pure so the negative cases need no database:
  *
- *  1. **Activation needs a completed transfer naming this installation.** The refusal names the state it found - `requested`, `approved` or
+ *  1. **Activation requires evidence, and which evidence is a fact about the data.** The restored data carries `installation_identities`. If
+ *     this machine holds the key for that identity, the data came from here: this is a same-host restore, nothing moved, no transfer exists and
+ *     no downtime is recorded. If the identity is another machine's, the clinic moved and a completed transfer of that move is required. If the
+ *     data carries no identity - a backup taken before identities existed - activation refuses with its own sentence rather than falling through
+ *     to either path. A caller that omits `--transfer` on another installation's data is refused, and the refusal says the data belongs to a
+ *     different installation and a transfer is needed. The parameter is not optional-and-therefore-unchecked: the flag is optional because the
+ *     fact decides, not because the check can be skipped. On the move path the refusal names the state it found - `requested`, `approved` or
  *     `abandoned` - because "not completed" leaves an operator with nothing to check, and the three need three different actions.
  *  **Completion is not isolation.** A row that says `completed` records that the clinic changed hands in the database and nothing about
  * whether the old machine stopped writing. So a record with no observed isolation - no fence instant, and no operator attestation - cannot be
@@ -31,6 +37,12 @@ import type { TransferState } from './installation-transfer';
 
 export interface ActivationTransfer {
   id: string;
+  /**
+   * The computer the clinic came from. On a move the restored data is that computer's, so this is the end of the transfer the data can be
+   * checked against: the row was written on this machine, and a promotion here is what made it `completed`.
+   */
+  fromInstallation: string;
+  /** The computer the clinic went to - this one, for a transfer this machine can act on. */
   toInstallation: string;
   state: TransferState;
   /** When the promotion took the clinic over. Null on a transfer that was never promoted, and on one completed before the column existed. */
@@ -46,22 +58,55 @@ export interface ActivationTransfer {
  * Why this activation may not proceed, or null. The refusal is a sentence a person at the clinic reads: it names the transfer, the state it
  * found and this installation, and it says what restores the situation rather than only that something is wrong.
  */
-export const activationRefusal = (transfer: ActivationTransfer | null, thisInstallation: string | null, transferId: string): string | null => {
-  if (thisInstallation === null || thisInstallation.trim() === '') {
+export interface ActivationEvidence {
+  /** The identifier the restored data carries, or null when it carries none. */
+  identity: string | null;
+  /**
+   * Whether this machine holds the key for that identity: true when the key file on this machine matches the public key the restored row
+   * carries, false when it does not, null when no key was offered and the question could not be asked.
+   */
+  sameHost: boolean | null;
+  /** The transfer the caller cited, when it cited one. */
+  transfer: ActivationTransfer | null;
+  transferId: string | null;
+}
+
+export const activationRefusal = ({ identity, sameHost, transfer, transferId }: ActivationEvidence): string | null => {
+  if (identity === null || identity.trim() === '') {
     return (
-      'this installation has no identity, so nothing says which computer it is and no transfer can be checked against it: ' +
-      'mint the installation identity before activating'
+      'the restored data carries no installation identity, so nothing here says which computer the clinic came from and neither path - ' +
+      'a restore onto this machine, or a move to it - can be established: restore a backup that carries the identity, or mint one and ' +
+      'record a transfer'
+    );
+  }
+  if (sameHost === true) {
+    // The machine holds the key for the identity in its own data: the clinic was restored onto the computer it came from. Nothing moved, so
+    // there is no transfer to cite and no downtime to record.
+    return null;
+  }
+  if (sameHost === null) {
+    return (
+      `the restored data belongs to installation ${identity}, and this machine was not given the key that would prove the data is its own, ` +
+      'so it cannot tell a restore from a move. Pass the installation key file if this is the computer the clinic came from; otherwise ' +
+      'cite the transfer that moved the clinic here'
     );
   }
   if (transfer === null) {
-    return `there is no transfer record ${transferId}, so nothing says the clinic was moved to this computer`;
-  }
-  // The machine before the state. If this is not the computer the record names, the record's state is not the operator's problem yet, and a
-  // refusal that leads with "not approved" would send them to approve a transfer for a different machine.
-  if (transfer.toInstallation !== thisInstallation) {
     return (
-      `transfer ${transfer.id} moves the clinic to ${transfer.toInstallation}, and this computer is ${thisInstallation}, ` +
-      'so this is not the computer that transfer was for'
+      `the restored data belongs to installation ${identity}, which is another computer, so this is a move and it needs a transfer record ` +
+      'naming this installation: a restore from another machine cannot be activated as though it were a restore of this one'
+    );
+  }
+  // The move before the state. The restored data is the computer the clinic came from, so the transfer has to be the move of *that* computer's
+  // clinic. If it is not, the record's state is not the operator's problem yet, and a refusal that led with "not approved" would send them to
+  // approve a transfer for a different move. What this does not check is that the transfer's destination is this machine: the restore replaced
+  // this machine's identity row with the source's, so the destination is not something the restored data can be compared against. The row is
+  // local and its promotion ran here, and the activation runs under this machine's key - that is what makes the destination this machine, and
+  // it is stated here rather than implied.
+  if (transfer.fromInstallation !== identity) {
+    return (
+      `transfer ${transfer.id} moves the clinic from ${transfer.fromInstallation}, and the data restored on this computer belongs to ` +
+      `${identity}, so this transfer does not describe this move`
     );
   }
   if (transfer.state === 'requested') {
