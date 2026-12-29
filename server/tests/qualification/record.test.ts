@@ -98,23 +98,71 @@ describe('the record', () => {
     expect(text).toContain('line one line two \\| three');
   });
 
-  it('refuses to carry a credential, and says which field and what shape without quoting it', () => {
-    // The rule is in the writer, over every field, because the failure it prevents happened once already: the database header was filled from
-    // `TEST_DATABASE_URL`, which in CI holds the owner password.
-    const withUrl = { ...build, database: 'postgresql://postgres:clinic_ci_owner_password@127.0.0.1:5434/clinic_test' };
-    expect(() => renderRecord({ build: withUrl, rows, ranAt: '2026-12-29T04:00:00Z', ranBy: 'ci' })).toThrow(/build\.database: a URL that carries a username and a password/);
-    // The message must not repeat the value: an error that quotes the credential is the same disclosure in a log.
-    try {
-      renderRecord({ build: withUrl, rows, ranAt: '2026-12-29T04:00:00Z', ranBy: 'ci' });
-    } catch (error) {
-      expect(String(error)).not.toContain('clinic_ci_owner_password');
-    }
-    const inRow = row({ id: 'T042-W1', task: 'T042', qualifies: 'x', state: 'failed', ran: 'curl -H "Authorization: Bearer abcdefghijklmnop"', saw: 'HTTP 401' });
-    expect(() => renderRecord({ build, rows: [inRow], ranAt: '2026-12-29T04:00:00Z', ranBy: 'ci' })).toThrow(/T042-W1\.ran: a bearer token/);
-    const token = row({ id: 'T042-W2', task: 'T042', qualifies: 'x', state: 'failed', ran: 'x', saw: 'the reply was api_key=sk-live-1234567890' });
-    expect(() => renderRecord({ build, rows: [token], ranAt: '2026-12-29T04:00:00Z', ranBy: 'ci' })).toThrow(/credential/);
-    // And a record with none of those shapes renders: the rule is about secrets, not about words that look like them in a sentence.
-    expect(renderRecord({ build, rows, ranAt: '2026-12-29T04:00:00Z', ranBy: 'ci' })).toContain('| Database | clinic_test at 20261226050000_external_operations |');
+  describe('the shapes the writer refuses to carry, one case each', () => {
+    /** The message a refusal carries, or a failure that says the record rendered when it should not have. */
+    const refusal = (run: () => string): string => {
+      try {
+        run();
+      } catch (error) {
+        return error instanceof Error ? error.message : String(error);
+      }
+      throw new Error('the record rendered: it should have been refused');
+    };
+    const render = (one: ReturnType<typeof row>, database: string = build.database): string =>
+      renderRecord({ build: { ...build, database }, rows: [one], ranAt: '2026-12-29T04:00:00Z', ranBy: 'ci' });
+
+    it('a URL that carries a username and a password, in the database header', () => {
+      // The failure this rule exists for: the header was once filled from `TEST_DATABASE_URL`, which in CI holds the owner password.
+      const message = refusal(() => render(rows[0], 'postgresql://postgres:clinic_ci_owner_password@127.0.0.1:5434/clinic_test'));
+      expect(message).toContain('build.database: a URL that carries a username and a password');
+      expect(message).not.toContain('clinic_ci_owner_password');
+    });
+
+    it('an assignment to something named like a credential', () => {
+      const one = row({ id: 'T042-W2', task: 'T042', qualifies: 'x', state: 'failed', ran: 'x', saw: 'the provider answered api_key=sk-live-1234567890' });
+      const message = refusal(() => render(one));
+      expect(message).toContain('T042-W2.saw: an assignment to something named like a credential');
+      expect(message).not.toContain('sk-live-1234567890');
+    });
+
+    it('a bearer token', () => {
+      const one = row({ id: 'T042-W1', task: 'T042', qualifies: 'x', state: 'failed', ran: 'curl -H "Authorization: Bearer abcdefghijklmnop"', saw: 'HTTP 401' });
+      const message = refusal(() => render(one));
+      expect(message).toContain('T042-W1.ran: a bearer token');
+      expect(message).not.toContain('abcdefghijklmnop');
+    });
+
+    it('a JSON web token', () => {
+      const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dBjftJeZ4CVPmB92K27uhbUJU1p1r_wW1gFWFOEjXk';
+      const one = row({ id: 'T042-C2', task: 'T042', qualifies: 'x', state: 'failed', ran: 'POST /api/v1/webhooks/whatsapp', saw: `the callback carried ${jwt}` });
+      const message = refusal(() => render(one));
+      expect(message).toContain('T042-C2.saw: a JSON web token');
+      expect(message).not.toContain(jwt);
+    });
+
+    it('a private key block, in the evidence about signing', () => {
+      // The one that matters most for T043: the e-invoice signature step is where a private key would come back out of a tool and into a sentence.
+      const body = 'MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7';
+      const one = row({
+        id: 'T043-E2',
+        task: 'T043',
+        qualifies: 'a signed invoice carries a signature the authority accepts',
+        state: 'failed',
+        ran: 'sign(invoice) with the e-invoice key',
+        saw: `the signer printed -----BEGIN RSA PRIVATE KEY----- ${body} -----END RSA PRIVATE KEY-----`,
+      });
+      const message = refusal(() => render(one));
+      expect(message).toContain('T043-E2.saw: a private key block');
+      expect(message).not.toContain(body);
+    });
+
+    it('does not detect an unnamed value in prose, which is the boundary the comments state', () => {
+      // Stated as a case so nobody reads the check as more than it is: a key body with no armour and nothing naming it is a value in a sentence, and this
+      // writer does not look for meaning. If that changes, this case is where the change is recorded.
+      const body = 'MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7';
+      const one = row({ id: 'T042-W1', task: 'T042', qualifies: 'x', state: 'failed', ran: 'x', saw: `the signer answered with ${body}` });
+      expect(render(one)).toContain(body);
+    });
   });
 
   it('is written where it was told, and is the same text that was rendered', () => {
@@ -122,5 +170,16 @@ describe('the record', () => {
     const written = writeRecord({ build, rows, ranAt: '2026-12-29T04:00:00Z', ranBy: 'ci' }, target);
     expect(written).toBe(target);
     expect(fs.readFileSync(target, 'utf8')).toBe(renderRecord({ build, rows, ranAt: '2026-12-29T04:00:00Z', ranBy: 'ci' }));
+  });
+
+  it('leaves no directory behind when the record is refused', () => {
+    // The directory used to be made before the record was rendered, so a refusal - which is the path that must be cleanest - left an empty folder at the
+    // path somebody chose. Rendered first now, and this is the case that says so.
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'qualification-refused-'));
+    const target = path.join(root, 'not-created', 'record.md');
+    const withUrl = { ...build, database: 'postgresql://postgres:clinic_ci_owner_password@127.0.0.1:5434/clinic_test' };
+    expect(() => writeRecord({ build: withUrl, rows, ranAt: '2026-12-29T04:00:00Z', ranBy: 'ci' }, target)).toThrow(/build\.database/);
+    expect(fs.existsSync(path.join(root, 'not-created'))).toBe(false);
+    fs.rmSync(root, { recursive: true, force: true });
   });
 });

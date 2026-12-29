@@ -35,8 +35,10 @@ export interface RecordInput {
 }
 
 /**
- * The shapes a secret takes in text, and the reason this is a rule rather than a habit: a record leaves the building - quoted in a review, pasted into an
- * issue, handed back by whoever ran it - so a credential that reaches one has been disclosed, and no later edit un-discloses it.
+ * The shapes this detects, and the boundary that matters: it reads **labels and formats**, not meaning. A credential that arrives as ordinary prose with
+ * nothing naming it - a bare value in a sentence - is not detected, and neither is any shape not listed here. What it does cover is a check over every
+ * field of the record, and the reason that is worth having is that a record leaves the building: quoted in a review, pasted into an issue, handed back by
+ * whoever ran it, so a credential that reaches one has been disclosed and no later edit un-discloses it.
  *
  * The first version of this file filled the database header from `TEST_DATABASE_URL`, which in CI is `postgresql://postgres:<password>@...`: the record
  * would have carried the owner password into the document whose whole purpose is to be quoted.
@@ -46,6 +48,9 @@ const SECRET_SHAPES: ReadonlyArray<{ what: string; pattern: RegExp }> = [
   { what: 'an assignment to something named like a credential', pattern: /(password|passwd|secret|token|api[_-]?key|private[_-]?key)\s*[=:]\s*\S+/i },
   { what: 'a bearer token', pattern: /\bbearer\s+[A-Za-z0-9._~+/=-]{8,}/i },
   { what: 'a JSON web token', pattern: /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/ },
+  // A PEM block names itself in its own armour, which is why it is a format rather than a label: the body is the key, and the line above it is the only
+  // thing that says so.
+  { what: 'a private key block', pattern: /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----/ },
 ];
 
 /**
@@ -77,7 +82,10 @@ const fieldsOf = (input: RecordInput): Array<{ where: string; text: string }> =>
   return fields;
 };
 
-/** Refuses to render a record that holds a credential, naming the field and the shape and never the value. */
+/**
+ * Refuses to render a record when any field matches one of the shapes above, naming the field and the shape and never the value. That is what it is: a
+ * check over five labelled or self-describing shapes, not a proof that a document holds no secret - an unnamed value in prose passes it.
+ */
 export const assertNoSecrets = (input: RecordInput): void => {
   for (const field of fieldsOf(input)) {
     const found = findSecret(field.text);
@@ -149,8 +157,11 @@ export const renderRecord = (input: RecordInput): string => {
 export const recordPath = (): string => process.env.QUALIFICATION_RECORD ?? path.join(os.tmpdir(), 'kelancare-qualification-t042-t043.md');
 
 export const writeRecord = (input: RecordInput, target: string = recordPath()): string => {
+  // Rendered before anything is created: a refused record has to leave no directory behind, and a directory made for a record that was never written is the
+  // half-applied state in miniature.
+  const text = renderRecord(input);
   const directory = path.dirname(target);
   if (directory !== '' && !fs.existsSync(directory)) fs.mkdirSync(directory, { recursive: true });
-  fs.writeFileSync(target, renderRecord(input), 'utf8');
+  fs.writeFileSync(target, text, 'utf8');
   return target;
 };
