@@ -1,6 +1,6 @@
 import type { $Enums } from '@prisma/client';
 import { body } from 'express-validator';
-import { enumIn, clinicMoney, msg, optionalBoolean, uuidParam } from '../../shared/validation';
+import { enumIn, clinicMoney, clinicWholeMoney, msg, optionalBoolean, uuidParam } from '../../shared/validation';
 import { currencyCode } from '../../shared/currencies';
 import { clinicDigits } from '../../shared/currency-context';
 import { minorDigits } from '../../shared/currency-units';
@@ -55,11 +55,11 @@ export const validateUpdateSettings = [
     .withMessage(msg('validation.invalid_value', 'vat_rate'))
     .customSanitizer((v) => Number(String(v).trim())),
   optionalBoolean('vat_exempt_citizens').toBoolean(true),
-  // 045 (§12 rule 36): the two default fees keep the rule they already had - checked in the currency's digits, and in the digits of a currency the
-  // same request changes to. The owner's whole-number decision is about the ladder's amounts, not these: `default_follow_up_fee` is still the price a
-  // follow-up with no row takes, so it stays accepted exactly as it was, decimals and all, and a client that still sends it keeps working (#1128).
+  // 045 (§12 rule 36): a consultation fee keeps the rule it had - checked in the currency's digits, and in the digits of a currency the same request
+  // changes to. The follow-up fee does not: it is whole wherever it is set, here and on the ladder's amounts, because a rule that holds in one place and
+  // not its twin is a rule the next person will relax. The cost is named in #1128: in a three-decimal currency, a follow-up fee of 7.250 is impossible.
   clinicMoney('default_new_consultation_fee', { digits: digitsOfSave }),
-  clinicMoney('default_follow_up_fee', { digits: digitsOfSave }),
+  clinicWholeMoney('default_follow_up_fee'),
   body('payment_terms_days').optional({ values: 'null' }).isInt({ min: 0, max: 365 }).withMessage(msg('validation.invalid_value', 'payment_terms_days')).toInt(),
   // 037 (MVP v1.33 §12 rule 30): the maximum invoice discount in percent, or `null` for no cap.
   body('max_discount_pct')
