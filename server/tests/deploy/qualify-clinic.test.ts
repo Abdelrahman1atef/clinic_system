@@ -111,6 +111,29 @@ describe('the T023 and T024 qualification harness, as a file', () => {
     }
   });
 
+  it('does not end a step that runs a failing mode with the child exit code', () => {
+    // A runner ends a pwsh step with `exit $LASTEXITCODE`. So a step whose whole point is a child that exits 1 - the mutant runs here - fails itself
+    // unless it says `exit 0` at the end, and the failure reads as the mutant not biting. It has now cost three rounds in three files, this step among
+    // them, so the rule is checked rather than remembered: every step that runs a mutant ends with `exit 0`.
+    const steps = workflow.split(/\n(?=      - name: )/).filter((step) => step.includes('-ProveItBites') || step.includes('-Mutant'));
+    expect(steps.length).toBeGreaterThan(0);
+    // The `run: |` body only: the comment block above the next step belongs to that step, and a trailing comment here would read as the last statement.
+    const runBody = (step: string): string[] => {
+      const lines = step.slice(step.indexOf('run: |')).split('\n').slice(1);
+      const body: string[] = [];
+      for (const line of lines) {
+        if (line.trim() !== '' && !line.startsWith('          ')) break;
+        body.push(line);
+      }
+      return body;
+    };
+    for (const step of steps) {
+      const name = step.match(/- name: (.+)/)?.[1]?.trim() ?? 'a step with no name';
+      const last = runBody(step).filter((line) => line.trim() !== '').at(-1)?.trim();
+      expect({ name, last }).toEqual({ name, last: 'exit 0' });
+    }
+  });
+
   it('is run by the Windows setup lane, and shown to bite', () => {
     expect(workflow).toContain('-File deploy\\windows\\qualify\\test-qualify-clinic.ps1');
     expect(workflow).toContain('-File deploy\\windows\\qualify\\test-qualify-clinic.ps1 -ProveItBites');

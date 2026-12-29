@@ -161,6 +161,10 @@ jobs:
           $wrongCase = Get-Content -LiteralPath $wrongCaseOut -Raw
           if ($wrongCase -notmatch 'not the one this switch exists to prove') { throw 'the guard exited 1 without saying the failing case was not the expected one' }
           if ($wrongCase -notmatch 'the summary counts each state') { throw 'the guard did not name the case the second defect broke' }
+          # The third run is meant to exit 1, so $LASTEXITCODE is 1 when the checks above finish - and a runner ends a pwsh step with
+          # `exit $LASTEXITCODE`, which fails the step that just proved the guard works. The same trap as the preflight step in windows-installer.yml,
+          # and the reason `qualify-clinic.test.ts` requires this line.
+          exit 0
       # 079 (the upload blocker of 2026-12-23): the shared directories have one definition, every set names the accounts that have to survive it, and the
       # backup's read inherits through a container rather than only to a file - which is the difference between a backup that holds a patient's photo and
       # one that silently omits it.
