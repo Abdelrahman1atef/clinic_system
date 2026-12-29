@@ -102,5 +102,14 @@ describe('the T023 and T024 qualification harness, as a file', () => {
     expect(cases).toContain('$script:failedNames -notcontains $expected');
     expect(cases).toContain("$expected = 'no row says passed while its evidence says what it needs'");
     expect(cases).toContain('$script:failures.ToString()');
+    // And that guard is executed, not described: a second defect breaks a different case, so the run has to exit 1 and name the case it broke. Without
+    // it, the "not the one this switch exists to prove" branch is a sentence nothing has ever run.
+    expect(cases).toContain("[ValidateSet('scanner', 'summary')]");
+    expect(cases).toContain("if ($Mutant -eq 'scanner') {");
+    expect(cases).toContain('the summary counts every row as a pass');
+    expect(workflow).toContain('-File deploy\\windows\\qualify\\test-qualify-clinic.ps1 -ProveItBites -Mutant summary');
+    expect(workflow).toContain("if ($LASTEXITCODE -ne 1) { throw ('the guard did not fire");
+    expect(workflow).toContain('not the one this switch exists to prove');
+    expect(workflow).toContain('the summary counts each state');
   });
 });

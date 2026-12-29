@@ -151,6 +151,16 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'test-qualify-clinic.ps1 failed at its case above' }
           powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\qualify\test-qualify-clinic.ps1 -ProveItBites
           if ($LASTEXITCODE -ne 0) { throw 'test-qualify-clinic.ps1 does not bite: a row that needs a scanner passes its cases' }
+          # 079 (WP-06 review): "something failed" is not the proof, so the rule that the *expected* case has to be among the failures is run rather than
+          # described. A second defect - the summary counting every row as a pass - breaks a different case, so this run must exit 1, say that the failing
+          # case is not the one the switch exists to prove, and name the case it did break. If the guard ever stops firing, this step is what says so.
+          $wrongCaseOut = Join-Path $env:TEMP 'qualify-clinic-wrong-case.out'
+          $wrongCaseErr = Join-Path $env:TEMP 'qualify-clinic-wrong-case.err'
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\qualify\test-qualify-clinic.ps1 -ProveItBites -Mutant summary > $wrongCaseOut 2> $wrongCaseErr
+          if ($LASTEXITCODE -ne 1) { throw ('the guard did not fire: -ProveItBites -Mutant summary exited ' + $LASTEXITCODE + ' instead of 1') }
+          $wrongCase = Get-Content -LiteralPath $wrongCaseOut -Raw
+          if ($wrongCase -notmatch 'not the one this switch exists to prove') { throw 'the guard exited 1 without saying the failing case was not the expected one' }
+          if ($wrongCase -notmatch 'the summary counts each state') { throw 'the guard did not name the case the second defect broke' }
       # 079 (the upload blocker of 2026-12-23): the shared directories have one definition, every set names the accounts that have to survive it, and the
       # backup's read inherits through a container rather than only to a file - which is the difference between a backup that holds a patient's photo and
       # one that silently omits it.

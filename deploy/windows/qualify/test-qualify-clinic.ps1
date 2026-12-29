@@ -18,12 +18,18 @@
   `-ProveItBites` puts one defect back - the scanner row claiming passed while its evidence still says it needs a scanner - and requires the cases to go
   red against it. A case file that has never failed has never been shown to work.
 
+  `-ProveItBites -Mutant summary` puts a different defect back - the summary counting every row as a pass - and that one breaks a different case. The run
+  has to exit 1 and name the case it broke, because "something failed" is not the proof: without this second mutant the check that the *expected* case
+  failed would never have run itself, and a guard nobody has watched fire is a sentence rather than a check.
+
   Exits 0 when every case holds, 1 otherwise. Needs nothing but a temporary directory.
 
-  **What a zero exit means in CI.** The workflow runs this file twice: once as it ships, and once with `-ProveItBites`. The first run exits 0 only when
-  every case held - a failing case prints its name and the count, and exits 1. The second exits 0 only when the case the mutant exists to break is among
-  the failures; anything else, including a failure for an unrelated reason, exits 1. So a green step means "the cases held" and then "the cases can fail",
-  and neither is a statement about a clinic.
+  **What a zero exit means in CI.** The workflow runs this file three times: as it ships, with `-ProveItBites`, and with `-ProveItBites -Mutant summary`.
+  The first exits 0 only when every case held - a failing case prints its name and the count, and exits 1. The second exits 0 only when the case the
+  mutant exists to break is among the failures; anything else, including a failure for an unrelated reason, exits 1. The third is the one that proves
+  that second rule fires: it exits 1, and its output names the case the summary defect broke and says that is not the one this switch exists to prove. So
+  a green step means "the cases held", then "the cases can fail", then "a failure for the wrong reason is not counted as a proof" - and none of the
+  three is a statement about a clinic.
 
   **The harness measures two rows and blocks the rest.** `qualify-clinic.ps1` drives T024-R1 and T024-R2 on any machine; the other eleven are blocked with
   what they need, and the observations that matter come from a person on a machine with the hardware. A green run of this file says the harness's rules
@@ -34,7 +40,8 @@
 #>
 param(
   [string]$RepoRoot = '',
-  [switch]$ProveItBites
+  [switch]$ProveItBites,
+  [ValidateSet('scanner', 'summary')][string]$Mutant = 'scanner'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -79,20 +86,35 @@ $work = Join-Path ([System.IO.Path]::GetTempPath()) ('qualify-clinic-test-' + [G
 New-Item -ItemType Directory -Path $work -Force | Out-Null
 
 if ($ProveItBites) {
-  # The defect put back: the scanner row says passed, and its evidence still says what it needs. Everything else is the shipped script.
   $mutant = Join-Path $work 'qualify-clinic.ps1'
   $lines = [System.IO.File]::ReadAllLines($script:target)
   $changed = 0
-  for ($i = 0; $i -lt $lines.Count; $i++) {
-    if ($lines[$i] -match "T024-S1" -and $lines[$i] -match [regex]::Escape('-State $script:Blocked')) {
-      $lines[$i] = $lines[$i].Replace('-State $script:Blocked', '-State $script:Passed')
-      $changed++
+  if ($Mutant -eq 'scanner') {
+    # The defect put back: the scanner row says passed, and its evidence still says what it needs. Everything else is the shipped script.
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+      if ($lines[$i] -match "T024-S1" -and $lines[$i] -match [regex]::Escape('-State $script:Blocked')) {
+        $lines[$i] = $lines[$i].Replace('-State $script:Blocked', '-State $script:Passed')
+        $changed++
+      }
     }
+    Say 'ProveItBites: the scanner row claims passed while its evidence says what it needs'
+  }
+  else {
+    # The second defect, and a different case: the summary counts every row as a pass. It breaks 'the summary counts each state', which is not the case
+    # `$expected` names - and that is the point. The run below has to notice that the cases failed for a reason that proves nothing about the scanner rule.
+    $counted = '$counts[$row.state] = $counts[$row.state] + 1'
+    $always = '$counts[''passed''] = $counts[''passed''] + 1'
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+      if ($lines[$i].Contains($counted)) {
+        $lines[$i] = $lines[$i].Replace($counted, $always)
+        $changed++
+      }
+    }
+    Say 'ProveItBites: the summary counts every row as a pass'
   }
   if ($changed -ne 1) { Say ('the defect could not be put back: ' + $changed + ' lines changed'); exit 1 }
   [System.IO.File]::WriteAllLines($mutant, $lines)
   $script:target = $mutant
-  Say 'ProveItBites: the scanner row claims passed while its evidence says what it needs'
 }
 
 . $script:target
