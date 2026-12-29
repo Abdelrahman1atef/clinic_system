@@ -7890,7 +7890,27 @@
         "service-unavailable": "خدمة النسخ الاحتياطي على الجهاز مش بترد."
       },
       "documents_left_aside": "مستندات العيادة ما رجعتش مكانها؛ موجودة في {{path}}. رجّعها قبل ما العيادة تشتغل - الخطوات في docs/operations/clinic-recovery.md."
-    }
+    },
+    "pairing_title": "الأجهزة على هذه العيادة",
+    "pairing_help": "يمكن لجهاز آخر على شبكة العيادة نفسها أن ينضم: ثبّت نفس ملف التثبيت هناك، واختر \"هذا الجهاز ينضم إلى عيادة\"، واكتب العنوان والرمز من هنا.",
+    "pairing_mint": "إنشاء رمز اقتران",
+    "pairing_no_code": "الرمز يُقرأ من هذه الشاشة ويُكتب على الجهاز الآخر. صلاحيته عشر دقائق ويُستخدم مرة واحدة.",
+    "pairing_on_the_other_machine": "على الجهاز الآخر، في ملف التثبيت:",
+    "pairing_address": "العنوان",
+    "pairing_code": "الرمز",
+    "pairing_expires": "صالح حتى",
+    "pairing_fingerprint": "الشهادة التي سيتحقق منها",
+    "pairing_once": "الرمز يُستخدم مرة واحدة. عند استخدامه يظهر الجهاز أدناه.",
+    "pairing_devices": "الأجهزة التي انضمت",
+    "pairing_devices_loading": "جارٍ قراءة الأجهزة...",
+    "pairing_devices_none": "لم ينضم أي جهاز آخر إلى هذه العيادة بعد.",
+    "pairing_device_name": "الجهاز",
+    "pairing_device_joined": "انضم",
+    "pairing_device_seen": "آخر ظهور",
+    "pairing_device_state": "الحالة",
+    "pairing_never_seen": "لم يُرَ منذ انضمامه",
+    "pairing_admitted": "مقبول",
+    "pairing_revoked": "ملغى"
   },
   "tenant_host": {
     "unknown_title": "العنوان غير مستخدم",

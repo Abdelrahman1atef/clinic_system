@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import * as lifecycleApi from '../api/lifecycle';
 import * as backupApi from '../api/backups';
 import { BackupServiceCard } from '../components/BackupServiceCard';
+import { PairingCard } from '../components/PairingCard';
 import { RestoreCard } from '../components/RestoreCard';
 import * as custodyApi from '../api/backup-key';
 import { navigateExternal } from '../utils/navigateExternal';
@@ -392,6 +393,12 @@ export default function ClinicData() {
                 </dl>
               </>
             )}
+          </Card>
+
+          {/* T029 (079 WP-06, G19): the other machines on this clinic's network. It renders nothing without `organization:write`, so an Owner is the
+              only person who sees it - which is who the setup's join page sends to read the code off the host. */}
+          <Card title={t('clinic_data.pairing_title')}>
+            <PairingCard />
           </Card>
 
           <TableCard title={t('clinic_data.history')}>
