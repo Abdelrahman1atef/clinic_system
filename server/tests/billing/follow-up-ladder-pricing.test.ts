@@ -166,7 +166,11 @@ describe('billing: a follow-up is priced by its number in the window', () => {
     expect(await feeOf(patientId, second.appointment.id)).toBe('30.00');
 
     // ...and the invoice the clinic already gave the patient cannot be repriced: it is not a draft any more.
-    const refused = await put(ctx.receptionist.token, `invoices/${invoiceId}`, { notes: 'changed after the move' });
+    // The route refuses a write that names no version - 428 `errors.expected_version_required` - before it looks at the invoice's state, and that order is
+    // deliberate (`shared/version.ts`): a write that names nothing cannot be told apart from one made on a screen left open since yesterday. Naming the
+    // version this case read is what lets it reach the refusal it is actually about, the invoice's immutability.
+    const held = await prisma.invoice.findUniqueOrThrow({ where: { id: invoiceId } });
+    const refused = await put(ctx.receptionist.token, `invoices/${invoiceId}`, { notes: 'changed after the move', expected_updated_at: held.updated_at.toISOString() });
     expect(refused.status).toBe(409);
     expect(refused.body.message).toBe(msg('billing.invoice_not_draft'));
     expect(await lineOf()).toBe(60);
