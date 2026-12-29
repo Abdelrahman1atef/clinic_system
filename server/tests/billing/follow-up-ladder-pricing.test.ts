@@ -137,11 +137,15 @@ describe('billing: a follow-up is priced by its number in the window', () => {
     // The desk prepares the invoice and it is issued and paid: the patient has been charged 60 for the second follow-up.
     const prepared = await post(ctx.receptionist.token, `appointments/${second.appointment.id}/invoice`);
     expect(prepared.status).toBe(201);
-    const invoiceId = prepared.body.data.id as string;
+    // The appointment's invoice answers `{ invoice, created }` - the route's own shape, not the invoice at the top. Reading `data.id` here sent
+    // `invoices/undefined/issue`, and the id check refused it with a 422 that looked exactly like a pricing refusal.
+    const invoiceId = prepared.body.data.invoice?.id as string | undefined;
+    if (!invoiceId) throw new Error(`the appointment's invoice answered ${prepared.status} without an invoice id: ${JSON.stringify(prepared.body.data)}`);
     const issued = await post(ctx.receptionist.token, `invoices/${invoiceId}/issue`);
-    expect(issued.status).toBeLessThan(300);
+    // A refusal has to name itself, and only its code and message are kept: the body could carry a patient's data into a log.
+    if (issued.status >= 300) throw new Error(`the invoice could not be issued (${issued.status}): ${JSON.stringify({ message: issued.body?.message, code: issued.body?.error?.code })}`);
     const paid = await post(ctx.receptionist.token, `invoices/${invoiceId}/payments`, { amount: 60, payment_method: 'cash' });
-    expect(paid.status).toBeLessThan(300);
+    if (paid.status >= 300) throw new Error(`the invoice could not be paid (${paid.status}): ${JSON.stringify({ message: paid.body?.message, code: paid.body?.error?.code })}`);
 
     // The price is stated here as the number the rule gives, not read back and compared with itself.
     const lineOf = async () => {
