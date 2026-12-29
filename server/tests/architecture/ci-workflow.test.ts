@@ -12,7 +12,7 @@ import path from 'path';
  */
 const yaml = require('js-yaml') as { safeLoad: (text: string) => unknown };
 
-type Step = { name?: string; uses?: string; run?: string; if?: string; env?: Record<string, string>; with?: Record<string, unknown>; 'timeout-minutes'?: number; 'working-directory'?: string };
+type Step = { name?: string; uses?: string; run?: string; if?: string; env?: Record<string, string>; with?: Record<string, unknown>; 'timeout-minutes'?: number; 'working-directory'?: string; 'continue-on-error'?: boolean | string };
 type Job = {
   needs?: string | string[];
   if?: string;
@@ -241,6 +241,7 @@ describe('CI workflow hardening (044, audit REL-01 / SEC-10)', () => {
     'docs/audits/**',
     'docs/feedback/**',
     'docs/finance/**',
+    'docs/process/**',
     'docs/saas-docs/**',
     'docs/walks/**',
     'specs/**',
@@ -301,7 +302,7 @@ describe('CI workflow hardening (044, audit REL-01 / SEC-10)', () => {
     ]) {
       expect(documentationOnly.some((pattern) => matches(pattern, file))).toBe(false);
     }
-    for (const file of ['AGENTS.md', 'docs/engineering-rules.md', 'docs/audits/x/y.txt', 'specs/079-hybrid-local-first/spec.md']) {
+    for (const file of ['AGENTS.md', 'docs/engineering-rules.md', 'docs/audits/x/y.txt', 'docs/process/review-verdicts.md', 'specs/079-hybrid-local-first/spec.md']) {
       expect(documentationOnly.some((pattern) => matches(pattern, file))).toBe(true);
     }
   });
@@ -473,6 +474,16 @@ describe('the queue compatibility record states the version it measured', () => 
   // 079 (#193): the server suite runs only in CI, so a red shard has to say which test failed where it is read. The test step writes
   // Jest's JSON and the step after it turns the failures into annotations - and it is the step that fails the job, including when no
   // results file was written, because a run that produced none did not finish.
+  it('fails the shard at the test step on master, where there is no annotation step to do it (#1134)', () => {
+    // `ci-main.yml` runs the same three shards without the annotate step, so there the test step's own status is the only gate - which is why the
+    // pull-request workflow may not keep a flag that the post-merge one does not have.
+    const masterTest = (mainWorkflow.jobs as Record<string, Job>)['server-test'];
+    expect(masterTest).toBeDefined();
+    const run = masterTest.steps.find((step) => step.run?.includes('npx jest --shard='));
+    expect(run?.run).not.toContain('|| true');
+    expect(run?.['continue-on-error']).toBeUndefined();
+  });
+
   it('annotates the failing server tests, and fails the shard on them', () => {
     const text = readWorkflow('ci.yml');
     const serverTest = (workflow.jobs as Record<string, Job>)['server-test'];
@@ -480,11 +491,19 @@ describe('the queue compatibility record states the version it measured', () => 
     const run = serverTest.steps.find((step) => step.run?.includes('npx jest --shard='));
     expect(run?.run).toContain('--json');
     expect(run?.run).toContain('--outputFile=jest-results.json');
-    expect(run?.run).toContain('|| true');
+    // #1134: the step reports what it performed. It ended in `|| true` until this case said otherwise, which made a shard that ran failing tests read
+    // `server tests (shard 3/3): success` in the step list - a status that is a value the step swallowed rather than a thing it did.
+    expect(run?.run).not.toContain('|| true');
+    expect(run?.['continue-on-error']).toBeUndefined();
     const annotate = serverTest.steps.find((step) => step.run?.includes('annotate-jest-failures.mjs'));
     expect(annotate).toBeDefined();
-    // `always()`: the annotation has to appear even though the step before it is allowed to fail.
+    // `always()`: the annotation has to appear even though the step before it can now fail.
     expect(annotate?.if).toBe('always()');
+    // #1134: this step is the shard's only gate - it is what turns a failed suite, a missing results file and a malformed one into a red job. So
+    // nothing may swallow its exit status and nothing may skip it: a `|| true` or a `continue-on-error` here would make every failing server test
+    // green, and no other step would notice, because the test step above is no longer allowed to be the one that fails.
+    expect(annotate?.run).not.toContain('|| true');
+    expect(annotate?.['continue-on-error']).toBeUndefined();
     // Tied together, not asserted separately: renaming the results file in one step and not the other has to red this test rather than a run.
     const resultsFile = /--outputFile=(\S+)/.exec(run?.run ?? '')?.[1];
     expect(resultsFile).toBe('jest-results.json');

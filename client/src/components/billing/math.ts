@@ -6,6 +6,13 @@
  * no I/O; both files are checked against `tests/fixtures/billing-reference.json`.
  *
  * Percentages arrive as ordinary numbers (12.5 = 12.5 %) and are held as hundredths of a percent internally.
+ *
+ * What that mirror is worth, said plainly so nobody reads more into it: the fixture is the CONTRACT. The two copies agree on every
+ * case it holds, and on nothing else - a case nobody wrote can still differ, and the server stays the source of truth for what the
+ * answer should be. So a change to this file without the same change to `server/src/shared/billing-math.ts` is a bug even when both
+ * suites are green, and a new rule goes into `tests/fixtures/billing-reference.json` first, because that is the one place both sides
+ * run. (Owner decision 2026-12-29: the follow-up ladder is the most recent rule to travel this way - `followUpFeeFor` here and
+ * `followUpFeeFor` there, with the ladder's cases in the fixture.)
  */
 
 export type FileTypeValue = 'cash' | 'discount' | 'insurance';
@@ -184,17 +191,36 @@ export interface ConsultationFeeInput {
   provider: { new_consultation_fee: number | null; follow_up_fee: number | null };
   category: VisitCategoryValue;
   /** 049 (MVP v1.47 §5 SR2): `null` = the clinic never chose its default. */
-  settings: { default_new_consultation_fee: number | null; default_follow_up_fee: number | null };
+  settings: {
+    default_new_consultation_fee: number | null;
+    default_follow_up_fee: number | null;
+    /** Owner decision 2026-12-29: the clinic's price for each numbered follow-up (1 = the first); absent = one fee for all of them. */
+    follow_up_fees?: ReadonlyArray<{ sequence: number; amount: number | null }> | null;
+  };
+  /** The follow-up number this visit is inside its window; absent when it is not a follow-up or the number is not known yet. */
+  follow_up_sequence?: number | null;
 }
+
+/** The clinic's price for one numbered follow-up in minor units, `null` when it set none for that number. */
+export const followUpFeeFor = (
+  fees: ReadonlyArray<{ sequence: number; amount: number | null }> | null | undefined,
+  sequence: number | null | undefined,
+): number | null => {
+  if (sequence === null || sequence === undefined) return null;
+  const row = fees?.find((fee) => fee.sequence === sequence);
+  return row === undefined ? null : row.amount;
+};
 
 /**
  * Rule 14: the consultation fee of a visit in minor units; 0 means no line. The provider's own fee (even 0) wins, else the
  * clinic default. 049 (MVP v1.47 §5 SR2): `null` when neither was chosen — the fee is **not set**, never read as 0.
  */
-export const consultationFee = ({ provider, category, settings }: ConsultationFeeInput): number | null =>
+export const consultationFee = ({ provider, category, settings, follow_up_sequence }: ConsultationFeeInput): number | null =>
   category === 'new_consultation'
     ? (provider.new_consultation_fee ?? settings.default_new_consultation_fee)
-    : (provider.follow_up_fee ?? settings.default_follow_up_fee);
+    : // Owner decision 2026-12-29: the clinic's price for this follow-up's number, then its single fee. A doctor's own fee is one
+      // number for all of their follow-ups, so it wins over the ladder rather than being a fallback from it.
+      (provider.follow_up_fee ?? followUpFeeFor(settings.follow_up_fees, follow_up_sequence) ?? settings.default_follow_up_fee);
 
 /** 039 (MVP v1.35 §12 rule 33): how much of the check-in invoice admits the patient to the waiting room. */
 export type CheckinPaymentRuleValue = 'full_share' | 'any_amount';

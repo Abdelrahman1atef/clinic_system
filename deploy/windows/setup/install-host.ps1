@@ -139,11 +139,16 @@ Say ('the clinic, from the payload in ' + $PayloadRoot)
 # The elevation check is reached through the payload root, not beside this file: `build-payload.ps1` copies `install-host.ps1` to the payload's
 # root, so `$PSScriptRoot` there is that root and `..\native\` points above it, at nothing. Every other file this script reaches for is named
 # under `$PayloadRoot` for the same reason.
-. (Join-Path $PayloadRoot 'deploy\windows\native\assert-install-elevation.ps1')
+# #1121: looked for first, because it is loaded before the list below is read. Loading a file that is not there ended this script with 1, which the setup
+# reads as "stopped at step 1 of 9".
+$elevationCheck = Join-Path $PayloadRoot 'deploy\windows\native\assert-install-elevation.ps1'
+if (-not (Test-Path -LiteralPath $elevationCheck)) { Fail-Preflight 'the check that refuses to install without an administrator in the payload' ($elevationCheck + ' is not there') }
+. $elevationCheck
 Assert-InstallElevation -EntryPoint 'install-host.ps1'
 
 # Every piece is named before anything runs, because the alternative is a step that fails half way through with a message about a file nobody can
-# find. The list is the payload's contract, and a payload missing one of these is a build that should not have shipped.
+# find. The list is the payload's contract, and a payload missing one of these is a build that should not have shipped. #1083: it is held to what the
+# installation names and to what the build removes by `payload-contract.test.ts`, and `test-preflight.ps1` takes each of these files away in turn.
 $required = @(
   @{ Path = 'deploy\windows\native\native-stack.ps1'; What = 'the installation script' },
   @{ Path = 'deploy\windows\native\assert-install-elevation.ps1'; What = 'the check that refuses to install without an administrator' },
@@ -172,8 +177,25 @@ $required = @(
   @{ Path = 'deploy\windows\recovery\service-control.ps1'; What = 'the grant that lets the restore stop and start the clinic' },
   @{ Path = 'deploy\backup\backup.sh'; What = 'the backup the service runs' },
   @{ Path = 'deploy\windows\setup\create-backup-key.ps1'; What = 'the key step' },
+  @{ Path = 'deploy\backup\check-key.sh'; What = 'the check of the clinic''s backup key' },
+  @{ Path = 'deploy\backup\target-guard.sh'; What = 'the check of the backup destination' },
+  @{ Path = 'deploy\backup\manifest.mjs'; What = 'the record written beside each backup' },
+  @{ Path = 'deploy\backup\restore.sh'; What = 'the restore of the database' },
+  @{ Path = 'deploy\backup\restore-documents.sh'; What = 'the restore of the clinic''s documents' },
+  @{ Path = 'deploy\backup\rehearsal-record.sh'; What = 'the record of a rehearsed restore' },
+  @{ Path = 'deploy\env.local.example'; What = 'the settings a new installation starts from' },
+  @{ Path = 'deploy\windows\setup\reset-admin.cmd'; What = 'the file the forgotten-password shortcut opens' },
   @{ Path = 'server\dist\server.js'; What = 'the built API' },
-  @{ Path = 'client\dist\index.html'; What = 'the built clinic app' }
+  @{ Path = 'server\dist\cli\db-roles.js'; What = 'the step that creates the database roles' },
+  @{ Path = 'server\dist\cli\queue-schema.js'; What = 'the step that creates the queue' },
+  @{ Path = 'server\dist\cli\backfill-stock-allocations.js'; What = 'the step that places stock an older version left unplaced' },
+  @{ Path = 'server\dist\cli\bootstrap.js'; What = 'the step that creates the clinic and its owner' },
+  @{ Path = 'server\dist\cli\clinic-recovery.js'; What = 'the backup service itself' },
+  @{ Path = 'server\dist\recovery\recovery-code-cli.js'; What = 'the program that makes the recovery code' },
+  @{ Path = 'server\prisma\schema.prisma'; What = 'the database schema' },
+  @{ Path = 'server\node_modules\prisma\build\index.js'; What = 'the tool that applies the migrations' },
+  @{ Path = 'client\dist\index.html'; What = 'the built clinic app' },
+  @{ Path = 'manifest.json'; What = 'the record of what this payload carries' }
 )
 foreach ($item in $required) {
   $full = Join-Path $PayloadRoot $item.Path
@@ -190,9 +212,14 @@ if (-not (Test-Path -LiteralPath $pinScript)) {
   Fail-Preflight 'the runtime pin' ($pinScript + ' is not in the payload, so it was built before the Node runtime was pinned (#497): it cannot say which runtime it ships, and this installation will not run one it cannot name.')
 }
 . $pinScript
-$payloadNode = Read-PayloadNodeRecord -ManifestPath (Join-Path $PayloadRoot 'manifest.json')
-$runningNode = [string](& (Join-Path $PayloadRoot 'node\node.exe') --version 2>&1 | Select-Object -First 1)
-Assert-InstalledNodeMatchesRecord -InstalledVersion $runningNode -RecordedVersion $payloadNode.version -InstalledPath (Join-Path $PayloadRoot 'node\node.exe') | Out-Null
+# #1121: the two functions throw, and so does a manifest that is not JSON. Each is a fault in the payload, so each gets the payload's answer and not a 1.
+$payloadManifest = Join-Path $PayloadRoot 'manifest.json'
+try {
+  $payloadNode = Read-PayloadNodeRecord -ManifestPath $payloadManifest
+  $runningNode = [string](& (Join-Path $PayloadRoot 'node\node.exe') --version 2>&1 | Select-Object -First 1)
+  Assert-InstalledNodeMatchesRecord -InstalledVersion $runningNode -RecordedVersion $payloadNode.version -InstalledPath (Join-Path $PayloadRoot 'node\node.exe') | Out-Null
+}
+catch { Fail-Preflight 'the record of what this payload carries' ($payloadManifest + ': ' + $_.Exception.Message) }
 $nodeDigest = (Get-FileHash -LiteralPath (Join-Path $PayloadRoot 'node\node.exe') -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($nodeDigest -ne $payloadNode.sha256.ToLowerInvariant()) {
   Fail-Preflight 'the Node runtime in the payload' ('the payload records sha256 ' + $payloadNode.sha256 + ' for it, and the file is ' + $nodeDigest + '. The payload is not the one it says it is.')
@@ -200,7 +227,7 @@ if ($nodeDigest -ne $payloadNode.sha256.ToLowerInvariant()) {
 Say ('    node ' + $runningNode + ' sha256 ' + $nodeDigest + ', as the payload recorded')
 
 $postgres = Get-ChildItem -LiteralPath $PayloadRoot -Filter 'postgresql-*-windows-x64-binaries.zip' -File | Select-Object -First 1
-if ($postgres -eq $null) { Fail-Preflight 'the PostgreSQL binaries archive in the payload' 'no postgresql-*-windows-x64-binaries.zip in ' + $PayloadRoot }
+if ($postgres -eq $null) { Fail-Preflight 'the PostgreSQL binaries archive in the payload' ('no postgresql-*-windows-x64-binaries.zip in ' + $PayloadRoot) }
 Say ('    ' + $postgres.Name)
 
 # What this payload actually holds, printed rather than assumed: the two lists the installer's lane needs side by side when the program does not land
@@ -220,7 +247,7 @@ Say ('    server\dist\server.js: ' + (Test-Path -LiteralPath $serverEntry))
 # payload check above, and it costs a second instead of a run.
 foreach ($module in @('Microsoft.PowerShell.Security', 'Microsoft.PowerShell.Utility', 'Microsoft.PowerShell.Management')) {
   try { Import-Module -Name $module -ErrorAction Stop }
-  catch { Fail-Preflight ('the PowerShell module ' + $module) $_.Exception.Message ('The installation needs it and this shell cannot load it. PSModulePath is "' + $env:PSModulePath + '"; the modules are in $PSHOME\Modules and in ' + $env:SystemRoot + '\system32\WindowsPowerShell\v1.0\Modules.') }
+  catch { Fail-Preflight ('the PowerShell module ' + $module) ($_.Exception.Message + ' The installation needs it and this shell cannot load it. PSModulePath is "' + $env:PSModulePath + '"; the modules are in $PSHOME\Modules and in ' + $env:SystemRoot + '\system32\WindowsPowerShell\v1.0\Modules.') }
 }
 Say ('    modules loaded: Microsoft.PowerShell.Security, Utility, Management (PSModulePath ' + $env:PSModulePath + ')')
 

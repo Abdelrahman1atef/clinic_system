@@ -30,7 +30,7 @@ describe('billing math', () => {
   });
 
   it.each(fixture.consultationFee)('consultationFee: $name', (c) => {
-    expect(consultationFee({ provider: c.provider, category: c.category, settings: c.settings } as ConsultationFeeInput)).toBe(c.expected);
+    expect(consultationFee({ provider: c.provider, category: c.category, settings: c.settings, follow_up_sequence: (c as { follow_up_sequence?: number | null }).follow_up_sequence } as ConsultationFeeInput)).toBe(c.expected);
   });
 
   it.each(fixture.toCents)('toCents: $value', (c) => {

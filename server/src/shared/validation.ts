@@ -260,6 +260,26 @@ export const clinicMoney = (
 };
 
 /**
+ * Owner decision 2026-12-29: a clinic fee is a whole number of its currency's units. `0` is free and is a real answer; there is no
+ * price between 0 and 1 to charge a patient, and a fee in piastres beside a fee in pounds is a difference nobody notices until the
+ * invoice. The digits of the clinic currency are irrelevant here on purpose: "1.00" is a whole number written with its decimals and is
+ * accepted, "0.07" is not.
+ */
+export const clinicWholeMoney = (field: string, { nullable = false }: { nullable?: boolean } = {}): ValidationChain => {
+  const chain = body(field);
+  const present = nullable ? chain.optional({ values: 'undefined' }) : chain.optional({ values: 'null' });
+  return present
+    .custom((value) => {
+      if (nullable && value === null) return true;
+      const text = String(value ?? '').trim();
+      if (!/^\d{1,10}(\.0+)?$/.test(text)) return false;
+      return Number(text) <= CLINIC_MONEY_MAX;
+    })
+    .withMessage(msg('validation.invalid_value', field))
+    .customSanitizer((value) => (value === null ? null : Number(String(value).trim())));
+};
+
+/**
  * 022: a money amount in a body — a number or numeric string with at most 2 decimals, `0 ≤ x ≤ max` (cents math later).
  * 045: platform (SaaS) money only — SAR, two decimals; a clinic amount uses `clinicMoney`.
  */

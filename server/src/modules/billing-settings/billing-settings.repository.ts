@@ -10,9 +10,12 @@ const SETTINGS_SELECT = {
   checkin_payment_required: true, checkin_payment_rule: true,
   // 049 (MVP v1.47 §5 SR3): the first save of these settings.
   billing_confirmed_at: true,
+  // Owner decision 2026-12-29: the clinic's price for each numbered follow-up in its window.
+  follow_up_fees: { select: { sequence: true, amount: true }, orderBy: { sequence: 'asc' } },
 } as const;
 
-export const findSettings = (organization_id: string) => prisma.organization.findUnique({ where: { id: organization_id }, select: SETTINGS_SELECT });
+export const findSettings = (organization_id: string, tx?: Prisma.TransactionClient) =>
+  (tx ?? prisma).organization.findUnique({ where: { id: organization_id }, select: SETTINGS_SELECT });
 
 /**
  * F1 (audit C5-20): one transaction that holds the clinic's currency lock exclusively (shared/currency-lock.ts) - the check for money records
@@ -23,6 +26,26 @@ export const inCurrencyChange = <T>(organization_id: string, fn: (tx: Prisma.Tra
     await changeCurrency(tx, organization_id);
     return fn(tx);
   });
+
+/** One transaction for the settings save and the ladder it carries, so a half-written ladder cannot outlive a failed save. */
+export const inTransaction = <T>(fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> => prisma.$transaction(fn);
+
+/**
+ * Owner decision 2026-12-29: the ladder is replaced whole, because the rows are the card's fields in its order - a clinic that lowers
+ * its follow-up count has fewer of them, and one that raises it has more. Deleting first is what makes the table match the screen;
+ * the unique (organization, sequence) key still refuses a half-written list that repeats a number.
+ */
+export const replaceFollowUpFees = async (
+  organization_id: string,
+  rows: { sequence: number; amount: number }[],
+  tx?: Prisma.TransactionClient,
+): Promise<void> => {
+  const db = tx ?? prisma;
+  await db.followUpFee.deleteMany({ where: { organization_id } });
+  if (rows.length > 0) {
+    await db.followUpFee.createMany({ data: rows.map((row) => ({ organization_id, sequence: row.sequence, amount: row.amount })) });
+  }
+};
 
 export const updateSettings = (organization_id: string, data: Prisma.OrganizationUpdateInput, tx?: Prisma.TransactionClient) =>
   (tx ?? prisma).organization.update({ where: { id: organization_id }, data, select: SETTINGS_SELECT });

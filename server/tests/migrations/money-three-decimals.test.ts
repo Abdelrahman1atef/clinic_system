@@ -46,7 +46,7 @@ describe('migration money_three_decimals: clinic money columns carry three decim
   });
   afterAll(disconnectDb);
 
-  it('widens the 65 clinic money columns to numeric(13,3)', () => {
+  it('widens the 66 clinic money columns to numeric(13,3)', () => {
     const widened = columns.filter((c) => c.size === '13,3').map((c) => c.name);
     // 054 (owner review 2026-10-31): follow_up_entitlements.fee_snapshot is the 43rd clinic money column - the consultation fee of the arrival's day.
     // 057 (MVP v1.57): plan_agreements.agreed_total is the 44th - the agreed price of a fixed plan.
@@ -57,7 +57,9 @@ describe('migration money_three_decimals: clinic money columns carry three decim
     // 066 (MVP v1.65 §12 rule 49): invoice_settlements.amount, invoice_discount_requests.{discount_value,patient_amount} and
     // patient_credit_applications.amount are the 56th to the 59th (discount_value holds a percentage at the same scale).
     // Accounting additions: the three patient-advance amounts, insurer adjudications, and cash custody movement amount.
-    expect(widened).toHaveLength(65);
+    // Owner decision 2026-12-29 (the follow-up ladder): follow_up_fees.amount is the 66th - the clinic's price for one numbered follow-up, at the same
+    // scale as every other clinic amount, so a KWD clinic can price a follow-up in fils.
+    expect(widened).toHaveLength(66);
     expect(widened).toEqual(expect.arrayContaining([
       'procedure_return_requests.patient_amount', 'procedure_return_requests.insurer_amount', 'cash_counts.counted_amount', 'cash_counts.expected_amount',
       'invoice_settlements.amount', 'invoice_discount_requests.discount_value', 'invoice_discount_requests.patient_amount', 'patient_credit_applications.amount',
@@ -65,7 +67,7 @@ describe('migration money_three_decimals: clinic money columns carry three decim
       'treatment_plans.total_final', 'planned_procedures.final_price', 'invoices.patient_balance', 'invoice_items.patient_tax',
       'payments.amount', 'credit_notes.patient_amount', 'insurer_payments.amount', 'insurer_payment_allocations.amount',
       'patient_advances.amount', 'patient_advance_applications.amount', 'patient_advance_refunds.amount',
-      'patient_advance_reversals.amount', 'insurer_adjudications.amount', 'cash_custody_movements.amount',
+      'patient_advance_reversals.amount', 'insurer_adjudications.amount', 'cash_custody_movements.amount', 'follow_up_fees.amount',
     ]));
   });
 

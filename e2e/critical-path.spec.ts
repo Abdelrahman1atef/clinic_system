@@ -165,7 +165,11 @@ const CLINIC_SERVICE = 'Night guard';
     await expect(page.getByText(/invoices cannot be issued before/)).toHaveCount(0);
     // 054 (MVP v1.54 §5): the follow-up fee left the billing form for the Follow-up policy card, which saves with its own button.
     const policySaved = page.waitForResponse((r) => r.url().endsWith('/api/v1/billing-settings') && r.request().method() === 'PUT');
-    await page.locator('input[name="default_follow_up_fee_policy"]').fill('0');
+    // The policy card writes the ladder now: a clinic with a count prices each numbered follow-up, and its first price is what the fallback follows. The
+    // single field is still there for a clinic with no limit, so the case takes whichever the card is showing rather than assuming one of them.
+    const singleFee = page.locator('input[name="default_follow_up_fee_policy"]');
+    if (await singleFee.count()) await singleFee.fill('0');
+    else await page.locator('input[name="follow_up_fee_1"]').fill('0');
     await page.getByRole('button', { name: 'Save follow-up policy', exact: true }).click();
     expect((await policySaved).status()).toBe(200);
   });

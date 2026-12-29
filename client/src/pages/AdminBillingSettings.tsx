@@ -12,7 +12,6 @@ import {
   Alert, Badge, Button, Card, DetailCard, DetailRow, Input, PageHeader, Select, Skeleton, Table, TableBody, TableCard, TableCell, TableEmpty, TableHead,
   TableHeaderCell, TableRow, Toggle, useToast,
 } from '../components/ui';
-import { useCurrency } from '../hooks/useCurrency';
 import { notifySetupChanged } from '../components/setup/setupSignal';
 import FollowUpPolicyCard from '../components/billing/FollowUpPolicyCard';
 import { usePermissions } from '../hooks/usePermissions';
@@ -64,7 +63,6 @@ const feeInput = (value: string) => (value.trim() === '' ? null : value.trim());
  */
 export default function AdminBillingSettings() {
   const { t, i18n } = useTranslation();
-  const units = useCurrency();
   const { user, updateUser } = useAuth();
   const toast = useToast();
   const { can } = usePermissions();
@@ -194,7 +192,8 @@ export default function AdminBillingSettings() {
                 <Input
                   name="default_new_consultation_fee"
                   label={`${t('billingSettings.default_new_fee')} (${currency})`}
-                  type="number" min="0" step={units.step} inputMode="decimal"
+                  // Owner decision 2026-12-29: a fee is a whole number of the currency's units.
+                  type="number" min="0" step={1} inputMode="numeric"
                   placeholder={t('billingSettings.not_set')}
                   hint={t('billingSettings.free_hint')}
                   value={form.default_new_consultation_fee}
@@ -294,7 +293,9 @@ export default function AdminBillingSettings() {
                             <Input
                               name={`new-fee-${p.id}`}
                               aria-label={t('billingSettings.fee_for', { fee: t('billingSettings.new_fee'), name })}
-                              type="number" min="0" step={units.step} inputMode="decimal"
+                              // Owner decision 2026-12-29: a fee is a whole number of the currency's units - no decimal point, and no
+                              // spinner that lands on 0.07.
+                              type="number" min="0" step={1} inputMode="numeric"
                               placeholder={defaultHint(settings.default_new_consultation_fee)}
                               value={f.new_consultation_fee}
                               onChange={(e) => setFee(p.id, 'new_consultation_fee', e.target.value)}
@@ -304,7 +305,7 @@ export default function AdminBillingSettings() {
                             <Input
                               name={`follow-up-fee-${p.id}`}
                               aria-label={t('billingSettings.fee_for', { fee: t('billingSettings.follow_up_fee'), name })}
-                              type="number" min="0" step={units.step} inputMode="decimal"
+                              type="number" min="0" step={1} inputMode="numeric"
                               placeholder={defaultHint(settings.default_follow_up_fee)}
                               value={f.follow_up_fee}
                               onChange={(e) => setFee(p.id, 'follow_up_fee', e.target.value)}

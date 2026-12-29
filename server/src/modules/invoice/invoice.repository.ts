@@ -540,6 +540,8 @@ export const findOrganizationBilling = (id: string, db: Tx | typeof prisma = pri
       checkin_payment_required: true, checkin_payment_rule: true,
       // 049 (MVP v1.47 §5 SR3): no invoice is issued before the billing settings were saved once.
       billing_confirmed_at: true,
+      // Owner decision 2026-12-29: the clinic's price for each numbered follow-up - rule 14 reads it with the visit's number.
+      follow_up_fees: { select: { sequence: true, amount: true }, orderBy: { sequence: 'asc' } },
     },
   });
 

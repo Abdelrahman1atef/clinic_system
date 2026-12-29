@@ -153,10 +153,11 @@ describe('billing: price list, categories, settings, fees', () => {
     });
 
     it('updates the named settings and audits the change', async () => {
-      const res = await put(ctx.ownerToken, { vat_rate: '5', vat_exempt_citizens: false, default_new_consultation_fee: 150, default_follow_up_fee: '75.50', payment_terms_days: 30 });
+      // The follow-up fee is whole (owner decision 2026-12-29): the consultation fee beside it keeps its currency's decimals.
+      const res = await put(ctx.ownerToken, { vat_rate: '5', vat_exempt_citizens: false, default_new_consultation_fee: 150, default_follow_up_fee: 80, payment_terms_days: 30 });
       expect(res.status).toBe(200);
       expect(res.body.message).toBe(msg('messages.billing_settings_saved'));
-      expect(res.body.data).toMatchObject({ vat_rate: '5.00', vat_exempt_citizens: false, default_new_consultation_fee: '150.00', default_follow_up_fee: '75.50', payment_terms_days: 30 });
+      expect(res.body.data).toMatchObject({ vat_rate: '5.00', vat_exempt_citizens: false, default_new_consultation_fee: '150.00', default_follow_up_fee: '80.00', payment_terms_days: 30 });
       const row = await waitForAudit({ action: 'update', entity_type: 'billing_settings', entity_id: ctx.organizationId });
       expect(row.changes).toMatchObject({ vat_rate: { before: '15.00', after: '5.00' }, payment_terms_days: { before: 0, after: 30 } });
       // A partial update keeps the rest.
@@ -167,6 +168,9 @@ describe('billing: price list, categories, settings, fees', () => {
       expect((await put(ctx.ownerToken, { vat_rate: 101 })).status).toBe(422);
       expect((await put(ctx.ownerToken, { vat_rate: -1 })).status).toBe(422);
       expect((await put(ctx.ownerToken, { default_follow_up_fee: -5 })).status).toBe(422);
+      // Whole numbers only, and the refusal is the field's own: a follow-up priced at 75.50 is not a price this clinic can set, on the ladder or here.
+      expect((await put(ctx.ownerToken, { default_follow_up_fee: '75.50' })).status).toBe(422);
+      expect((await get(ctx.ownerToken)).body.data.default_follow_up_fee).toBe('80.00');
       expect((await put(ctx.ownerToken, { payment_terms_days: 366 })).status).toBe(422);
       expect((await put(ctx.ownerToken, { payment_terms_days: 1.5 })).status).toBe(422);
     });

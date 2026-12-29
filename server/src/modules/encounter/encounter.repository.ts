@@ -327,7 +327,14 @@ export const findConsultationFees = async (provider_id: string, organization_id:
     prisma.user.findFirst({ where: { id: provider_id, organization_id }, select: { new_consultation_fee: true, follow_up_fee: true } }),
     prisma.organization.findUnique({
       where: { id: organization_id },
-      select: { default_new_consultation_fee: true, default_follow_up_fee: true, checkin_payment_required: true },
+      select: {
+        default_new_consultation_fee: true,
+        default_follow_up_fee: true,
+        checkin_payment_required: true,
+        // Owner decision 2026-12-29: the clinic's price for each numbered follow-up, so the fee the dialog shows is the fee the
+        // invoice will charge.
+        follow_up_fees: { select: { sequence: true, amount: true }, orderBy: { sequence: 'asc' } },
+      },
     }),
   ]);
   return { provider, organization };
