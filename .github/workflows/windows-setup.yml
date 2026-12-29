@@ -161,9 +161,13 @@ jobs:
           $wrongCase = Get-Content -LiteralPath $wrongCaseOut -Raw
           if ($wrongCase -notmatch 'not the one this switch exists to prove') { throw 'the guard exited 1 without saying the failing case was not the expected one' }
           if ($wrongCase -notmatch 'the summary counts each state') { throw 'the guard did not name the case the second defect broke' }
-          # The third run is meant to exit 1, so $LASTEXITCODE is 1 when the checks above finish - and a runner ends a pwsh step with
-          # `exit $LASTEXITCODE`, which fails the step that just proved the guard works. The same trap as the preflight step in windows-installer.yml,
-          # and the reason `qualify-clinic.test.ts` requires this line.
+          # 079 (#1085): a row that takes its state from `$state` has to be resolved, not skipped. The mutant makes the scanner row take its state from an
+          # assignment that resolves to `passed` while its evidence still says what it needs, so the rule only sees it if the case reads the variable.
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\qualify\test-qualify-clinic.ps1 -ProveItBites -Mutant state
+          if ($LASTEXITCODE -ne 0) { throw 'test-qualify-clinic.ps1 does not see a row whose state comes from $state: the resolution is missing or wrong' }
+          # One of the runs above is meant to exit 1, and a runner ends a pwsh step with `exit $LASTEXITCODE` - so the step says `exit 0` itself rather than
+          # inheriting whatever the last child left. The same trap as the preflight step in windows-installer.yml, and the reason `qualify-clinic.test.ts`
+          # requires this line.
           exit 0
       # 079 (the upload blocker of 2026-12-23): the shared directories have one definition, every set names the accounts that have to survive it, and the
       # backup's read inherits through a container rather than only to a file - which is the difference between a backup that holds a patient's photo and
