@@ -1,6 +1,6 @@
 import type { $Enums } from '@prisma/client';
 import { body } from 'express-validator';
-import { enumIn, clinicMoney, msg, optionalBoolean, uuidParam } from '../../shared/validation';
+import { enumIn, clinicMoney, clinicWholeMoney, msg, optionalBoolean, uuidParam } from '../../shared/validation';
 import { currencyCode } from '../../shared/currencies';
 import { clinicDigits } from '../../shared/currency-context';
 import { minorDigits } from '../../shared/currency-units';
@@ -55,8 +55,9 @@ export const validateUpdateSettings = [
     .withMessage(msg('validation.invalid_value', 'vat_rate'))
     .customSanitizer((v) => Number(String(v).trim())),
   optionalBoolean('vat_exempt_citizens').toBoolean(true),
-  clinicMoney('default_new_consultation_fee', { digits: digitsOfSave }),
-  clinicMoney('default_follow_up_fee', { digits: digitsOfSave }),
+  // Owner decision 2026-12-29: a clinic fee is a whole number of its currency's units, on every path that writes one.
+  clinicWholeMoney('default_new_consultation_fee'),
+  clinicWholeMoney('default_follow_up_fee'),
   body('payment_terms_days').optional({ values: 'null' }).isInt({ min: 0, max: 365 }).withMessage(msg('validation.invalid_value', 'payment_terms_days')).toInt(),
   // 037 (MVP v1.33 §12 rule 30): the maximum invoice discount in percent, or `null` for no cap.
   body('max_discount_pct')
@@ -73,7 +74,7 @@ export const validateUpdateSettings = [
   followUpFeesBody,
 ];
 
-/** A fee is a money amount in the clinic currency's digits or `null` (back to the default; 045, §12 rule 36). */
-const fee = (field: string) => clinicMoney(field, { nullable: true });
+/** A fee is a whole number of the clinic currency's units, or `null` (back to the default; 045, §12 rule 36). */
+const fee = (field: string) => clinicWholeMoney(field, { nullable: true });
 
 export const validateUpdateFees = [uuidParam('id'), fee('new_consultation_fee'), fee('follow_up_fee')];
