@@ -272,6 +272,23 @@ describe('the apply lane, as a file', () => {
     expect(appliedStep).toContain('$env:KELANCARE_PROBE_BESIDE_CLI = ');
   });
 
+  it('gives the refusal attempt a package the gate accepts, or it proves the gate and not the journal', () => {
+    // #1096: the first attempt replaces the program before `migrating` is killed, so the machine reports the second version when the second attempt runs.
+    // Handed the same package, the gate refuses it as "not newer" (exit 3) before the journal is read - which is what the run on `73d4a0db` did - and the
+    // case would then be passing on the gate's arithmetic while saying nothing about an interrupted apply. So the refusal attempt gets the third package, and
+    // the third package is built from a real third setup, one patch above the second, rather than from a package that lies about its version.
+    const interruptedStep = workflow.slice(workflow.indexOf('name: an apply killed inside migrating'), workflow.indexOf('name: the update, applied\n'));
+    expect(interruptedStep).toContain("-Package 'C:\\pkg\\v3'");
+    expect(interruptedStep).not.toContain("-Package 'C:\\pkg\\v2'");
+    expect(workflow).toContain('KELANCARE_THIRD_SETUP');
+    expect(workflow).toContain("-OutputDir 'C:\\pkg\\v3'");
+    expect(workflow).toContain("$third = $parts[0] + '.' + $parts[1] + '.' + ([int]$parts[2] + 2)");
+    // And the assertion stays strict: exit 5, the phase named, the journal byte-identical.
+    expect(interruptedStep).toContain("if ($code -ne 5) { throw ('the second attempt exited '");
+    expect(interruptedStep).toContain('the previous apply stopped in migrating');
+    expect(interruptedStep).toContain('if ($after -ne $before) { throw (');
+  });
+
   it('runs the interruption before the successful apply, while the older version is still installed', () => {
     // The gate refuses a package that is not an upgrade. Run after the successful apply, the second attempt would be answered by the gate before the
     // driver started, no journal would be written, and the poll would time out - a case that proves only that something stopped.

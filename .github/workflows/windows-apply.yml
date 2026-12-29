@@ -168,6 +168,19 @@ jobs:
           Write-Host ('the second setup is ' + $exe.FullName)
           "KELANCARE_SECOND_VERSION=$next" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "KELANCARE_SECOND_SETUP=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          # #1096: and a third, one patch above the second, for one job only - the refusal case's *second* attempt. That attempt runs after an apply that
+          # replaced the program, so the package it is given has to be an upgrade over the version that landed, or the gate refuses it before the journal
+          # is ever read and the case proves nothing about the journal. Built here rather than in its own step because it is the same build one patch up.
+          $third = $parts[0] + '.' + $parts[1] + '.' + ([int]$parts[2] + 2)
+          $package.version = $third
+          [System.IO.File]::WriteAllText((Join-Path (Get-Location) 'package.json'), ($package | ConvertTo-Json -Depth 20), (New-Object System.Text.UTF8Encoding($false)))
+          Write-Host ('the third setup will be version ' + $third)
+          npm run dist
+          $exe3 = Get-ChildItem -LiteralPath 'dist' -Filter ('*' + $third + '*.exe') | Select-Object -First 1
+          if ($exe3 -eq $null) { throw 'the third build produced no setup' }
+          Write-Host ('the third setup is ' + $exe3.FullName)
+          "KELANCARE_THIRD_VERSION=$third" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "KELANCARE_THIRD_SETUP=$($exe3.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       # What this step actually does: reads the migrations this installation has applied out of its own database, then builds the second package from
       # that list and signs it. It was named for the package and the trust file, which read like a certificate problem - the first failure here was a
@@ -226,6 +239,18 @@ jobs:
             -TrustFile (Join-Path $data 'Configuration\update-trust.json') `
             -SignInstaller
           if ($LASTEXITCODE -ne 0) { throw ('the package builder exited ' + $LASTEXITCODE) }
+          # The third package, from the same applied migrations and the same last migration, for the refusal case's second attempt only. Its version is the
+          # property that matters: it has to be an upgrade over what the first attempt installed, so that the gate accepts it and the journal is what
+          # refuses. A package that lied about its version would do the same job and prove nothing.
+          & powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\update\new-update-package.ps1 `
+            -Installer $env:KELANCARE_THIRD_SETUP `
+            -Version $env:KELANCARE_THIRD_VERSION `
+            -OutputDir 'C:\pkg\v3' `
+            -AppliedMigrationsFile $migrationsFile `
+            -SchemaTo $to `
+            -TrustFile (Join-Path $data 'Configuration\update-trust.json') `
+            -SignInstaller
+          if ($LASTEXITCODE -ne 0) { throw ('the third package builder exited ' + $LASTEXITCODE) }
 
       # The case the journal exists for, run **first**, while the older version is still installed. Order matters for a reason that is not style: the gate
       # refuses a package that is not an upgrade, so running this after the successful apply would have the gate answer "nothing to do" before the driver
@@ -458,8 +483,13 @@ jobs:
           Write-Host ('journal after the kill: ' + $beforeEntries + ' entries, sha256 ' + $before)
 
           # The next attempt, with the real driver. It must refuse before any phase runs and name the phase it stopped in.
+          #
+          # #1096: it is given the *third* package, not the one that was interrupted, and that is not a convenience. The first attempt replaced the program
+          # before `migrating` was killed, so the machine now reports the second version: handing the gate the same package again makes the gate refuse it as
+          # "not newer" (exit 3) before the journal is read, which would prove the gate's arithmetic and nothing about the journal. A package one patch above
+          # what landed passes the gate, and then the journal is what answers.
           $out = & powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\update\verify-update.ps1 `
-            -Package 'C:\pkg\v2' `
+            -Package 'C:\pkg\v3' `
             -Apply `
             -Driver (Join-Path (Get-Location) 'deploy\windows\update\apply-update.ps1') 2>&1
           $code = $LASTEXITCODE
