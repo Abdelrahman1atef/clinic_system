@@ -12,10 +12,10 @@ The first line of a verdict comment is exactly:
 [review: clinic | NOT YET | <full sha>]
 ```
 
-`review:` and then the side, by role - `clinic` for the side that owns this repository, `design` for the other - then one of the three verdict words, then the full 40-character sha the verdict is about, with pipes between the parts and no other punctuation. The rest of the comment is free text: what was read, what was run, what the run proves and what it does not.
+`review:` and then the side, by role - `clinic` for the side that does the product and plan work, `design` for the side that does the design and the pre-merge review - then one of the three verdict words, then the full 40-character sha the verdict is about, with pipes between the parts and no other punctuation. The rest of the comment is free text: what was read, what was run, what the run proves and what it does not.
 
-The two sides are labelled by role and not by name: `clinic` is the side that owns this repository, and `design` is the side that works
-with it. A role says who is speaking without publishing anyone's name, and it stays right when the person behind it changes.
+The two sides are labelled by role and not by name. `clinic` does the product and plan work; `design` does the design and the pre-merge review.
+A role says who is speaking without publishing anyone's name, and it stays right when the person behind it changes.
 
 ## The three words
 
@@ -25,7 +25,13 @@ with it. A role says who is speaking without publishing anyone's name, and it st
 
 ## No merge without a matching verdict
 
-A pull request is merged only when the newest verdict on it is an APPROVE whose sha is the head being merged. A verdict does not carry to a moved head in either direction: a head that moved after an APPROVE needs a new verdict, and so does one that moved after a REQUEST CHANGES.
+A pull request is merged only when the newest verdict on it is an APPROVE whose sha is the head being merged. If the approval is not there, or its sha is not the head, there is no merge.
+
+## A verdict does not carry to a moved head
+
+A verdict that was given at a head that has since moved is not a verdict on the new head, in either direction. An APPROVE does not carry
+forward, and neither does a REQUEST CHANGES: a moved head is reviewed again, and the new verdict names the new sha. Reading a verdict as
+standing until it is withdrawn is how a change nobody reviewed gets merged on the strength of one that was.
 
 ## The merge comment
 
