@@ -21,6 +21,12 @@ param(
   [string]$RealDriver = ''
 )
 
+# The marker, when the lane sets one, is written after the delay and before the phase's own work. It arrives in the environment rather than as a
+# parameter because the CLI invokes this file the way it invokes the real driver - a phase and `-Package`, and nothing else - so a parameter the CLI does
+# not pass would be a parameter that is never set. A lane that kills this process inside the phase asserts this file never appears: without it, a child
+# that survived the kill and finished the phase looks exactly like a clean interruption, which is the one state the product must never reach.
+$Marker = [string]$env:KELANCARE_INTERRUPT_MARKER
+
 $ErrorActionPreference = 'Stop'
 
 if ($RealDriver -eq '') { $RealDriver = Join-Path $PSScriptRoot 'apply-update.ps1' }
@@ -32,6 +38,12 @@ if (-not (Test-Path -LiteralPath $RealDriver)) {
 if ($Phase -eq 'migrating') {
   Write-Host ('HOLDING  migrating: sleeping ' + $DelaySeconds + 's before the phase runs, so the lane can stop this process inside it')
   Start-Sleep -Seconds $DelaySeconds
+  if ($Marker -ne '') {
+    # Reaching this line means the delay finished and the phase is about to run. If the lane killed the tree this file is never written, and its absence
+    # is the evidence that nothing survived to finish the phase.
+    [System.IO.File]::WriteAllText($Marker, 'the delay finished, so this process survived the kill and is about to run migrating')
+    Write-Host ('SURVIVED  the delay finished and the marker was written to ' + $Marker)
+  }
 }
 
 & powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $RealDriver $Phase -Package $Package

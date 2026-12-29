@@ -56,15 +56,43 @@ describe('the apply lane, as a file', () => {
     expect(workflow).toContain("if (-not $apply.HasExited) { throw 'the apply process survived taskkill");
   });
 
+  it('proves the child died too, rather than inferring it from the parent', () => {
+    // The parent exiting says nothing about the driver it spawned. The driver writes a marker after its delay and before the phase's own work, and the
+    // lane asserts the marker never appears - twice, once right after the kill and once after the refusal. Without it, a child that survived the kill
+    // and finished `migrating` would look exactly like a clean interruption.
+    expect(interrupt).toContain('$env:KELANCARE_INTERRUPT_MARKER');
+    expect(interrupt).toContain("Write-Host ('SURVIVED  the delay finished and the marker was written to ' + $Marker)");
+    expect(workflow).toContain("$env:KELANCARE_INTERRUPT_MARKER = $marker");
+    expect(workflow).toContain('if (Test-Path -LiteralPath $marker) {');
+    expect(workflow).toContain('the driver survived the kill and reached the phase');
+    // The marker is cleared before the case and asserted absent after the refusal as well, so a phase that ran late cannot pass.
+    expect(workflow).toContain("Remove-Item -LiteralPath $marker -Force -ErrorAction SilentlyContinue");
+    expect(workflow).toContain('the marker appeared after the refusal');
+  });
+
+  it('runs the interruption before the successful apply, while the older version is still installed', () => {
+    // The gate refuses a package that is not an upgrade. Run after the successful apply, the second attempt would be answered by the gate before the
+    // driver started, no journal would be written, and the poll would time out - a case that proves only that something stopped.
+    const interruptedAt = workflow.indexOf('name: an apply killed inside migrating is refused');
+    const appliedAt = workflow.indexOf('name: the update, applied\n');
+    expect(interruptedAt).toBeGreaterThan(-1);
+    expect(appliedAt).toBeGreaterThan(-1);
+    expect(interruptedAt).toBeLessThan(appliedAt);
+  });
+
   it('holds the interruption in the phase the journal has already recorded as started', () => {
     // `apply.ts` writes `state: started` before it runs a phase, so the sleep has to be in front of the phase's work and not after it. A sleep placed
     // after the driver's own step would leave the journal saying `done` and the refusal would never fire.
     expect(interrupt).toContain("if ($Phase -eq 'migrating')");
     expect(interrupt).toContain('Start-Sleep -Seconds $DelaySeconds');
     const sleepAt = interrupt.indexOf('Start-Sleep -Seconds $DelaySeconds');
+    const markerAt = interrupt.indexOf('SURVIVED  the delay finished');
     const realCall = interrupt.indexOf('& powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $RealDriver $Phase -Package $Package');
     expect(sleepAt).toBeGreaterThan(-1);
     expect(realCall).toBeGreaterThan(sleepAt);
+    // The marker is written after the delay and before the phase: a marker before the sleep would prove nothing about surviving into the phase.
+    expect(markerAt).toBeGreaterThan(sleepAt);
+    expect(realCall).toBeGreaterThan(markerAt);
   });
 
   it('takes the entry point into the apply only through a flag that needs a driver', () => {

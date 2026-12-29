@@ -178,9 +178,86 @@ jobs:
             -SignInstaller
           if ($LASTEXITCODE -ne 0) { throw ('the package builder exited ' + $LASTEXITCODE) }
 
+      # The case the journal exists for, run **first**, while the older version is still installed. Order matters for a reason that is not style: the gate
+      # refuses a package that is not an upgrade, so running this after the successful apply would have the gate answer "nothing to do" before the driver
+      # ever starts, no journal would be written, and the poll below would time out - a case that proves only that something stopped.
+      #
+      # The apply is started with a driver that holds before `migrating`, the process tree is killed inside that phase, and the next attempt must refuse
+      # before any phase runs, name the phase, and leave the journal exactly as the kill left it.
+      #
+      # What is asserted is a state the product writes on purpose: `apply.ts` writes the journal with `state: started` **before** it runs a phase, and
+      # writes it through a temporary file and a rename, so a process killed inside a phase leaves that phase recorded as started and nothing half
+      # written. A lane that asserted "the journal says migrating" against a journal only written on success would be proving a state that never exists.
+      - name: an apply killed inside migrating is refused, and the phase is named
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $journal = 'C:\ProgramData\Kelancare\apply-journal.json'
+          Remove-Item -LiteralPath $journal -Force -ErrorAction SilentlyContinue
+          # The marker the test driver writes if it survives the kill and reaches the phase. Absent is the evidence; present is the failure.
+          $marker = 'C:\pkg\survived-the-kill.txt'
+          Remove-Item -LiteralPath $marker -Force -ErrorAction SilentlyContinue
+          $env:KELANCARE_INTERRUPT_MARKER = $marker
+          $interrupting = Join-Path (Get-Location) 'deploy\windows\update\test-apply-interrupted.ps1'
+          $apply = Start-Process -FilePath 'powershell' -ArgumentList @(
+            '-NoProfile', '-ExecutionPolicy', 'Bypass',
+            '-File', 'deploy\windows\update\verify-update.ps1',
+            '-Package', 'C:\pkg\v2',
+            '-Apply',
+            '-Driver', $interrupting
+          ) -PassThru -WindowStyle Hidden
+          $stopped = $false
+          for ($i = 0; $i -lt 600; $i++) {
+            Start-Sleep -Milliseconds 200
+            if (-not (Test-Path -LiteralPath $journal)) { continue }
+            try { $state = Get-Content -LiteralPath $journal -Raw | ConvertFrom-Json } catch { continue }
+            if ($null -eq $state.entries -or $state.entries.Count -eq 0) { continue }
+            $last = $state.entries[$state.entries.Count - 1]
+            if ($last.phase -eq 'migrating' -and $last.state -eq 'started') { $stopped = $true; break }
+            if ($state.entries.Count -ge 6) { break }
+          }
+          if (-not $stopped) { throw 'the apply never reached a journal entry saying migrating/started, so there was nothing to interrupt' }
+          Write-Host 'the journal says migrating/started; killing the process tree there'
+          & taskkill /T /F /PID $apply.Id | ForEach-Object { Write-Host $_ }
+          Start-Sleep -Seconds 3
+          if (-not $apply.HasExited) { throw 'the apply process survived taskkill, so the interruption is not one' }
+          # The child is the one that would finish the phase. The parent exiting says nothing about it, so the marker decides: if it is there, the driver
+          # survived the kill and was about to run `migrating`, and a journal that still says started would be stale rather than interrupted.
+          if (Test-Path -LiteralPath $marker) {
+            throw ('the driver survived the kill and reached the phase: ' + (Get-Content -LiteralPath $marker -Raw))
+          }
+          Write-Host 'the driver never reached the phase: no marker was written'
+          $before = (Get-FileHash -LiteralPath $journal -Algorithm SHA256).Hash
+          $beforeEntries = @((Get-Content -LiteralPath $journal -Raw | ConvertFrom-Json).entries).Count
+          Write-Host ('journal after the kill: ' + $beforeEntries + ' entries, sha256 ' + $before)
+
+          # The next attempt, with the real driver. It must refuse before any phase runs and name the phase it stopped in.
+          $out = & powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\update\verify-update.ps1 `
+            -Package 'C:\pkg\v2' `
+            -Apply `
+            -Driver (Join-Path (Get-Location) 'deploy\windows\update\apply-update.ps1') 2>&1
+          $code = $LASTEXITCODE
+          foreach ($line in @($out)) { Write-Host ([string]$line) }
+          if ($code -ne 5) { throw ('the second attempt exited ' + $code + ', not 5: an interrupted apply was not refused') }
+          if ((@($out) -join "`n") -notmatch [regex]::Escape('the previous apply stopped in migrating')) {
+            throw 'the refusal did not name the phase it stopped in'
+          }
+          Write-Host 'the refusal named migrating'
+          $after = (Get-FileHash -LiteralPath $journal -Algorithm SHA256).Hash
+          $afterEntries = @((Get-Content -LiteralPath $journal -Raw | ConvertFrom-Json).entries).Count
+          if ($after -ne $before) { throw ('the journal changed during a refused attempt: ' + $beforeEntries + ' entries before, ' + $afterEntries + ' after') }
+          Write-Host 'the journal is byte-identical after the refusal, so no phase ran'
+          # And the driver that was killed never ran the phase, so the marker is still absent at the end of the case as well as the start.
+          if (Test-Path -LiteralPath $marker) { throw 'the marker appeared after the refusal, so a killed driver finished the phase after all' }
+
       # The apply itself, through the entry point that did not exist before this change: `verify-update.ps1 -Apply` takes the gate's verdict and then
       # runs the update through the driver, one phase per invocation. What this asserts is the whole thing: exit 0, six phases recorded, the new
       # version in the installation record, and the clinic answering afterwards.
+      #
+      # It runs after the interruption case, and it clears the journal first. That is a reset the lane does on purpose and not something a clinic would
+      # do: the case above leaves a journal that says the machine's state is unknown, and on a real machine the next step is the restore path. Here the
+      # two cases are separate behaviours measured on one machine, and the interrupted attempt never ran a phase, so the installation is still the older
+      # version and the schema is untouched.
       - name: the update, applied
         shell: pwsh
         run: |
@@ -206,64 +283,6 @@ jobs:
           if ($installed.version -ne $env:KELANCARE_SECOND_VERSION) { throw ('the installation records ' + $installed.version + ', not ' + $env:KELANCARE_SECOND_VERSION + ': the files were replaced but the record was not') }
           & powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\wait-for-ready.ps1 -Url 'https://clinic.local/health/ready' -TimeoutSeconds 300
           if ($LASTEXITCODE -ne 0) { throw 'the clinic never answered /health/ready after the update, so the update stopped the clinic' }
-
-      # The case the journal exists for. The apply is started with a driver that holds before `migrating`, the process tree is killed inside that phase,
-      # and the next attempt must refuse before any phase runs, name the phase, and leave the journal exactly as the kill left it.
-      #
-      # What is asserted is a state the product writes on purpose: `apply.ts` writes the journal with `state: started` **before** it runs a phase, and
-      # writes it through a temporary file and a rename, so a process killed inside a phase leaves that phase recorded as started and nothing half
-      # written. A lane that asserted "the journal says migrating" against a journal only written on success would be proving a state that never exists.
-      - name: an apply killed inside migrating is refused, and the phase is named
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $journal = 'C:\ProgramData\Kelancare\apply-journal.json'
-          Remove-Item -LiteralPath $journal -Force -ErrorAction SilentlyContinue
-          $interrupting = Join-Path (Get-Location) 'deploy\windows\update\test-apply-interrupted.ps1'
-          $apply = Start-Process -FilePath 'powershell' -ArgumentList @(
-            '-NoProfile', '-ExecutionPolicy', 'Bypass',
-            '-File', 'deploy\windows\update\verify-update.ps1',
-            '-Package', 'C:\pkg\v2',
-            '-Apply',
-            '-Driver', $interrupting
-          ) -PassThru -WindowStyle Hidden
-          $stopped = $false
-          for ($i = 0; $i -lt 600; $i++) {
-            Start-Sleep -Milliseconds 200
-            if (-not (Test-Path -LiteralPath $journal)) { continue }
-            try { $state = Get-Content -LiteralPath $journal -Raw | ConvertFrom-Json } catch { continue }
-            if ($null -eq $state.entries -or $state.entries.Count -eq 0) { continue }
-            $last = $state.entries[$state.entries.Count - 1]
-            if ($last.phase -eq 'migrating' -and $last.state -eq 'started') { $stopped = $true; break }
-            if ($state.entries.Count -ge 6) { break }
-          }
-          if (-not $stopped) { throw 'the apply never reached a journal entry saying migrating/started, so there was nothing to interrupt' }
-          Write-Host 'the journal says migrating/started; killing the process tree there'
-          & taskkill /T /F /PID $apply.Id | ForEach-Object { Write-Host $_ }
-          Start-Sleep -Seconds 3
-          if (-not $apply.HasExited) { throw 'the apply process survived taskkill, so the interruption is not one' }
-          $before = (Get-FileHash -LiteralPath $journal -Algorithm SHA256).Hash
-          $beforeEntries = @((Get-Content -LiteralPath $journal -Raw | ConvertFrom-Json).entries).Count
-          Write-Host ('journal after the kill: ' + $beforeEntries + ' entries, sha256 ' + $before)
-
-          # The next attempt, with the real driver. It must refuse before any phase runs and name the phase it stopped in.
-          $out = & powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\update\verify-update.ps1 `
-            -Package 'C:\pkg\v2' `
-            -Apply `
-            -Driver (Join-Path (Get-Location) 'deploy\windows\update\apply-update.ps1') 2>&1
-          $code = $LASTEXITCODE
-          foreach ($line in @($out)) { Write-Host ([string]$line) }
-          if ($code -ne 5) { throw ('the second attempt exited ' + $code + ', not 5: an interrupted apply was not refused') }
-          $expected = 'STOPPED  the previous apply stopped in migrating, so this machine''s state is unknown: recover it with the restore path, then apply again'
-          if ((@($out) -join "`n") -notmatch [regex]::Escape('the previous apply stopped in migrating')) {
-            throw 'the refusal did not name the phase it stopped in'
-          }
-          Write-Host ('the refusal: ' + $expected)
-          $after = (Get-FileHash -LiteralPath $journal -Algorithm SHA256).Hash
-          $afterEntries = @((Get-Content -LiteralPath $journal -Raw | ConvertFrom-Json).entries).Count
-          if ($after -ne $before) { throw ('the journal changed during a refused attempt: ' + $beforeEntries + ' entries before, ' + $afterEntries + ' after') }
-          Write-Host 'the journal is byte-identical after the refusal, so no phase ran'
-
       - name: what the run proved, and what it did not
         if: always()
         shell: pwsh
