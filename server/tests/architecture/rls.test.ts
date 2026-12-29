@@ -36,6 +36,9 @@ const EXEMPT = new Set([
   // nothing for a row-level policy to scope. This list is about tenancy only; which roles may write the row is a grant question, and today the
   // application role still can (#215).
   'installation_states',
+  // T132 (079 WP-04): facts about the installation rather than about an organisation, like the freeze row beside them, so there is nothing to scope.
+  'installation_transfers',
+  'installation_certificates',
   // 079 T071-02: one row per backup run. A backup covers the whole installation, so there is no organisation column and nothing for a policy to
   // scope; the application role reads it and cannot write it (db-roles.ts revokes the writes), and the backup container appends to it.
   'backup_runs',
