@@ -135,7 +135,7 @@ if ($ProveItBites) {
     for ($i = 0; $i -lt $lines.Count; $i++) {
       if ($lines[$i] -match "T024-S1" -and $lines[$i] -match [regex]::Escape('-State $script:Blocked')) {
         $inserted = @('  $state = $script:Passed', '  if ($false) { $state = $script:Failed }')
-        $lines = @($lines[0..($i - 1)]) + $inserted + @($lines[$i])
+        $lines = @($lines[0..($i - 1)]) + $inserted + @($lines[$i..($lines.Count - 1)])
         $i = $i + 2
         $lines[$i] = $lines[$i].Replace('-State $script:Blocked', '-State $state')
         $changed = 3
