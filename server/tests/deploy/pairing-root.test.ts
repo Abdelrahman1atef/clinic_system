@@ -60,6 +60,10 @@ describe('the pairing root, from the installation to the exchange', () => {
     expect(workflow).toContain("Select-String -LiteralPath $envFile -Pattern '^LOCAL_CA_ROOT=(.+)$'");
     expect(workflow).toContain('Invoke-WebRequest -Uri \'https://clinic.local/local-ca.crt\'');
     expect(workflow).toContain('if ($local -ne $servedHash)');
+    // Written to a file and read as text: `Invoke-WebRequest` hands a non-text content type back as bytes, and Caddy serves a `.crt` as
+    // `application/x-x509-ca-cert` - the step's first run matched nothing in a row of numbers and reported "no certificate".
+    expect(workflow).toContain('-SkipCertificateCheck -OutFile $servedPath');
+    expect(workflow).not.toContain('$served.Content');
     // And after the install, not before it: the .env this reads is the one native-stack wrote.
     const install = workflow.indexOf('native-stack.ps1 -PostgresZip');
     const check = workflow.indexOf("Select-String -LiteralPath $envFile -Pattern '^LOCAL_CA_ROOT=");

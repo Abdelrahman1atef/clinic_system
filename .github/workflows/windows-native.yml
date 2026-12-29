@@ -162,9 +162,16 @@ jobs:
           Write-Host "LOCAL_CA_ROOT = $root"
           if (-not (Test-Path -LiteralPath $root)) { throw "LOCAL_CA_ROOT names $root, and no certificate is there: the gateway has not issued its root" }
           $local = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($root).GetCertHashString('SHA256')
-          $served = Invoke-WebRequest -Uri 'https://clinic.local/local-ca.crt' -SkipCertificateCheck
-          $pem = [regex]::Match([string]$served.Content, '-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----').Value
-          if ($pem -eq '') { throw 'the gateway answered /local-ca.crt with no certificate in it' }
+          # Read from a file rather than from `Content`: Caddy serves a `.crt` as `application/x-x509-ca-cert`, and `Invoke-WebRequest` hands a non-text
+          # content type back as bytes, whose string form is a row of numbers and matches nothing - which is how this step's first run failed.
+          $servedPath = Join-Path $env:TEMP 'served-local-ca.crt'
+          Invoke-WebRequest -Uri 'https://clinic.local/local-ca.crt' -SkipCertificateCheck -OutFile $servedPath
+          $servedText = [System.IO.File]::ReadAllText($servedPath)
+          $pem = [regex]::Match($servedText, '-----BEGIN CERTIFICATE-----([\s\S]+?)-----END CERTIFICATE-----').Value
+          if ($pem -eq '') {
+            $head = $servedText.Substring(0, [Math]::Min(200, $servedText.Length))
+            throw ("the gateway answered /local-ca.crt with " + (Get-Item -LiteralPath $servedPath).Length + " bytes and no certificate in them: " + $head)
+          }
           $public = [System.Security.Cryptography.X509Certificates.X509Certificate2]::CreateFromPem($pem)
           $servedHash = $public.GetCertHashString('SHA256')
           Write-Host "the file the API reads: $local"
