@@ -212,6 +212,42 @@ export const redeem = async (tx: Prisma.TransactionClient, organization_id: stri
   });
 };
 
+/**
+ * Owner decision 2026-12-29: the number of the follow-up a window will hand its next arrival (1 = the first). `null` = the patient
+ * has no open window with this provider, so there is no follow-up to number and the clinic's single fee prices the visit.
+ *
+ * The number is the redemptions already taken plus one, read from the same rows the arrival writes - never recomputed from the
+ * history, so the price a follow-up is given and the slot it uses can never disagree.
+ */
+export const nextFollowUpSequence = async (
+  patient_id: string,
+  provider_id: string,
+  client: Prisma.TransactionClient = prisma,
+): Promise<number | null> => {
+  const entitlement = await client.followUpEntitlement.findFirst({
+    where: { patient_id, provider_id, closed_at: null },
+    orderBy: { starts_on: 'desc' },
+    select: { id: true, _count: { select: { redemptions: true } } },
+  });
+  return entitlement === null ? null : entitlement._count.redemptions + 1;
+};
+
+/**
+ * The number this appointment is inside its window: the redemption it was given at its arrival, else - when it is stamped a
+ * follow-up but has not arrived yet - the number the open window will hand it. `null` = it is not a follow-up, or it has no open
+ * window, and the clinic's single fee applies.
+ */
+export const followUpSequenceOf = async (appointment_id: string, client: Prisma.TransactionClient = prisma): Promise<number | null> => {
+  const redemption = await client.followUpRedemption.findUnique({ where: { appointment_id }, select: { sequence: true } });
+  if (redemption !== null) return redemption.sequence;
+  const appointment = await client.appointment.findUnique({
+    where: { id: appointment_id },
+    select: { patient_id: true, provider_id: true, visit_category: true },
+  });
+  if (appointment === null || appointment.visit_category !== 'follow_up') return null;
+  return nextFollowUpSequence(appointment.patient_id, appointment.provider_id, client);
+};
+
 /** An entitlement a later arrival found ended (window passed, allowance used, case closed) is marked closed, once. */
 export const closeEntitlement = (tx: Prisma.TransactionClient, anchor_appointment_id: string, reason: string) =>
   tx.followUpEntitlement.updateMany({ where: { anchor_appointment_id, closed_at: null }, data: { closed_at: new Date(), closed_reason: reason } });

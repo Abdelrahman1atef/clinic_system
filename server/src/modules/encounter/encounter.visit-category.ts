@@ -80,10 +80,18 @@ export const visitCategoryOf = async (q: VisitCategoryQuery, actor: Actor, scope
   // 037 (MVP v1.33 §8 rule 21): the fee of that category (§12 rule 14) — the walk-in dialog offers to collect it when above 0.
   const fees = await repo.findConsultationFees(q.provider_id, actor.organization_id);
   const units = (v: { toString(): string } | null | undefined) => (v === null || v === undefined ? null : toUnits(v.toString()));
+  // Owner decision 2026-12-29: a follow-up is priced by its number in the window, so the number the window will hand it is read
+  // here - the same rows the arrival writes, so the dialog cannot quote a price the invoice will not charge.
+  const follow_up_sequence = answer.category === 'follow_up' ? await arrivals.nextFollowUpSequence(q.patient_id, q.provider_id) : null;
   const fee = consultationFee({
     provider: { new_consultation_fee: units(fees.provider?.new_consultation_fee), follow_up_fee: units(fees.provider?.follow_up_fee) },
     category: answer.category,
-    settings: { default_new_consultation_fee: units(fees.organization?.default_new_consultation_fee), default_follow_up_fee: units(fees.organization?.default_follow_up_fee) },
+    follow_up_sequence,
+    settings: {
+      default_new_consultation_fee: units(fees.organization?.default_new_consultation_fee),
+      default_follow_up_fee: units(fees.organization?.default_follow_up_fee),
+      follow_up_fees: (fees.organization?.follow_up_fees ?? []).map((f) => ({ sequence: f.sequence, amount: units(f.amount) })),
+    },
   });
   return {
     category: answer.category,
@@ -100,6 +108,12 @@ export const visitCategoryOf = async (q: VisitCategoryQuery, actor: Actor, scope
     checkin_payment_required: fees.organization?.checkin_payment_required ?? false,
   };
 };
+
+/**
+ * Owner decision 2026-12-29: the follow-up number an appointment is inside its window, for the sites that price a visit (`invoice`
+ * rule 14). `null` = not a follow-up, or no open window - the clinic's single fee then prices it, exactly as before the ladder.
+ */
+export const followUpSequenceOfAppointment = (appointment_id: string): Promise<number | null> => arrivals.followUpSequenceOf(appointment_id);
 
 // ---- Today board card fields ----------------------------------------------------------------------------------
 

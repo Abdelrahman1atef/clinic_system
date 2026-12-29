@@ -21,6 +21,33 @@ export const currencyBody = body('currency')
 /** 039 (MVP v1.35 §12 rule 33): how much of the check-in invoice admits the patient. */
 const CHECKIN_PAYMENT_RULES: readonly $Enums.CheckinPaymentRule[] = ['full_share', 'any_amount'];
 
+/** A fee the clinic types is a whole number of its currency's units: `0` is free, and there is no price between 0 and 1 to charge. */
+const WHOLE_FEE_MAX = 9999999999;
+
+/**
+ * Owner decision 2026-12-29: the follow-up ladder - one price per follow-up number, 1 to 20, each a whole number, no number twice.
+ * `null` is refused rather than read as "clear": a clinic that wants no ladder sends an empty list, which is a decision, and a clinic
+ * that sends nothing at all leaves the ladder it has.
+ */
+export const followUpFeesBody = body('follow_up_fees')
+  .optional({ values: 'undefined' })
+  .custom((rows: unknown) => {
+    if (!Array.isArray(rows) || rows.length > 20) return false;
+    const seen = new Set<number>();
+    for (const row of rows) {
+      const sequence = Number((row as { sequence?: unknown })?.sequence);
+      const amount = String((row as { amount?: unknown })?.amount ?? '').trim();
+      if (!Number.isInteger(sequence) || sequence < 1 || sequence > 20 || seen.has(sequence)) return false;
+      seen.add(sequence);
+      if (!/^\d{1,10}$/.test(amount) || Number(amount) > WHOLE_FEE_MAX) return false;
+    }
+    return true;
+  })
+  .withMessage(msg('validation.invalid_value', 'follow_up_fees'))
+  .customSanitizer((rows: { sequence: unknown; amount: unknown }[]) =>
+    rows.map((row) => ({ sequence: Number(row.sequence), amount: Number(String(row.amount).trim()) })).sort((a, b) => a.sequence - b.sequence),
+  );
+
 export const validateUpdateSettings = [
   body('vat_rate')
     .optional({ values: 'null' })
@@ -41,6 +68,9 @@ export const validateUpdateSettings = [
   optionalBoolean('checkin_payment_required').toBoolean(true),
   enumIn('checkin_payment_rule', CHECKIN_PAYMENT_RULES),
   currencyBody,
+  // Owner decision 2026-12-29: the follow-up ladder is validated by its own chain (declared below, hoisted as a const binding used at
+  // module load, so it is in place before the first request).
+  followUpFeesBody,
 ];
 
 /** A fee is a money amount in the clinic currency's digits or `null` (back to the default; 045, §12 rule 36). */

@@ -30,6 +30,9 @@ const settingsOf = (o: Settings) => ({
   // 049 (MVP v1.47 §5 SR2): `null` = not chosen yet (a new clinic); "0.00" = free, chosen on purpose.
   default_new_consultation_fee: feeOrNull(o.default_new_consultation_fee),
   default_follow_up_fee: feeOrNull(o.default_follow_up_fee),
+  // Owner decision 2026-12-29: the clinic's price for each numbered follow-up in its window (`sequence` 1 = the first). A number
+  // with no row takes `default_follow_up_fee`, so an empty list is a clinic that prices every follow-up the same.
+  follow_up_fees: o.follow_up_fees.map((f) => ({ sequence: f.sequence, amount: feeOrNull(f.amount) })),
   payment_terms_days: o.payment_terms_days,
   // 037 (MVP v1.33 §12 rule 30): `null` = no cap.
   max_discount_pct: o.max_discount_pct === null ? null : Number(o.max_discount_pct.toString()).toFixed(2),
@@ -122,9 +125,19 @@ export const updateSettings = async (body: Record<string, unknown>, actor: Actor
   // 037: the maximum discount may be cleared (`null` = no cap).
   if (body.max_discount_pct !== undefined) data.max_discount_pct = body.max_discount_pct;
   if (!before.billing_confirmed_at) data.billing_confirmed_at = new Date();
+  // Owner decision 2026-12-29: the follow-up ladder travels with the settings it prices, in the same transaction - a clinic that
+  // lowers its count and keeps a stale fourth price would be charged for a follow-up it no longer allows.
+  const ladder = body.follow_up_fees as { sequence: number; amount: number }[] | undefined;
+  const writeAll = async (tx?: Prisma.TransactionClient) => {
+    const written = await repo.updateSettings(actor.organization_id, data, tx);
+    if (ladder !== undefined) await repo.replaceFollowUpFees(actor.organization_id, ladder, tx);
+    return written;
+  };
   const after =
-    Object.keys(data).length > 0
-      ? await writeWithCurrencyLock(actor.organization_id, before.currency, body.currency, (tx) => repo.updateSettings(actor.organization_id, data, tx))
+    Object.keys(data).length > 0 || ladder !== undefined
+      ? await writeWithCurrencyLock(actor.organization_id, before.currency, body.currency, (tx) =>
+          ladder === undefined ? writeAll(tx) : repo.inTransaction((own) => writeAll(own)),
+        )
       : before;
   // 045 (§12 rule 36): a new currency's digits apply to this answer and every later request at once.
   if (after.currency !== before.currency) await currencyChanged(actor.organization_id, after.currency);
