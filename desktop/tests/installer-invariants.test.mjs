@@ -132,3 +132,73 @@ test('a page only calls a function the pages macro defines, and the pages macro 
     assert.ok(insertedByThePagesMacro.has(macro), `customPageAfterChangeDir does not insert ${macro}, so the pages that call it stop compiling`);
   }
 });
+
+/**
+ * #1119: a silent install could finish with `BACKUP_TARGET_DIR=` empty, and the machine then could not take an update at all - the update's first phase
+ * is a backup, and it refuses to stop the clinic without one. The owner's decision of 25 December is that a same-machine backup destination is the
+ * default, changeable during setup; the page has it, and the silent path never did.
+ *
+ * Two properties, and both are checked here as source because the Windows installer lane is what executes them:
+ *
+ *  - a silent run that supplied the key media but no destination gets the page's default and the same-disk acceptance the page would have asked for;
+ *  - a silent run with no key media, on a machine with no destination either, is refused by name rather than installed into a state whose first update
+ *    refuses. The existing destination is checked first, so an upgrade of a configured machine is not refused.
+ *
+ * The interactive page keeps its "leave both empty": the default can be changed, and a clinic that cannot spare a disk is a real clinic. The clinic's
+ * screen states the consequence instead, which is the other half of this and is in the client.
+ */
+test('a silent install cannot finish without a backup destination (#1119)', () => {
+  const entry = sources.find(([name]) => name === 'installer.nsh');
+  assert.ok(entry, 'installer.nsh is not in the installer directory');
+  const [, text] = entry;
+  const silentAt = text.indexOf('${If} ${Silent}\n    ${If} $BackupKeyDir != ""');
+  assert.ok(silentAt > -1, 'the silent backup rule is not in installer.nsh');
+
+  // The default, and the same-disk acceptance the page asks for with a box: an unattended run has nobody to tick it.
+  const defaultAt = text.indexOf('StrCpy $BackupTarget "C:\\ProgramData\\Kelancare\\Backups"', silentAt);
+  const flagAt = text.indexOf('StrCpy $BackupSameDevice ${BST_CHECKED}', silentAt);
+  assert.ok(defaultAt > silentAt, 'a silent install with key media and no destination does not get the default');
+  assert.ok(flagAt > defaultAt, 'the default destination is not accepted on the clinic data disk');
+
+  // The refusal: named variables, the default, the separate-media rule, a non-zero exit - and only when the machine has no destination already.
+  const envAt = text.indexOf('StrCpy $0 "BACKUP_TARGET_DIR"', silentAt);
+  const existingAt = text.indexOf('${If} $BackupEnvValue == ""', silentAt);
+  assert.ok(envAt > silentAt && existingAt > envAt, 'the refusal does not check for a destination the machine already has');
+  const refusal = text.slice(existingAt, text.indexOf('${EndIf}', existingAt));
+  for (const needle of ['KELANCARE_BACKUP_KEY_DIR', 'KELANCARE_BACKUP_TARGET', 'KELANCARE_BACKUP_SAME_DEVICE', 'cannot take an update', 'SetErrorLevel 13']) {
+    assert.ok(refusal.includes(needle), `the refusal does not say ${needle}`);
+  }
+
+  // And the wizard is untouched: the page still offers to install without backups, which is the decision this does not take away.
+  const page = sources.find(([name]) => name === 'backup-page.nsh');
+  assert.ok(page, 'backup-page.nsh is not in the installer directory');
+  assert.match(page[1], /Leave both empty to install without backups/);
+});
+
+/**
+ * #1119, the finding on the first head of this change: the result file recorded that the same-disk copy had been "accepted on the page" on a run where no
+ * page was shown. A silent install that supplies the key media has no page, and the record a support engineer reads six months later has to match who
+ * answered. So the line is chosen by whether a page existed, and the silent branch carries the basis as well as the outcome.
+ */
+test('the same-disk acceptance names who accepted it (#1119)', () => {
+  const entry = sources.find(([name]) => name === 'installer.nsh');
+  assert.ok(entry, 'installer.nsh is not in the installer directory');
+  const [, text] = entry;
+
+  const at = text.indexOf('-BackupTargetSameDevice');
+  assert.ok(at > -1, 'the same-device flag is not passed to the payload');
+  const slice = text.slice(at, text.indexOf('nsExec::ExecToLog', at));
+  const elseAt = slice.indexOf('${Else}');
+  assert.ok(slice.includes('${If} ${Silent}') && elseAt > -1, 'the same-device result line is not chosen by whether a page was shown');
+  const silentPart = slice.slice(0, elseAt);
+  const pagePart = slice.slice(elseAt);
+  assert.ok(!/on the page/.test(silentPart), 'the silent run still records the acceptance as given on a page');
+  assert.ok(/no page was shown/.test(silentPart), 'the silent run does not say there was no page');
+  assert.ok(/on the page/.test(pagePart), 'the interactive run no longer records the page');
+
+  // And the default's own line says why the acceptance was applied, not only that it was.
+  const defaultAt = text.indexOf('StrCpy $BackupTarget "C:\\ProgramData\\Kelancare\\Backups"');
+  assert.ok(defaultAt > -1, 'the silent default is not in installer.nsh');
+  const defaultSlice = text.slice(defaultAt, defaultAt + 900);
+  assert.ok(defaultSlice.includes('no page to ask on') && defaultSlice.includes('KELANCARE_BACKUP_KEY_DIR'), 'the silent default does not record the basis for applying the acceptance');
+});

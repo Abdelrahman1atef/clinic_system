@@ -84,6 +84,9 @@ export const BackupServiceCard = ({ local, onRequested }: { local: backupApi.Loc
         <div>
           <dt className="text-text-secondary">{t('clinic_data.backup_service.destination')}</dt>
           <dd dir="ltr">{inForce ?? t('clinic_data.backup_service.destination_none')}</dd>
+          {/* #1119: a fact about this installation, in the register of the rest of the card and not as an error. The person who set it up this way
+              did nothing wrong; the sentence is there so the next person knows why updates are unavailable. */}
+          {!inForce && <dd className="text-text-secondary">{t('clinic_data.backup_service.no_destination_blocks_updates')}</dd>}
           {sameDevice && inForce && (
             <dd className="text-text-secondary">{t('clinic_data.backup_service.same_device')}</dd>
           )}
