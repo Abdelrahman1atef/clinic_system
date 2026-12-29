@@ -178,6 +178,22 @@ describe('the apply lane, as a file', () => {
     expect(workflow).toContain('s after the previous entry');
   });
 
+  it('installs a clinic with a backup destination, so the first phase can take a backup', () => {
+    // `backing_up` runs `clinic-recovery once`, and on an installation with no destination that answers
+    // `{"event":"tick_skipped","reason":"not-configured"}`, exits 1, and the apply stops before anything is stopped - which is what this lane hit the
+    // first time its apply ran a phase at all. The setup permits installing with no destination (the clinic screen then says so), so the lane has to
+    // give one the way a clinic's install does: the same two environment answers the installer lane passes, and the folders created before the setup runs.
+    expect(workflow).toContain('KELANCARE_BACKUP_TARGET: D:\\clinic-backup');
+    expect(workflow).toContain('KELANCARE_BACKUP_KEY_DIR: D:\\clinic-key');
+    const installAt = workflow.indexOf('name: the clinic, installed from the payload');
+    expect(installAt).toBeGreaterThan(-1);
+    const envAt = workflow.indexOf('KELANCARE_BACKUP_TARGET', installAt);
+    const runAt = workflow.indexOf('$setup = $env:KELANCARE_FIRST_SETUP', installAt);
+    expect(envAt).toBeGreaterThan(installAt);
+    expect(envAt).toBeLessThan(runAt);
+    expect(workflow).toContain("New-Item -ItemType Directory -Path $dir -Force");
+  });
+
   it('makes its own module path usable before it asks for a signature', () => {
     // The gate refused with exit 4 in 0.9s on a package that was fine: `Get-AuthenticodeSignature` was "found in the module 'Microsoft.PowerShell.Security',
     // but the module could not be loaded". The lane starts this script as `powershell` from a pwsh step, so the 5.1 child inherits PowerShell 7's

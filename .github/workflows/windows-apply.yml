@@ -113,8 +113,16 @@ jobs:
 
       - name: the clinic, installed from the payload
         shell: pwsh
+        # A clinic has a backup destination, and the update's first phase takes a backup before it stops anything: `apply-update.ps1` runs
+        # `clinic-recovery once`, which answers `{"event":"tick_skipped","reason":"not-configured"}` on an installation with no destination and exits 1,
+        # so `backing_up` stops the apply before anything is stopped. A silent install takes the three answers from the environment, and the installer
+        # lane gives the setup the same two, so this machine is installed the way a clinic's is.
+        env:
+          KELANCARE_BACKUP_TARGET: D:\clinic-backup
+          KELANCARE_BACKUP_KEY_DIR: D:\clinic-key
         run: |
           $ErrorActionPreference = 'Stop'
+          foreach ($dir in @('D:\clinic-backup', 'D:\clinic-key')) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
           $setup = $env:KELANCARE_FIRST_SETUP
           Unblock-File -LiteralPath $setup
           $process = Start-Process -FilePath $setup -ArgumentList '/S' -PassThru
