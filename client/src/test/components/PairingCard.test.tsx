@@ -36,7 +36,10 @@ describe('<PairingCard>', () => {
 
     expect(await screen.findByText('4F2A9C31')).toBeTruthy();
     expect(screen.getByText('AA:BB:CC:DD')).toBeTruthy();
-    expect(screen.getByText('https://clinic.local')).toBeTruthy();
+    // The address is the one the Owner is looking at, not a constant: the component reads `window.location.origin`, which under jsdom is
+    // `http://localhost:3000`. Asserting that value is asserting the property - a literal `https://clinic.local` would be asserting this test's own
+    // environment rather than the card.
+    expect(screen.getByText(window.location.origin)).toBeTruthy();
     // The code is minted, not merely shown: one call, from the button.
     expect(deviceApi.mintPairingCode).toHaveBeenCalledTimes(1);
   });
