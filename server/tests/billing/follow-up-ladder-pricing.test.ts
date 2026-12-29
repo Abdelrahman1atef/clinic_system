@@ -4,6 +4,7 @@ import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { bearer } from '../setup/auth';
 import { startAudit } from '../setup/audit';
 import { parseDate } from '../../src/shared/time';
+import { msg } from '../setup/i18n';
 import { createAppointment, dayFromToday, seedCycleContext, startVisit, type CycleContext } from '../cycle/fixtures';
 
 /**
@@ -21,6 +22,7 @@ describe('billing: a follow-up is priced by its number in the window', () => {
   const nextStart = () => `${String(9 + Math.floor(slot / 4)).padStart(2, '0')}:${String((slot++ % 4) * 15).padStart(2, '0')}`;
   const post = (token: string, url: string, body: Record<string, unknown> = {}) => request(app).post(`/api/v1/${url}`).set(bearer(token)).send(body);
   const get = (token: string, url: string) => request(app).get(`/api/v1/${url}`).set(bearer(token));
+  const put = (token: string, url: string, body: Record<string, unknown> = {}) => request(app).put(`/api/v1/${url}`).set(bearer(token)).send(body);
 
   const newPatient = async () => {
     seq += 1;
@@ -111,24 +113,33 @@ describe('billing: a follow-up is priced by its number in the window', () => {
   });
 
   /**
-   * The case that will bite a real clinic: the visit was follow-up 2 and was invoiced at 60, then its number changed. The invoice
-   * keeps the line it was issued with - an issued invoice is a record, not a view - and the next pricing reads the new number.
+   * The case that will bite a real clinic: the visit was follow-up 2 and its invoice was issued and paid at 60, then its number
+   * changed. The invoice keeps the price it was issued at - an issued invoice is a record, not a view - and the attempt to change
+   * it afterwards is refused rather than quietly repricing the patient.
    */
-  it('prices a renumbered follow-up by its new number, and leaves the issued invoice alone', async () => {
+  it('keeps the price it issued at when the follow-up is renumbered, and refuses to change the invoice afterwards', async () => {
     const patientId = await newPatient();
     await anchor(patientId);
     const first = await arriveFollowUp(patientId);
-    expect(first.sequence).toBe(1);
     const second = await arriveFollowUp(patientId);
+    expect(first.sequence).toBe(1);
     expect(second.sequence).toBe(2);
 
-    // The desk collects the second follow-up at 60 before anything moves.
-    const invoice = await post(ctx.receptionist.token, `appointments/${second.appointment.id}/invoice`);
-    expect(invoice.status).toBeLessThan(300);
-    const issued = await prisma.invoice.findFirstOrThrow({ where: { appointment_id: second.appointment.id }, include: { items: true } });
-    const line = issued.items.find((item) => item.line_kind === 'consultation');
-    expect(line).toBeDefined();
-    const issuedTotal = line!.total.toString();
+    // The desk prepares the invoice and it is issued and paid: the patient has been charged 60 for the second follow-up.
+    const prepared = await post(ctx.receptionist.token, `appointments/${second.appointment.id}/invoice`);
+    expect(prepared.status).toBe(201);
+    const invoiceId = prepared.body.data.id as string;
+    const issued = await post(ctx.receptionist.token, `invoices/${invoiceId}/issue`);
+    expect(issued.status).toBeLessThan(300);
+    const paid = await post(ctx.receptionist.token, `invoices/${invoiceId}/payments`, { amount: 60, payment_method: 'cash' });
+    expect(paid.status).toBeLessThan(300);
+
+    // The price is stated here as the number the rule gives, not read back and compared with itself.
+    const lineOf = async () => {
+      const line = await prisma.invoiceItem.findFirstOrThrow({ where: { invoice_id: invoiceId, line_kind: 'consultation' } });
+      return Number(line.total);
+    };
+    expect(await lineOf()).toBe(60);
 
     // The anchor moves: a later consultation is now what the window counts from, so this visit is the first follow-up again.
     const laterAnchor = await anchor(patientId, 1);
@@ -140,8 +151,11 @@ describe('billing: a follow-up is priced by its number in the window', () => {
 
     // The visit is priced by the number it holds now...
     expect(await feeOf(patientId, second.appointment.id)).toBe('30.00');
-    // ...and the invoice the clinic already gave the patient did not move.
-    const after = await prisma.invoice.findFirstOrThrow({ where: { id: issued.id }, include: { items: true } });
-    expect(after.items.find((item) => item.line_kind === 'consultation')!.total.toString()).toBe(issuedTotal);
+
+    // ...and the invoice the clinic already gave the patient cannot be repriced: it is not a draft any more.
+    const refused = await put(ctx.receptionist.token, `invoices/${invoiceId}`, { notes: 'changed after the move' });
+    expect(refused.status).toBe(409);
+    expect(refused.body.message).toBe(msg('billing.invoice_not_draft'));
+    expect(await lineOf()).toBe(60);
   });
 });
