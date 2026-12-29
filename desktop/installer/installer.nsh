@@ -1120,7 +1120,7 @@ FunctionEnd
     ${AndIf} $BackupTarget == ""
       StrCpy $BackupTarget "C:\ProgramData\Kelancare\Backups"
       StrCpy $BackupSameDevice ${BST_CHECKED}
-      !insertmacro AppendResultLine "backups: no destination was given, so the default C:\ProgramData\Kelancare\Backups was used, accepted on the clinic data's own disk"
+      !insertmacro AppendResultLine "backups: no destination was given, so the default C:\ProgramData\Kelancare\Backups was used, and the same-disk acceptance was applied by this silent install because KELANCARE_BACKUP_KEY_DIR was supplied and there was no page to ask on"
     ${ElseIf} $BackupKeyDir == ""
       ; An upgrade of a machine that already has a destination keeps it, and is not refused: the answer it needs is already in its `.env`.
       StrCpy $0 "BACKUP_TARGET_DIR"
@@ -1160,7 +1160,13 @@ FunctionEnd
   ${EndIf}
   ${If} $BackupSameDevice == ${BST_CHECKED}
     StrCpy $BackupArguments "$BackupArguments -BackupTargetSameDevice"
-    !insertmacro AppendResultLine "backups: the destination is on the clinic data's own disk, and that was accepted on the page"
+    ; #1119: who accepted the same-disk copy is part of the record. A silent run has no page, so the line says the setup applied the acceptance and
+    ; on what basis; the page's own sentence stays for the run where a person did tick the box.
+    ${If} ${Silent}
+      !insertmacro AppendResultLine "backups: the destination is on the clinic data's own disk, and this silent install applied that acceptance - no page was shown, and KELANCARE_BACKUP_KEY_DIR or KELANCARE_BACKUP_SAME_DEVICE=1 is what made it answerable"
+    ${Else}
+      !insertmacro AppendResultLine "backups: the destination is on the clinic data's own disk, and that was accepted on the page"
+    ${EndIf}
   ${EndIf}
   nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\payload\install-host.ps1" -PayloadRoot "$INSTDIR\resources\payload" -ClinicAddress "${CLINIC_ADDRESS}" -InstallRootFile "$TEMP\kelancare-install-root.txt"$SchemaArguments$StartArguments$BackupArguments'
   Pop $0
@@ -1188,8 +1194,9 @@ FunctionEnd
     ${IfNot} ${Silent}
       MessageBox MB_ICONSTOP|MB_OK "$(MsgBackupKeyFailed)"
     ${EndIf}
-  ; #916: there is no exit 13 any more. A run with no backup destination installs, says so in the result file and on the clinic's own screen, and
-  ; the branch that stopped the wizard for it is gone with the message it showed.
+  ; #916/#1119: the payload's own codes stop at 12. Exit 13 belongs to the setup and is set before this point - a silent run with no backup answers is
+  ; refused by name above - so a 13 read here is never install-host.ps1's. A run that does install without a destination says so in the result file and
+  ; on the clinic's own screen, and the branch that once stopped the wizard for it is gone with the message it showed.
   ${ElseIf} $0 == "error"
     DetailPrint "The installation could not be started at all: nsExec could not run PowerShell."
     ${IfNot} ${Silent}
