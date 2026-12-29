@@ -24,6 +24,7 @@ import { TEST_DATABASE_URL } from '../setup/env';
  */
 
 const IDENTITY = 'test-activation-identity';
+const THIS_COMPUTER = 'test-activation-this-computer';
 const TRANSFER = 'transfer-activation';
 
 describe('an activation cites a completed transfer, and records the two promises', () => {
@@ -52,8 +53,10 @@ describe('an activation cites a completed transfer, and records the two promises
     await client.query('DELETE FROM installation_transfers WHERE id = $1', [TRANSFER]);
     await client.query(
       `INSERT INTO installation_transfers (id, from_installation, to_installation, certificate_thumbprint, state, backup_age_seconds, fence_closed_at, approved_at, approved_by)
-       VALUES ($1, 'host-before', $2, $3, $4, $5, CASE WHEN $6::int IS NULL THEN NULL ELSE now() - make_interval(secs => $6::int) END, now(), 'owner@activation.test')`,
-      [TRANSFER, IDENTITY, 'E'.repeat(64), state, 4 * 60 * 60, fenceAgoSeconds]
+       VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $7::int IS NULL THEN NULL ELSE now() - make_interval(secs => $7::int) END, now(), 'owner@activation.test')`,
+      // The restored data carries the identity the clinic came from, so the transfer has to be the move of *that* computer's clinic: from the
+      // identity in the row, to this computer. A transfer from somewhere else is a different move and is refused as one.
+      [TRANSFER, IDENTITY, THIS_COMPUTER, 'E'.repeat(64), state, 4 * 60 * 60, fenceAgoSeconds]
     );
   };
 
