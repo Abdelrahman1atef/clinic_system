@@ -158,7 +158,7 @@ describe('the T023 and T024 qualification harness, as a file', () => {
     expect(cases).toContain('$script:failures.ToString()');
     // And that guard is executed, not described: a second defect breaks a different case, so the run has to exit 1 and name the case it broke. Without
     // it, the "not the one this switch exists to prove" branch is a sentence nothing has ever run.
-    expect(cases).toContain("[ValidateSet('scanner', 'summary', 'state')]");
+    expect(cases).toContain("[ValidateSet('scanner', 'summary', 'state', 'passed-first')]");
     expect(cases).toContain("if ($Mutant -eq 'scanner') {");
     expect(cases).toContain('the summary counts every row as a pass');
     expect(workflow).toContain('-File deploy\\windows\\qualify\\test-qualify-clinic.ps1 -ProveItBites -Mutant summary');
@@ -166,6 +166,11 @@ describe('the T023 and T024 qualification harness, as a file', () => {
     // case reads the variable instead of skipping the row.
     expect(workflow).toContain('-File deploy\\windows\\qualify\\test-qualify-clinic.ps1 -ProveItBites -Mutant state');
     expect(cases).toContain("elseif ($Mutant -eq 'state') {");
+    // And the row written the other way round: `passed` first, a conditional `failed` after it. The rule has to take any assignment that can pass the row,
+    // or the last one wins and a row that could be passed with `needs` evidence is never checked.
+    expect(workflow).toContain('-File deploy\\windows\\qualify\\test-qualify-clinic.ps1 -ProveItBites -Mutant passed-first');
+    expect(cases).toContain("elseif ($Mutant -eq 'passed-first') {");
+    expect(cases).toContain('$anyPassed');
     expect(cases).toContain('no row takes its state from a variable the case cannot read');
     expect(cases).toContain('$lastState');
     expect(workflow).toContain("if ($LASTEXITCODE -ne 1) { throw ('the guard did not fire");

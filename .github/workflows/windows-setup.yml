@@ -165,6 +165,10 @@ jobs:
           # assignment that resolves to `passed` while its evidence still says what it needs, so the rule only sees it if the case reads the variable.
           powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\qualify\test-qualify-clinic.ps1 -ProveItBites -Mutant state
           if ($LASTEXITCODE -ne 0) { throw 'test-qualify-clinic.ps1 does not see a row whose state comes from $state: the resolution is missing or wrong' }
+          # 079 (#1091): and a row written the other way round - `passed` first, a conditional `failed` after it - has to be treated as a pass, or the last
+          # assignment wins and the rule never sees it. This mutant only bites when the resolution takes any assignment that can pass the row.
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\qualify\test-qualify-clinic.ps1 -ProveItBites -Mutant passed-first
+          if ($LASTEXITCODE -ne 0) { throw 'test-qualify-clinic.ps1 misses a row written passed first with a conditional failed after it' }
           # One of the runs above is meant to exit 1, and a runner ends a pwsh step with `exit $LASTEXITCODE` - so the step says `exit 0` itself rather than
           # inheriting whatever the last child left. The same trap as the preflight step in windows-installer.yml, and the reason `qualify-clinic.test.ts`
           # requires this line.

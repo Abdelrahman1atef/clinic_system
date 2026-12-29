@@ -21,18 +21,27 @@
   `-ProveItBites -Mutant state` puts back a row that takes its state from `$state` while its evidence still says what it needs, which only fails if the
   case resolves that variable instead of skipping the row.
 
+  `-ProveItBites -Mutant passed-first` puts back a row written `passed` first, with a conditional `failed` after it: the case has to treat a row that can be
+  passed as a pass, or the row resolves to `failed` and the rule never sees it.
+
   `-ProveItBites -Mutant summary` puts a different defect back - the summary counting every row as a pass - and that one breaks a different case. The run
   has to exit 1 and name the case it broke, because "something failed" is not the proof: without this second mutant the check that the *expected* case
   failed would never have run itself, and a guard nobody has watched fire is a sentence rather than a check.
 
   Exits 0 when every case holds, 1 otherwise. Needs nothing but a temporary directory.
 
-  **What a zero exit means in CI.** The workflow runs this file three times: as it ships, with `-ProveItBites`, and with `-ProveItBites -Mutant summary`.
-  The first exits 0 only when every case held - a failing case prints its name and the count, and exits 1. The second exits 0 only when the case the
-  mutant exists to break is among the failures; anything else, including a failure for an unrelated reason, exits 1. The third is the one that proves
-  that second rule fires: it exits 1, and its output names the case the summary defect broke and says that is not the one this switch exists to prove. So
-  a green step means "the cases held", then "the cases can fail", then "a failure for the wrong reason is not counted as a proof" - and none of the
-  three is a statement about a clinic.
+  **What a zero exit means in CI.** The workflow runs this file five times, and each run answers a different question:
+
+    1. as it ships - exits 0 only when every case held; a failing case prints its name and the count, and exits 1;
+    2. `-ProveItBites` - the scanner row put back as passed, which must fail the rule that a pass cannot rest on a statement of need;
+    3. `-ProveItBites -Mutant summary` - a defect that breaks a *different* case, so this run must exit 1 and say that the failing case is not the one the
+       switch exists to prove. It is what proves the rule in run 2 can actually fire;
+    4. `-ProveItBites -Mutant state` - a row whose state comes from `$state`, which the case can only see if it resolves that variable;
+    5. `-ProveItBites -Mutant passed-first` - a row written `passed` first with a conditional `failed` after it, which the case can only see if it treats a
+       row that *can* be passed as a pass.
+
+  So a green step means "the cases held", "the cases can fail", "a failure for the wrong reason is not counted as a proof", and "the two shapes of a row
+  written through a variable are both read" - and none of the five is a statement about a clinic.
 
   **The harness measures two rows and blocks the rest.** `qualify-clinic.ps1` drives T024-R1 and T024-R2 on any machine; the other eleven are blocked with
   what they need, and the observations that matter come from a person on a machine with the hardware. A green run of this file says the harness's rules
@@ -44,7 +53,7 @@
 param(
   [string]$RepoRoot = '',
   [switch]$ProveItBites,
-  [ValidateSet('scanner', 'summary', 'state')][string]$Mutant = 'scanner'
+  [ValidateSet('scanner', 'summary', 'state', 'passed-first')][string]$Mutant = 'scanner'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -72,9 +81,17 @@ function Get-RowTable {
   # are written that way - T023-A1, A2, A3, T024-R1 and R2 - and they are the ones a stale value would make wrong, so the rule below has to see them rather
   # than skip them.
   $lastState = ''
+  # Whether any assignment above the row can pass it. The rule below exists to catch a row that *could* be passed while its evidence still says what it needs,
+  # so the resolution takes the reading that gives the rule the most to look at rather than the least: a row written `passed` first, with a conditional
+  # `failed` after it, must not resolve to failed and slip past. A row that can never be passed is checked as a pass anyway, and that is the right way round.
+  $anyPassed = $false
   foreach ($line in [System.IO.File]::ReadAllLines($Path)) {
     $assigned = [regex]::Match($line, '\$state\s*=\s*\$script:(Passed|Failed|Blocked)')
-    if ($assigned.Success) { $lastState = $assigned.Groups[1].Value.ToLower(); continue }
+    if ($assigned.Success) {
+      $lastState = $assigned.Groups[1].Value.ToLower()
+      if ($lastState -eq 'passed') { $anyPassed = $true }
+      continue
+    }
     if ($line -notmatch 'New-Row ') { continue }
     $id = [regex]::Match($line, "-Id '([^']+)'").Groups[1].Value
     if ($id -eq '') { continue }
@@ -83,7 +100,7 @@ function Get-RowTable {
     if ($state -eq '$script:Passed') { $state = 'passed' }
     elseif ($state -eq '$script:Failed') { $state = 'failed' }
     elseif ($state -eq '$script:Blocked') { $state = 'blocked' }
-    elseif ($state -eq '$state' -and $lastState -ne '') { $state = $lastState }
+    elseif ($state -eq '$state' -and ($anyPassed -or $lastState -ne '')) { if ($anyPassed) { $state = 'passed' } else { $state = $lastState } }
     elseif ($state -ne 'passed' -and $state -ne 'failed' -and $state -ne 'blocked') { $state = 'from a variable' }
     $saw = [regex]::Match($line, "-Saw '([^']*)'").Groups[1].Value
     $table += [pscustomobject]@{ id = $id; task = $task; state = $state; saw = $saw }
@@ -111,6 +128,21 @@ if ($ProveItBites) {
     }
     Say 'ProveItBites: the scanner row claims passed while its evidence says what it needs'
   }
+  elseif ($Mutant -eq 'passed-first') {
+    # The shape the any-passed rule exists for: a row written `passed` first, with a conditional `failed` after it that does not fire, and evidence that still
+    # says what it needs. Resolved by the last assignment this row reads as `failed`, and the rule skips it; resolved by any assignment that can pass it, the
+    # rule sees it. Two lines inserted above the row and its state taken from the variable - three edits, and the count below says so.
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+      if ($lines[$i] -match "T024-S1" -and $lines[$i] -match [regex]::Escape('-State $script:Blocked')) {
+        $inserted = @('  $state = $script:Passed', '  if ($false) { $state = $script:Failed }')
+        $lines = @($lines[0..($i - 1)]) + $inserted + @($lines[$i])
+        $i = $i + 2
+        $lines[$i] = $lines[$i].Replace('-State $script:Blocked', '-State $state')
+        $changed = 3
+      }
+    }
+    Say 'ProveItBites: a row is written passed first, with a conditional failed after it, and evidence that says what it needs'
+  }
   elseif ($Mutant -eq 'state') {
     # A row that takes its state from `$state`, above an assignment that resolves to `passed`, while its evidence still says what it needs. Without the
     # resolution in Get-RowTable this row reads as "from a variable" and the rule below skips it - which is the hole this mutant exists to prove closed.
@@ -135,7 +167,9 @@ if ($ProveItBites) {
     }
     Say 'ProveItBites: the summary counts every row as a pass'
   }
-  if ($changed -ne 1) { Say ('the defect could not be put back: ' + $changed + ' lines changed'); exit 1 }
+  $expectedChanges = 1
+  if ($Mutant -eq 'passed-first') { $expectedChanges = 3 }
+  if ($changed -ne $expectedChanges) { Say ('the defect could not be put back: ' + $changed + ' lines changed, expected ' + $expectedChanges); exit 1 }
   [System.IO.File]::WriteAllLines($mutantFile, $lines)
   $script:target = $mutantFile
 }
