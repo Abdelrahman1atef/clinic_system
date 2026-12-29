@@ -170,14 +170,14 @@ jobs:
             if ($line -match '^DATABASE_URL=(.*)$') { $url = $Matches[1].Trim() }
           }
           if ($url -eq '') { throw 'the installation''s .env carries no DATABASE_URL, so the applied migrations cannot be read' }
-          # Prisma's own query parameters are not connection parameters psql knows: `?schema=public` is a Prisma option, and psql refuses the whole URL
-          # over it with `invalid URI query parameter: "schema"`. The database, host, port and credentials are all before the `?`, so dropping the query
-          # is the whole fix - and it is the trigger, not the defect: the defect was that this step used whatever the capture returned as data.
-          $url = $url -replace '\?.*$', ''
-          $capture = @(& $psql $url -t -A -c "select migration_name from _prisma_migrations where finished_at is not null order by finished_at" 2>&1)
-          $psqlCode = $LASTEXITCODE
+          # The invocation and the connection-string door come from `psql-query.ps1`, the one file that writes them. This step used to write its own, with the
+          # connection string first: Windows' psql does not permute, so the query never ran, `-t -A -c` were reported as extra arguments, psql exited 0, and
+          # the three warning lines went into the membership rule below - which is what redded this lane. Nothing was read from the database in that run.
+          . (Join-Path $PWD 'deploy\windows\update\psql-query.ps1')
+          $history = Invoke-PsqlQuery -Psql $psql -DatabaseUrl (Get-LibpqUrl $url) -Query 'select migration_name from _prisma_migrations where finished_at is not null order by finished_at'
+          $capture = @($history.Lines)
           $joined = (@($capture) | ForEach-Object { [string]$_ }) -join ' | '
-          if ($psqlCode -ne 0) { throw ('psql could not read the applied migrations (exit ' + $psqlCode + '): ' + $joined) }
+          if ($history.Code -ne 0) { throw ('psql could not read the applied migrations (exit ' + $history.Code + ')') }
           # And what the list must satisfy, not what it must look like. A pattern was tried first and it refused `0_init`, which is a migration this
           # repository ships and which `prisma migrate deploy` applies - so the rule is derived from the tree instead: every name the database reports
           # has to be a migration this build carries, and no name the repository contains can be rejected by that.

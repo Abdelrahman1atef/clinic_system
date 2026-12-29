@@ -71,33 +71,9 @@ if ($null -eq ('System.Security.Cryptography.Pkcs.SignedCms' -as [type])) {
   Refuse 'this machine cannot load System.Security.Cryptography.Pkcs.SignedCms, so the update''s manifest signature cannot be checked and the package cannot be trusted' 4
 }
 
-# The same door a connection string goes through before psql sees it: libpq refuses Prisma's query parameters outright (`invalid URI query parameter:
-# schema`), and every `.env` this installation writes carries `?schema=public`. The list is `libpqUrl`'s list in `server/src/recovery/rehearsal.ts`,
-# because two lists that drift are two answers to the same question.
-function Get-LibpqUrl {
-  param([string]$Url)
-  $refused = @('schema', 'connection_limit', 'pool_timeout', 'pgbouncer', 'statement_cache_size', 'socket_timeout')
-  $queryAt = $Url.IndexOf('?')
-  if ($queryAt -lt 0) { return $Url }
-  $base = $Url.Substring(0, $queryAt)
-  $kept = @()
-  foreach ($pair in $Url.Substring($queryAt + 1).Split('&')) {
-    if ($pair -eq '') { continue }
-    $name = $pair.Split('=')[0]
-    if ($refused -contains $name) { continue }
-    $kept += $pair
-  }
-  if ($kept.Count -eq 0) { return $base }
-  return $base + '?' + ($kept -join '&')
-}
-
-function Get-DotEnvValue {
-  param([string]$Path, [string]$Key)
-  foreach ($line in [System.IO.File]::ReadAllLines($Path)) {
-    if ($line -match ('^' + [regex]::Escape($Key) + '=(.*)$')) { return $Matches[1].Trim() }
-  }
-  return ''
-}
+# The connection-string door and the psql invocation live in `psql-query.ps1`, one file for both, because this tree wrote each of them three times and one
+# of the three had the arguments the other way round. Its header carries the order rule; this file only calls it.
+. (Join-Path $PSScriptRoot 'psql-query.ps1')
 
 if (-not (Test-Path -LiteralPath $Package -PathType Container)) {
   Refuse ('there is no update package at ' + $Package) 3
@@ -201,10 +177,11 @@ if ($databaseUrl -eq '') {
 $query = 'select migration_name from _prisma_migrations where finished_at is not null order by started_at'
 # Flags first, the connection string last: Windows' psql does not permute its arguments, so anything after the dbname is ignored as an extra argument -
 # the history would come back empty and every package would be refused as "no applied migrations", a gate that says no for the wrong reason.
-$applied = & $psql -t -A -c $query $databaseUrl 2>$null
-if ($LASTEXITCODE -ne 0) {
-  Refuse 'this installation''s applied migrations could not be read from its database' 3
+$history = Invoke-PsqlQuery -Psql $psql -DatabaseUrl $databaseUrl -Query $query
+if ($history.Code -ne 0) {
+  Refuse ('this installation''s applied migrations could not be read from its database (psql exited ' + $history.Code + ')') 3
 }
+$applied = $history.Lines
 $appliedList = @()
 foreach ($row in $applied) {
   $name = ([string]$row).Trim()

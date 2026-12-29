@@ -112,8 +112,8 @@ describe('the apply lane, as a file', () => {
   it('refuses a migrations capture that is not the list it asked for', () => {
     // The step died on `?schema=public`, which psql will not parse - but the defect was that whatever the capture returned was used as data. A psql
     // notice on stderr would have done the same on a working database, and the array splat then handed a warning line to `-TrustEpoch`.
-    expect(workflow).toContain("$url = $url -replace '\\?.*$', ''");
-    expect(workflow).toContain('if ($psqlCode -ne 0) { throw (\'psql could not read the applied migrations');
+    expect(workflow).toContain('-DatabaseUrl (Get-LibpqUrl $url)');
+    expect(workflow).toContain("if ($history.Code -ne 0) { throw ('psql could not read the applied migrations");
     expect(workflow).toContain('psql returned a migration name this build does not ship');
     // The list reaches the builder as a file, not as a splatted array, and the builder checks the shape again on its own side.
     expect(workflow).toContain('-AppliedMigrationsFile $migrationsFile');
@@ -121,6 +121,47 @@ describe('the apply lane, as a file', () => {
     expect(packageBuilder).toContain('the applied migrations are not a list of migration names');
     // And the step is named for what it does: the first name read like a certificate failure and the cause was a database URL.
     expect(workflow).toContain("name: the applied migrations from the clinic's own database, then the package built from them");
+  });
+
+  it('writes the psql invocation once, with the connection string last', () => {
+    // Windows' psql does not permute its arguments. The lane's own copy read `& $psql $url -t -A -c <query>`: everything after the dbname is an "extra
+    // command-line argument" and is ignored, so the query never ran, psql read an empty stdin and exited 0. The exit-code assertion passed because 0 is
+    // success, and the capture was three warning lines - which the membership rule above then refused, which is the only reason the lane went red instead
+    // of building a package out of nothing.
+    //
+    // Three files had written this call by hand and the third was the wrong one, so the invocation lives in `psql-query.ps1` and the callers call it.
+    // `deploy/windows/recovery/test-cli-order.ps1` holds the same rule for the recovery proof by walking the PowerShell AST, which needs a Windows runner;
+    // here it is read off the source, and the check is exercised against the broken shape so it cannot pass by matching nothing.
+    const helper = fs.readFileSync(path.join(ROOT, 'deploy/windows/update/psql-query.ps1'), 'utf8');
+    const call = helper
+      .split('\n')
+      .map((line) => line.trim())
+      .find((line) => line.startsWith('$lines = @(& $Psql'));
+    expect(call).toBeDefined();
+
+    const tokens = (call as string)
+      .replace(/^\$lines = @\(& \$Psql /, '')
+      .replace(/\s*2>\$null\).*$/, '')
+      .split(/\s+/);
+    // The connection string is the last argument, and the flags are three separate words: `-tAc` is a single argument psql does not know.
+    expect(tokens[tokens.length - 1]).toBe('$DatabaseUrl');
+    expect(tokens.slice(0, -1)).toEqual(expect.arrayContaining(['-t', '-A', '-c']));
+    expect(tokens).not.toContain('-tAc');
+
+    // The check bites: the shape that redded the lane is this same list with the connection string moved to the front.
+    const urlFirst = ['$DatabaseUrl', ...tokens.filter((token) => token !== '$DatabaseUrl')];
+    expect(urlFirst[urlFirst.length - 1]).not.toBe('$DatabaseUrl');
+    expect(urlFirst[0]).toBe('$DatabaseUrl');
+
+    // And no caller writes the invocation itself any more: the three that had one, plus the two that share this step's directory, call the file.
+    const callers = ['verify-update.ps1', 'prove-update-gate.ps1', 'test-gate-room.ps1', 'test-apply-interrupted.ps1', 'new-update-package.ps1'];
+    for (const name of callers) {
+      const source = fs.readFileSync(path.join(ROOT, 'deploy/windows/update', name), 'utf8');
+      expect(source).not.toMatch(/&\s*\$psql\b/);
+    }
+    expect(entry).toContain("psql-query.ps1");
+    expect(workflow).toContain("deploy\\windows\\update\\psql-query.ps1");
+    expect(workflow).toContain('Invoke-PsqlQuery');
   });
 
   it('reports the poll budget and the phase it last saw, and prints each phase duration', () => {
