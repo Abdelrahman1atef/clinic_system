@@ -121,3 +121,53 @@ it('keeps one journal per installation, not one per package', () => {
   // The same call twice is the same file, whatever package is being applied - the path takes no package.
   expect(journalPathFor('C:\\ProgramData')).toBe(journalPathFor('C:\\ProgramData'));
 });
+
+it('does not record a phase twice when the driver recorded its own done before it exited', () => {
+  const file = journalAt(directory());
+  // The driver's last step: it marks the phase it just ran as done, because the process that would have written the line after it may be the thing that
+  // dies (#1096: `replacing` printed its success line and the CLI was gone before it could write `replacing/done`).
+  const outcome = applyPackage({
+    packageVersion: '0.2.0',
+    journalFile: file,
+    run: (phase) => {
+      if (phase === 'replacing') {
+        const journal = readJournal(file) as Journal;
+        journal.entries[journal.entries.length - 1] = { phase, state: 'done', at: new Date().toISOString(), exit_code: 0 };
+        writeJournal(file, journal);
+      }
+      return 0;
+    },
+  });
+  expect(outcome.code).toBe(0);
+  const journal = readJournal(file) as Journal;
+  // One line per phase, not two: a journal with two `done` entries for one phase is a record nobody can read, and the lane asserts exactly six.
+  expect(journal.entries.map((entry) => `${entry.phase}:${entry.state}`)).toEqual(APPLY_PHASES.map((phase) => `${phase}:done`));
+});
+
+it('a phase the driver finished and recorded is not an interruption, so the next attempt is not refused', () => {
+  const file = journalAt(directory());
+  // Exactly the state the driver leaves behind when the caller dies: the phase it ran is done, and the next phase never started.
+  writeJournal(file, {
+    package_version: '0.2.0',
+    entries: [
+      { phase: 'backing_up', state: 'done', at: '2026-01-01T00:00:00.000Z', exit_code: 0 },
+      { phase: 'stopping', state: 'done', at: '2026-01-01T00:01:00.000Z', exit_code: 0 },
+      { phase: 'replacing', state: 'done', at: '2026-01-01T00:02:00.000Z', exit_code: 0 },
+    ],
+  });
+  // Refused only when a phase started and never finished. This one finished and the record says so, so the machine's state is known.
+  expect(interruptedAt(readJournal(file))).toBeNull();
+  const called: ApplyPhase[] = [];
+  const outcome = applyPackage({ packageVersion: '0.2.0', journalFile: file, run: (phase) => (called.push(phase), 0) });
+  expect(outcome.code).toBe(0);
+  // And the retry is the whole apply, not the remainder: a phase recorded done is not skipped. That is the existing behaviour and it is asserted rather
+  // than described, because "the record is accurate" and "the record lets the next attempt skip work" are different promises and only the first is made.
+  expect(called).toEqual([...APPLY_PHASES]);
+  // The journal is a log, not a set: the earlier attempt's three entries stay, and this attempt appends its six. That is why the lane clears the file
+  // before the case that asserts exactly six entries, and why a reader asks for the last entry rather than for a count.
+  const entries = (readJournal(file) as Journal).entries;
+  expect(entries.map((entry) => `${entry.phase}:${entry.state}`)).toEqual([
+    ...APPLY_PHASES.slice(0, 3).map((phase) => `${phase}:done`),
+    ...APPLY_PHASES.map((phase) => `${phase}:done`),
+  ]);
+});

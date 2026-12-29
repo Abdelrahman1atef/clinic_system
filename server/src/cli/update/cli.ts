@@ -21,6 +21,7 @@
  * developer's Linux box as on a clinic's Windows machine, which is what makes the acceptance table a test suite rather than a Windows-only hope.
  */
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 
 import { evaluateProduct, PRODUCT, readManifest, type UpdateManifest } from './manifest';
@@ -30,6 +31,7 @@ import { evaluateTrustEpoch, readTrust } from './trust';
 import { evaluateFreeSpace, evaluateSchema, evaluateVersion, PRODUCT_INSTALLED, readFreeBytes, readInstalledVersion } from './machine';
 import { applyPackage, journalPathFor, type ApplyPhase } from './apply';
 import { fenceCommand, type FenceOutcome } from './fence';
+import { performRelocation, relocatedArgs, relocationPlan, sweepStaleCopies } from './relocate';
 import { spawnSync } from 'child_process';
 
 export interface VerifyInputs {
@@ -267,6 +269,35 @@ export const main = async (argv: readonly string[], deps: CommandDeps = { fence:
     process.stdout.write('STOPPED  the apply was not told which driver runs the platform steps, so nothing was touched\n');
     return 5;
   }
+  // Before anything runs, and only here: an apply that runs out of the installation cannot replace the files it is running from (#1096). The copy is
+  // what performs the replacement, and it re-runs the gate above on the way in - the same package, the same installation, the same verdict.
+  const relocation = relocationPlan({
+    platform: process.platform,
+    execPath: process.execPath,
+    cliFile: __filename,
+    installationDir,
+    driver: flags.driver,
+    tempDir: os.tmpdir(),
+    runId: `${process.pid}-${Date.now()}`,
+    alreadyRelocated: process.env.KELANCARE_APPLY_RELOCATED === '1',
+  });
+  if (relocation) {
+    sweepStaleCopies(os.tmpdir(), relocation.root);
+    performRelocation(relocation, { execPath: process.execPath });
+    // Said out loud, because this is the fact that explains the whole change: the run that replaces the program is not the program being replaced.
+    process.stdout.write(`RELOCATED  the apply runs from ${relocation.root}, because replacing overwrites ${relocation.appRoot} and a process cannot replace the files it is running from\n`);
+    const copied = spawnSync(relocation.node, [relocation.cli, command, ...relocatedArgs(rest, flags.driver, relocation.driver)], {
+      stdio: 'inherit',
+      env: { ...process.env, KELANCARE_APPLY_RELOCATED: '1' },
+    });
+    if (copied.error) {
+      process.stdout.write(`STOPPED  the relocated apply could not start: ${copied.error.message}\n`);
+      return 5;
+    }
+    // The copy's answer is this command's answer, including a death by signal: nothing here ran a phase, so nothing here has an opinion about them.
+    return copied.status ?? 5;
+  }
+
   // One journal per installation, under the data root: not inside the package, which is per version and is overwritten by the phase the journal records.
   const journalFile = flags.journalFile ?? journalPathFor(programData);
   const outcome = applyPackage({

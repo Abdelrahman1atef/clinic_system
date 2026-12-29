@@ -357,11 +357,23 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $journal = 'C:\ProgramData\Kelancare\apply-journal.json'
           if (Test-Path -LiteralPath $journal) { Remove-Item -LiteralPath $journal -Force }
-          & powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\update\verify-update.ps1 `
-            -Package 'C:\pkg\v2' `
-            -Apply `
-            -Driver (Join-Path (Get-Location) 'deploy\windows\update\apply-update.ps1')
-          $code = $LASTEXITCODE
+          # Both streams kept, for the same reason the interruption case keeps them: an apply that dies says nothing of its own, and a run whose only
+          # evidence is an exit code cannot tell a refused package from a process that was taken down under it. A native command's stderr is an error
+          # record under `Stop`, so it goes to a file rather than to the console.
+          $applyLog = 'C:\pkg\apply.log'
+          $applyErr = 'C:\pkg\apply.err.log'
+          Remove-Item -LiteralPath $applyLog, $applyErr -Force -ErrorAction SilentlyContinue
+          $apply = Start-Process -FilePath 'powershell' -ArgumentList @(
+            '-NoProfile', '-ExecutionPolicy', 'Bypass',
+            '-File', 'deploy\windows\update\verify-update.ps1',
+            '-Package', 'C:\pkg\v2',
+            '-Apply',
+            '-Driver', (Join-Path (Get-Location) 'deploy\windows\update\apply-update.ps1')
+          ) -PassThru -Wait -WindowStyle Hidden -RedirectStandardOutput $applyLog -RedirectStandardError $applyErr
+          foreach ($file in @($applyLog, $applyErr)) {
+            if (Test-Path -LiteralPath $file) { Get-Content -LiteralPath $file | ForEach-Object { Write-Host ([string]$_) } }
+          }
+          $code = $apply.ExitCode
           Write-Host ('the apply exited ' + $code)
           if ($code -ne 0) { throw ('the apply exited ' + $code + ', so no update was applied') }
           if (-not (Test-Path -LiteralPath $journal)) { throw ('the apply left no journal at ' + $journal) }
@@ -395,6 +407,5 @@ jobs:
               $previous = $at
             }
           }
-          Write-Host '=== what this lane does not prove'
-          Write-Host '  the certificate is one this run minted: it proves the gate reads a signature and compares a thumbprint, not that a clinic holds a real one'
+          Write-Host '=== what this lane does not prove'          Write-Host '  the certificate is one this run minted: it proves the gate reads a signature and compares a thumbprint, not that a clinic holds a real one'
           Write-Host '  the second package is built from the same commit one patch higher: it proves the phases, not a release'

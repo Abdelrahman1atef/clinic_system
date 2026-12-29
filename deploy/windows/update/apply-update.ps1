@@ -23,8 +23,9 @@
     ready       the installed version the configuration now reports, and /health/ready through the clinic's own address
 
   Exit codes: 0 the phase did its job; 1 the phase failed, and the line it printed says what it found; 2 the driver was called wrongly, which is a
-  defect in the caller rather than in the machine. Nothing here decides whether an update may be applied - the gate did that - and nothing here
-  writes the journal.
+  defect in the caller rather than in the machine. Nothing here decides whether an update may be applied - the gate did that. The journal's owner is
+  `apply.ts`, and the one line this file writes is its own phase's `done`, immediately before it exits: the phase that finished is recorded by the
+  process that finished it, because the process that would have written the line after it is the one that can be gone (#1096).
 
   What it does not do: it does not roll back (slice 3), and it does not decide what an interruption means. A machine that stopped half way is
   answered by the journal on the next run, which refuses it and names the restore path.
@@ -76,6 +77,42 @@ function Stop-Phase {
   param([string]$Text)
   Say ('FAILED  ' + $Phase + ': ' + $Text)
   exit 1
+}
+
+# The phase this process ran, recorded as done by the process that ran it, before it exits.
+#
+# The journal's owner is `apply.ts`: it writes `started` before it invokes this file and `done` after this file answers. That is one writer with one rule,
+# and it is right up to the moment the owner is the thing that dies - which is what #1096 measured: `replacing` printed its own success line, the CLI
+# process was gone before it could write the line after it, and a phase that had finished read as a phase that never finished. So the last step of a
+# successful phase is this one: the same entry, written by the only process that knows the phase is over.
+#
+# It reconciles rather than competes: the caller re-reads the journal after this file exits and does not write a second `done` for the same phase.
+function Complete-Phase {
+  $file = Join-Path $DataRoot 'apply-journal.json'
+  if (-not (Test-Path -LiteralPath $file)) { return }
+  try {
+    $journal = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json
+    $entries = @($journal.entries)
+    if ($entries.Count -eq 0) { return }
+    $last = $entries[$entries.Count - 1]
+    # Only the phase this process ran, and only while it is still open: anything else is somebody else's record.
+    if ([string]$last.phase -ne $Phase -or [string]$last.state -ne 'started') { return }
+    $entries[$entries.Count - 1] = [pscustomobject]@{
+      phase = $Phase
+      state = 'done'
+      at = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
+      exit_code = 0
+    }
+    $journal.entries = $entries
+    # The same shape the owner writes: a temporary file in the same folder, then a rename, so a reader sees the old journal or the new one.
+    $temporary = $file + '.tmp'
+    $encoding = New-Object System.Text.UTF8Encoding($false)
+    [System.IO.File]::WriteAllText($temporary, (($journal | ConvertTo-Json -Depth 6) + "`n"), $encoding)
+    Move-Item -LiteralPath $temporary -Destination $file -Force
+  } catch {
+    # Not a failed phase: the work is done, and the caller records it if this could not. Said out loud so the journal's shape is never a surprise.
+    Say ('note: ' + $Phase + ' finished but the journal could not be marked done (' + $_.Exception.Message + '); the caller records it instead')
+  }
 }
 
 $packageDir = $Package
@@ -183,7 +220,9 @@ switch ($Phase) {
 
   'migrating' {
     # The same five commands the installer's step 7 runs, from the one file that owns their order. The installed copy is preferred: it came in with the
-    # program that was just replaced, so the order is the new version's.
+    # program that was just replaced, so the order is the new version's. The journal already says `migrating/started` before this file is even started,
+    # which is why nothing here has to announce the phase - and why a machine that dies between the dot-source and the first command is still recorded
+    # as being in `migrating` rather than as having finished `replacing`.
     $schema = Join-Path $appDir 'deploy\windows\native\schema.ps1'
     if (-not (Test-Path -LiteralPath $schema)) {
       $schema = Join-Path $PSScriptRoot '..\native\schema.ps1'
@@ -268,5 +307,8 @@ switch ($Phase) {
     exit 2
   }
 }
+
+# The phase did its work. Record it here, then answer: the caller's own line is written by a process that may not survive to write it.
+Complete-Phase
 
 exit 0

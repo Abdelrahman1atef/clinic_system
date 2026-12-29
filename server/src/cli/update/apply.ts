@@ -162,8 +162,17 @@ export const applyPackage = (input: {
       };
     }
 
-    journal.entries[journal.entries.length - 1] = { phase, state: 'done', at: stamp(), exit_code: 0 };
-    writeJournal(input.journalFile, journal);
+    // The driver records its own phase as done before it exits, so a phase that finished cannot be lost when this process dies before the line below.
+    // That is not a second rule about the journal: the driver writes one entry, for the phase it just ran, and this reconciles rather than writes again -
+    // a journal with two `done` lines for one phase would be a record nobody can read, and the six-entry assertion in the lane would fail on a good run.
+    const afterRun = readJournal(input.journalFile);
+    const lastWritten = afterRun === null ? undefined : afterRun.entries[afterRun.entries.length - 1];
+    if (afterRun !== null && lastWritten !== undefined && lastWritten.phase === phase && lastWritten.state === 'done') {
+      journal.entries = afterRun.entries;
+    } else {
+      journal.entries[journal.entries.length - 1] = { phase, state: 'done', at: stamp(), exit_code: 0 };
+      writeJournal(input.journalFile, journal);
+    }
   }
 
   return { code: 0, line: `APPLIED  ${input.packageVersion} is installed and the clinic answered`, journal };
