@@ -305,7 +305,31 @@ jobs:
             if ($said -eq '') { $said = '(the apply wrote nothing to stdout or stderr)' }
             Write-Host '=== what the apply said'
             foreach ($line in @($said -split "`n")) { Write-Host ('  ' + $line) }
-            if ($exitedEarly) { throw ('the apply exited ' + $apply.ExitCode + ' before it wrote a journal, ' + $waited + 's after it started; its output is above and the last entry seen was ' + $lastSeen) }
+            # The machine's own record, before the verdict: a process that is taken down leaves nothing in its own output, and the two ways of dying -
+            # a crash and a kill - are told apart by what Windows wrote about it, not by what the apply did not print.
+            Write-Host '=== what the machine recorded about the apply'
+            $since = (Get-Date).AddSeconds(-1 * ($waited + 60))
+            try {
+              $events = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $since } -MaxEvents 60 -ErrorAction Stop |
+                Where-Object { $_.ProviderName -match 'Application Error|Windows Error Reporting|Application Hang' })
+              if ($events.Count -eq 0) { Write-Host '  (no Application Error, Windows Error Reporting or Application Hang event in this window)' }
+              foreach ($event in $events) { Write-Host ('  ' + $event.TimeCreated.ToString('HH:mm:ss') + ' ' + $event.ProviderName + ': ' + (($event.Message -replace "`r?`n", ' '))) }
+            } catch { Write-Host ('  (the Application log could not be read: ' + $_.Exception.Message + ')') }
+            # The installer's own account of what it did, when it wrote one: the upgrade path runs the previous uninstaller, which records what it stopped
+            # and what it removed, and a termination it performed would be named there.
+            foreach ($record in @("$env:TEMP\kelancare-uninstall-result.txt", 'C:\Windows\Temp\kelancare-uninstall-result.txt')) {
+              if (Test-Path -LiteralPath $record) {
+                Write-Host ('--- ' + $record)
+                Get-Content -LiteralPath $record | ForEach-Object { Write-Host ('  ' + [string]$_) }
+              }
+            }
+            # Which entry is missing is the whole diagnosis here, and the two cases are different investigations: no journal at all means the apply died
+            # before its first phase; a journal that stops one phase short means it died between two. Saying "before it wrote a journal" when three phases
+            # are recorded sends the next reader to the wrong file.
+            if (-not (Test-Path -LiteralPath $journal)) {
+              throw ('the apply exited ' + $apply.ExitCode + ' without writing a journal at all, ' + $waited + 's after it started; its output is above')
+            }
+            throw ('the apply exited ' + $apply.ExitCode + ' after recording ' + $lastSeen + ', ' + $waited + 's after it started: the entry after it was never written, so the apply died between that phase and the next; its output is above')
             throw ('the apply never reached a journal entry saying migrating/started in ' + $waited + 's (budget ' + $pollBudgetSeconds + 's); the last entry seen was ' + $lastSeen + ' - either the budget is too small for the phases before it or the apply never got there, and that entry is what tells them apart')
           }
           Write-Host 'the journal says migrating/started; killing the process tree there'

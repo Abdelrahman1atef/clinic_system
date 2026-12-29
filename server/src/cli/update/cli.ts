@@ -312,6 +312,10 @@ export const main = async (argv: readonly string[], deps: CommandDeps = { fence:
         process.stdout.write(`STOPPED  the driver could not start for ${phase}: ${started.error.message}\n`);
         return 4;
       }
+      // Said out loud, because the line that follows it is written by this process and a process can be gone between the two: when a run dies after a
+      // phase, this print is what tells "it died after the driver returned" from "the driver never returned" (#1096, where the journal stopped one phase
+      // short and nothing in the output said whether the CLI was still there).
+      process.stdout.write(`phase ${phase}: the driver returned ${String(started.status)}\n`);
       return started.status ?? 4;
     },
   });
