@@ -1,7 +1,8 @@
+import { PrismaClient } from '@prisma/client';
 import request from 'supertest';
 
 import app from '../../src/app';
-import prisma from '../../src/config/db';
+import { env } from '../../src/config/env';
 import { forgetCache, readState } from '../../src/shared/installation-state/installation-state.repository';
 
 /**
@@ -21,8 +22,13 @@ import { forgetCache, readState } from '../../src/shared/installation-state/inst
  * reasons. Without it, a 503 from an unrelated dependency would look like a pass.
  */
 
+// The row is written through the owner connection, not the application's: `db-roles.ts` takes INSERT, UPDATE and DELETE on `installation_states` away
+// from both application roles, which is why the CLIs that arm and activate a recovery connect as the owner. A test that wrote it as the application
+// would fail with `permission denied for table installation_states` - the guard doing its job, in the test rather than in the product.
+const owner = new PrismaClient({ datasources: { db: { url: env.DATABASE_MIGRATION_URL } } });
+
 const setMode = async (mode: 'live' | 'recovered'): Promise<void> => {
-  await prisma.$executeRaw`
+  await owner.$executeRaw`
     INSERT INTO "installation_states" ("id", "mode", "updated_at")
     VALUES ('installation', ${mode}, now())
     ON CONFLICT ("id") DO UPDATE SET "mode" = ${mode}, "updated_at" = now()
@@ -37,6 +43,7 @@ describe('/health/ready while a restore has been armed in another process (#1098
   afterAll(async () => {
     await setMode('live');
     forgetCache();
+    await owner.$disconnect();
   });
 
   it('answers not-ready for a recovered installation, even with a warm cache that still says live', async () => {
