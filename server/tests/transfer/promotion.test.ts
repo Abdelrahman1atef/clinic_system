@@ -77,6 +77,10 @@ describe('a promotion writes the record, the certificate and the state row toget
   beforeAll(async () => {
     client = new Client({ connectionString: TEST_DATABASE_URL });
     await client.connect();
+    // The installation's state row exists on every installation that has been set up, and the promotion refuses without it rather than
+    // inventing one (a new row would also invent its `mode`). The test database is not a set-up installation, so the row is created here and
+    // its previous contents restored afterwards.
+    await client.query(`INSERT INTO installation_states (id) VALUES ('installation') ON CONFLICT (id) DO NOTHING`);
     owner = new PrismaClient({ datasourceUrl: TEST_DATABASE_URL });
     savedStateThumbprint = await stateThumbprint();
   });
@@ -156,11 +160,13 @@ describe('a promotion writes the record, the certificate and the state row toget
     expect(row.rows[0].state).toBe('approved');
   });
 
-  it('refuses the application role the record itself, which is what stops a demoted host un-demoting itself', async () => {
-    // The claim the two tables rest on, executed rather than described: the role a demoted host runs as cannot read the record, so it cannot
-    // rewrite it either. The owner connection in the cases above is what can.
+  it('refuses the application role the record it would have to lock, which is what stops a demoted host un-demoting itself', async () => {
+    // The claim the two tables rest on, executed rather than described. The application role may *read* the record - the revokes take the
+    // writes, not the reads - so a plain SELECT passes and proves nothing. What it may not do is lock it: `SELECT ... FOR UPDATE` needs UPDATE
+    // privilege as well, and that is the first statement of a promotion. The role a demoted host runs as cannot get past it, which is why it
+    // cannot un-demote itself. The owner connection in the cases above can.
     await transfer({ id: 'transfer-app-role' });
-    await expect(prisma.$queryRawUnsafe('SELECT id FROM installation_transfers WHERE id = $1', 'transfer-app-role')).rejects.toThrow(
+    await expect(prisma.$queryRawUnsafe('SELECT id FROM installation_transfers WHERE id = $1 FOR UPDATE', 'transfer-app-role')).rejects.toThrow(
       /permission denied for table installation_transfers/
     );
   });

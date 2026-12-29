@@ -18,11 +18,15 @@
  * rows they touched: a write that matched nothing would leave the answer saying `promoted` over a record that did not move, which is the
  * failure this module exists to prevent, so it throws and the transaction rolls back.
  *
- * **Which connection it runs on.** The owner's. `installation_transfers` and `installation_certificates` are owner-only - the revokes in
- * `prisma/roles.sql` are what stop a demoted host from un-demoting itself, and the application role is not even granted `SELECT` on them, so a
- * promotion attempted as `clinic_app` fails with `permission denied for table installation_transfers` rather than doing half of it. That is the
- * design working, not a limitation to route around: the machine that promotes is the one holding the operator's connection, and the cases in
- * `server/tests/transfer/promotion.test.ts` assert the refusal as well as the promotion.
+ * **Which connection it runs on.** The owner's. The application role may read `installation_transfers` - `prisma/roles.sql` revokes the writes,
+ * not the reads - but `SELECT ... FOR UPDATE` needs `UPDATE` as well as `SELECT`, so the first statement of a promotion is refused for
+ * `clinic_app`, and every write after it would be too. That is the design working, not a limitation to route around: it is what stops a demoted
+ * host, which runs as the application role, from un-demoting itself. The machine that promotes is the one holding the operator's connection, and
+ * the cases in `server/tests/transfer/promotion.test.ts` assert the refusal as well as the promotion.
+ *
+ * **The state row must exist.** The promotion writes the certificate into the installation's own row and refuses if there is none, rather than
+ * creating one: an installation without a state row has never been set up, and inventing a row here would also invent its `mode`. On a
+ * replacement that row arrives with the restored copy, which is the case this is for.
  *
  * **Why the caller owns the transaction.** This module takes the client rather than reaching for one, the way `shared/external-operations.ts`
  * does: the writes above are only correct inside a single transaction, and a function that could open its own would be one call away from
