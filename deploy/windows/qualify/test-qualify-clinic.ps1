@@ -160,8 +160,20 @@ Check 'and the table is not empty' ($table.Count -ge 10) ('rows read: ' + $table
 Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 
 Say ''
+# The other half of a case: under -ProveItBites the cases have to fail, and a run where every case held is a run that cannot see the defect. The exit is
+# inverted here for the same reason `test-firewall-rule.ps1` inverts it - a mutant run that exits 1 reports "does not bite" about a case that did bite.
+# And the count is turned into a string before it is joined: an Int32 on the left of `+` makes PowerShell convert the sentence to a number, which throws
+# instead of printing how many cases failed.
+if ($ProveItBites) {
+  if ($script:failures -eq 0) {
+    Say 'the cases held against the mutant: they cannot see the defect they exist for'
+    exit 1
+  }
+  Say ('the cases bite: ' + $script:failures.ToString() + ' failed against the mutant')
+  exit 0
+}
 if ($script:failures -gt 0) {
-  Say ($script:failures + ' case(s) failed')
+  Say ($script:failures.ToString() + ' case(s) failed')
   exit 1
 }
 Say 'every case holds'

@@ -91,5 +91,11 @@ describe('the T023 and T024 qualification harness, as a file', () => {
     // The mutant is one row put back as passed with its need left in place, and the case that must catch it is named.
     expect(cases).toContain("T024-S1");
     expect(cases).toContain('the defect could not be put back');
+    // And the exit is inverted under -ProveItBites, as `test-firewall-rule.ps1` inverts it: a mutant run that exits 1 makes the workflow report "does
+    // not bite" about a case that did. A failing case also has to print its count, which an Int32 on the left of `+` cannot.
+    expect(cases).toContain('if ($ProveItBites) {');
+    expect(cases).toContain('the cases held against the mutant: they cannot see the defect they exist for');
+    expect(cases).toContain('the cases bite: ');
+    expect(cases).toContain('$script:failures.ToString()');
   });
 });
