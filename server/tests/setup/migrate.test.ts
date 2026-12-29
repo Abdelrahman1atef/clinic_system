@@ -83,6 +83,25 @@ describe('the migration globalSetup runs has an end', () => {
     expect(redact('x'.repeat(5000))).toContain('characters cut');
   });
 
+  it('removes a whole credential whose own characters are delimiters, and knows the pwd label', () => {
+    // The earlier pattern stopped at the first `/` or `@`, so a password containing either left its tail in the log: this exact string came out as
+    // `://<redacted>@ss@127.0.0.1:5434/clinic_test` before the fix. Synthetic values, so a failure here prints nothing real.
+    const quoted = redact('at "postgresql://app:s3cr3t/p@ss@127.0.0.1:5434/clinic_test" and pwd=hunter2 and PWD=hunter3');
+    expect(quoted).not.toContain('s3cr3t');
+    expect(quoted).not.toContain('ss@127.0.0.1');
+    expect(quoted).not.toContain('hunter2');
+    expect(quoted).not.toContain('hunter3');
+    expect(quoted).toContain('postgresql://<redacted>@127.0.0.1:5434/clinic_test');
+    expect(quoted).toContain('pwd=<redacted>');
+  });
+
+  it('does not turn a migration that exited 0 into a failure because of what it printed', async () => {
+    // The status decides, and only then the words: a child that exits 0 has succeeded whatever it wrote, and reporting otherwise would be a message deciding
+    // what happened instead of the result deciding it. This child prints a lock timeout and exits 0 - the exact shape that fooled the first version.
+    const warnsAndSucceeds = `${process.execPath} -e "process.stderr.write('ERROR: canceling statement due to lock timeout'); process.exit(0)"`;
+    await expect(run({ deadlineMs: 30_000, command: warnsAndSucceeds })).resolves.toBeUndefined();
+  });
+
   it('still migrates a database that has nothing to wait for', async () => {
     // The deadline must not turn a working migration into a red. This runs the real command against the real test database, which globalSetup has already
     // migrated once - `migrate deploy` on an up-to-date database applies nothing and exits 0.

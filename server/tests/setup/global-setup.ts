@@ -59,9 +59,9 @@ export default async function globalSetup() {
   // 079 (#279): and the queue role, on the same test-only password.
   const passwords = { app: TEST_DB_ROLE_PASSWORD, bypass: TEST_DB_ROLE_PASSWORD, store: TEST_DB_ROLE_PASSWORD, queue: TEST_DB_ROLE_PASSWORD };
   await ensureRoles(TEST_DATABASE_URL, passwords);
-  // 079 (#1088): a guard against a wait with no end, not a repair. `prisma migrate deploy` waits on PostgreSQL's migration advisory lock in silence and
-  // jest does not time out globalSetup, so a held lock is a run that can neither pass nor fail - PostgreSQL is given a lock_timeout and a statement_timeout
-  // and the process a deadline, and the failure names which of the four ends it met. See ./migrate.
+  // 079 (#1088): a guard, not the repair of an incident. `execSync` had no timeout at all, so a `prisma migrate deploy` that stopped making progress held a
+  // CI job open with no red and no green. The deadline in ./migrate bounds the whole call and the failure says which of the five ends it met; nothing there
+  // sets a PostgreSQL-level timeout, and the engine bounds its own advisory lock at ten seconds. See ./migrate.
   await runMigrate({
     cwd: path.resolve(__dirname, '../..'),
     env: migrateEnv(TEST_DATABASE_URL, process.env),

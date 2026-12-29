@@ -17,9 +17,11 @@ import { Client } from 'pg';
  * itself, a statement timeout PostgreSQL raised itself, or the migration failing for a reason of its own. Attributing all five to "the lock" would be the
  * same defect as an exit code inherited from a child: a report that states a cause it never checked.
  *
- * **Diagnostics are redacted before they are quoted.** The child's stderr is the useful half of a failure and the dangerous half: `prisma` prints the
- * connection string it was given, and in CI that string carries the owner password. It is written through and quoted only after every `://user:pass@` and
- * every `name = value` whose name looks like a credential has been replaced, and only up to a bounded length.
+ * **Diagnostics are redacted before they are quoted, and the guarantee is narrow.** The child's stderr is the useful half of a failure and the dangerous
+ * half: `prisma` prints the connection string it was given, and in CI that string carries the owner password. So stderr - and only stderr - is written
+ * through and quoted after every `://...@` userinfo segment and every `name = value` whose name looks like a credential has been replaced, and only up to a
+ * bounded length. **stdout is inherited and not redacted**, because streaming the migration's own progress matters more than filtering it; and a credential
+ * that arrives with nothing naming it, outside a URL, is not caught. Those are the two boundaries, and they are stated rather than implied.
  */
 
 /** The wall-clock deadline around the whole call, below the CI job's own budget so the failure is ours and not the runner's. */
@@ -51,8 +53,10 @@ export const classify = (stderr: string, killed: boolean): MigrateFailure => {
  */
 export const redact = (text: string, limit = 4000): string => {
   const stripped = text
-    .replace(/:\/\/[^/\s@]+:[^@\s]+@/g, '://<redacted>@')
-    .replace(/((?:password|passwd|secret|token|api[_-]?key|private[_-]?key)\s*[=:]\s*)\S+/gi, '$1<redacted>');
+    // Everything between `://` and the last `@` in the same whitespace-delimited token. The earlier version stopped at the first `/` or `@`, which left the
+    // tail of a password whose own characters were delimiters sitting in the log - `://app:s3cr3t/p@ss@host` came out as `://<redacted>@ss@host`.
+    .replace(/:\/\/[^\s]*@/g, '://<redacted>@')
+    .replace(/((?:password|passwd|pwd|secret|token|api[_-]?key|private[_-]?key)\s*[=:]\s*)\S+/gi, '$1<redacted>');
   return stripped.length > limit ? `${stripped.slice(0, limit)}... (${stripped.length - limit} characters cut)` : stripped;
 };
 
@@ -149,9 +153,13 @@ export const runMigrate = async ({ cwd, env, deadlineMs = MIGRATE_DEADLINE_MS, c
   });
   const stderr = typeof result.stderr === 'string' ? result.stderr : '';
   if (stderr !== '') process.stderr.write(redact(stderr));
-  const killed = result.error?.name === 'ETIMEDOUT' || result.signal != null;
+  // The status decides first, and only then the words. A warning about a timeout in stderr does not turn a migration that exited 0 into a failure - that
+  // would be a message deciding what happened instead of the result deciding it, which is the exit-code defect backwards.
+  if (result.status === 0) return;
+  // The deadline's own marker: spawnSync sets `code` on the error it raises when it killed the child at its timeout. Not `result.signal != null`: a child
+  // killed by SIGSEGV or the OOM killer would then be reported as the deadline.
+  const killed = (result.error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT';
   const failure = classify(stderr, killed);
-  if (failure === 'failed' && result.status === 0 && !killed) return;
 
   const wantsHolders = failure === 'deadline' || failure === 'advisory-lock' || failure === 'lock-timeout';
   const holders = wantsHolders
