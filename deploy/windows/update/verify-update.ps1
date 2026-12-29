@@ -10,6 +10,10 @@
     exit 0  the package is signed by a certificate this machine trusts, and this installation can start from the schema it declares
     exit 3  the package is trustworthy, and this installation cannot take it
     exit 4  the package cannot be trusted
+    exit 2  the script was called wrongly - `-Apply` without `-Driver`, which is a mistake in the caller and not a verdict about the package
+
+  With `-Apply` the same verdict is taken first and then the update runs through the CLI's `apply`, one phase per invocation of `-Driver`, with the
+  journal at `-Journal` (or the CLI's default). Nothing is stopped, backed up or replaced until the gate has answered 0.
 
   The division of labour is deliberate. This script only knows what Windows knows: what `SignedCms` says about `manifest.json.sig`, what
   `Get-AuthenticodeSignature` says about the installer, the applied migration names the database will report, and the free space the volume will
@@ -26,7 +30,17 @@ param(
   [string]$DataRoot = 'C:\ProgramData\Kelancare',
   # A caller that measured the free space itself may hand the number over instead of letting this script ask `Get-Volume`. The proof uses it to take
   # the "not enough room" row on a runner whose disk is not small; the setup does not pass it.
-  [int64]$FreeBytes = -1
+  [int64]$FreeBytes = -1,
+  # 079 (#1071): `-Apply` runs the update instead of only answering whether it may run. It is the entry point the apply driver never had: the CLI's
+  # `apply` needs `--driver`, and until this switch existed nothing in the product passed one, so `apply-update.ps1` had never been executed on any
+  # machine. The gate is asked first and the same verdict stops it, because `apply` re-runs the gate itself rather than trusting this one.
+  [switch]$Apply,
+  # The platform half: `deploy\windows\update\apply-update.ps1`, which the CLI runs once per phase. Required with `-Apply` and refused without it,
+  # rather than defaulted: a script that guessed its driver would run whatever happened to sit beside it.
+  [string]$Driver = '',
+  # Where the journal lives. Empty means the CLI's own default, `<DataRoot>\Kelancare\apply-journal.json`, which is the one path per installation that
+  # makes an interrupted apply findable by the next attempt.
+  [string]$Journal = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -244,6 +258,13 @@ try {
 
 # ---------------------------------------------------------------------------------------------------------------- the decision
 
+if ($Apply -and $Driver -eq '') {
+  Refuse 'the apply was not told which driver runs the platform steps, so nothing was touched' 2
+}
+if ($Apply -and -not (Test-Path -LiteralPath $Driver)) {
+  Refuse ('the apply driver is not there: ' + $Driver) 2
+}
+
 $node = Join-Path $InstallRoot 'Host\node\node.exe'
 $cli = Join-Path $InstallRoot 'Host\app\dist\cli\update\cli.js'
 if (-not (Test-Path -LiteralPath $node)) { Refuse ('the Node runtime is missing: ' + $node) 3 }
@@ -257,8 +278,12 @@ try {
   [System.IO.File]::WriteAllText($signatureFile, ($state | ConvertTo-Json -Compress), (New-Object System.Text.UTF8Encoding($false)))
   [System.IO.File]::WriteAllText($migrationsFile, (ConvertTo-Json -InputObject @($appliedList) -Compress), (New-Object System.Text.UTF8Encoding($false)))
 
+  # The command is the only thing `-Apply` changes here: the package, the installation, the signature verdict and the applied migrations are the same
+  # arguments either way, so the apply is gated by exactly the checks the verify answered.
+  $command = 'verify'
+  if ($Apply) { $command = 'apply' }
   $arguments = @(
-    $cli, 'verify',
+    $cli, $command,
     '--package', $Package,
     '--installation', (Join-Path $InstallRoot 'Host\app'),
     '--configuration', (Join-Path $DataRoot 'Configuration'),
@@ -266,6 +291,10 @@ try {
     '--migrations', $migrationsFile
   )
   if ($null -ne $freeSpaceBytes) { $arguments += @('--free-bytes', [string]$freeSpaceBytes) }
+  if ($Apply) {
+    $arguments += @('--driver', $Driver)
+    if ($Journal -ne '') { $arguments += @('--journal', $Journal) }
+  }
 
   # The CLI's line is the answer, printed as it came: one line, and the code is the verdict. A stack trace is not a sentence, so anything the CLI
   # writes to stderr is kept off the line.

@@ -1,0 +1,275 @@
+name: windows-apply
+
+# 079 (WP-06 slice 2, #1071): an update, applied on a real installation.
+#
+# Why this lane exists. `deploy/windows/update/apply-update.ps1` is the platform half of `kelancare-update apply`, and nothing executed it: the CLI's
+# `apply` needs `--driver`, `verify-update.ps1` was the only thing on a machine that called the CLI at all, and it only ever called `verify`. So the
+# gap this closes is not a missing test in front of a working path - there was no path. `verify-update.ps1` now takes `-Apply -Driver`, and this lane
+# is the first thing that takes it end to end: a real install, a real second installer at a higher version, a signed manifest, and an apply through
+# all six phases. Then the case that matters most, an apply killed inside `migrating`, which the next attempt must refuse and name.
+#
+# **This workflow is deliberately not a required status check, and must not be made one.** It is path-filtered, so on a pull request that touches none
+# of those paths it never reports; a required check that never reports leaves the pull request unmergeable, and the repair somebody reaches for is
+# deleting the filter. The required set is unchanged by this file. The alternative shape - an always-running companion job reporting the same name and
+# passing when the filter does not match - was rejected because a job that passes without running anything is a check that cannot fail.
+#
+# It costs about 20 minutes of Windows runner time per run, which is why the filter is narrow: the update driver, the setup scripts, the installer, and
+# the CLI that decides the phases.
+
+on:
+  pull_request:
+    paths:
+      - 'deploy/windows/update/**'
+      - 'deploy/windows/setup/**'
+      - 'desktop/installer/**'
+      - 'desktop/package.json'
+      - 'server/src/cli/update/**'
+      - '.github/workflows/windows-apply.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apply:
+    name: the update, applied on a real installation
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+
+      # The PostgreSQL binaries the payload carries. The URL and the digest live in `archive-digest.ps1`, so this lane does not repeat them: a second
+      # copy of an archive URL is a second place for it to go stale, and the payload build verifies what it is given against the same helper.
+      - name: the PostgreSQL binaries
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Path C:\pg -Force | Out-Null
+          . .\deploy\windows\setup\archive-digest.ps1
+          $url = Get-PostgresZipUrl
+          $zip = 'C:\pg\postgresql-16.11-1-windows-x64-binaries.zip'
+          Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
+          Write-Host ('downloaded ' + $zip + ' (' + (Get-Item -LiteralPath $zip).Length + ' bytes) from ' + $url)
+
+      - name: the server, built the way the services run it
+        working-directory: server
+        run: |
+          npm ci
+          npm run build
+
+      - name: the clinic app, built the way the gateway serves it
+        env:
+          VITE_API_URL: /api/v1
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build -w client
+
+      - name: the payload
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\build-payload.ps1 -PostgresZip C:\pg\postgresql-16.11-1-windows-x64-binaries.zip -OutputDir desktop\payload
+
+      # The version this installation starts at, read rather than assumed: the installer's version is electron-builder's `VERSION` define, which comes
+      # from `desktop/package.json`, so the second package is a rebuild of the same payload at a higher version. No parameter was added to the build
+      # scripts for the sake of a test.
+      - name: the first setup, and the version it is
+        working-directory: desktop
+        env:
+          CLINIC_ADDRESS: https://clinic.local
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          npm ci --no-audit --no-fund
+          npm run dist
+          $version = (Get-Content -LiteralPath 'package.json' -Raw | ConvertFrom-Json).version
+          $exe = Get-ChildItem -LiteralPath 'dist' -Filter '*.exe' | Select-Object -First 1
+          if ($exe -eq $null) { throw 'the first build produced no setup' }
+          Write-Host ('the first setup is ' + $exe.FullName + ' at version ' + $version)
+          "KELANCARE_FIRST_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "KELANCARE_FIRST_SETUP=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      # The clinic's answers, in the two files the setup reads beside itself, in the page's own format: UTF-16 with a byte order mark, five lines in
+      # this order and the password in its own file. Same shape the installer lane uses, so this lane exercises the path a managed install takes.
+      - name: the clinic's answers, beside the setup
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Split-Path -Parent $env:KELANCARE_FIRST_SETUP
+          $answers = "Apply Lane Dental Clinic`r`n" + "عيادة النصر للأسنان" + "`r`nEG`r`nowner@applylane.clinic`r`nMona`r`n"
+          [System.IO.File]::WriteAllText((Join-Path $dir 'kelancare-clinic.txt'), $answers, [System.Text.Encoding]::Unicode)
+          [System.IO.File]::WriteAllText((Join-Path $dir 'kelancare-owner-password.txt'), 'Apply-Lane-2026', [System.Text.Encoding]::Unicode)
+          Write-Host ('answers written beside ' + $env:KELANCARE_FIRST_SETUP)
+
+      - name: the clinic, installed from the payload
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = $env:KELANCARE_FIRST_SETUP
+          Unblock-File -LiteralPath $setup
+          $process = Start-Process -FilePath $setup -ArgumentList '/S' -PassThru
+          if (-not $process.WaitForExit(3600000)) { throw 'the setup did not finish within 60 minutes' }
+          $result = Join-Path $env:TEMP 'kelancare-setup-result.txt'
+          if (Test-Path -LiteralPath $result) {
+            Write-Host '=== what the setup said'
+            Get-Content -LiteralPath $result | ForEach-Object { Write-Host ('  ' + $_) }
+          }
+          if ($process.ExitCode -ne 0) { throw ('the setup exited ' + $process.ExitCode + ', so there is no installation to update') }
+          & powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\wait-for-ready.ps1 -Url 'https://clinic.local/health/ready' -TimeoutSeconds 300
+          if ($LASTEXITCODE -ne 0) { throw 'the clinic never answered /health/ready, so the apply would be measuring a machine that is not running' }
+          $record = 'C:\ProgramData\Kelancare\Configuration\installation.json'
+          if (-not (Test-Path -LiteralPath $record)) { throw ('the setup left no installation record at ' + $record) }
+          Write-Host ('installed: ' + (Get-Content -LiteralPath $record -Raw))
+
+      # The second package: the same payload, one patch higher. This is what a clinic is sent, so the lane sends itself one.
+      - name: the second setup, one patch higher
+        working-directory: desktop
+        env:
+          CLINIC_ADDRESS: https://clinic.local
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $package = Get-Content -LiteralPath 'package.json' -Raw | ConvertFrom-Json
+          $parts = $package.version.Split('.')
+          $next = $parts[0] + '.' + $parts[1] + '.' + ([int]$parts[2] + 1)
+          $package.version = $next
+          [System.IO.File]::WriteAllText((Join-Path (Get-Location) 'package.json'), ($package | ConvertTo-Json -Depth 20), (New-Object System.Text.UTF8Encoding($false)))
+          Write-Host ('the second setup will be version ' + $next)
+          npm run dist
+          $exe = Get-ChildItem -LiteralPath 'dist' -Filter ('*' + $next + '*.exe') | Select-Object -First 1
+          if ($exe -eq $null) { $exe = Get-ChildItem -LiteralPath 'dist' -Filter '*.exe' | Sort-Object LastWriteTime -Descending | Select-Object -First 1 }
+          if ($exe -eq $null) { throw 'the second build produced no setup' }
+          Write-Host ('the second setup is ' + $exe.FullName)
+          "KELANCARE_SECOND_VERSION=$next" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "KELANCARE_SECOND_SETUP=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      # The package the gate and the driver both read, built from that installer and signed with a certificate this run mints. The manifest's
+      # `schema.from` is the migrations this machine has actually applied, read from its own database rather than assumed.
+      - name: the package, signed, with the trust file the machine needs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $data = 'C:\ProgramData\Kelancare'
+          $psql = Join-Path $data 'Host\pgsql\bin\psql.exe'
+          if (-not (Test-Path -LiteralPath $psql)) { throw ('the bundled psql is not there: ' + $psql) }
+          $envFile = Join-Path $data 'Configuration\.env'
+          if (-not (Test-Path -LiteralPath $envFile)) { throw ('the installation has no .env at ' + $envFile) }
+          $url = ''
+          foreach ($line in [System.IO.File]::ReadAllLines($envFile)) {
+            if ($line -match '^DATABASE_URL=(.*)$') { $url = $Matches[1].Trim() }
+          }
+          if ($url -eq '') { throw 'the installation''s .env carries no DATABASE_URL, so the applied migrations cannot be read' }
+          $applied = @(& $psql $url -t -A -c "select migration_name from _prisma_migrations where finished_at is not null order by finished_at" 2>&1 | Where-Object { ([string]$_).Trim() -ne '' } | ForEach-Object { ([string]$_).Trim() })
+          if ($applied.Count -eq 0) { throw 'the database reports no applied migrations, so the manifest would claim nothing to start from' }
+          Write-Host ('the installation has applied ' + $applied.Count + ' migrations, last ' + $applied[-1])
+          $to = (Get-ChildItem -LiteralPath 'server\prisma\migrations' -Directory | Sort-Object Name | Select-Object -Last 1).Name
+          Write-Host ('the second build''s last migration is ' + $to)
+          & powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\update\new-update-package.ps1 `
+            -Installer $env:KELANCARE_SECOND_SETUP `
+            -Version $env:KELANCARE_SECOND_VERSION `
+            -OutputDir 'C:\pkg\v2' `
+            -AppliedMigrations $applied `
+            -SchemaTo $to `
+            -TrustFile (Join-Path $data 'Configuration\update-trust.json') `
+            -SignInstaller
+          if ($LASTEXITCODE -ne 0) { throw ('the package builder exited ' + $LASTEXITCODE) }
+
+      # The apply itself, through the entry point that did not exist before this change: `verify-update.ps1 -Apply` takes the gate's verdict and then
+      # runs the update through the driver, one phase per invocation. What this asserts is the whole thing: exit 0, six phases recorded, the new
+      # version in the installation record, and the clinic answering afterwards.
+      - name: the update, applied
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $journal = 'C:\ProgramData\Kelancare\apply-journal.json'
+          if (Test-Path -LiteralPath $journal) { Remove-Item -LiteralPath $journal -Force }
+          & powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\update\verify-update.ps1 `
+            -Package 'C:\pkg\v2' `
+            -Apply `
+            -Driver (Join-Path (Get-Location) 'deploy\windows\update\apply-update.ps1')
+          $code = $LASTEXITCODE
+          Write-Host ('the apply exited ' + $code)
+          if ($code -ne 0) { throw ('the apply exited ' + $code + ', so no update was applied') }
+          if (-not (Test-Path -LiteralPath $journal)) { throw ('the apply left no journal at ' + $journal) }
+          $record = Get-Content -LiteralPath $journal -Raw | ConvertFrom-Json
+          $phases = @($record.entries | ForEach-Object { $_.phase + '/' + $_.state })
+          Write-Host ('journal: ' + ($phases -join ', '))
+          $expected = @('backing_up/done', 'stopping/done', 'replacing/done', 'migrating/done', 'starting/done', 'ready/done')
+          if (($phases -join ',') -ne ($expected -join ',')) { throw ('the journal is ' + ($phases -join ',') + ', not the six phases in order and done') }
+          if ($record.package_version -ne $env:KELANCARE_SECOND_VERSION) { throw ('the journal names ' + $record.package_version + ', not ' + $env:KELANCARE_SECOND_VERSION) }
+          $installed = Get-Content -LiteralPath 'C:\ProgramData\Kelancare\Configuration\installation.json' -Raw | ConvertFrom-Json
+          Write-Host ('the installation now records ' + $installed.version)
+          if ($installed.version -ne $env:KELANCARE_SECOND_VERSION) { throw ('the installation records ' + $installed.version + ', not ' + $env:KELANCARE_SECOND_VERSION + ': the files were replaced but the record was not') }
+          & powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\wait-for-ready.ps1 -Url 'https://clinic.local/health/ready' -TimeoutSeconds 300
+          if ($LASTEXITCODE -ne 0) { throw 'the clinic never answered /health/ready after the update, so the update stopped the clinic' }
+
+      # The case the journal exists for. The apply is started with a driver that holds before `migrating`, the process tree is killed inside that phase,
+      # and the next attempt must refuse before any phase runs, name the phase, and leave the journal exactly as the kill left it.
+      #
+      # What is asserted is a state the product writes on purpose: `apply.ts` writes the journal with `state: started` **before** it runs a phase, and
+      # writes it through a temporary file and a rename, so a process killed inside a phase leaves that phase recorded as started and nothing half
+      # written. A lane that asserted "the journal says migrating" against a journal only written on success would be proving a state that never exists.
+      - name: an apply killed inside migrating is refused, and the phase is named
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $journal = 'C:\ProgramData\Kelancare\apply-journal.json'
+          Remove-Item -LiteralPath $journal -Force -ErrorAction SilentlyContinue
+          $interrupting = Join-Path (Get-Location) 'deploy\windows\update\test-apply-interrupted.ps1'
+          $apply = Start-Process -FilePath 'powershell' -ArgumentList @(
+            '-NoProfile', '-ExecutionPolicy', 'Bypass',
+            '-File', 'deploy\windows\update\verify-update.ps1',
+            '-Package', 'C:\pkg\v2',
+            '-Apply',
+            '-Driver', $interrupting
+          ) -PassThru -WindowStyle Hidden
+          $stopped = $false
+          for ($i = 0; $i -lt 600; $i++) {
+            Start-Sleep -Milliseconds 200
+            if (-not (Test-Path -LiteralPath $journal)) { continue }
+            try { $state = Get-Content -LiteralPath $journal -Raw | ConvertFrom-Json } catch { continue }
+            if ($null -eq $state.entries -or $state.entries.Count -eq 0) { continue }
+            $last = $state.entries[$state.entries.Count - 1]
+            if ($last.phase -eq 'migrating' -and $last.state -eq 'started') { $stopped = $true; break }
+            if ($state.entries.Count -ge 6) { break }
+          }
+          if (-not $stopped) { throw 'the apply never reached a journal entry saying migrating/started, so there was nothing to interrupt' }
+          Write-Host 'the journal says migrating/started; killing the process tree there'
+          & taskkill /T /F /PID $apply.Id | ForEach-Object { Write-Host $_ }
+          Start-Sleep -Seconds 3
+          if (-not $apply.HasExited) { throw 'the apply process survived taskkill, so the interruption is not one' }
+          $before = (Get-FileHash -LiteralPath $journal -Algorithm SHA256).Hash
+          $beforeEntries = @((Get-Content -LiteralPath $journal -Raw | ConvertFrom-Json).entries).Count
+          Write-Host ('journal after the kill: ' + $beforeEntries + ' entries, sha256 ' + $before)
+
+          # The next attempt, with the real driver. It must refuse before any phase runs and name the phase it stopped in.
+          $out = & powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\update\verify-update.ps1 `
+            -Package 'C:\pkg\v2' `
+            -Apply `
+            -Driver (Join-Path (Get-Location) 'deploy\windows\update\apply-update.ps1') 2>&1
+          $code = $LASTEXITCODE
+          foreach ($line in @($out)) { Write-Host ([string]$line) }
+          if ($code -ne 5) { throw ('the second attempt exited ' + $code + ', not 5: an interrupted apply was not refused') }
+          $expected = 'STOPPED  the previous apply stopped in migrating, so this machine''s state is unknown: recover it with the restore path, then apply again'
+          if ((@($out) -join "`n") -notmatch [regex]::Escape('the previous apply stopped in migrating')) {
+            throw 'the refusal did not name the phase it stopped in'
+          }
+          Write-Host ('the refusal: ' + $expected)
+          $after = (Get-FileHash -LiteralPath $journal -Algorithm SHA256).Hash
+          $afterEntries = @((Get-Content -LiteralPath $journal -Raw | ConvertFrom-Json).entries).Count
+          if ($after -ne $before) { throw ('the journal changed during a refused attempt: ' + $beforeEntries + ' entries before, ' + $afterEntries + ' after') }
+          Write-Host 'the journal is byte-identical after the refusal, so no phase ran'
+
+      - name: what the run proved, and what it did not
+        if: always()
+        shell: pwsh
+        run: |
+          $journal = 'C:\ProgramData\Kelancare\apply-journal.json'
+          Write-Host '=== the journal'
+          if (Test-Path -LiteralPath $journal) { Get-Content -LiteralPath $journal | ForEach-Object { Write-Host $_ } } else { Write-Host '(no journal)' }
+          Write-Host '=== what this lane does not prove'
+          Write-Host '  the certificate is one this run minted: it proves the gate reads a signature and compares a thumbprint, not that a clinic holds a real one'
+          Write-Host '  the second package is built from the same commit one patch higher: it proves the phases, not a release'

@@ -1,0 +1,116 @@
+#Requires -Version 5.1
+<#
+  079 (WP-06 slice 2, #1071): builds an update package out of a real installer, and signs its manifest.
+
+  Why this exists. `verify-update.ps1` and `kelancare-update apply` read a package directory: `manifest.json`, `manifest.json.sig`, and the installer the
+  manifest names. Until now the only thing that could produce one was `prove-update-gate.ps1`, which copies a stand-in executable so the gate can be
+  asked about packages that are deliberately wrong. That is the right tool for the gate's own table and the wrong tool for an apply: the `replacing`
+  phase runs the package's installer for real, so a stand-in cannot take an update through all six phases.
+
+  What it writes, and nothing else:
+
+    <OutputDir>\manifest.json          the facts the gate reads: version, schema from/to, trust epoch, installer name and digest
+    <OutputDir>\manifest.json.sig      a detached CMS signature over the manifest's bytes, made by the certificate given or minted here
+    <OutputDir>\<installer name>       the installer, copied and signed with the same certificate when `-SignInstaller` is given
+    <TrustFile>                        when `-WriteTrustFile` is given: the machine's trust file naming the certificate's thumbprint
+
+  The certificate. Without `-Certificate` it mints a self-signed code-signing certificate into `Cert:\CurrentUser\My` and returns it, so a lane can run
+  the whole path with no certificate authority. That proves the gate reads a signature and compares a thumbprint; it proves nothing about a certificate
+  a clinic will one day hold, and the lane that uses it says so.
+
+  Exit codes: 0 the package was written; 1 it was not, and the line says what was missing.
+#>
+param(
+  [Parameter(Mandatory = $true)][string]$Installer,
+  [Parameter(Mandatory = $true)][string]$Version,
+  [Parameter(Mandatory = $true)][string]$OutputDir,
+  # The migrations the installation has already applied, oldest first: what the manifest's `schema.from` has to say for this machine to be allowed to
+  # start from it. The gate compares this list with the installation's own history, so it is read from the machine and never assumed.
+  [string[]]$AppliedMigrations = @(),
+  [Parameter(Mandatory = $true)][string]$SchemaTo,
+  [int]$TrustEpoch = 1,
+  # Minted when absent. Passed in when one package builder makes several packages that must trust each other.
+  [System.Security.Cryptography.X509Certificates.X509Certificate2]$Certificate = $null,
+  [switch]$SignInstaller,
+  [string]$TrustFile = ''
+)
+
+$ErrorActionPreference = 'Stop'
+
+function Say([string]$text) { Write-Host $text }
+function Stop-Package([string]$text) {
+  Say ('FAILED  ' + $text)
+  exit 1
+}
+
+try {
+  Add-Type -AssemblyName System.Security -ErrorAction Stop
+} catch {
+  Stop-Package ('this machine cannot load System.Security, so no signature can be made: ' + $_.Exception.Message)
+}
+if ($null -eq ('System.Security.Cryptography.Pkcs.SignedCms' -as [type])) {
+  Stop-Package 'this machine cannot load System.Security.Cryptography.Pkcs.SignedCms, so no signature can be made'
+}
+
+if (-not (Test-Path -LiteralPath $Installer)) { Stop-Package ('the installer is not there: ' + $Installer) }
+if ($Version -eq '') { Stop-Package 'no version was given, and a manifest without one refuses every installation' }
+if ($SchemaTo -eq '') { Stop-Package 'no target schema was given, and the gate has nothing to compare the installation against' }
+
+if ($null -eq $Certificate) {
+  # The subject names what it is, so a machine that later has to explain the thumbprint it trusted has a sentence to read rather than a bare hash.
+  $Certificate = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=KelanCare update package (test)' `
+    -CertStoreLocation 'Cert:\CurrentUser\My' -NotAfter (Get-Date).AddDays(2)
+  Say ('minted a self-signed certificate for this run: ' + $Certificate.Thumbprint)
+}
+
+New-Item -ItemType Directory -Path $OutputDir -Force | Out-Null
+$installerName = Split-Path -Leaf $Installer
+$installerPath = Join-Path $OutputDir $installerName
+Copy-Item -LiteralPath $Installer -Destination $installerPath -Force
+
+if ($SignInstaller) {
+  # `Set-AuthenticodeSignature` appends to a file that already carries a signature, so signing one twice leaves two and `Get-AuthenticodeSignature`
+  # reports the first. The assertion below is what makes that a failure here rather than a package the gate refuses for a reason nobody can see.
+  Set-AuthenticodeSignature -LiteralPath $installerPath -Certificate $Certificate -HashAlgorithm SHA256 | Out-Null
+  $signed = Get-AuthenticodeSignature -LiteralPath $installerPath
+  if ($null -eq $signed.SignerCertificate -or $signed.SignerCertificate.Thumbprint -ne $Certificate.Thumbprint) {
+    $who = 'nothing'
+    if ($null -ne $signed.SignerCertificate) { $who = $signed.SignerCertificate.Thumbprint }
+    Stop-Package ('the installer is signed by ' + $who + ', not by ' + $Certificate.Thumbprint + ': it already carried a signature')
+  }
+}
+
+$digest = (Get-FileHash -LiteralPath $installerPath -Algorithm SHA256).Hash.ToLowerInvariant()
+$manifest = [ordered]@{
+  product = 'kelancare'
+  version = $Version
+  schema = [ordered]@{ from = @($AppliedMigrations); to = $SchemaTo }
+  trust_epoch = $TrustEpoch
+  installer = [ordered]@{ file = $installerName; sha256 = $digest }
+  released_at = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+}
+$manifestPath = Join-Path $OutputDir 'manifest.json'
+[System.IO.File]::WriteAllText($manifestPath, ($manifest | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding($false)))
+
+# The signature covers the manifest's bytes, so it is made over the file that was just written rather than over the object above: a signature over a
+# string that is then serialised differently is the mismatch `manifest-signature-mismatch` exists to report.
+$content = New-Object System.Security.Cryptography.Pkcs.ContentInfo (, [System.IO.File]::ReadAllBytes($manifestPath))
+$cms = New-Object System.Security.Cryptography.Pkcs.SignedCms $content, $true
+$signer = New-Object System.Security.Cryptography.Pkcs.CmsSigner $Certificate
+$signer.IncludeOption = [System.Security.Cryptography.X509Certificates.X509IncludeOption]::EndCertOnly
+$cms.ComputeSignature($signer)
+[System.IO.File]::WriteAllBytes((Join-Path $OutputDir 'manifest.json.sig'), $cms.Encode())
+
+if ($TrustFile -ne '') {
+  # Written as text rather than through `ConvertTo-Json`, because PowerShell 5.1 unrolls a one-element array: a trust file that says
+  # `"certificate_thumbprints": "ABC..."` is not one this product can read.
+  $trustDir = Split-Path -Parent $TrustFile
+  if ($trustDir -ne '' -and -not (Test-Path -LiteralPath $trustDir)) { New-Item -ItemType Directory -Path $trustDir -Force | Out-Null }
+  $json = '{"epoch":' + $TrustEpoch + ',"certificate_thumbprints":["' + $Certificate.Thumbprint + '"],"require_signature":true}'
+  [System.IO.File]::WriteAllText($TrustFile, $json, (New-Object System.Text.UTF8Encoding($false)))
+  Say ('wrote the trust file at ' + $TrustFile + ' naming ' + $Certificate.Thumbprint)
+}
+
+Say ('wrote ' + $Version + ' to ' + $OutputDir + ': ' + $installerName + ' (' + $digest + '), schema from ' + (@($AppliedMigrations).Count) + ' applied to ' + $SchemaTo)
+Say ('certificate thumbprint: ' + $Certificate.Thumbprint)
+exit 0

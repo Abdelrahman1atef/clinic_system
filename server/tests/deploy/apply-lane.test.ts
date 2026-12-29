@@ -1,0 +1,91 @@
+import fs from 'fs';
+import path from 'path';
+
+/**
+ * 079 (WP-06 slice 2, #1071): the apply lane, as a file.
+ *
+ * The lane itself cannot run here - there is no Windows machine, no installation and no PowerShell in this environment - so this suite holds the
+ * properties that make it worth running there. The point of the issue was that a file read is not a file run: `apply-update.ps1` was held as a file by
+ * `server/tests/update/apply-driver.test.ts` and had never executed anywhere. What this suite adds is narrower and it is deliberately not a substitute:
+ * it proves the lane that does execute it still asks for the things that make the run mean something.
+ */
+
+const ROOT = path.resolve(__dirname, '../../..');
+const WORKFLOW = path.join(ROOT, '.github/workflows/windows-apply.yml');
+const ENTRY = path.join(ROOT, 'deploy/windows/update/verify-update.ps1');
+const INTERRUPT = path.join(ROOT, 'deploy/windows/update/test-apply-interrupted.ps1');
+const PACKAGE = path.join(ROOT, 'deploy/windows/update/new-update-package.ps1');
+
+const workflow = fs.readFileSync(WORKFLOW, 'utf8');
+const entry = fs.readFileSync(ENTRY, 'utf8');
+const interrupt = fs.readFileSync(INTERRUPT, 'utf8');
+const packageBuilder = fs.readFileSync(PACKAGE, 'utf8');
+
+describe('the apply lane, as a file', () => {
+  it('runs the apply through the entry point, not by calling the driver itself', () => {
+    // The product gap #1071 found was that nothing on a machine passed `--driver`. A lane that called the driver directly would leave that gap open
+    // and still go green, so the lane has to go through `verify-update.ps1 -Apply`, which is the path a clinic would take.
+    expect(workflow).toContain('-Apply');
+    expect(workflow).toContain("-Driver (Join-Path (Get-Location) 'deploy\\windows\\update\\apply-update.ps1')");
+    expect(workflow).toContain('deploy\\windows\\update\\verify-update.ps1');
+  });
+
+  it('expects all six phases, in order, each done', () => {
+    // Written out here rather than read from the CLI: a list that read itself would pass with a phase deleted from both sides.
+    for (const phase of ['backing_up', 'stopping', 'replacing', 'migrating', 'starting', 'ready']) {
+      expect(workflow).toContain(`${phase}/done`);
+    }
+  });
+
+  it('requires the refusal to be exit 5 and to name the phase, and requires the journal to be unchanged', () => {
+    expect(workflow).toContain("if ($code -ne 5) { throw ('the second attempt exited '");
+    expect(workflow).toContain('the previous apply stopped in migrating');
+    // The comparison that makes "no phase ran" a measurement rather than a claim.
+    expect(workflow).toContain('$before = (Get-FileHash -LiteralPath $journal -Algorithm SHA256).Hash');
+    expect(workflow).toContain('if ($after -ne $before) { throw (');
+  });
+
+  it('kills the process tree inside the phase rather than one process and a race', () => {
+    // The CLI spawns the driver as a child. Killing the CLI alone leaves the child sleeping and it would then run the phase, which would make the
+    // journal stale rather than interrupted - a state the product never produces.
+    expect(workflow).toContain('taskkill /T /F /PID');
+    expect(workflow).toContain("if (-not $apply.HasExited) { throw 'the apply process survived taskkill");
+  });
+
+  it('holds the interruption in the phase the journal has already recorded as started', () => {
+    // `apply.ts` writes `state: started` before it runs a phase, so the sleep has to be in front of the phase's work and not after it. A sleep placed
+    // after the driver's own step would leave the journal saying `done` and the refusal would never fire.
+    expect(interrupt).toContain("if ($Phase -eq 'migrating')");
+    expect(interrupt).toContain('Start-Sleep -Seconds $DelaySeconds');
+    const sleepAt = interrupt.indexOf('Start-Sleep -Seconds $DelaySeconds');
+    const realCall = interrupt.indexOf('& powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $RealDriver $Phase -Package $Package');
+    expect(sleepAt).toBeGreaterThan(-1);
+    expect(realCall).toBeGreaterThan(sleepAt);
+  });
+
+  it('takes the entry point into the apply only through a flag that needs a driver', () => {
+    expect(entry).toContain('[switch]$Apply');
+    expect(entry).toContain("[string]$Driver = ''");
+    expect(entry).toContain('Refuse \'the apply was not told which driver runs the platform steps, so nothing was touched\' 2');
+    // And the command is the only thing the switch changes: the same package, installation, signature and migrations go to both.
+    expect(entry).toContain("$command = 'verify'");
+    expect(entry).toContain("if ($Apply) { $command = 'apply' }");
+  });
+
+  it('signs the manifest over the bytes it wrote, and signs the installer it actually ships', () => {
+    // A signature made over a string that is then serialised differently is the mismatch the gate reports as `manifest-signature-mismatch`, and the
+    // digest has to be the digest of the file in the package, after any signing of it.
+    const digestAt = packageBuilder.indexOf('$digest = (Get-FileHash -LiteralPath $installerPath -Algorithm SHA256)');
+    const signAt = packageBuilder.indexOf('Set-AuthenticodeSignature -LiteralPath $installerPath');
+    expect(signAt).toBeGreaterThan(-1);
+    expect(digestAt).toBeGreaterThan(signAt);
+    expect(packageBuilder).toContain('[System.IO.File]::ReadAllBytes($manifestPath)');
+  });
+
+  it('says in the file that it must not become a required check', () => {
+    // The one property a path-filtered workflow cannot enforce itself. Written in the workflow so the person who reaches for "make it required" reads
+    // why first, and asserted here so deleting the note is a failing test rather than a silent edit.
+    expect(workflow).toContain('deliberately not a required status check');
+    expect(workflow).toContain('on a pull request that touches none');
+  });
+});
