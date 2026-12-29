@@ -1,6 +1,7 @@
 import { Client } from 'pg';
 
-import { promote } from '../../src/shared/installation-transfer/promotion';
+import prisma from '../../src/config/db';
+import { promote, type PromotionInput, type PromotionResult } from '../../src/shared/installation-transfer/promotion';
 import { TEST_DATABASE_URL } from '../setup/env';
 
 /**
@@ -12,35 +13,48 @@ import { TEST_DATABASE_URL } from '../setup/env';
  *
  * Every refusal below is paired with the promotion that succeeds in the same run. A case that only shows a refusal proves that something
  * refuses; the pair is what says the rule is the record rather than the table being unwilling to accept any write.
+ *
+ * The demoted host's certificate and the record's own `previous_thumbprint` are deliberately different values in the promoting case. If they
+ * agreed, the stored `previous_thumbprint` could have come from either and the case would pass while the code trusted the record.
  */
 
 const DEMOTED = 'test-promotion-demoted-host';
 const REPLACEMENT = 'test-promotion-replacement';
 const OLD_THUMBPRINT = 'A'.repeat(64);
 const NEW_THUMBPRINT = 'B'.repeat(64);
+/** What the record claims the demoted host holds. Wrong on purpose: the certificate is the source, and the case says so. */
+const RECORDS_STALE_CLAIM = 'D'.repeat(64);
 
 describe('a promotion writes the record, the certificate and the state row together', () => {
   let client: Client;
   let savedStateThumbprint: string | null = null;
+
+  const promoteInTransaction = (input: PromotionInput): Promise<PromotionResult> => prisma.$transaction((tx) => promote(tx, input));
 
   const clean = async (): Promise<void> => {
     await client.query('DELETE FROM installation_certificates WHERE installation = ANY($1::text[])', [[DEMOTED, REPLACEMENT]]);
     await client.query('DELETE FROM installation_transfers WHERE to_installation = $1', [REPLACEMENT]);
   };
 
-  const approvedTransfer = async (overrides: { id: string; state?: string }): Promise<string> => {
+  const transfer = async (input: { id: string; state?: string; recordPrevious?: string | null }): Promise<string> => {
+    const state = input.state ?? 'approved';
+    // The booleans are decided here and passed as parameters: a CASE comparing a parameter that is also the `state` column makes PostgreSQL
+    // deduce two types for one placeholder, and the statement is refused before any case runs.
     await client.query(
-      `INSERT INTO installation_transfers (id, from_installation, to_installation, certificate_thumbprint, previous_thumbprint, state, approved_at, approved_by)
-       VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $6 = 'approved' THEN now() ELSE NULL END, CASE WHEN $6 = 'approved' THEN 'owner@promotion.test' ELSE NULL END)`,
-      [overrides.id, DEMOTED, REPLACEMENT, NEW_THUMBPRINT, OLD_THUMBPRINT, overrides.state ?? 'approved']
+      `INSERT INTO installation_transfers
+         (id, from_installation, to_installation, certificate_thumbprint, previous_thumbprint, state, approved_at, approved_by)
+       VALUES ($1::varchar(36), $2::varchar(120), $3::varchar(120), $4::varchar(64), $5::varchar(64), $6::varchar(20),
+               CASE WHEN $7::boolean THEN now() ELSE NULL END,
+               CASE WHEN $7::boolean THEN 'owner@promotion.test' ELSE NULL END)`,
+      [input.id, DEMOTED, REPLACEMENT, NEW_THUMBPRINT, input.recordPrevious === undefined ? OLD_THUMBPRINT : input.recordPrevious, state, state === 'approved']
     );
-    return overrides.id;
+    return input.id;
   };
 
-  const demotedHostsCertificate = async (): Promise<void> => {
+  const demotedHostsCertificate = async (thumbprint: string): Promise<void> => {
     await client.query(
       `INSERT INTO installation_certificates (id, installation, thumbprint, is_current) VALUES ($1, $2, $3, true)`,
-      [`cert-demoted-${Date.now()}`, DEMOTED, OLD_THUMBPRINT]
+      [`cert-demoted-${thumbprint.slice(0, 4)}`, DEMOTED, thumbprint]
     );
   };
 
@@ -64,6 +78,7 @@ describe('a promotion writes the record, the certificate and the state row toget
     await clean();
     await client.query(`UPDATE installation_states SET certificate_thumbprint = $1 WHERE id = 'installation'`, [savedStateThumbprint]);
     await client.end();
+    await prisma.$disconnect();
   });
 
   beforeEach(async () => {
@@ -72,25 +87,26 @@ describe('a promotion writes the record, the certificate and the state row toget
   });
 
   it('promotes on an approved record and the certificate it names, and leaves all three facts true', async () => {
-    const id = await approvedTransfer({ id: 'transfer-promoted' });
-    await demotedHostsCertificate();
+    // The record's own claim about the demoted host is stale, and the certificate says otherwise: the stored value must be the certificate's.
+    const id = await transfer({ id: 'transfer-promoted', recordPrevious: RECORDS_STALE_CLAIM });
+    await demotedHostsCertificate(OLD_THUMBPRINT);
 
-    const result = await promote({ transferId: id, installation: REPLACEMENT, presentedThumbprint: NEW_THUMBPRINT });
+    const result = await promoteInTransaction({ transferId: id, installation: REPLACEMENT, presentedThumbprint: NEW_THUMBPRINT });
 
     expect(result.kind).toBe('promoted');
     expect(await currentFor(REPLACEMENT)).toEqual([NEW_THUMBPRINT]);
-    // History names the machine that was demoted, read from its own current certificate rather than trusted from the request.
-    const transfer = await client.query('SELECT state, completed_at, previous_thumbprint FROM installation_transfers WHERE id = $1', [id]);
-    expect(transfer.rows[0].state).toBe('completed');
-    expect(transfer.rows[0].completed_at).not.toBeNull();
-    expect(transfer.rows[0].previous_thumbprint).toBe(OLD_THUMBPRINT);
+    const row = await client.query('SELECT state, completed_at, previous_thumbprint FROM installation_transfers WHERE id = $1', [id]);
+    expect(row.rows[0].state).toBe('completed');
+    expect(row.rows[0].completed_at).not.toBeNull();
+    // Read from the demoted host's current certificate, not from the record and not from the caller: both of those say something else here.
+    expect(row.rows[0].previous_thumbprint).toBe(OLD_THUMBPRINT);
     expect(await stateThumbprint()).toBe(NEW_THUMBPRINT);
   });
 
   it('refuses a record that is only requested, and writes nothing - beside the approved one that lands', async () => {
-    const requested = await approvedTransfer({ id: 'transfer-requested', state: 'requested' });
+    const requested = await transfer({ id: 'transfer-requested', state: 'requested' });
 
-    const refused = await promote({ transferId: requested, installation: REPLACEMENT, presentedThumbprint: NEW_THUMBPRINT });
+    const refused = await promoteInTransaction({ transferId: requested, installation: REPLACEMENT, presentedThumbprint: NEW_THUMBPRINT });
     expect(refused.kind).toBe('refused');
     expect(await currentFor(REPLACEMENT)).toEqual([]);
     const untouched = await client.query('SELECT state, completed_at FROM installation_transfers WHERE id = $1', [requested]);
@@ -99,16 +115,16 @@ describe('a promotion writes the record, the certificate and the state row toget
     expect(await stateThumbprint()).toBeNull();
 
     // The control: the same machine, the same certificate, an approved record instead - and it lands.
-    const approved = await approvedTransfer({ id: 'transfer-approved-control' });
-    const promoted = await promote({ transferId: approved, installation: REPLACEMENT, presentedThumbprint: NEW_THUMBPRINT });
+    const approved = await transfer({ id: 'transfer-approved-control' });
+    const promoted = await promoteInTransaction({ transferId: approved, installation: REPLACEMENT, presentedThumbprint: NEW_THUMBPRINT });
     expect(promoted.kind).toBe('promoted');
     expect(await currentFor(REPLACEMENT)).toEqual([NEW_THUMBPRINT]);
   });
 
   it('refuses the demoted host presenting its own certificate', async () => {
-    const id = await approvedTransfer({ id: 'transfer-demoted-tries' });
+    const id = await transfer({ id: 'transfer-demoted-tries' });
 
-    const refused = await promote({ transferId: id, installation: DEMOTED, presentedThumbprint: OLD_THUMBPRINT });
+    const refused = await promoteInTransaction({ transferId: id, installation: DEMOTED, presentedThumbprint: OLD_THUMBPRINT });
 
     expect(refused.kind).toBe('refused');
     if (refused.kind === 'refused') expect(refused.sentence).toContain('not the one the transfer record names');
@@ -118,20 +134,24 @@ describe('a promotion writes the record, the certificate and the state row toget
   });
 
   it('refuses a machine that is not the one the record moves the clinic to', async () => {
-    const id = await approvedTransfer({ id: 'transfer-wrong-machine' });
+    const id = await transfer({ id: 'transfer-wrong-machine' });
 
-    const refused = await promote({ transferId: id, installation: 'test-promotion-someone-else', presentedThumbprint: NEW_THUMBPRINT });
+    const refused = await promoteInTransaction({
+      transferId: id,
+      installation: 'test-promotion-someone-else',
+      presentedThumbprint: NEW_THUMBPRINT,
+    });
 
     expect(refused.kind).toBe('refused');
     if (refused.kind === 'refused') expect(refused.sentence).toContain('is not the one the record approved');
-    const transfer = await client.query('SELECT state FROM installation_transfers WHERE id = $1', [id]);
-    expect(transfer.rows[0].state).toBe('approved');
+    const row = await client.query('SELECT state FROM installation_transfers WHERE id = $1', [id]);
+    expect(row.rows[0].state).toBe('approved');
   });
 
   it('rolls the whole promotion back when one write in it fails', async () => {
     // The certificate row the promotion would insert already exists as history, so the insert violates the unique thumbprint index. The point
     // is what the failure leaves behind: the retirement before it, the record update after it and the state row must all be as they were.
-    const id = await approvedTransfer({ id: 'transfer-atomic' });
+    const id = await transfer({ id: 'transfer-atomic' });
     await client.query(
       `INSERT INTO installation_certificates (id, installation, thumbprint, is_current, retired_at) VALUES ($1, $2, $3, false, now())`,
       ['cert-history', REPLACEMENT, NEW_THUMBPRINT]
@@ -141,13 +161,13 @@ describe('a promotion writes the record, the certificate and the state row toget
       ['cert-previous', REPLACEMENT, 'C'.repeat(64)]
     );
 
-    await expect(promote({ transferId: id, installation: REPLACEMENT, presentedThumbprint: NEW_THUMBPRINT })).rejects.toThrow();
+    await expect(promoteInTransaction({ transferId: id, installation: REPLACEMENT, presentedThumbprint: NEW_THUMBPRINT })).rejects.toThrow();
 
     // The retirement is undone: the certificate that was current is still current.
     expect(await currentFor(REPLACEMENT)).toEqual(['C'.repeat(64)]);
-    const transfer = await client.query('SELECT state, completed_at FROM installation_transfers WHERE id = $1', [id]);
-    expect(transfer.rows[0].state).toBe('approved');
-    expect(transfer.rows[0].completed_at).toBeNull();
+    const row = await client.query('SELECT state, completed_at FROM installation_transfers WHERE id = $1', [id]);
+    expect(row.rows[0].state).toBe('approved');
+    expect(row.rows[0].completed_at).toBeNull();
     expect(await stateThumbprint()).toBeNull();
   });
 });
