@@ -2,6 +2,8 @@
 
 Both sides of this repository publish from the same GitHub account, so nothing in the record says who spoke. A verdict line says it in words, at the top of the comment, before anything else.
 
+This convention applies from the commit that adds this file to master, and not before.
+
 ## The line
 
 The first line of a verdict comment is exactly:
@@ -40,3 +42,5 @@ The merge comment reproduces the approval line verbatim and links the approval c
 ## What the label is not
 
 The label is for clarity and is not authentication: both sides publish from the same account, so a verdict line states who is speaking and does not prove it. What has to be proved is proved by the comment's content - the sha that was checked, the run that was read, and the case that was run.
+
+When the origin of a verdict is unclear - two comments that disagree about who spoke, or a line whose speaker cannot be established - the reader asks the other side directly before acting on it, and does not merge on the strength of the line alone.
