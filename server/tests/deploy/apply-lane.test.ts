@@ -82,6 +82,26 @@ describe('the apply lane, as a file', () => {
     expect(interruptedStep).not.toMatch(/Start-Sleep -Seconds \d/);
   });
 
+  it('accepts every migration name this repository ships, and the case runs over the real ones', () => {
+    // The first rule was a pattern, `^\d{14}_[A-Za-z0-9_]+$`, and it refused `0_init` - a migration this repository ships, which `prisma migrate deploy`
+    // applies and which `prisma:baseline` marks applied by that name. The lane would have thrown on the first line of a healthy database. The case below
+    // runs the old pattern over the names the repository actually carries, so a name the repo ships cannot be refused by a rule again without this
+    // going red first.
+    const migrationsDir = path.join(ROOT, 'server/prisma/migrations');
+    const shipped = fs.readdirSync(migrationsDir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+    expect(shipped).toContain('0_init');
+    const imagined = /^\d{14}_[A-Za-z0-9_]+$/;
+    expect(shipped.filter((name) => !imagined.test(name))).toContain('0_init');
+
+    // So the rule is membership in that same list, derived from the tree, and the builder only refuses something that is not a name at all.
+    expect(workflow).not.toContain('[A-Za-z0-9_]+$');
+    expect(workflow).toContain("-LiteralPath 'server\\prisma\\migrations' -Directory");
+    expect(workflow).toContain('$shipped -notcontains $text');
+    expect(workflow).toContain('$applied.Count -ne $shipped.Count');
+    expect(packageBuilder).not.toContain('[A-Za-z0-9_]+$');
+    expect(packageBuilder).toContain("'[\\\\/]'");
+  });
+
   it('declares the concurrency block every pull-request workflow needs (#560)', () => {
     // `tests/architecture/build-concurrency.test.ts` requires it of every workflow a pull request starts, and it was the first red on this lane: a run
     // for a head the branch has replaced holds a Windows runner for twenty minutes to answer about code nobody will merge.
@@ -94,7 +114,7 @@ describe('the apply lane, as a file', () => {
     // notice on stderr would have done the same on a working database, and the array splat then handed a warning line to `-TrustEpoch`.
     expect(workflow).toContain("$url = $url -replace '\\?.*$', ''");
     expect(workflow).toContain('if ($psqlCode -ne 0) { throw (\'psql could not read the applied migrations');
-    expect(workflow).toContain('psql returned a line that is not a migration name');
+    expect(workflow).toContain('psql returned a migration name this build does not ship');
     // The list reaches the builder as a file, not as a splatted array, and the builder checks the shape again on its own side.
     expect(workflow).toContain('-AppliedMigrationsFile $migrationsFile');
     expect(packageBuilder).toContain('[string]$AppliedMigrationsFile');

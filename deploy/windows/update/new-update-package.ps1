@@ -70,8 +70,12 @@ if ($AppliedMigrationsFile -ne '') {
   $AppliedMigrations = $fromFile
 }
 foreach ($name in @($AppliedMigrations)) {
-  if (([string]$name) -notmatch '^\d{14}_[A-Za-z0-9_]+$') {
-    Stop-Package ('the applied migrations are not a list of migration names, so the manifest would claim a schema nothing read: ' + [string]$name)
+  $text = ([string]$name)
+  # What a name must satisfy, not what it must look like: non-empty, no surrounding whitespace and no path separator. A pattern over the name was tried
+  # first and it refused `0_init`, a migration this repository ships - the shape of a name is not this builder's to police, and the gate compares the list
+  # against the installation's own history anyway.
+  if ($text.Trim() -eq '' -or $text.Trim() -ne $text -or $text -match '[\\/]') {
+    Stop-Package ('the applied migrations are not a list of migration names, so the manifest would claim a schema nothing read: "' + $text + '"')
   }
 }
 if (@($AppliedMigrations).Count -eq 0) { Stop-Package 'no applied migrations were given, and a manifest that says nothing was applied describes a machine that does not exist' }

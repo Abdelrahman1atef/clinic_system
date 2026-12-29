@@ -178,16 +178,21 @@ jobs:
           $psqlCode = $LASTEXITCODE
           $joined = (@($capture) | ForEach-Object { [string]$_ }) -join ' | '
           if ($psqlCode -ne 0) { throw ('psql could not read the applied migrations (exit ' + $psqlCode + '): ' + $joined) }
-          # And the shape, because a psql notice printed to stderr would arrive here as a line of text on a working database, and the next thing that
-          # touched this list would fail converting it - which is exactly how this step died the first time.
+          # And what the list must satisfy, not what it must look like. A pattern was tried first and it refused `0_init`, which is a migration this
+          # repository ships and which `prisma migrate deploy` applies - so the rule is derived from the tree instead: every name the database reports
+          # has to be a migration this build carries, and no name the repository contains can be rejected by that.
+          $shipped = @(Get-ChildItem -LiteralPath 'server\prisma\migrations' -Directory | Select-Object -ExpandProperty Name)
           $applied = @()
           foreach ($line in @($capture)) {
             $text = ([string]$line).Trim()
             if ($text -eq '') { continue }
-            if ($text -notmatch '^\d{14}_[A-Za-z0-9_]+$') { throw ('psql returned a line that is not a migration name, so this is not the list it was asked for: ' + $text + ' (full output: ' + $joined + ')') }
+            if ($shipped -notcontains $text) { throw ('psql returned a migration name this build does not ship, so this is not the list it was asked for: ' + $text + ' (full output: ' + $joined + ')') }
             $applied += $text
           }
           if ($applied.Count -eq 0) { throw 'the database reports no applied migrations, so the manifest would claim nothing to start from' }
+          # This lane installs and updates from one tree, so the installation has applied everything that tree ships. If that ever stops being true the
+          # lane should say so rather than build a manifest from a partial list that the gate would then compare against a history it does not match.
+          if ($applied.Count -ne $shipped.Count) { throw ('the database reports ' + $applied.Count + ' applied migrations and this build ships ' + $shipped.Count + ', so the two are not the same tree') }
           Write-Host ('the installation has applied ' + $applied.Count + ' migrations, last ' + $applied[-1])
           # Written to a file rather than passed as an array: a native call splats an array into the following arguments, which is how the first version
           # of this step handed `-TrustEpoch` a psql warning line.
