@@ -1,0 +1,90 @@
+import fs from 'fs';
+import path from 'path';
+
+/**
+ * 079 (WP-06, T023/T024): the qualification harness, as a file.
+ *
+ * `deploy/windows/qualify/qualify-clinic.ps1` cannot run here - there is no Windows machine and no clinic in this environment - so this suite holds the
+ * properties that make it worth quoting on one: every row the two tasks name exists, a row has exactly three states, and the record carries the build it
+ * belongs to. What the rows actually see is the harness's own cases (`test-qualify-clinic.ps1`, run in `windows-setup.yml`), and the observations
+ * themselves come from a person on a real machine.
+ */
+
+const ROOT = path.resolve(__dirname, '../../..');
+const QUALIFY = path.join(ROOT, 'deploy/windows/qualify/qualify-clinic.ps1');
+const CASES = path.join(ROOT, 'deploy/windows/qualify/test-qualify-clinic.ps1');
+const WORKFLOW = path.join(ROOT, '.github/workflows/windows-setup.yml');
+
+const script = fs.readFileSync(QUALIFY, 'utf8');
+const cases = fs.readFileSync(CASES, 'utf8');
+const workflow = fs.readFileSync(WORKFLOW, 'utf8');
+
+/** The rows master-plan-r3.md:2508-2509 names for the two tasks. */
+const ROWS: Record<string, string[]> = {
+  T023: ['T023-A1', 'T023-A2', 'T023-A3', 'T023-P1', 'T023-F1', 'T023-F2'],
+  T024: ['T024-R1', 'T024-R2', 'T024-P2', 'T024-E1', 'T024-W1', 'T024-S1', 'T024-X1'],
+};
+
+describe('the T023 and T024 qualification harness, as a file', () => {
+  it('has every row the two tasks name, and each one under its own task', () => {
+    // A row missing from the script is a row nobody has to do, and a row under the wrong task is filed against the wrong requirement. The ids are
+    // written here rather than read from the script: a list that read itself would pass with every row deleted.
+    for (const [task, ids] of Object.entries(ROWS)) {
+      for (const id of ids) {
+        expect(script).toContain(`-Id '${id}' -Task '${task}'`);
+      }
+    }
+  });
+
+  it('gives a row three states, and refuses a fourth', () => {
+    expect(script).toContain("$script:Passed = 'passed'");
+    expect(script).toContain("$script:Failed = 'failed'");
+    expect(script).toContain("$script:Blocked = 'blocked'");
+    // The refusal is in the constructor rather than in the writer, so a row that is neither of the three cannot exist to be written.
+    expect(script).toContain('a qualification row has three states');
+  });
+
+  it('never lets a pass rest on a statement of need', () => {
+    // The one mistake a record like this must not make: `passed` beside "needs a scanner". The rule is in the constructor, and the cases prove it both
+    // ways - a real pass is accepted, and a pass whose evidence is a need is refused.
+    expect(script).toContain("StartsWith('needs')");
+    expect(cases).toContain('a row cannot say passed while its evidence says what it needs');
+    expect(cases).toContain('and a pass with real evidence is accepted');
+  });
+
+  it('records the build, because a row without its build belongs to no release', () => {
+    expect(script).toContain('## The build this record belongs to');
+    expect(script).toContain('| Commit | ');
+    expect(script).toContain('| Version recorded by the installation | ');
+    // Supplied rather than read from a checkout: the checkout the harness runs from need not be the one that was installed.
+    expect(script).toContain('[string]$Commit = ');
+    expect(script).toContain('no -Commit was given, and a row without its build is worth little');
+  });
+
+  it('writes what it ran and what it saw for every row', () => {
+    expect(script).toContain('| Row | Qualifies | State | What was run | What it saw |');
+    expect(script).toContain("$lines.Add('| ' + $row.id + ' | ' + $row.qualifies + ' | **' + $row.state + '** | ' + $row.ran + ' | ' + $row.saw + ' |')");
+    // Every row carries a `-Ran`, including the ones that ran nothing: a row without it cannot be told apart from one that was skipped.
+    const rows = script.match(/-Id 'T02\d-[A-Z]\d'/g) ?? [];
+    expect(rows.length).toBeGreaterThanOrEqual(13);
+    expect((script.match(/-Ran /g) ?? []).length).toBeGreaterThanOrEqual(rows.length - 1);
+  });
+
+  it('is pure ASCII, declares the PowerShell a clinic has, and runs nothing when it is loaded', () => {
+    expect([...script].every((character) => character.charCodeAt(0) < 128)).toBe(true);
+    expect([...cases].every((character) => character.charCodeAt(0) < 128)).toBe(true);
+    expect(script.startsWith('#Requires -Version 5.1')).toBe(true);
+    expect(cases.startsWith('#Requires -Version 5.1')).toBe(true);
+    // The guard is what lets the cases dot-source the file without measuring the machine they run on.
+    expect(script).toContain("if ($MyInvocation.InvocationName -ne '.') {");
+  });
+
+  it('is run by the Windows setup lane, and shown to bite', () => {
+    expect(workflow).toContain('-File deploy\\windows\\qualify\\test-qualify-clinic.ps1');
+    expect(workflow).toContain('-File deploy\\windows\\qualify\\test-qualify-clinic.ps1 -ProveItBites');
+    expect(cases).toContain('[switch]$ProveItBites');
+    // The mutant is one row put back as passed with its need left in place, and the case that must catch it is named.
+    expect(cases).toContain("T024-S1");
+    expect(cases).toContain('the defect could not be put back');
+  });
+});

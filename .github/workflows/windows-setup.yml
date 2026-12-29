@@ -141,6 +141,16 @@ jobs:
           $ErrorActionPreference = 'Stop'
           powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\qualify\test-measure-install.ps1
           if ($LASTEXITCODE -ne 0) { throw 'test-measure-install.ps1 failed at its case above' }
+      # 079 (WP-06, T023/T024): the two qualification rows a machine can answer, and the three states every row may take. The second run puts one defect
+      # back - the scanner row claiming passed while its evidence still says it needs a scanner - and requires the cases to go red against it.
+      - name: the T023 and T024 rows, and what a record may say
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\qualify\test-qualify-clinic.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'test-qualify-clinic.ps1 failed at its case above' }
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\qualify\test-qualify-clinic.ps1 -ProveItBites
+          if ($LASTEXITCODE -ne 0) { throw 'test-qualify-clinic.ps1 does not bite: a row that needs a scanner passes its cases' }
       # 079 (the upload blocker of 2026-12-23): the shared directories have one definition, every set names the accounts that have to survive it, and the
       # backup's read inherits through a container rather than only to a file - which is the difference between a backup that holds a patient's photo and
       # one that silently omits it.
