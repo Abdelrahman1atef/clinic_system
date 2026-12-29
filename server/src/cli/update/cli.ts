@@ -307,7 +307,10 @@ export const main = async (argv: readonly string[], deps: CommandDeps = { fence:
     run: (phase: ApplyPhase) => {
       // The platform does the step; this file decides the order and keeps the journal. A driver that cannot be started is a failed phase, not a crash.
       const invocation = driverInvocation(flags.driver as string, phase, flags.packageDir as string);
-      const started = spawnSync(invocation.file, invocation.args, { stdio: 'inherit' });
+      // The driver's own error stream is captured rather than inherited, because a driver that never started and a phase that ran and failed both arrive
+      // here as a non-zero status: `Starting the CLR failed with HRESULT 80004005` and exit `0xFFFF0000` is a runtime that did not load, and the run that
+      // reported it as "backing_up failed" read as a backup that ran and failed (#1096). Captured, the sentence is printed where the phase is named.
+      const started = spawnSync(invocation.file, invocation.args, { stdio: ['inherit', 'inherit', 'pipe'] });
       if (started.error) {
         process.stdout.write(`STOPPED  the driver could not start for ${phase}: ${started.error.message}\n`);
         return 4;
@@ -316,6 +319,12 @@ export const main = async (argv: readonly string[], deps: CommandDeps = { fence:
       // phase, this print is what tells "it died after the driver returned" from "the driver never returned" (#1096, where the journal stopped one phase
       // short and nothing in the output said whether the CLI was still there).
       process.stdout.write(`phase ${phase}: the driver returned ${String(started.status)}\n`);
+      const complained = started.stderr === null ? '' : started.stderr.toString('utf8').trim();
+      if (started.status !== 0 && complained !== '') {
+        for (const line of complained.split(/\r?\n/).filter((entry) => entry.trim() !== '').slice(0, 3)) {
+          process.stdout.write(`  the driver said: ${line.trim()}\n`);
+        }
+      }
       return started.status ?? 4;
     },
   });

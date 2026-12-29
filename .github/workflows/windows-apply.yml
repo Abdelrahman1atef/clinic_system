@@ -280,6 +280,35 @@ jobs:
             Write-Host ('  ' + $name + ': ' + $(if (Test-Path -LiteralPath $file) { 'writing' } else { 'NOT WRITING - the probe itself is broken, not the teardown' }))
           }
 
+      # #1096: before the scheduled task is asked to install anything, prove that a scheduled task on this machine runs at all. The previous head failed
+      # in `backing_up` with `Starting the CLR failed with HRESULT 80004005` and exit 0xFFFF0000 - a runtime that never started - and a run in that state
+      # cannot tell an experiment from a broken instrument. One line written by a task is the whole proof.
+      - name: a scheduled task can write a line, before one is asked to run an installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = 'C:\pkg\probes'
+          New-Item -ItemType Directory -Path $dir -Force | Out-Null
+          $proof = Join-Path $dir 'task-proof.txt'
+          $wrapper = Join-Path $dir 'task-proof.cmd'
+          Remove-Item -LiteralPath $proof -Force -ErrorAction SilentlyContinue
+          [System.IO.File]::WriteAllText($wrapper, "@echo off`r`necho the task ran > `"$proof`"`r`n")
+          $taskName = 'KelancareTaskProof'
+          & schtasks /create /tn $taskName /tr "`"$wrapper`"" /sc once /st 00:00 /f /rl highest | ForEach-Object { Write-Host ([string]$_) }
+          if ($LASTEXITCODE -ne 0) { throw 'a scheduled task cannot be created on this machine, so replacing cannot be run from one' }
+          try {
+            & schtasks /run /tn $taskName | ForEach-Object { Write-Host ([string]$_) }
+            if ($LASTEXITCODE -ne 0) { throw 'the scheduled task could not be started' }
+            $started = Get-Date
+            while (-not (Test-Path -LiteralPath $proof) -and ((Get-Date) - $started).TotalSeconds -lt 120) { Start-Sleep -Milliseconds 500 }
+            if (-not (Test-Path -LiteralPath $proof)) {
+              throw ('a scheduled task did not write one line within 120s, so it cannot run the installer either: ' + (Get-Content -LiteralPath $wrapper -Raw))
+            }
+            Write-Host ('the task wrote: ' + (Get-Content -LiteralPath $proof -Raw).Trim())
+          } finally {
+            & schtasks /delete /tn $taskName /f | Out-Null
+          }
+
       - name: an apply killed inside migrating is refused, and the phase is named
         shell: pwsh
         run: |
@@ -299,7 +328,9 @@ jobs:
           $interrupting = Join-Path (Get-Location) 'deploy\windows\update\test-apply-interrupted.ps1'
           # #1096: the installer is performed by a scheduled task, so the CLI is not its ancestor. This is the experiment: if the apply reaches
           # `migrating/started` and the kill lands there, the relationship was the cause; if it still dies at the end of the installer's run, it was not.
-          $env:KELANCARE_REAL_DRIVER = Join-Path (Get-Location) 'deploy\windows\update\test-apply-detached-installer.ps1'
+          # Only `replacing` is redirected: the other five phases keep the path they were proved on, because an experiment in one phase must not add a
+          # process to the others.
+          $env:KELANCARE_REAL_DRIVER_REPLACING = Join-Path (Get-Location) 'deploy\windows\update\test-apply-detached-installer.ps1'
           # The apply's own words, kept. It runs hidden, and the first version of this step threw them away: when it never wrote a journal, the lane could
           # only say "no journal" - not which refusal it printed, and not even that the process had already exited. A gate that refuses a package answers in
           # its first second, and that answer is a sentence with a reason in it.
