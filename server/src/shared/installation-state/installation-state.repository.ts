@@ -169,7 +169,11 @@ export const activate = async (
   input: {
     operator: string;
     reason: string;
-    transferId: string;
+    /**
+     * The transfer the caller cites. Optional because the data decides which path this is: a same-host restore cites none, and a caller that
+     * omits it on another installation's data is refused by the evidence rule rather than by a missing parameter.
+     */
+    transferId?: string;
     /** An operator's attestation that the old host was isolated. Recorded as an attestation, never as a fence timestamp. */
     attestedBy?: string;
     attestation?: string;

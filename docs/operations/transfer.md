@@ -55,6 +55,12 @@ because it signs with this machine's own key. The alternative, restoring this ma
 could be compared directly, would mean the restore decided which computer it is running on, and that is the decision this design deliberately
 leaves to the key.
 
+**Two things this does not prove.** Matching the key proves possession of the identity key, not that this is the same physical machine - a
+copied key file is a copy, and a machine that has a copy of the clinic's key will be treated as the clinic's machine. And the transfer path does
+not verify the target's identity independently of the restored data: it checks that the transfer describes the move the data came from, and takes
+the destination from the transfer row being on this machine with its promotion run here. Both are stated here so that nobody reads the refusal
+sentences as stronger evidence than they are.
+
 ## The refusals, and what to do about them
 
 | What you see | What it means | What to do |

@@ -251,7 +251,9 @@ if in_image -e "DATABASE_URL=$SRC_APP" "$IMAGE" node dist/cli/rls-check.js >/dev
 # 079 WP-04 T031-04: the drill's installation HAS an identity, minted before the recovery point so the dump carries the row and the manifest carries
 # its identifier. Without this the restored copy has no identity at all, the verdict is `no-identity`, and the drill cannot see what `verify-restore`
 # does to a machine that holds an identity and was given no key - which is exactly the state a clinic restores into. The key file goes into the keys
-# volume the restore container mounts read-only, so the restore below can hand it over.
+# volume the restore container mounts read-only, so the restore below can hand it over. It is minted at /app/keys/identity.key - the path the
+# product derives as the installation root's own - so step 7 finds it the way a clinic's machine does rather than being handed it.
+#
 # The mint's exit codes are a contract (#1138): 0 minted, 3 the identity and its key are both there, 4 a key without a row, 5 a row without a key.
 #
 # This step tests for non-zero, which means it reads 3 as a failure. That is a limitation rather than a decision: the container this runs in is fresh, so
@@ -259,9 +261,10 @@ if in_image -e "DATABASE_URL=$SRC_APP" "$IMAGE" node dist/cli/rls-check.js >/dev
 # red, not a false green, because the `pass` line above greps the identifier out of the output and a 3 would never reach it. Teaching this step the table
 # (pass on 0, pass with its own sentence on 3, fail on anything else) is its own change; until then, read a 3 here as "the source already had an identity"
 # and not as a broken mint.
+
 step "3a. the installation identity, before the recovery point (T031-04)"
-if OUT=$(in_image -v "$NAME-keys:/keys" -e "DATABASE_URL=$SRC_BYPASS" -e "INSTALLATION_ID=rehearsal-installation" "$IMAGE" \
-  node dist/cli/installation-mint.js /keys/identity.key 2>&1); then
+if OUT=$(in_image -v "$NAME-keys:/keys" -v "$NAME-keys:/app/keys" -e "DATABASE_URL=$SRC_BYPASS" -e "INSTALLATION_ID=rehearsal-installation" "$IMAGE" \
+  node dist/cli/installation-mint.js /app/keys/identity.key 2>&1); then
   pass "installation identity minted into the source: $(printf '%s' "$OUT" | sed -n 's/^installation identity \([0-9a-f]*\) minted.*/\1/p' | head -1)"
 else
   failed "installation-mint on the source: $(printf '%s' "$OUT" | tail -1)"
@@ -441,12 +444,11 @@ MODE=$(timeout "$DOCKER_TIMEOUT" docker exec "$NAME-dst" psql -U postgres -d "$T
 
 # Activation is the owner's local procedure: the same CLI a clinic runs, against the restored database.
 # The image's own COMMON_ENV carries the Redis this stack runs, so the session purge has somewhere to go; DATABASE_URL names the restored copy.
-# T132: the key is put where the installer puts it - <root>/keys/identity.key - and activation is given neither the flag nor the variable, so
-# what this step proves is the derivation a real clinic relies on. A drill that passes the path explicitly would keep passing after the
-# installer started writing the key somewhere else.
-if in_image -v "$NAME-keys:/keys:ro" -e "DATABASE_URL=$DST_OWNER" "$IMAGE" \
-  sh -c 'mkdir -p /app/keys && cp /keys/identity.key /app/keys/identity.key && chmod 600 /app/keys/identity.key \
-    && node /app/dist/cli/recovery-activate.js --operator rehearsal --reason "rehearsal-local.sh step 7"' >"$REHEARSAL_LOG" 2>&1; then
+# T132: the key is the one the mint in step 3a produced, at the path the product derives, and activation is given neither the flag nor the
+# variable. The drill stages nothing: a copy here would prove that a restore finds a key the drill put there, which an ordinary installation
+# without a key would also pass. If the derived path and the installer's path ever disagree, this step is where it shows.
+if in_image -v "$NAME-keys:/app/keys:ro" -e "DATABASE_URL=$DST_OWNER" "$IMAGE" \
+  node /app/dist/cli/recovery-activate.js --operator rehearsal --reason "rehearsal-local.sh step 7" >"$REHEARSAL_LOG" 2>&1; then
   ACTIVATED=$(timeout "$DOCKER_TIMEOUT" docker exec "$NAME-dst" psql -U postgres -d "$TARGET_DB" -X -A -t -c \
     "SELECT mode || '|' || coalesce(activated_by, '') FROM installation_states WHERE id = 'installation'" | tr -d '[:space:]')
   # T132: the drill's data carries the identity minted in step 3a and this machine holds that key, so this is a same-host restore - nothing
