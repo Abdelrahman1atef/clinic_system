@@ -457,11 +457,26 @@ describe('the native stack, as an installation rather than a database', () => {
     const loaded = [
       ...loads(script, 'deploy/windows/native'),
       ...loads(installHost, 'deploy/windows/setup'),
-      // `installer.nsh` runs this one out of the payload with `nsExec::ExecToStack`, which is a run rather than a load and just as fatal when missing.
-      ...[...installerNsh.matchAll(/\$INSTDIR\\resources\\payload\\([^"]+\.ps1)/g)].map((match) => match[1].replace(/\//g, '\\')),
+      // `installer.nsh` runs these out of the payload with `nsExec::ExecToStack`, which is a run rather than a load and just as fatal when missing. The
+      // entry point is excluded: it is the file whose preflight this is, so requiring it here would be circular, and the installer that runs it names
+      // it in the same macro.
+      ...[...installerNsh.matchAll(/\$INSTDIR\\resources\\payload\\([^"]+\.ps1)/g)]
+        .map((match) => match[1].replace(/\//g, '\\'))
+        .filter((file) => file !== 'install-host.ps1'),
     ];
     expect(loaded.length).toBeGreaterThanOrEqual(9);
-    expect(loaded.filter((file) => !installHost.includes(`'${file}'`))).toEqual([]);
+    // Bounded to the list itself, from its opening brace to the closing one: a name that appears anywhere in the file - at a load site, or inside the
+    // parameter text above the list - would otherwise satisfy this, and `install-host.ps1` was passing its own membership that way. The list is the
+    // contract; the rest of the file is not.
+    const required = (() => {
+      const start = installHost.indexOf('$required = @(');
+      expect(start).toBeGreaterThan(-1);
+      const end = installHost.indexOf('\n)', start);
+      expect(end).toBeGreaterThan(start);
+      return installHost.slice(start, end);
+    })();
+    expect(required).toContain("'deploy\\windows\\setup\\runtime-pin.ps1'");
+    expect(loaded.filter((file) => !required.includes(`'${file}'`))).toEqual([]);
 
     // And no load form goes unread: every line that builds a `.ps1` path from `$PSScriptRoot` has to be one of the three shapes above. A fourth shape is
     // a file this case cannot see, which is the same hole one syntax away - so it fails here rather than passing quietly.
