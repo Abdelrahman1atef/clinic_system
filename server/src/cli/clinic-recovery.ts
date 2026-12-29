@@ -78,10 +78,36 @@ const findBash = (): string => {
   return 'bash';
 };
 
+/**
+ * The installation's bundle root: the folder that holds `deploy/`, where the backup and restore scripts live.
+ *
+ * It is found from the program's own location rather than assumed, because the two layouts put this file at different depths: a checkout runs
+ * `server/src/cli/clinic-recovery.js` (three levels below the root), an installation runs `Host\\app\\dist\\cli\\clinic-recovery.js` (two). A
+ * single relative default is therefore right for one of them and wrong for the other - and the wrong one was the installation, which is the
+ * only place it matters. It went unnoticed until an update ran on a real machine because every other caller states the root: the service
+ * definition (`install-recovery-service.ps1:385`) and the proof (`prove-recovery.ps1:210`) both pass `--bundle-root`. A default nothing
+ * exercises is not a default, it is a guess with a comment.
+ *
+ * The marker is the backup script every recovery command runs, and a search that finds nothing refuses by name instead of resolving to a folder
+ * that looks plausible.
+ */
+export const findBundleRoot = (from: string = __dirname): string => {
+  const looked: string[] = [];
+  let dir = from;
+  for (let depth = 0; depth < 5; depth += 1) {
+    looked.push(dir);
+    if (fs.existsSync(path.join(dir, 'deploy', 'backup', 'backup.sh'))) return dir;
+    const up = path.dirname(dir);
+    if (up === dir) break;
+    dir = up;
+  }
+  throw new Error(`the installation's scripts are not beside this program: looked for deploy${path.sep}backup${path.sep}backup.sh in ${looked.join(', ')} - pass --bundle-root with the folder that holds deploy`);
+};
+
 const loadConfig = (options: Options): RecoveryConfig => {
   const dataRoot = options.dataRoot ?? path.join(process.env.ProgramData ?? 'C:\\ProgramData', 'Kelancare');
   const installRoot = options.installRoot ?? 'C:\\Program Files\\Kelancare';
-  const bundleRoot = options.bundleRoot ?? path.resolve(__dirname, '..', '..', '..');
+  const bundleRoot = options.bundleRoot ?? findBundleRoot();
   const envFile = options.envFile ?? path.join(dataRoot, 'Configuration', '.env');
   let text = '';
   try {

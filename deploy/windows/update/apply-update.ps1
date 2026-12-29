@@ -125,7 +125,10 @@ switch ($Phase) {
     # Captured rather than left to the console, so the phase can tell two different facts apart: a backup that ran and failed, and a machine that was
     # never given a backup destination - which the setup permits, and which answers `not-configured` without running anything. Both stop the update, and
     # "the backup exited 1" is a sentence about a backup that did not happen. stdout only: a native command's stderr is an error record under `Stop`.
-    $backupOutput = @(& $nodeExe $recovery 'once' '--env-file' $envFile '--data-root' $DataRoot '--install-root' $InstallRoot)
+    # `--bundle-root` is stated here even though the program can find it: a caller that relies on a default it never says is how the program's
+    # default was wrong for a whole release - the scheduled backup and the proof both pass the root, so nothing exercised it until an update ran
+    # on a real installation and looked for `deploy\backup\backup.sh` one folder too high.
+    $backupOutput = @(& $nodeExe $recovery 'once' '--bundle-root' $appDir '--env-file' $envFile '--data-root' $DataRoot '--install-root' $InstallRoot)
     $code = $LASTEXITCODE
     foreach ($line in $backupOutput) { Say ([string]$line) }
     if ($code -ne 0) {
