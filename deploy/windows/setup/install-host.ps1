@@ -147,6 +147,11 @@ Assert-InstallElevation -EntryPoint 'install-host.ps1'
 $required = @(
   @{ Path = 'deploy\windows\native\native-stack.ps1'; What = 'the installation script' },
   @{ Path = 'deploy\windows\native\assert-install-elevation.ps1'; What = 'the check that refuses to install without an administrator' },
+  @{ Path = 'deploy\windows\native\instance-acl.ps1'; What = 'the one definition of who may write the shared directories' },
+  @{ Path = 'deploy\windows\native\schema.ps1'; What = 'the schema order' },
+  @{ Path = 'deploy\windows\setup\archive-digest.ps1'; What = 'the pinned archive digest' },
+  @{ Path = 'deploy\windows\setup\service-account.ps1'; What = 'the account read-back the installation and the update both use' },
+  @{ Path = 'deploy\windows\native\firewall-rule.ps1'; What = 'the clinic''s inbound firewall rule' },
   @{ Path = 'deploy\windows\native\Caddyfile'; What = 'the gateway configuration' },
   @{ Path = 'deploy\local\start.sh'; What = 'the secret generation' },
   @{ Path = 'desktop\installer\trust-root.ps1.in'; What = 'the trust step' },

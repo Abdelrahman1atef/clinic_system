@@ -35,6 +35,7 @@ const EXAMPLE = path.join(ROOT, 'deploy/env.local.example');
 const script = fs.readFileSync(SCRIPT, 'utf8');
 const schema = fs.readFileSync(SCHEMA, 'utf8');
 const workflow = fs.readFileSync(WORKFLOW, 'utf8');
+const installHost = fs.readFileSync(path.join(ROOT, 'deploy/windows/setup/install-host.ps1'), 'utf8');
 
 /** What the Docker installation's one-shot `migrate` service runs, as the shell receives it. */
 const migrateCommand = (): string => /command:\s*\['sh', '-c', '([^']+)'\]/.exec(fs.readFileSync(COMPOSE, 'utf8'))?.[1] ?? '';
@@ -434,6 +435,20 @@ describe('the native stack, as an installation rather than a database', () => {
     // Carried rather than shared, that is the drift this shape exists to stop: two copies of what a clinic writer must run as.
     expect(script).not.toContain('function Get-RunningAccount');
     expect(script).not.toContain('function Test-RunningAccount');
+  });
+
+  it('names in the payload preflight every script the installation loads', () => {
+    // The preflight is the payload's contract: a file missing from it is a step that fails half way through with a message about a file nobody can find.
+    // `service-account.ps1` was added to the tree and to native-stack's dot-sources and not to this list (#1080's review), so a payload missing it would
+    // have failed at the moment it was dot-sourced on a clinic's machine rather than before anything ran. The list is derived from the script rather
+    // than written here: the next file native-stack loads is the one this has to catch.
+    const loaded = [...script.matchAll(/Join-Path \$PSScriptRoot '([^']+\.ps1)'/g)].map((match) => {
+      // Resolved against the folder the script lives in, because that is what `Join-Path` does: `..\setup\x.ps1` is a sibling tree.
+      const relative = path.posix.normalize(`deploy/windows/native/${match[1].replace(/\\/g, '/')}`);
+      return relative.replace(/\//g, '\\');
+    });
+    expect(loaded.length).toBeGreaterThanOrEqual(6);
+    expect(loaded.filter((file) => !installHost.includes(`'${file}'`))).toEqual([]);
   });
 
   it('puts the clinic behind its own gateway, on its own name', () => {
