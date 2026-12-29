@@ -7630,6 +7630,7 @@
       "unreadable": "The backup service's status could not be read just now. That says nothing about the backups themselves: it is not a failure and it is not a success.",
       "destination": "Backup destination",
       "destination_none": "No destination is set.",
+      "no_destination_blocks_updates": "While no destination is set, this installation cannot take updates: an update takes a backup before it stops the clinic, and will not stop it without one.",
       "coverage": "What the last good backup covers",
       "coverage_line": "{{scope}}, on {{target}}.",
       "uncovered_destination": "Nothing has been backed up to {{target}} yet. The first backup there will be a full one.",

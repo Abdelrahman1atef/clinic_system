@@ -117,6 +117,10 @@ DO $$ BEGIN IF to_regclass('public.platform_audit_logs') IS NOT NULL THEN REVOKE
 -- 079 T039-01: the row that says whether the installation is frozen. Both application roles read it and neither may write it - an application
 -- that can lift its own freeze has no freeze. The CLIs that write it run on the owner connection. (#215)
 DO $$ BEGIN IF to_regclass('public.installation_states') IS NOT NULL THEN REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.installation_states FROM clinic_app, clinic_bypass; END IF; END $$;
+-- T132 (079 WP-04): the transfer record and the certificate that is current. A host the record demotes runs as an application role, so a row it can
+-- reach is not evidence; the promotion writes them on the owner connection, and the record's own rule refuses the demoted thumbprint as well.
+DO $$ BEGIN IF to_regclass('public.installation_transfers') IS NOT NULL THEN REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.installation_transfers FROM clinic_app, clinic_bypass; END IF; END $$;
+DO $$ BEGIN IF to_regclass('public.installation_certificates') IS NOT NULL THEN REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.installation_certificates FROM clinic_app, clinic_bypass; END IF; END $$;
 -- 079 T071-02: what a backup run did. The application role reads it and never writes it; the backup container appends through the bypass role,
 -- which loses UPDATE, DELETE and TRUNCATE. (#226)
 DO $$ BEGIN IF to_regclass('public.backup_runs') IS NOT NULL THEN REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.backup_runs FROM clinic_app; END IF; END $$;

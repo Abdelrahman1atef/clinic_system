@@ -12,6 +12,7 @@ import { clientIp } from './shared/request-meta';
 import { successResponse, errorResponse } from './utils/response';
 import { profileRouteGuard } from './shared/profile-routes';
 import { checkReadiness } from './shared/health';
+import { readStateNow, readinessVerdict } from './shared/installation-state/installation-state.repository';
 import { backupFreshness } from './shared/backup-heartbeat';
 import { diagnoseConnectivity } from './shared/connectivity';
 import { logEvent } from './shared/log/events';
@@ -201,6 +202,12 @@ app.get('/health', (_req, res) => {
 // only acts on registered resources) never records it. Public: the hosting monitor polls it unauthenticated.
 app.get('/health/ready', async (_req, res) => {
   const failing = await checkReadiness();
+  // #1098: readiness has to mean "a save will be accepted", so it asks the installation state directly rather than through the 30-second cache. The
+  // cache is per process and the CLI that arms or activates a recovery is another process, so this process could hold `live` for half a minute after a
+  // restore - and that half minute is exactly the window this route answered `ready` while every write was refused with `errors.recovery_mode`. A
+  // recovered installation is not unready in the sense a monitor means: it is still preparing, and saying so is the point.
+  const installation = await readStateNow();
+  const verdict = readinessVerdict(installation, failing);
   // 079 (WP-02 T019; §6.2): the eight conditions beside the dependencies, each reported as itself. Additive on purpose:
   // every field a monitor already reads keeps its meaning, so a hosted probe sees the same contract it always did. The
   // readiness answer is passed in, so this asks the database once per request and not twice.
@@ -209,10 +216,22 @@ app.get('/health/ready', async (_req, res) => {
   // application serve", and a backup that is behind does not change that answer - it is a fact for a person, not a reason to take the clinic's
   // app away from a dentist mid-patient. `backup.state === 'stale'` is the word to alert on; `failing` is the word that means unready.
   const backup = backupFreshness();
-  if (failing.length === 0) return successResponse(res, { status: 'ready', backup, diagnosed_at: connectivity.diagnosed_at, conditions: connectivity.conditions });
+  if (verdict.ready) {
+    return successResponse(res, { status: 'ready', backup, installation_state: installation.mode, diagnosed_at: connectivity.diagnosed_at, conditions: connectivity.conditions });
+  }
   // 043 (audit 2026-10-25 OPS-01): the readiness check is not in the access log — this line feeds obs-not-ready.
-  logEvent('health.not_ready', { failing });
-  return errorResponse(res, 503, 'errors.not_ready', { status: 'not_ready', failing, backup, diagnosed_at: connectivity.diagnosed_at, conditions: connectivity.conditions });
+  // The state is reported beside the dependencies and as its own reason, so a person reading the answer knows whether the machine is broken or still
+  // finishing a restore, and so a monitor alerting on `failing` sees it without a second endpoint.
+  const notReady = verdict.failing;
+  logEvent('health.not_ready', { failing: notReady });
+  return errorResponse(res, 503, 'errors.not_ready', {
+    status: 'not_ready',
+    failing: notReady,
+    installation_state: installation.mode,
+    backup,
+    diagnosed_at: connectivity.diagnosed_at,
+    conditions: connectivity.conditions,
+  });
 });
 
 // 034 (§25 L18): the reverse proxy's certificate question — private network only, the public sites block /internal/*.

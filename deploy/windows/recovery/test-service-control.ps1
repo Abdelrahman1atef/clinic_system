@@ -11,7 +11,8 @@
     1  FullControl only  - the read must NOT accept it. A grant that widened to `SERVICE_ALL_ACCESS` or `GA` is refused by the row, which is what stops a
                           future "just give it everything" from passing quietly;
     2  the three rights  - the same read, on the same service, must accept it. Without this the first row could be passing because the read always
-                          refuses, which would be a check that cannot see anything at all.
+                          refuses, which would be a check that cannot see anything at all. Before it, the service is given the three rights and full
+                          control in a second ACE with flags: the read must refuse that too, and the grant must leave one ACE (#1042, #1109).
 
   The expectation is written here as a literal (`0x34`) rather than imported from `service-control.ps1`: a check that takes its expected value from the
   thing it checks agrees with a wrong value. Only the parser is shared.
@@ -69,6 +70,16 @@ try {
     }
   }
 
+  # The three rights, and full control beside them in an ACE that carries a flag: what a reader that takes the first ACE it recognises calls correct.
+  $wide = Add-AceToDacl -Sddl (Get-ServiceSddl $probe) -Ace ('(A;CI;GA;;;' + $sid + ')')
+  $null = & sc.exe sdset $probe (Add-AceToDacl -Sddl $wide.Replace($full, '') -Ace ('(A;;LCRPWP;;;' + $sid + ')')) 2>&1
+  if ($LASTEXITCODE -ne 0) { Bad ('the probe service could not be given a second ACE with flags (sc sdset exited ' + $LASTEXITCODE + ')') }
+  else {
+    $mask = Get-ServiceControlMask -Name $probe -Account $Account
+    if ($mask -eq $expected) { Bad ('full control in a second ACE was read as the three rights; the descriptor is ' + (Get-ServiceSddl $probe)) }
+    else { Say ('  probe ok full control in a second ACE is refused: the descriptor reads ' + (Format-ServiceRights $mask)) }
+  }
+
   # 2 - the three rights must be accepted, on the same service. This is also what makes row 1 mean something: a read that refuses everything would
   # pass row 1 and fail here.
   $granted = Grant-ServiceControl -Services @($probe) -Account $Account
@@ -79,6 +90,10 @@ try {
   else {
     Say ('  probe ok the three rights are accepted: ' + (Format-ServiceRights $mask) + ' for ' + $Account + ' (' + $sid + ')')
   }
+  # Counted by SID in what Windows gives back, not with the reader the grant uses.
+  $left = @([regex]::Matches((Get-ServiceSddl $probe), '\([^()]*' + [regex]::Escape($sid) + '[^()]*\)') | ForEach-Object { $_.Value.Replace($sid, 'SID') })
+  if ($left.Count -ne 1) { Bad ('the grant should leave one ACE for the account, and the descriptor has ' + $left.Count + ': ' + ($left -join '')) }
+  else { Say ('  probe ok the grant replaced every ACE the account had: ' + $left[0]) }
 
   # 3 - the row on the object it is really about: take the right away from a clinic service, require the read to refuse it, put it back, require the
   # read to accept it. The probe service above shows the row's logic; this shows it on the service the restore actually stops. The `finally` puts the

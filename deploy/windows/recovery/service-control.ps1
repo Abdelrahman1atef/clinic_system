@@ -108,13 +108,33 @@ function Format-ServiceRights {
   return ($names -join '')
 }
 
+# An allow ACE for one account: its flags, then its rights. One pattern for the read and for the replacement, so an ACE that one of them sees the other
+# sees too. Flags are matched because service objects do carry them, and rights as whatever is there because `sc.exe` can write them as a number (#1042).
+function Get-AccountAcePattern {
+  param([string]$Sid)
+  return '\(A;([A-Z]*);([^;]*);;;' + [regex]::Escape($Sid) + '\)'
+}
+
+function Get-AccountAces {
+  param([string]$Sddl, [string]$Sid)
+  foreach ($match in [regex]::Matches($Sddl, (Get-AccountAcePattern $Sid))) {
+    [pscustomobject]@{ Flags = $match.Groups[1].Value; Rights = $match.Groups[2].Value }
+  }
+}
+
+# The union of every ACE that applies, because that is what Windows grants: the first one alone answered `LCRPWP` for an account that also held full
+# control (#1109).
 function Get-ServiceControlMask {
   param([string]$Name, [string]$Account)
   $sid = Resolve-ServiceAccountSid $Account
   $sddl = Get-ServiceSddl $Name
-  $match = [regex]::Match($sddl, '\(A;;([A-Z]+);;;' + [regex]::Escape($sid) + '\)')
-  if (-not $match.Success) { return 0 }
-  return (ConvertFrom-ServiceRights $match.Groups[1].Value)
+  $mask = 0
+  foreach ($ace in (Get-AccountAces -Sddl $sddl -Sid $sid)) {
+    # `IO`, inherit only: it is for child objects and grants nothing on this one. Matched in pairs, because the letters of `CIOI` contain it.
+    if ($ace.Flags -match '^(..)*IO') { continue }
+    $mask = $mask -bor (ConvertFrom-ServiceRights $ace.Rights)
+  }
+  return $mask
 }
 
 <#
@@ -164,7 +184,7 @@ function Grant-ServiceControl {
       throw ('the service ' + $name + ' is not installed on this machine, so ' + $Account + ' cannot be given the right to stop and start it')
     }
     $before = Get-ServiceSddl $name
-    $cleaned = [regex]::Replace($before, '\(A;;[A-Z]*;;;' + [regex]::Escape($sid) + '\)', '')
+    $cleaned = [regex]::Replace($before, (Get-AccountAcePattern $sid), '')
     $after = Add-AceToDacl -Sddl $cleaned -Ace $ace
     $null = & sc.exe sdset $name $after 2>&1
     $code = $LASTEXITCODE

@@ -105,6 +105,18 @@ jobs:
           powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\recovery\test-install-account.ps1
           if ($LASTEXITCODE -ne 0) { throw "test-install-account.ps1 failed at its case above" }
 
+      # 079 (#1042, #1109): the fence's grant as text, before a service exists to carry it - which ACEs count, and which one is left. Each of the three
+      # further runs puts one defect back and requires the case it belongs to, by name, to fail.
+      - name: the fence's grant is read whole and replaced whole
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\recovery\test-service-grant.ps1
+          if ($LASTEXITCODE -ne 0) { throw "test-service-grant.ps1 failed at its case above" }
+          foreach ($mutant in @('flags', 'first', 'unguarded')) {
+            powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\recovery\test-service-grant.ps1 -ProveItBites -Mutant $mutant
+            if ($LASTEXITCODE -ne 0) { throw "test-service-grant.ps1 does not see the defect '$mutant'" }
+          }
+
       - name: the installer waits for the service
         shell: powershell
         run: |
