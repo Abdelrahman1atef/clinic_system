@@ -1,0 +1,156 @@
+import { PrismaClient } from '@prisma/client';
+import { Client } from 'pg';
+
+import { activate } from '../../src/shared/installation-state/installation-state.repository';
+import { TEST_DATABASE_URL } from '../setup/env';
+
+/**
+ * T132 (079 WP-04), slice 3: the activation writes the transfer's downtime, in the same transaction that makes the installation live.
+ *
+ * The pure cases prove the rule and the arithmetic. This proves the wiring: that `activate` refuses without a completed transfer naming this
+ * computer, and that a real activation stores the downtime on the record and returns the two promises as two numbers.
+ *
+ * The installation's own state row is the subject, so it is saved and restored around every case - this suite runs beside the rest of the
+ * server suite and must not leave an installation armed or live for the next file.
+ */
+
+const IDENTITY = 'test-activation-identity';
+const TRANSFER = 'transfer-activation';
+
+describe('an activation cites a completed transfer, and records the two promises', () => {
+  let client: Client;
+  // The operator's connection: `installation_transfers` is owner-only and the downtime is written to it. `activate` takes the client for
+  // exactly this reason, and the CLI passes nothing because its process is already on the owner connection (`ownerOnlyRefusal` checks it).
+  let owner: PrismaClient;
+  let savedState: { mode: string; armed_at: Date | null; session_epoch: Date | null; activated_at: Date | null } | null = null;
+  let savedIdentity: string | null = null;
+
+  const stateRow = async (): Promise<{ mode: string; downtime: number | null }> => {
+    const rows = await client.query(
+      `SELECT s.mode, t.downtime_seconds AS downtime FROM installation_states s
+         LEFT JOIN installation_transfers t ON t.id = $1 WHERE s.id = 'installation'`,
+      [TRANSFER]
+    );
+    return rows.rows[0];
+  };
+
+  const transfer = async (state: string, fenceAgoSeconds: number | null): Promise<void> => {
+    await client.query('DELETE FROM installation_transfers WHERE id = $1', [TRANSFER]);
+    await client.query(
+      `INSERT INTO installation_transfers (id, from_installation, to_installation, certificate_thumbprint, state, backup_age_seconds, fence_closed_at, approved_at, approved_by)
+       VALUES ($1, 'host-before', $2, $3, $4, $5, CASE WHEN $6::int IS NULL THEN NULL ELSE now() - make_interval(secs => $6::int) END, now(), 'owner@activation.test')`,
+      [TRANSFER, IDENTITY, 'E'.repeat(64), state, 4 * 60 * 60, fenceAgoSeconds]
+    );
+  };
+
+  beforeAll(async () => {
+    client = new Client({ connectionString: TEST_DATABASE_URL });
+    await client.connect();
+    owner = new PrismaClient({ datasourceUrl: TEST_DATABASE_URL });
+
+    const state = await client.query(`SELECT mode, armed_at, session_epoch, activated_at FROM installation_states WHERE id = 'installation'`);
+    savedState = state.rows[0] ?? null;
+    await client.query(`INSERT INTO installation_states (id) VALUES ('installation') ON CONFLICT (id) DO NOTHING`);
+
+    const identity = await client.query(`SELECT identifier FROM installation_identities WHERE id = 'installation'`);
+    savedIdentity = identity.rows[0]?.identifier ?? null;
+    await client.query(
+      `INSERT INTO installation_identities (id, identifier, public_key, algorithm) VALUES ('installation', $1, 'test-key', 'ed25519')
+       ON CONFLICT (id) DO UPDATE SET identifier = $1`,
+      [IDENTITY]
+    );
+  });
+
+  afterAll(async () => {
+    await client.query('DELETE FROM installation_transfers WHERE id = $1', [TRANSFER]);
+    if (savedState === null) {
+      await client.query(`DELETE FROM installation_states WHERE id = 'installation'`);
+    } else {
+      await client.query(
+        `UPDATE installation_states SET mode = $1, armed_at = $2, session_epoch = $3, activated_at = $4 WHERE id = 'installation'`,
+        [savedState.mode, savedState.armed_at, savedState.session_epoch, savedState.activated_at]
+      );
+    }
+    if (savedIdentity === null) {
+      await client.query(`DELETE FROM installation_identities WHERE id = 'installation'`);
+    } else {
+      await client.query(`UPDATE installation_identities SET identifier = $1 WHERE id = 'installation'`, [savedIdentity]);
+    }
+    await client.end();
+    await owner.$disconnect();
+  });
+
+  beforeEach(async () => {
+    await client.query(
+      `UPDATE installation_states SET mode = 'recovered', armed_at = now(), session_epoch = now(), activated_at = NULL WHERE id = 'installation'`
+    );
+  });
+
+  it('refuses a transfer that is only requested, and leaves the installation recovered', async () => {
+    await transfer('requested', 60);
+
+    await expect(
+      activate({ operator: 'operator@activation.test', reason: 'moved to a new host', transferId: TRANSFER }, owner)
+    ).rejects.toThrow(/is still requested/);
+    expect((await stateRow()).mode).toBe('recovered');
+    expect((await stateRow()).downtime).toBeNull();
+  });
+
+  it('activates on an attestation with no observed isolation, and records no downtime', async () => {
+    // Completion is not isolation, so the record needs evidence; an operator's attestation is evidence of a different kind. The activation
+    // lands, the attestation is stored as who/when/what, and `downtime_seconds` stays null - nobody observed the moment the old host stopped,
+    // and a figure inferred from when the record completed would look measured and be assumed.
+    await transfer('completed', null);
+
+    const activated = await activate(
+      {
+        operator: 'operator@activation.test',
+        reason: 'moved to a new host',
+        transferId: TRANSFER,
+        attestedBy: 'operator@activation.test',
+        attestation: 'old host powered off and its disk removed, ticket 4417',
+      },
+      owner
+    );
+
+    expect(activated.state.mode).toBe('live');
+    expect(activated.downtimeSeconds).toBeNull();
+    const row = await client.query(
+      `SELECT downtime_seconds, isolation_attested_by, isolation_attested_at, isolation_attestation FROM installation_transfers WHERE id = $1`,
+      [TRANSFER]
+    );
+    expect(row.rows[0].downtime_seconds).toBeNull();
+    expect(row.rows[0].isolation_attested_by).toBe('operator@activation.test');
+    expect(row.rows[0].isolation_attested_at).not.toBeNull();
+    expect(row.rows[0].isolation_attestation).toContain('ticket 4417');
+  });
+
+  it('refuses a completed record with no isolation evidence at all, and leaves the installation recovered', async () => {
+    await transfer('completed', null);
+
+    await expect(
+      activate({ operator: 'operator@activation.test', reason: 'moved to a new host', transferId: TRANSFER }, owner)
+    ).rejects.toThrow(/no moment at which the old computer was isolated/);
+    expect((await stateRow()).mode).toBe('recovered');
+    expect((await stateRow()).downtime).toBeNull();
+  });
+
+  it('records the downtime on the transfer, and keeps it apart from the backup age', async () => {
+    // The fence closed a minute before the activation and the recovery point was four hours old, so the two promises have magnitudes an order
+    // of magnitude apart. If the activation wrote both from one instant they would agree, and this case would fail.
+    await transfer('completed', 60);
+
+    const activated = await activate({ operator: 'operator@activation.test', reason: 'moved to a new host', transferId: TRANSFER }, owner);
+
+    expect(activated.state.mode).toBe('live');
+    expect(activated.transferId).toBe(TRANSFER);
+    expect(activated.downtimeSeconds).toBeGreaterThanOrEqual(55);
+    expect(activated.downtimeSeconds).toBeLessThanOrEqual(90);
+    expect(activated.backupAgeSeconds).toBe(4 * 60 * 60);
+
+    const row = await stateRow();
+    expect(row.mode).toBe('live');
+    expect(row.downtime).toBeGreaterThanOrEqual(55);
+    expect(row.downtime).toBeLessThanOrEqual(90);
+  });
+});

@@ -1,5 +1,6 @@
 import { execFileSync } from 'child_process';
 import path from 'path';
+import { Client } from 'pg';
 import { prisma, disconnectDb } from '../setup/db';
 import { TEST_APP_DATABASE_URL, TEST_DATABASE_URL } from '../setup/env';
 
@@ -12,6 +13,44 @@ import { TEST_APP_DATABASE_URL, TEST_DATABASE_URL } from '../setup/env';
  * second must get past the check and do the write.
  */
 const CLI = path.resolve(__dirname, '../../src/cli');
+
+/**
+ * T132 slice 3: `recovery-activate` now cites the transfer that moved the clinic to this computer, so the owner run below needs a completed
+ * one naming this installation. The fixture writes it on the owner connection - the table is owner-only, which is the same reason the CLI
+ * refuses the application role before it reaches it.
+ */
+const TRANSFER = 'transfer-role-guard';
+const IDENTITY = 'identity-role-guard';
+
+const fixture = async (): Promise<void> => {
+  const client = new Client({ connectionString: TEST_DATABASE_URL });
+  await client.connect();
+  try {
+    await client.query(
+      `INSERT INTO installation_identities (id, identifier, public_key, algorithm) VALUES ('installation', $1, 'test-key', 'ed25519')
+       ON CONFLICT (id) DO UPDATE SET identifier = $1`,
+      [IDENTITY]
+    );
+    await client.query('DELETE FROM installation_transfers WHERE id = $1', [TRANSFER]);
+    await client.query(
+      `INSERT INTO installation_transfers (id, from_installation, to_installation, certificate_thumbprint, state, backup_age_seconds, fence_closed_at, approved_at, approved_by)
+       VALUES ($1, 'host-before', $2, $3, 'completed', 600, now() - interval '1 minute', now(), 'owner@role-guard.test')`,
+      [TRANSFER, IDENTITY, 'F'.repeat(64)]
+    );
+  } finally {
+    await client.end();
+  }
+};
+
+const removeFixture = async (): Promise<void> => {
+  const client = new Client({ connectionString: TEST_DATABASE_URL });
+  await client.connect();
+  try {
+    await client.query('DELETE FROM installation_transfers WHERE id = $1', [TRANSFER]);
+  } finally {
+    await client.end();
+  }
+};
 
 const run = (script: string, url: string, args: string[]): { code: number; out: string } => {
   try {
@@ -34,12 +73,15 @@ const mode = async (): Promise<string> => {
 };
 
 describe('the recovery CLIs refuse the application connection', () => {
-  afterAll(disconnectDb);
+  afterAll(async () => {
+    await removeFixture();
+    await disconnectDb();
+  });
 
   it('refuses recovery-activate and recovery-arm on the application role, and changes nothing', async () => {
     const before = await mode();
     for (const script of ['recovery-activate.ts', 'recovery-arm.ts']) {
-      const r = run(script, TEST_APP_DATABASE_URL, ['--operator', 'Dr. Sami', '--reason', 'role guard test']);
+      const r = run(script, TEST_APP_DATABASE_URL, ['--operator', 'Dr. Sami', '--reason', 'role guard test', '--transfer', TRANSFER]);
       expect(r.code).toBe(1);
       expect(r.out).toContain(script.replace('.ts', ''));
       expect(r.out).toContain('clinic_app');
@@ -55,7 +97,10 @@ describe('the recovery CLIs refuse the application connection', () => {
        VALUES ('installation', 'recovered', now(), now(), 'rehearsal', 'role guard test')
        ON CONFLICT (id) DO UPDATE SET mode = 'recovered', armed_at = now(), session_epoch = now(), operator = 'rehearsal', reason = 'role guard test'`,
     );
-    const r = run('recovery-activate.ts', TEST_DATABASE_URL, ['--operator', 'Dr. Sami', '--reason', 'old machine retired']);
+    await fixture();
+    const r = run('recovery-activate.ts', TEST_DATABASE_URL, [
+      '--operator', 'Dr. Sami', '--reason', 'old machine retired', '--transfer', TRANSFER,
+    ]);
     expect(r.out).not.toContain('application role');
     expect(r.code).toBe(0);
     expect(await mode()).toBe('live');

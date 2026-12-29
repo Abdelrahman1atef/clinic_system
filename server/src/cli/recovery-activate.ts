@@ -46,17 +46,44 @@ const main = async () => {
     process.exit(1);
   }
 
-  const state = await activate({ operator, reason });
+  const transferId = value('transfer')?.trim();
+  if (!transferId) {
+    process.stderr.write(
+      'recovery-activate: --transfer is required (the transfer record that moved the clinic to this computer; activation cites it)\n'
+    );
+    process.exit(1);
+  }
+
+  // T132 slice 3: an operator may attest that the old host was isolated. That is recorded as an attestation - a named person, when they said
+  // it, and what they did - and it is not a fence timestamp: the downtime stays unknown, because nobody observed the moment it stopped.
+  const attestedBy = value('isolation-attested-by')?.trim();
+  const attestation = value('isolation-attestation')?.trim();
+  if ((attestedBy === undefined) !== (attestation === undefined)) {
+    process.stderr.write(
+      'recovery-activate: --isolation-attested-by and --isolation-attestation go together (who says the old host was isolated, and what they did)\n'
+    );
+    process.exit(1);
+  }
+
+  const activated = await activate({ operator, reason, transferId, attestedBy, attestation });
+  const state = activated.state;
   logEvent('installation.activated', {
     operator,
     reason,
+    transfer_id: activated.transferId,
+    downtime_seconds: activated.downtimeSeconds,
+    backup_age_seconds: activated.backupAgeSeconds,
     session_epoch: state.session_epoch?.toISOString() ?? null,
     armed_at: state.armed_at?.toISOString() ?? null,
   });
   process.stdout.write(
     `recovery-activate: installation is LIVE again (activated ${state.activated_at?.toISOString()} by ${operator}).\n` +
       'recovery-activate: every session issued before now is refused, including the ones opened while it was read-only.\n' +
-      'recovery-activate: retire the previous host before this installation is used — nothing here can check that it is gone.\n',
+      'recovery-activate: retire the previous host before this installation is used — nothing here can check that it is gone.\n' +
+      `recovery-activate: recorded under transfer ${activated.transferId}: the clinic was down for ` +
+      `${activated.downtimeSeconds === null ? 'an unrecorded time' : `${activated.downtimeSeconds}s`}, and the ` +
+      `backup it was restored from was ${activated.backupAgeSeconds === null ? 'of unrecorded age' : `${activated.backupAgeSeconds}s old`} ` +
+      'when the transfer started. The two are separate promises and are not added together.\n',
   );
 };
 

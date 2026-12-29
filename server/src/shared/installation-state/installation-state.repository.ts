@@ -1,4 +1,6 @@
 import prisma from '../../config/db';
+import { activationRefusal, downtimeSeconds } from '../installation-transfer/activation';
+import type { TransferState } from '../installation-transfer/installation-transfer';
 import redis, { redisConfigured } from '../../config/redis';
 import { env } from '../../config/env';
 import { logger } from '../../config/logger';
@@ -150,18 +152,100 @@ export const arm = async (input: { operator: string; reason: string }): Promise<
  * produce a "recovered" installation that looks authorised. What it does is make the hand-over deliberate, dated and attributable, and it
  * moves the session epoch again so every session minted while the installation was read-only is refused too.
  */
-export const activate = async (input: { operator: string; reason: string }): Promise<InstallationState> => {
+export interface ActivationResult {
+  state: InstallationState;
+  transferId: string;
+  /** From the fence closing to this activation. Null when the record carries no fence instant - unknown, not zero. */
+  downtimeSeconds: number | null;
+  /** How old the recovery point was when the transfer started. Null when the record did not carry it. */
+  backupAgeSeconds: number | null;
+}
+
+export const activate = async (
+  input: {
+    operator: string;
+    reason: string;
+    transferId: string;
+    /** An operator's attestation that the old host was isolated. Recorded as an attestation, never as a fence timestamp. */
+    attestedBy?: string;
+    attestation?: string;
+  },
+  /**
+   * The connection this runs on. The operator's, not the application role's: `installation_transfers` is owner-only, and the downtime is
+   * written to it. The CLI already refuses a non-owner connection before it gets here (`ownerOnlyRefusal`), and a case in
+   * `tests/transfer/activation-state.test.ts` passes an owner client explicitly so the wiring is proved rather than assumed.
+   */
+  db: Pick<typeof prisma, '$queryRaw' | '$transaction'> = prisma
+): Promise<ActivationResult> => {
   const current = await readState();
   if (current.mode !== 'recovered') {
     throw new Error('this installation is not in recovery mode — there is nothing to activate');
   }
+
+  // T132 slice 3: an activation cites the transfer that moved the clinic here, and the record has to name this computer in a state that
+  // actually moved it. The rules and their sentences live in `shared/installation-transfer/activation.ts`; this reads what they need.
   const now = new Date();
-  await prisma.$executeRaw`
-    UPDATE "installation_states"
-       SET "mode" = 'live', "session_epoch" = ${now}, "activated_at" = ${now},
-           "activated_by" = ${input.operator}, "activation_reason" = ${input.reason}, "updated_at" = ${now}
-     WHERE "id" = 'installation'
-  `;
+  const identity = await db.$queryRaw<Array<{ identifier: string }>>`
+    SELECT "identifier" FROM "installation_identities" WHERE "id" = 'installation'`;
+  const transfers = await db.$queryRaw<Array<{
+    id: string; to_installation: string; state: string; fence_closed_at: Date | null; backup_age_seconds: number | null;
+    isolation_attested_at: Date | null; isolation_attested_by: string | null;
+  }>>`
+    SELECT "id", "to_installation", "state", "fence_closed_at", "backup_age_seconds",
+           "isolation_attested_at", "isolation_attested_by"
+      FROM "installation_transfers" WHERE "id" = ${input.transferId}`;
+  const row = transfers[0];
+  // An attestation supplied now counts for the rule below, and is written in the same transaction that makes the installation live: the
+  // evidence and the activation it authorises must not be able to disagree about whether the evidence existed.
+  const attesting = input.attestedBy !== undefined && input.attestation !== undefined;
+  const transfer = row === undefined ? null : {
+    id: row.id,
+    toInstallation: row.to_installation,
+    state: row.state as TransferState,
+    fenceClosedAt: row.fence_closed_at,
+    backupAgeSeconds: row.backup_age_seconds,
+    isolationAttestedAt: row.isolation_attested_at ?? (attesting ? now : null),
+    isolationAttestedBy: row.isolation_attested_by ?? (attesting ? input.attestedBy : null),
+  };
+  const refusal = activationRefusal(transfer, identity[0]?.identifier ?? null, input.transferId);
+  if (refusal !== null) throw new Error(refusal);
+
+  // A record with no observed isolation has no downtime, and its attestation does not become one: nobody observed the moment the old host
+  // stopped, so the figure stays unknown rather than being inferred from when the record was completed. The rule is in `activationRefusal`.
+  const downtime = transfer === null || transfer.fenceClosedAt === null ? null : downtimeSeconds(transfer.fenceClosedAt, now);
+  await db.$transaction(async (tx) => {
+    await tx.$executeRaw`
+      UPDATE "installation_states"
+         SET "mode" = 'live', "session_epoch" = ${now}, "activated_at" = ${now},
+             "activated_by" = ${input.operator}, "activation_reason" = ${input.reason}, "updated_at" = ${now}
+       WHERE "id" = 'installation'
+    `;
+    // The downtime is written beside the activation, in the same transaction: a record that says the clinic is live but not how long it was
+    // down is a promise with a number missing, and the two must not be able to disagree about when the clinic came back.
+    if (attesting && row !== undefined && row.isolation_attested_at === null) {
+      // Recorded as what it is: a named person, the moment they said it, and what they did. `downtime_seconds` is not derived from it.
+      const attested = await tx.$executeRaw`
+        UPDATE "installation_transfers"
+           SET "isolation_attested_by" = ${input.attestedBy}, "isolation_attested_at" = ${now},
+               "isolation_attestation" = ${input.attestation}, "updated_at" = ${now}
+         WHERE "id" = ${input.transferId}`;
+      if (attested !== 1) {
+        throw new Error(
+          `the activation could not record the isolation attestation on transfer ${input.transferId} (${attested} row(s)), so the evidence ` +
+            'it was authorised by would be missing from the record'
+        );
+      }
+    }
+    const written = await tx.$executeRaw`
+      UPDATE "installation_transfers" SET "downtime_seconds" = ${downtime}, "updated_at" = ${now}
+       WHERE "id" = ${input.transferId}`;
+    if (written !== 1) {
+      throw new Error(
+        `the activation wrote the installation state but not the transfer ${input.transferId} (${written} row(s)), so the downtime would ` +
+          'be missing from the record that authorised it'
+      );
+    }
+  });
   try {
     await purgeSessions();
   } catch (err) {
@@ -171,7 +255,14 @@ export const activate = async (input: { operator: string; reason: string }): Pro
   }
   forgetCache();
   return {
-    mode: 'live', armed_at: current.armed_at, session_epoch: now, operator: current.operator, reason: current.reason,
-    activated_at: now, activated_by: input.operator, activation_reason: input.reason,
+    state: {
+      mode: 'live', armed_at: current.armed_at, session_epoch: now, operator: current.operator, reason: current.reason,
+      activated_at: now, activated_by: input.operator, activation_reason: input.reason,
+    } as InstallationState,
+    // The two promises, returned as two numbers so the operator sees what was recorded rather than having to read the row back. They are
+    // never added together and never reported as one figure: they are an outage and a data-loss window.
+    transferId: input.transferId,
+    downtimeSeconds: downtime,
+    backupAgeSeconds: (transfer as { backupAgeSeconds: number | null }).backupAgeSeconds,
   };
 };
