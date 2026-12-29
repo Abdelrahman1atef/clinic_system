@@ -21,7 +21,7 @@ import { LIVE, type InstallationState } from './installation-state.rules';
 
 // Re-exported so a caller imports one module. `allowedWhileRecovered` and `ALLOWED_WHILE_RECOVERED` belong here too: the global freeze
 // middleware imports them from this module, and leaving them out was a TS2305 that no test could see (ts-jest runs with isolatedModules).
-export { ALLOWED_WHILE_RECOVERED, allowedWhileRecovered, epochRefuses, isWrite, LIVE, recoveryRefusal } from './installation-state.rules';
+export { ALLOWED_WHILE_RECOVERED, allowedWhileRecovered, epochRefuses, isWrite, LIVE, readinessVerdict, recoveryRefusal } from './installation-state.rules';
 export type { InstallationMode, InstallationState } from './installation-state.rules';
 
 // A 30-second in-process cache: the state changes only when an operator arms or activates a recovery, and a per-request query on every
@@ -33,6 +33,20 @@ let cached: { at: number; state: InstallationState } | null = null;
 
 export const readState = async (): Promise<InstallationState> => {
   if (cached !== null && Date.now() - cached.at < CACHE_MS) return cached.state;
+  return loadState();
+};
+
+/**
+ * The state as the database has it now, cache or no cache.
+ *
+ * `readState`'s 30 seconds are a per-process cache, and the CLI that arms or activates a recovery is a different process: its `forgetCache()` cannot
+ * reach this one. So for up to half a minute this process can hold `live` while the database says `recovered` - which is the window #1098 measured,
+ * where `/health/ready` answered ready and the clinic's next save was refused. Readiness asks with this, because a readiness answer that can be half a
+ * minute behind the thing it is answering about is not an answer.
+ */
+export const readStateNow = async (): Promise<InstallationState> => loadState();
+
+const loadState = async (): Promise<InstallationState> => {
   try {
     const rows = await prisma.$queryRaw<InstallationState[]>`
       SELECT "mode", "armed_at", "session_epoch", "operator", "reason",
