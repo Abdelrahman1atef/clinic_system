@@ -14,9 +14,13 @@
     <OutputDir>\<installer name>       the installer, copied and signed with the same certificate when `-SignInstaller` is given
     <TrustFile>                        when `-WriteTrustFile` is given: the machine's trust file naming the certificate's thumbprint
 
-  The certificate. Without `-Certificate` it mints a self-signed code-signing certificate into `Cert:\CurrentUser\My` and returns it, so a lane can run
-  the whole path with no certificate authority. That proves the gate reads a signature and compares a thumbprint; it proves nothing about a certificate
-  a clinic will one day hold, and the lane that uses it says so.
+  The certificate. Without `-CertificateThumbprint` it mints a self-signed code-signing certificate into `Cert:\CurrentUser\My` and returns it, so a lane
+  can run the whole path with no certificate authority. That proves the gate reads a signature and compares a thumbprint; it proves nothing about a
+  certificate a clinic will one day hold, and the lane that uses it says so.
+
+  A second package that has to be trusted by the same trust file passes `-CertificateThumbprint` and the certificate is read back from the store. It is a
+  string rather than the certificate object on purpose: this script is called as `powershell -File ...`, and an object handed to another process arrives
+  as its display text - "Illegal characters in path", from a value that looked like a certificate in the caller.
 
   Exit codes: 0 the package was written; 1 it was not, and the line says what was missing.
 #>
@@ -32,8 +36,9 @@ param(
   [string]$AppliedMigrationsFile = '',
   [Parameter(Mandatory = $true)][string]$SchemaTo,
   [int]$TrustEpoch = 1,
-  # Minted when absent. Passed in when one package builder makes several packages that must trust each other.
-  [System.Security.Cryptography.X509Certificates.X509Certificate2]$Certificate = $null,
+  # Minted when absent. Named when one package builder makes several packages that must trust each other: a thumbprint, because this script is started as
+  # its own process and an object does not survive that crossing.
+  [string]$CertificateThumbprint = '',
   [switch]$SignInstaller,
   [string]$TrustFile = ''
 )
@@ -81,7 +86,18 @@ foreach ($name in @($AppliedMigrations)) {
 if (@($AppliedMigrations).Count -eq 0) { Stop-Package 'no applied migrations were given, and a manifest that says nothing was applied describes a machine that does not exist' }
 if ($SchemaTo -eq '') { Stop-Package 'no target schema was given, and the gate has nothing to compare the installation against' }
 
-if ($null -eq $Certificate) {
+if ($CertificateThumbprint -ne '') {
+  # Read back from the store by thumbprint, with its private key: the caller made it in another process and could not hand it over as an object.
+  $Certificate = Get-ChildItem -Path ('Cert:\CurrentUser\My\' + $CertificateThumbprint) -ErrorAction SilentlyContinue
+  if ($null -eq $Certificate) {
+    Stop-Package ('the certificate ' + $CertificateThumbprint + ' is not in this account''s certificate store, so this package cannot be signed with the one the last build used')
+  }
+  if (-not $Certificate.HasPrivateKey) {
+    Stop-Package ('the certificate ' + $CertificateThumbprint + ' is in this account''s store without its private key, so it cannot sign anything')
+  }
+  Say ('signing with the certificate this run was told to use: ' + $Certificate.Thumbprint)
+}
+else {
   # The subject names what it is, so a machine that later has to explain the thumbprint it trusted has a sentence to read rather than a bare hash.
   $Certificate = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=KelanCare update package (test)' `
     -CertStoreLocation 'Cert:\CurrentUser\My' -NotAfter (Get-Date).AddDays(2)
