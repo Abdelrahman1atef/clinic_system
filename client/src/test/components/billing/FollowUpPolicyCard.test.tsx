@@ -48,9 +48,17 @@ describe('<FollowUpPolicyCard>', () => {
     expect(countField()).toHaveValue(1);
     fireEvent.change(windowField(), { target: { value: '30' } });
     fireEvent.change(countField(), { target: { value: '2' } });
+    // Owner decision 2026-12-29: a count of two asks for two prices, and the save carries them with the policy.
+    fireEvent.change(screen.getByLabelText('Follow-up 1 price'), { target: { value: '40' } });
+    fireEvent.change(screen.getByLabelText('Follow-up 2 price'), { target: { value: '50' } });
     await save();
     await waitFor(() => expect(organizationsApi.update).toHaveBeenCalledWith('org1', expect.objectContaining({ follow_up_window_days: 30, free_follow_ups: 2 })));
-    expect(settingsApi.update).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(settingsApi.update).toHaveBeenCalledWith({
+        default_follow_up_fee: '40',
+        follow_up_fees: [{ sequence: 1, amount: 40 }, { sequence: 2, amount: 50 }],
+      }),
+    );
   });
 
   it('sends no limit as null and a changed fee through the billing settings', async () => {
