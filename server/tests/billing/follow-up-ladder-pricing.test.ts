@@ -55,7 +55,9 @@ describe('billing: a follow-up is priced by its number in the window', () => {
   /** A follow-up arrival: the desk checks the patient in, which is what writes its redemption and its number. */
   const arriveFollowUp = async (patientId: string) => {
     const apt = await createAppointment(ctx, { patientId, startTime: nextStart() });
-    const res = await post(ctx.receptionist.token, `appointments/${apt.id}/check-in`);
+    // A patient's second follow-up on the same day is a second arrival today, and the desk refuses that unless it is confirmed - correctly. The
+    // confirmation is what this fixture has to give, because the case is about the price the second follow-up carries, not about the desk's rule.
+    const res = await post(ctx.receptionist.token, `appointments/${apt.id}/check-in`, { confirm_second_arrival: true });
     // The code, not only the status: a 409 here is either the desk's payment rule or a booking that cannot be checked in at all, and the two are different
     // bugs - one in this fixture, one in the pricing path - so the refusal has to say which before anyone guesses.
     if (res.status !== 200) throw new Error(`check-in failed (${res.status}): ${JSON.stringify(res.body)}`);
