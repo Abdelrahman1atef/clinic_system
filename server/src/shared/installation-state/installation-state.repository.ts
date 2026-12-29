@@ -24,15 +24,17 @@ import { LIVE, type InstallationState } from './installation-state.rules';
 export { ALLOWED_WHILE_RECOVERED, allowedWhileRecovered, epochRefuses, isWrite, LIVE, readinessVerdict, recoveryRefusal } from './installation-state.rules';
 export type { InstallationMode, InstallationState } from './installation-state.rules';
 
-// A 30-second in-process cache: the state changes only when an operator arms or activates a recovery, and a per-request query on every
-// clinic request is a cost this does not need. The cost of the cache is that an activation takes up to 30 seconds to take effect on the
-// instance that cached the old value — for a read-only installation becoming writable, that delay is harmless; for the reverse it is 30
-// seconds of writes, which is why `recovery-arm` also invalidates the sessions.
-const CACHE_MS = 30_000;
+// How long each state is believed without asking again. A live clinic pays for one question in 30 seconds and not one per request; the cost is that arming a
+// recovery can take that long to reach a process that holds `live`, which is why `recovery-arm` also invalidates the sessions.
+//
+// A state that refuses writes is not kept like that. `recovery-activate` runs in another process, a restore records that it is complete straight after it, and
+// for as long as this one still believed `recovered` the clinic went on refusing saves: 30 seconds of it. So `recovered` is asked again every time - one row, on
+// an installation that is waiting for a person - and `unknown` after two seconds, because there the question itself is what is failing.
+const KEPT_MS: Record<InstallationState['mode'], number> = { live: 30_000, recovered: 0, unknown: 2_000 };
 let cached: { at: number; state: InstallationState } | null = null;
 
 export const readState = async (): Promise<InstallationState> => {
-  if (cached !== null && Date.now() - cached.at < CACHE_MS) return cached.state;
+  if (cached !== null && Date.now() - cached.at < KEPT_MS[cached.state.mode]) return cached.state;
   return loadState();
 };
 
@@ -61,7 +63,7 @@ const loadState = async (): Promise<InstallationState> => {
     // and `recoveryRefusal` refuses every write for it (#206: a guard that cannot see its subject must not report that writing is fine).
     // Reads are still served - a clinic that can read is worth more than one that cannot, and a write cannot succeed without the database
     // anyway, so refusing costs nothing that was not already lost. Cached too, so an installation with no database (or a test process
-    // without one) pays for one failed attempt per 30 seconds rather than one per request.
+    // without one) pays for one failed attempt per two seconds rather than one per request.
     cached = { at: Date.now(), state: { ...LIVE, mode: 'unknown' } };
     logger.warn('Could not read installation_states; writes are refused until it can be read again', { error: (err as Error).message });
     return { ...LIVE, mode: 'unknown' };

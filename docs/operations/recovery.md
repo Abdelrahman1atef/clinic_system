@@ -26,6 +26,10 @@ treated as a hole in the freeze. Everything else is refused.
 It stays that way until someone activates it, on that machine, with their name and a reason. Nothing about the old host is
 trusted: every session minted before the restore is refused, and the old machine has to be retired by hand.
 
+`GET /health/ready` says the same thing: 503 with `failing: ["installation_state"]` until the activation, and 200 only once a write is accepted. The hosted
+container still counts as healthy meanwhile, because it is serving the reads. The first save after the activation is accepted: a running clinic does not
+hold on to the refusal.
+
 One case worth knowing about: if the installation **cannot read its own state** — a missing migration, an unreachable database — it refuses
 writes too, and says so (`errors.recovery_state_unreadable`). A guard that cannot see its subject does not get to report that writing is fine.
 Reads are still served, and a write could not have succeeded without the database anyway.
