@@ -115,6 +115,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'test-firewall-rule.ps1 failed against the script as written' }
           powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\native\test-firewall-rule.ps1 -ProveItBites
           if ($LASTEXITCODE -ne 0) { throw 'test-firewall-rule.ps1 does not bite: a rule that opens Public passes its cases' }
+          # #1077 and #1107: a record kept where the uninstaller does not look, and a removal that says nothing and exits 0. Each run puts one of them back.
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\native\test-firewall-rule.ps1 -ProveItBites -Mutant record
+          if ($LASTEXITCODE -ne 0) { throw 'test-firewall-rule.ps1 does not bite: a rule the uninstaller cannot find passes its cases' }
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\native\test-firewall-rule.ps1 -ProveItBites -Mutant silent
+          if ($LASTEXITCODE -ne 0) { throw 'test-firewall-rule.ps1 does not bite: a removal that reports nothing passes its cases' }
 
       - name: the readiness wait survives a failure it does not recognise
         shell: powershell

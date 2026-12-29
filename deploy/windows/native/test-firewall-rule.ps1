@@ -14,45 +14,75 @@
     3  a disabled rule     refused. "The rule was added" and "the rule is there and allows the port" are different claims;
     4  the wrong port      refused;
     5  the wrong direction or action   refused;
-    6  the rule as written accepted    the control: without it, every case above could be passing because the check refuses everything.
+    6  the rule as written accepted    the control: without it, every case above could be passing because the check refuses everything;
+    7  no rule at all      refused;
+    8  add, then remove    the command `native-stack.ps1` runs, then the command the uninstaller runs, both read out of the files that run them. The
+                           rule and its record are gone afterwards, whatever data root the installation was given (#1077).
 
-  It touches no firewall: `Get-NetFirewallRule` is never called here. What only a machine can prove is that Windows accepted the rule, and
-  `firewall-rule.ps1 -Add` reads it back and refuses on a mismatch for exactly that reason.
+  It touches no firewall: case 8 runs the script against four stand-ins for the firewall cmdlets, and refuses to run at all if any of the four is still
+  Windows' own. What only a machine can prove is that Windows accepted the rule, and `firewall-rule.ps1 -Add` reads it back and refuses on a mismatch
+  for exactly that reason.
 
 .PARAMETER ProveItBites
-  Runs the same cases against a copy of the script with one defect put back - the Public profile in the rule it writes - and requires them to fail.
-  A case that has only ever passed has not been shown to notice anything; this is the same switch `test-gate-room.ps1` carries, for the same reason.
+  Runs the same cases against a copy with one defect put back and requires the case that exists for it to fail. A case that has only ever passed has not
+  been shown to notice anything; this is the same switch `test-gate-room.ps1` carries, for the same reason.
+
+.PARAMETER Mutant
+  Which defect: `public`, the Public profile in the rule it writes; `record`, the record kept under the installation's data root, which is where the
+  uninstaller does not look (#1077); or `silent`, the sentences written to the output of a function whose value is the exit code (#1107).
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File deploy\windows\native\test-firewall-rule.ps1
   powershell -ExecutionPolicy Bypass -File deploy\windows\native\test-firewall-rule.ps1 -ProveItBites
+  powershell -ExecutionPolicy Bypass -File deploy\windows\native\test-firewall-rule.ps1 -ProveItBites -Mutant record
+  powershell -ExecutionPolicy Bypass -File deploy\windows\native\test-firewall-rule.ps1 -ProveItBites -Mutant silent
 #>
-param([switch]$ProveItBites)
+param([switch]$ProveItBites, [ValidateSet('public', 'record', 'silent')][string]$Mutant = 'public')
 
 $ErrorActionPreference = 'Stop'
 
 $script:target = Join-Path $PSScriptRoot 'firewall-rule.ps1'
-$script:scratch = $null
-if ($ProveItBites) {
-  # The defect this file exists for, put back: a rule that also opens on the Public profile. The copy lives in %TEMP% and nothing else is written there.
-  $script:scratch = Join-Path ([System.IO.Path]::GetTempPath()) ('firewall-rule-' + [System.Guid]::NewGuid().ToString('N'))
-  New-Item -ItemType Directory -Path $script:scratch -Force | Out-Null
-  $source = [System.IO.File]::ReadAllText($script:target)
-  $broken = $source.Replace("Profile = 'Domain,Private'", "Profile = 'Domain,Private,Public'")
-  if ($broken -ceq $source) { throw 'the script no longer writes the profile this copy mutates, so it would prove nothing' }
-  $script:target = Join-Path $script:scratch 'firewall-rule.ps1'
-  [System.IO.File]::WriteAllText($script:target, $broken, (New-Object System.Text.UTF8Encoding($true)))
+$script:nativeStack = Join-Path $PSScriptRoot 'native-stack.ps1'
+$script:installer = Join-Path $PSScriptRoot '..\..\..\desktop\installer\installer.nsh'
+# Everything this file writes is in here, and the `finally` below removes it.
+$script:scratch = Join-Path ([System.IO.Path]::GetTempPath()) ('firewall-rule-' + [System.Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $script:scratch -Force | Out-Null
+
+function New-MutatedCopy {
+  param([string]$Path, [string]$Find, [string]$Put)
+  $source = [System.IO.File]::ReadAllText($Path)
+  $broken = $source.Replace($Find, $Put)
+  if ($broken -ceq $source) { throw ((Split-Path -Leaf $Path) + ' no longer carries the line this copy mutates, so it would prove nothing: ' + $Find) }
+  $copy = Join-Path $script:scratch (Split-Path -Leaf $Path)
+  [System.IO.File]::WriteAllText($copy, $broken, (New-Object System.Text.UTF8Encoding($true)))
+  return $copy
+}
+
+if ($ProveItBites -and $Mutant -eq 'public') {
+  # A rule that also opens on the Public profile.
+  $script:target = New-MutatedCopy -Path $script:target -Find "Profile = 'Domain,Private'" -Put "Profile = 'Domain,Private,Public'"
+}
+if ($ProveItBites -and $Mutant -eq 'record') {
+  # #1077 as it was: the installation hands the script its data root, and the script keeps its record there.
+  $script:target = New-MutatedCopy -Path $script:target -Find '$script:RecordFile = ''C:\ProgramData\Kelancare\firewall-rule.json''' -Put '$script:RecordFile = Join-Path $DataRoot ''firewall-rule.json'''
+  $script:target = New-MutatedCopy -Path $script:target -Find ('  [int]$Port = 443' + "`n" + ')') -Put ('  [int]$Port = 443, [string]$DataRoot = ''C:\ProgramData\Kelancare''' + "`n" + ')')
+  $script:nativeStack = New-MutatedCopy -Path $script:nativeStack -Find '''-Add'', ''-Port'', [string]$clinicPort)' -Put '''-Add'', ''-Port'', [string]$clinicPort, ''-DataRoot'', $DataRoot)'
+}if ($ProveItBites -and $Mutant -eq 'silent') {
+  # #1107 as it was: `exit` is given the sentence and the number together, which is exit 0 and no sentence.
+  $script:target = New-MutatedCopy -Path $script:target -Find 'Write-Host $Text' -Put 'Write-Output $Text'
 }
 
 try {
 . $script:target
 
 $failures = 0
+$script:failedCases = @()
 
 function Say { param([string]$Text) Write-Host $Text }
 function Bad {
   param([string]$Text)
   $script:failures = $script:failures + 1
+  $script:failedCases += $Text
   Say ('  FAIL ' + $Text)
 }
 function Ok { param([string]$Text) Say ('  ok   ' + $Text) }
@@ -120,19 +150,96 @@ Say '7  no rule at all is refused'
 $result = Test-ClinicFirewallRule -Rule $null -PortFilter $null
 if ($result.Ok) { Bad 'a missing rule was accepted' } else { Ok ('refused: ' + $result.Problem) }
 
+Say '8  the uninstaller removes the rule an installation added, whatever data root it was given'
+# Four stand-ins, and one table for the firewall. A function wins over a cmdlet of the same name, and a script called from here sees it. The table is
+# changed and never reassigned: inside a function, `$script:` is the script that is running, which here is the one under test.
+$firewall = @{ Rules = @() }
+function Get-NetFirewallRule { [CmdletBinding()] param([string]$DisplayName) return @($firewall.Rules | Where-Object { $_.DisplayName -eq $DisplayName }) }
+function Get-NetFirewallPortFilter { [CmdletBinding()] param([Parameter(ValueFromPipeline = $true)]$Rule) process { return [pscustomobject]@{ Protocol = $Rule.Protocol; LocalPort = $Rule.LocalPort } } }
+function Remove-NetFirewallRule { [CmdletBinding()] param([string]$DisplayName) $firewall.Rules = @($firewall.Rules | Where-Object { $_.DisplayName -ne $DisplayName }) }
+function New-NetFirewallRule {
+  [CmdletBinding()]
+  param([string]$DisplayName, [string]$Description, [string]$Direction, [string]$Action, [string]$Protocol, [string]$LocalPort, [string]$Profile, [string]$Enabled)
+  # Windows takes `Domain,Private` and reports `Domain, Private`, which is the spelling the read-back expects.
+  $rule = [pscustomobject]@{ DisplayName = $DisplayName; Direction = $Direction; Action = $Action; Protocol = $Protocol; LocalPort = $LocalPort; Profile = $Profile.Replace(',', ', '); Enabled = $Enabled }
+  $firewall.Rules = @($firewall.Rules) + $rule
+  return $rule
+}
+
+# The two commands, read from the files that run them rather than written here: the defect was that the two callers disagreed, and a case that supplies
+# both sides itself agrees with itself.
+function Get-InstallArguments {
+  param([string]$Path, [string]$DataRoot)
+  $errors = $null; $tokens = $null
+  $tree = [System.Management.Automation.Language.Parser]::ParseFile($Path, [ref]$tokens, [ref]$errors)
+  $calls = @($tree.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] -and $node.GetCommandName() -eq 'Invoke-Native' -and $node.Extent.Text.Contains('$firewallScript') }, $true))
+  if ($calls.Count -ne 1) { throw ('native-stack.ps1 runs the firewall script ' + $calls.Count + ' times, and this case reads one call') }
+  $list = $calls[0].Find({ param($node) $node -is [System.Management.Automation.Language.ArrayExpressionAst] }, $true)
+  $firewallScript = 'firewall-rule.ps1'
+  $clinicPort = 443
+  $all = @(& ([scriptblock]::Create($list.Extent.Text)))
+  return @($all[([array]::IndexOf($all, $firewallScript) + 1)..($all.Count - 1)])
+}
+function Get-UninstallArguments {
+  param([string]$Path)
+  $found = [regex]::Matches([System.IO.File]::ReadAllText($Path), 'resources\\firewall-rule\.ps1" (-Remove[^''\r\n]*)''')
+  if ($found.Count -ne 1) { throw ('installer.nsh runs the firewall script ' + $found.Count + ' times, and this case reads one call') }
+  return @($found[0].Groups[1].Value.Trim() -split ' +')
+}
+function Invoke-RuleScript {
+  param([string]$Path, [string[]]$Arguments)
+  $words = @($Arguments | ForEach-Object { if ($_ -match '^-[A-Za-z]+$') { $_ } else { "'" + $_.Replace("'", "''") + "'" } })
+  # Both streams a person would see: what the script writes to its output, and what it writes to the host.
+  $output = @(& ([scriptblock]::Create('& ''' + $Path.Replace("'", "''") + ''' ' + ($words -join ' '))) 6>&1)
+  return [pscustomobject]@{ Code = $LASTEXITCODE; Output = ($output -join ' | ') }
+}
+
+$real = @(@('Get-NetFirewallRule', 'Get-NetFirewallPortFilter', 'New-NetFirewallRule', 'Remove-NetFirewallRule') | Where-Object { (Get-Command -Name $_).CommandType -ne 'Function' })
+if ($real.Count -gt 0) { Bad ('this case would have reached the real firewall through ' + ($real -join ', ') + ', so it did not run') }
+else {
+  # The machine's `C:\ProgramData\Kelancare`, moved into the scratch folder: the only edit, and both commands run the same copy.
+  $machine = Join-Path $script:scratch 'machine'
+  $source = [System.IO.File]::ReadAllText($script:target)
+  $runnable = Join-Path $script:scratch 'firewall-rule-run.ps1'
+  [System.IO.File]::WriteAllText($runnable, $source.Replace('C:\ProgramData\Kelancare', $machine), (New-Object System.Text.UTF8Encoding($true)))
+  $uninstall = Get-UninstallArguments -Path $script:installer
+  foreach ($root in @(@{ Name = 'the default data root'; Path = $machine }, @{ Name = 'a data root on another disk'; Path = (Join-Path $script:scratch 'another disk\Kelancare') })) {
+    # A rule somebody added by hand, there before and after: the uninstaller removes this product's and nothing else.
+    $firewall.Rules = @([pscustomobject]@{ DisplayName = 'somebody else''s'; Direction = 'Inbound'; Action = 'Allow'; Protocol = 'TCP'; LocalPort = '8080'; Profile = 'Private'; Enabled = 'True' })
+    $install = Get-InstallArguments -Path $script:nativeStack -DataRoot $root.Path
+    $added = Invoke-RuleScript -Path $runnable -Arguments $install
+    if ($added.Code -ne 0 -or @(Get-NetFirewallRule -DisplayName 'KelanCare clinic').Count -ne 1) { Bad ($root.Name + ': the rule was not added: exit ' + $added.Code + ', ' + $added.Output); continue }
+    $removed = Invoke-RuleScript -Path $runnable -Arguments $uninstall
+    $left = @(Get-NetFirewallRule -DisplayName 'KelanCare clinic').Count
+    if ($removed.Code -ne 0 -or $left -ne 0) { Bad ('the uninstaller left the rule behind for ' + $root.Name + ': exit ' + $removed.Code + ', rules left ' + $left + ', ' + $removed.Output) }
+    else { Ok ($root.Name + ': added by "' + ($install -join ' ') + '", removed by "' + ($uninstall -join ' ') + '"') }
+    if (@(Get-NetFirewallRule -DisplayName 'somebody else''s').Count -ne 1) { Bad ($root.Name + ': a rule this product did not add was touched') }
+    $records = @(Get-ChildItem -LiteralPath $script:scratch -Recurse -Filter 'firewall-rule.json')
+    if ($records.Count -ne 0) { Bad ('a record outlived the rule for ' + $root.Name + ': ' + (($records | ForEach-Object { $_.FullName }) -join ', ')); $records | Remove-Item -Force }
+    # The uninstaller prints this code with its meaning, so a removal that did nothing has to say so (#1107).
+    if ($removed.Output -notmatch 'is removed') { Bad ('the removal did not say what it did for ' + $root.Name + ': "' + $removed.Output + '"') }
+    $again = Invoke-RuleScript -Path $runnable -Arguments $uninstall
+    if ($again.Code -ne 3 -or $again.Output -notmatch 'nothing was removed') { Bad ('an uninstall with no record did not say so for ' + $root.Name + ': exit ' + $again.Code + ' and "' + $again.Output + '", where 3 and a sentence are what say there is nothing of ours') }
+    else { Ok ($root.Name + ': a second uninstall exits 3 and says nothing was removed') }
+  }
+}
+
 }
 finally {
-  if ($null -ne $script:scratch) { Remove-Item -LiteralPath $script:scratch -Recurse -Force -ErrorAction SilentlyContinue }
+  Remove-Item -LiteralPath $script:scratch -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 if ($ProveItBites) {
-  # The other half of a case: it has to fail when the thing it checks is wrong. The mutant opens Public, and case 1 reads the profile the script itself
-  # writes - so a run where nothing failed is a case that cannot see the defect.
-  if ($failures -eq 0) {
-    Say 'the cases passed against a rule that opens the Public profile: they cannot see the defect they exist for'
+  # The other half of a case: it has to fail when the thing it checks is wrong, and it has to be the case the defect is for - a run that failed for some
+  # other reason is an environment fault reported as a proof.
+  $expected = 'the rule names the Public profile'
+  if ($Mutant -eq 'record') { $expected = 'the uninstaller left the rule behind for a data root on another disk' }
+  if ($Mutant -eq 'silent') { $expected = 'an uninstall with no record did not say so for the default data root' }
+  if (@($script:failedCases | Where-Object { $_.StartsWith($expected) }).Count -eq 0) {
+    Say ('the cases do not see the defect "' + $Mutant + '" they exist for: ' + $failures + ' failed, and none of them is "' + $expected + '"')
     exit 1
   }
-  Say ('the cases bite: ' + $failures + ' refused against a rule that opens Public')
+  Say ('the cases bite: ' + $failures + ' failed against the mutant "' + $Mutant + '", including "' + $expected + '"')
   exit 0
 }
 
@@ -140,5 +247,5 @@ if ($failures -gt 0) {
   Say ('the firewall rule cannot be trusted: ' + $failures + ' finding(s)')
   exit 1
 }
-Say 'the clinic firewall rule is inbound TCP on the port given, Domain and Private only, and the read-back refuses every other shape'
+Say 'the clinic firewall rule is inbound TCP on the port given, Domain and Private only; the read-back refuses every other shape, and the uninstaller removes it'
 exit 0
