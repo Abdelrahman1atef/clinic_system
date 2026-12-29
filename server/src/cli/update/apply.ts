@@ -27,6 +27,20 @@ import path from 'path';
 export const APPLY_PHASES = ['backing_up', 'stopping', 'replacing', 'migrating', 'starting', 'ready'] as const;
 export type ApplyPhase = (typeof APPLY_PHASES)[number];
 
+/**
+ * The phase after which the process that ran it must not run the next one (#1096).
+ *
+ * `replacing` runs the package's installer over the installation, and the apply's own process is terminated at the moment that installer's run ends -
+ * measured three times, with the image name, the folder and the ancestor relationship each eliminated in turn. The program that replaces a program cannot
+ * be trusted to survive the replacement, so the apply is two halves: this file runs `backing_up`, `stopping` and `replacing`, and the phases after it are
+ * run by a process `replacing` starts outside its own tree. The journal is the handover: `replacing/done` written by the driver, then `migrating/started`
+ * written by the successor. A journal that ends at the first of those and has no second is a handover that did not happen, which `handoverStalled` names.
+ */
+export const HANDOVER_AFTER: ApplyPhase = 'replacing';
+
+/** The phases the successor runs. Derived from the order above, so the two cannot disagree about what is left. */
+export const PHASES_AFTER_HANDOVER: readonly ApplyPhase[] = APPLY_PHASES.slice(APPLY_PHASES.indexOf(HANDOVER_AFTER) + 1);
+
 export type PhaseState = 'started' | 'done' | 'failed';
 export type JournalEntry = { phase: ApplyPhase; state: PhaseState; at: string; exit_code?: number; note?: string };
 export type Journal = { package_version: string; entries: JournalEntry[] };
@@ -92,6 +106,26 @@ export const lastDone = (journal: Journal | null): ApplyPhase | null => {
   return done.length === 0 ? null : done[done.length - 1].phase;
 };
 
+/**
+ * Why this journal refuses a new run, or null when it does not.
+ *
+ * One function because there are two moments that ask: the CLI, before it prepares the successor (a machine whose journal already refuses must not have a
+ * scheduled task created and deleted on the way to being told so), and `applyPackage`, before it runs a phase. Two copies of this rule would be two chances
+ * to refuse in different words about the same machine.
+ */
+export const refusalFor = (journal: Journal | null, packageVersion: string): string | null => {
+  const finished = completed(journal);
+  if (finished !== null && journal !== null && journal.package_version === packageVersion) {
+    return `${packageVersion} was already applied on this machine at ${finished}; nothing was touched`;
+  }
+  const interrupted = interruptedAt(journal);
+  if (interrupted !== null) {
+    // Refused, not resumed, and refused before any phase runs: the machine's state is unknown, and the next step is a restore rather than a guess.
+    return `the previous apply stopped in ${interrupted}, so this machine's state is unknown: recover it with the restore path, then apply again`;
+  }
+  return null;
+};
+
 /** When an apply reached `ready`, the timestamp of that entry; null otherwise. */
 export const completed = (journal: Journal | null): string | null => {
   if (!journal) return null;
@@ -100,11 +134,41 @@ export const completed = (journal: Journal | null): string | null => {
 };
 
 export type ApplyOutcome = {
-  /** 0 applied, 5 stopped (a phase failed or an earlier apply was interrupted). 3 and 4 are the gate's and never reach here. */
-  code: 0 | 5;
+  /**
+   * 0 applied, 5 stopped (a phase failed or an earlier apply was interrupted), 6 handed over - the program is replaced and the phases after it are run by
+   * the successor `replacing` started, so this process has no verdict about them. 3 and 4 are the gate's and never reach here.
+   */
+  code: 0 | 5 | 6;
   line: string;
   journal: Journal;
 };
+
+/**
+ * True when the journal says the program was replaced and nothing after it has run: the state a handover leaves behind when the successor never started.
+ *
+ * This is not the interrupted case (`interruptedAt`): there the phase that was running is named `started`, and resuming would guess whether it ran. Here the
+ * phase that finished is recorded as finished and the next one was never entered, so nothing has to be guessed - what is missing is the successor, and the
+ * recovery is to start it (`apply --continue`) or to restore. A journal whose last entry is `ready/done` is a finished apply, not this state.
+ */
+export const handoverStalled = (journal: Journal | null): boolean => {
+  if (!journal || journal.entries.length === 0) return false;
+  const last = journal.entries[journal.entries.length - 1];
+  return last.phase === HANDOVER_AFTER && last.state === 'done';
+};
+
+/**
+ * The words a successful handover is recorded with, in the `note` of the `replacing/done` entry the driver writes.
+ *
+ * One string, because the two sides are two processes and two languages: the driver writes the note and this file reads it, and a note that does not start
+ * this way is a handover that did not happen. The driver spells the same words in `apply-update.ps1`, and a case reads that file for them so the two cannot
+ * drift apart without a red.
+ */
+export const HANDOVER_NOTE_PREFIX = 'continued by task ';
+
+/** True when the entry is the driver's record of a handover it started - not a promise, its own note about what it started. */
+export const handoverRecorded = (entry: JournalEntry | undefined): boolean =>
+  entry !== undefined && entry.phase === HANDOVER_AFTER && entry.state === 'done'
+  && typeof entry.note === 'string' && entry.note.startsWith(HANDOVER_NOTE_PREFIX);
 
 /**
  * Run the phases. Every journal write happens before the step it names, and a phase that fails stops the apply with the phase named - the journal
@@ -112,7 +176,23 @@ export type ApplyOutcome = {
  */
 export const applyPackage = (input: {
   packageVersion: string; journalFile: string; run: PhaseRunner; now?: () => Date; startedAt?: string;
+  /**
+   * Which phases this run is for. The whole list for a first half; `PHASES_AFTER_HANDOVER` for the successor, which must not repeat the phases whose work is
+   * already recorded. Passed in rather than derived from the journal so that a run cannot quietly decide for itself which half it is.
+   */
+  phases?: readonly ApplyPhase[];
+  /**
+   * Whether the phase that just finished handed the rest to another process, asked with the entry that phase recorded.
+   *
+   * It is asked rather than declared, and that is the difference between an update that stops with nobody to continue it and one that keeps going: the
+   * driver that runs `replacing` is the *installed* program's, so a machine updating from a version that predates this handover runs a driver that knows
+   * nothing about it. That driver records `replacing/done` with no note, this answers false, and the apply carries on in this process exactly as it did
+   * before. When the driver did hand over, this answers true and this process stops, because a process that was just replaced is not one to trust with the
+   * rest.
+   */
+  handOver?: (entry: JournalEntry) => boolean;
 }): ApplyOutcome => {
+  const phases = input.phases ?? APPLY_PHASES;
   const now = input.now ?? (() => new Date());
   const stamp = () => now().toISOString();
 
@@ -121,23 +201,14 @@ export const applyPackage = (input: {
     return { code: 5, line: `STOPPED  the journal at ${input.journalFile} cannot be read, so this machine's state is unknown: recover it with the restore path`, journal: { package_version: input.packageVersion, entries: [] } };
   }
   const existing = readJournal(input.journalFile);
-  const finished = completed(existing);
-  if (finished !== null && existing !== null && existing.package_version === input.packageVersion) {
-    return { code: 5, line: `STOPPED  ${input.packageVersion} was already applied on this machine at ${finished}; nothing was touched`, journal: existing };
-  }
-  const interrupted = interruptedAt(existing);
-  if (interrupted !== null) {
-    // Refused, not resumed, and refused before any phase runs: the machine's state is unknown, and the next step is a restore rather than a guess.
-    return {
-      code: 5,
-      line: `STOPPED  the previous apply stopped in ${interrupted}, so this machine's state is unknown: recover it with the restore path, then apply again`,
-      journal: existing as Journal,
-    };
+  const refusal = refusalFor(existing, input.packageVersion);
+  if (refusal !== null) {
+    return { code: 5, line: `STOPPED  ${refusal}`, journal: existing as Journal };
   }
 
   const journal: Journal = { package_version: input.packageVersion, entries: existing?.entries.slice() ?? [] };
 
-  for (const phase of APPLY_PHASES) {
+  for (const phase of phases) {
     // Before the step, never after: a machine that loses power during the phase must still be able to say which one it was in.
     journal.entries.push({ phase, state: 'started', at: stamp() });
     writeJournal(input.journalFile, journal);
@@ -153,6 +224,18 @@ export const applyPackage = (input: {
     }
 
     if (exitCode !== 0) {
+      // A non-zero answer from a driver that already recorded this phase `done` is not a failed phase: the phase did its work and what follows it did not.
+      // That is the handover's own failure (#1096) - the program is replaced and the successor never started - and recording it as `replacing/failed` would
+      // be a journal that says the replacement did not land when it did.
+      const answered = readJournal(input.journalFile);
+      const answeredLast = answered === null ? undefined : answered.entries[answered.entries.length - 1];
+      if (answered !== null && answeredLast !== undefined && answeredLast.phase === phase && answeredLast.state === 'done') {
+        return {
+          code: 5,
+          line: `STOPPED  ${phase} finished and the handover after it did not: ${answeredLast.note ?? `the driver exited ${exitCode}`}`,
+          journal: { ...answered, entries: answered.entries },
+        };
+      }
       journal.entries[journal.entries.length - 1] = { phase, state: 'failed', at: stamp(), exit_code: exitCode };
       writeJournal(input.journalFile, journal);
       return {
@@ -172,6 +255,17 @@ export const applyPackage = (input: {
     } else {
       journal.entries[journal.entries.length - 1] = { phase, state: 'done', at: stamp(), exit_code: 0 };
       writeJournal(input.journalFile, journal);
+    }
+
+    if (input.handOver !== undefined && input.handOver(journal.entries[journal.entries.length - 1])) {
+      // The handover. Said as the driver recorded it rather than as this process hopes: the note is written by the process that ran the phase, and it names
+      // what it started. This process may be gone a second from now, so the sentence it prints is a courtesy - the journal is the record.
+      const recorded = journal.entries[journal.entries.length - 1].note;
+      return {
+        code: 6,
+        line: `HANDED OVER  ${input.packageVersion} is replaced and ${recorded}, so the phases after ${phase} are not this process's to run: the journal at ${input.journalFile} is the record`,
+        journal,
+      };
     }
   }
 

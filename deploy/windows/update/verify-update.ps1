@@ -290,6 +290,14 @@ try {
     if ($Journal -ne '') { $arguments += @('--journal', $Journal) }
   }
 
+  # A lane instrument, set only by the lane (#1096): a plain node started here, beside the CLI and with no role in the apply, so a run can tell whether
+  # whatever ends the apply reaches this process's children or only the apply itself. It writes a heartbeat and is read afterwards; nothing in the update
+  # depends on it, and with the variable unset this script behaves exactly as it did before the instrument existed.
+  if ($env:KELANCARE_PROBE_BESIDE_CLI) {
+    $probe = Start-Process -FilePath $node -ArgumentList @($env:KELANCARE_PROBE_BESIDE_CLI, $env:KELANCARE_PROBE_BESIDE_CLI_BEAT) -WindowStyle Hidden -PassThru
+    Write-Host ('the probe beside the CLI is pid ' + $probe.Id + ': it is a child of this script, as the CLI is, and no part of the apply')
+  }
+
   # The CLI's line is the answer, printed as it came: one line, and the code is the verdict. A stack trace is not a sentence, so anything the CLI
   # writes to stderr is kept off the line.
   $output = & $node @arguments

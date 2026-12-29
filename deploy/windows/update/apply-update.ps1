@@ -88,7 +88,10 @@ function Stop-Phase {
 #
 # It reconciles rather than competes: the caller re-reads the journal after this file exits and does not write a second `done` for the same phase.
 function Complete-Phase {
-  $file = Join-Path $DataRoot 'apply-journal.json'
+  # `-Note` carries the one thing the journal cannot infer: what this phase handed to whom. The handover writes it here (#1096), and the CLI reads it to
+  # decide whether the phases after `replacing` are its own to run.
+  param([string]$Note = '')
+  $file = $journalFile
   if (-not (Test-Path -LiteralPath $file)) { return }
   try {
     $journal = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json
@@ -97,12 +100,14 @@ function Complete-Phase {
     $last = $entries[$entries.Count - 1]
     # Only the phase this process ran, and only while it is still open: anything else is somebody else's record.
     if ([string]$last.phase -ne $Phase -or [string]$last.state -ne 'started') { return }
-    $entries[$entries.Count - 1] = [pscustomobject]@{
+    $entry = [ordered]@{
       phase = $Phase
       state = 'done'
       at = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
       exit_code = 0
     }
+    if ($Note -ne '') { $entry['note'] = $Note }
+    $entries[$entries.Count - 1] = [pscustomobject]$entry
     $journal.entries = $entries
     # The same shape the owner writes: a temporary file in the same folder, then a rename, so a reader sees the old journal or the new one.
     $temporary = $file + '.tmp'
@@ -135,6 +140,16 @@ $appDir = Join-Path $hostDir 'app'
 $nodeExe = Join-Path $hostDir 'node\node.exe'
 $configurationDir = Join-Path $DataRoot 'Configuration'
 $envFile = Join-Path $configurationDir '.env'
+
+# The journal this apply writes, and the successor to start once the program has been replaced (#1096). Both arrive in the environment rather than as
+# parameters, and that is not a shortcut: the driver that runs `replacing` is the *installed* program's, so a parameter this file grew would be a binding
+# error on every machine updating from a version that predates it, while an environment variable an older driver ignores is simply a driver that does not
+# hand over - which the CLI already answers for by carrying on in its own process.
+$journalFile = [string]$env:KELANCARE_APPLY_JOURNAL
+if ($journalFile -eq '') { $journalFile = Join-Path $DataRoot 'apply-journal.json' }
+$ContinueTask = [string]$env:KELANCARE_CONTINUE_TASK
+# What this phase did that the journal's own fields cannot say. Written by `Complete-Phase` into the `done` entry it records.
+$PhaseNote = ''
 
 # The package's manifest, read here for the version and the installer's file name. The gate proved this manifest's signature before the apply was
 # allowed to start; this file does not re-decide that, and does not read a fact from it that the gate did not check.
@@ -214,6 +229,43 @@ switch ($Phase) {
     $installed = [string](Get-Content -LiteralPath $record -Raw | ConvertFrom-Json).version
     if ($installed -ne $packageVersion) {
       Stop-Phase ('the installation reports version ' + $installed + ' and the package is ' + $packageVersion + ', so the replacement did not land')
+    }
+    # The handover (#1096). The phases after this one must not run in the process that replaced the program - that process is terminated at the moment the
+    # installer's run ends, measured three times with the image, the folder and the ancestor relationship each eliminated - so the successor was created
+    # before anything was stopped and is started here, now that the installation reports the package's version. Nothing is started when the replacement did
+    # not land, which is why this sits after the version read above and not before it.
+    if ($ContinueTask -ne '') {
+      Say ('starting the continuation ' + $ContinueTask + ', because the program is now ' + $installed)
+      & schtasks /run /tn $ContinueTask | ForEach-Object { Say ([string]$_) }
+      if ($LASTEXITCODE -ne 0) {
+        $PhaseNote = 'the continuation task ' + $ContinueTask + ' could not be started, so the phases after replacing have not run: start it with "schtasks /run /tn ' + $ContinueTask + '", or run "kelancare-update apply --continue"'
+        Say ('FAILED  replacing: ' + $PhaseNote)
+        Complete-Phase -Note $PhaseNote
+        exit 7
+      }
+      # Proof rather than a claim. A task that was asked to run is not a task that did, so the handover is measured by what the successor wrote: its own first
+      # journal entry, which cannot exist unless the process the replacement started is running the rest. The window is generous because a scheduled task can
+      # take seconds to get going, and the note says how long it took.
+      $handoverStarted = Get-Date
+      $handoverDeadline = $handoverStarted.AddSeconds(90)
+      $handoverEntry = ''
+      while ((Get-Date) -lt $handoverDeadline) {
+        Start-Sleep -Milliseconds 500
+        if (-not (Test-Path -LiteralPath $journalFile)) { continue }
+        try { $state = Get-Content -LiteralPath $journalFile -Raw | ConvertFrom-Json } catch { continue }
+        $written = @($state.entries)
+        if ($written.Count -eq 0) { continue }
+        $latest = $written[$written.Count - 1]
+        if ([string]$latest.phase -ne $Phase) { $handoverEntry = [string]$latest.phase + '/' + [string]$latest.state; break }
+      }
+      if ($handoverEntry -eq '') {
+        $PhaseNote = 'the continuation task ' + $ContinueTask + ' was started and recorded nothing in the journal within 90s, so the phases after replacing are not running: run "kelancare-update apply --continue"'
+        Say ('FAILED  replacing: ' + $PhaseNote)
+        Complete-Phase -Note $PhaseNote
+        exit 7
+      }
+      $PhaseNote = 'continued by task ' + $ContinueTask + ', which recorded ' + $handoverEntry + ' ' + [math]::Round(((Get-Date) - $handoverStarted).TotalSeconds, 1) + 's after it was started'
+      Say ('OK  the handover: ' + $PhaseNote)
     }
     Say ('OK  replacing: the program is ' + $installed + ', the services are registered and stopped, and the schema was left to the next phase')
   }
@@ -309,6 +361,6 @@ switch ($Phase) {
 }
 
 # The phase did its work. Record it here, then answer: the caller's own line is written by a process that may not survive to write it.
-Complete-Phase
+Complete-Phase -Note $PhaseNote
 
 exit 0

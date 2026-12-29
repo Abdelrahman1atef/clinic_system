@@ -1,7 +1,10 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { APPLY_PHASES, applyPackage, completed, interruptedAt, journalPathFor, readJournal, writeJournal, type ApplyPhase, type Journal } from '../../src/cli/update/apply';
+import {
+  APPLY_PHASES, applyPackage, completed, HANDOVER_AFTER, HANDOVER_NOTE_PREFIX, handoverRecorded, handoverStalled, interruptedAt, journalPathFor,
+  PHASES_AFTER_HANDOVER, readJournal, refusalFor, writeJournal, type ApplyPhase, type Journal,
+} from '../../src/cli/update/apply';
 
 /**
  * 079 WP-06 slice 2: the apply, and above all the case where it stops halfway.
@@ -170,4 +173,116 @@ it('a phase the driver finished and recorded is not an interruption, so the next
     ...APPLY_PHASES.slice(0, 3).map((phase) => `${phase}:done`),
     ...APPLY_PHASES.map((phase) => `${phase}:done`),
   ]);
+});
+
+/**
+ * #1096: the handover. The apply's own process is terminated at the moment the installer's run ends, so the phases after `replacing` are run by a process
+ * `replacing` starts, and this is the half of it that lives here: where the first half stops, what it says, and how the second half knows it is one.
+ */
+
+/** A driver that finishes `replacing` the way the real one does: it records the phase, with a note about what it started. */
+const recordHandover = (file: string, note: string) => (phase: ApplyPhase): number => {
+  if (phase !== HANDOVER_AFTER) return 0;
+  const journal = readJournal(file) as Journal;
+  journal.entries[journal.entries.length - 1] = { phase, state: 'done', at: '2026-12-29T20:00:00.000Z', exit_code: 0, note };
+  writeJournal(file, journal);
+  return 0;
+};
+
+it('stops after replacing when the driver recorded a handover, and says so with the driver\'s own note', () => {
+  const file = journalAt(directory());
+  const called: ApplyPhase[] = [];
+  const note = `${HANDOVER_NOTE_PREFIX}KelancareApplyContinue, which recorded migrating/started 2.4s after it was started`;
+  const outcome = applyPackage({
+    packageVersion: '0.2.0',
+    journalFile: file,
+    handOver: handoverRecorded,
+    run: (phase) => { called.push(phase); return recordHandover(file, note)(phase); },
+  });
+  // The phases after the handover are not this process's to run: it was just replaced.
+  expect(called).toEqual(['backing_up', 'stopping', HANDOVER_AFTER]);
+  expect(outcome.code).toBe(6);
+  expect(outcome.line).toContain('HANDED OVER');
+  expect(outcome.line).toContain(note);
+  // The journal is what the successor and the next reader work from: three entries, the last of them the handover.
+  const journal = readJournal(file) as Journal;
+  expect(journal.entries.map((entry) => `${entry.phase}/${entry.state}`)).toEqual(['backing_up/done', 'stopping/done', 'replacing/done']);
+  expect(handoverStalled(journal)).toBe(true);
+  expect(handoverRecorded(journal.entries[journal.entries.length - 1])).toBe(true);
+  // And not finished: a journal that ends at the handover is a machine that is replaced and not migrated, which is a state a reader has to be able to see.
+  expect(completed(journal)).toBeNull();
+});
+
+it('carries on in its own process when the driver recorded no handover', () => {
+  // The driver that runs `replacing` is the installed program's, so a machine updating from a version that predates the handover runs a driver that knows
+  // nothing about it. That driver records `replacing/done` with no note, and the apply must then behave exactly as it did before: all six phases, in this
+  // process. Stopping here would leave the machine replaced with nobody to migrate it - the defect the handover exists to remove, made worse.
+  const file = journalAt(directory());
+  const called: ApplyPhase[] = [];
+  const outcome = applyPackage({ packageVersion: '0.2.0', journalFile: file, handOver: handoverRecorded, run: (phase) => (called.push(phase), 0) });
+  expect(called).toEqual([...APPLY_PHASES]);
+  expect(outcome.code).toBe(0);
+  expect(handoverStalled(readJournal(file))).toBe(false);
+});
+
+it('a handover that could not be started is a stopped apply, and the phase that finished stays finished', () => {
+  const file = journalAt(directory());
+  const note = 'the continuation task KelancareApplyContinue could not be started, so the phases after replacing have not run: run "kelancare-update apply --continue"';
+  const outcome = applyPackage({
+    packageVersion: '0.2.0',
+    journalFile: file,
+    handOver: handoverRecorded,
+    run: (phase) => {
+      if (phase !== HANDOVER_AFTER) return 0;
+      recordHandover(file, note)(phase);
+      // The driver's own code for "the phase is done and what follows it is not".
+      return 7;
+    },
+  });
+  expect(outcome.code).toBe(5);
+  expect(outcome.line).toContain('could not be started');
+  expect(outcome.line).toContain('--continue');
+  // `replacing` did its work, and a journal that called it failed would say the replacement did not land when it did.
+  const journal = readJournal(file) as Journal;
+  expect(journal.entries[journal.entries.length - 1]).toEqual(expect.objectContaining({ phase: 'replacing', state: 'done', note }));
+  expect(handoverStalled(journal)).toBe(true);
+});
+
+it('the second half runs only the phases after the handover, over the journal the first half left', () => {
+  const file = journalAt(directory());
+  writeJournal(file, {
+    package_version: '0.2.0',
+    entries: [
+      { phase: 'backing_up', state: 'done', at: '2026-12-29T20:00:00.000Z', exit_code: 0 },
+      { phase: 'stopping', state: 'done', at: '2026-12-29T20:01:00.000Z', exit_code: 0 },
+      { phase: 'replacing', state: 'done', at: '2026-12-29T20:08:00.000Z', exit_code: 0, note: `${HANDOVER_NOTE_PREFIX}KelancareApplyContinue` },
+    ],
+  });
+  expect(handoverStalled(readJournal(file))).toBe(true);
+  const called: ApplyPhase[] = [];
+  const outcome = applyPackage({ packageVersion: '0.2.0', journalFile: file, phases: PHASES_AFTER_HANDOVER, run: (phase) => (called.push(phase), 0) });
+  expect(called).toEqual(['migrating', 'starting', 'ready']);
+  expect(outcome.code).toBe(0);
+  // One journal, six phases: the second half adds to the first half's record rather than starting a new one.
+  expect((readJournal(file) as Journal).entries.map((entry) => `${entry.phase}/${entry.state}`)).toEqual(APPLY_PHASES.map((phase) => `${phase}/done`));
+  expect(completed(readJournal(file))).not.toBeNull();
+});
+
+it('names a journal that ends at the handover, so the state is visible and recoverable', () => {
+  const journal: Journal = {
+    package_version: '0.2.0',
+    entries: [
+      { phase: 'backing_up', state: 'done', at: '2026-12-29T20:00:00.000Z', exit_code: 0 },
+      { phase: 'stopping', state: 'done', at: '2026-12-29T20:01:00.000Z', exit_code: 0 },
+      { phase: 'replacing', state: 'done', at: '2026-12-29T20:08:00.000Z', exit_code: 0, note: `${HANDOVER_NOTE_PREFIX}KelancareApplyContinue` },
+    ],
+  };
+  // Not an interruption: nothing has to be guessed, and the next attempt is not refused as a half-run phase.
+  expect(interruptedAt(journal)).toBeNull();
+  expect(refusalFor(journal, '0.2.0')).toBeNull();
+  expect(handoverStalled(journal)).toBe(true);
+  // A journal that reached `ready` is a finished apply, not a stalled handover, and one that is inside a phase is the interrupted case.
+  expect(handoverStalled({ ...journal, entries: [...journal.entries, { phase: 'ready', state: 'done', at: '2026-12-29T20:20:00.000Z', exit_code: 0 }] })).toBe(false);
+  expect(handoverStalled({ ...journal, entries: [...journal.entries, { phase: 'migrating', state: 'started', at: '2026-12-29T20:09:00.000Z' }] })).toBe(false);
+  expect(handoverStalled(null)).toBe(false);
 });

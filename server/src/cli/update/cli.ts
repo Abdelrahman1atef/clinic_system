@@ -29,7 +29,11 @@ import { notReady, type Refusal } from './refusal';
 import { evaluateSignature, type SignatureState } from './signature';
 import { evaluateTrustEpoch, readTrust } from './trust';
 import { evaluateFreeSpace, evaluateSchema, evaluateVersion, PRODUCT_INSTALLED, readFreeBytes, readInstalledVersion } from './machine';
-import { applyPackage, journalPathFor, type ApplyPhase } from './apply';
+import {
+  applyPackage, handoverRecorded, HANDOVER_AFTER, handoverStalled, journalPathFor, journalUnreadable, PHASES_AFTER_HANDOVER, readJournal, refusalFor,
+  type ApplyPhase, type Journal,
+} from './apply';
+import { createContinuation, continuationPlan, removeContinuation, type Continuation } from './handover';
 import { fenceCommand, type FenceOutcome } from './fence';
 import { performRelocation, relocatedArgs, relocationPlan, sweepStaleCopies } from './relocate';
 import { spawnSync } from 'child_process';
@@ -108,6 +112,7 @@ export const verify = (inputs: VerifyInputs): Verdict => {
 const USAGE =
   'usage: kelancare-update verify --package <dir> [--installation <dir>] [--configuration <dir>] [--signature <file>] [--migrations <file>] [--free-bytes <n>]\n'
   + '       kelancare-update apply  --package <dir> --driver <script> [--journal <file>] [the same verify flags]\n'
+  + '       kelancare-update apply  --continue --package <dir> --driver <script> [--journal <file>]   the phases after replacing, run by the handover\n'
   + '       kelancare-update fence  stop the clinic and verify every service answered STOPPED';
 
 interface Flags {
@@ -119,6 +124,8 @@ interface Flags {
   freeBytes?: number;
   driver?: string;
   journalFile?: string;
+  /** The second half: the phases after `replacing`, with no gate, because the first half passed it and the installation now reports the new version. */
+  continuing?: boolean;
   error?: string;
 }
 
@@ -152,6 +159,9 @@ const parseFlags = (argv: readonly string[]): Flags => {
         break;
       case '--journal':
         flags.journalFile = take();
+        break;
+      case '--continue':
+        flags.continuing = true;
         break;
       case '--free-bytes': {
         const raw = take();
@@ -195,6 +205,51 @@ export interface CommandDeps {
 }
 
 /**
+ * Prepare the successor that runs the phases after `replacing` (#1096): created here, before anything is stopped, and started by the driver once the
+ * installation reports the package's version.
+ *
+ * Preparing it first is the whole point. A successor started after the installer finishes would have to be started by the process the installer ends, and
+ * that process is the one this exists to stop relying on. And a machine that cannot prepare one must not be replaced at all: an installation that is
+ * replaced and cannot be migrated is worse than one that was never touched, so the refusal comes here, before `backing_up`, and it says why.
+ *
+ * Null means refused, and the sentence has already been printed.
+ */
+const prepareSuccessor = (input: {
+  journalFile: string;
+  installationDir: string;
+  configurationDir: string;
+  packageDir: string;
+  driver: string;
+}): Continuation | null => {
+  // The program that runs the second half is the one that was just installed: its own node, its own CLI, its own driver. The old version must not finish the
+  // new version's update, for the same reason `migrating` already prefers the installed `schema.ps1` to the copy the driver was started from.
+  const node = path.join(input.installationDir, '..', 'node', 'node.exe');
+  const cli = path.join(input.installationDir, 'dist', 'cli', 'update', 'cli.js');
+  if (!fs.existsSync(node) || !fs.existsSync(cli)) {
+    process.stdout.write(`STOPPED  the installation carries no program to run the phases after ${HANDOVER_AFTER} (looked for ${node} and ${cli}), and it will not be replaced without one: nothing was stopped\n`);
+    return null;
+  }
+  const plan = continuationPlan({
+    journalFile: input.journalFile,
+    node,
+    cli,
+    packageDir: input.packageDir,
+    // The driver the caller named. In a clinic that is the installed one, so after the replacement the successor runs the new driver; the copy in %TEMP%
+    // rewrites its own `--driver` to point at itself, and the caller's value is carried across the relocation for exactly this.
+    driver: process.env.KELANCARE_APPLY_DRIVER ?? input.driver,
+    installationDir: input.installationDir,
+    configurationDir: input.configurationDir,
+  });
+  const created = createContinuation(plan);
+  if (!created.ok) {
+    process.stdout.write(`STOPPED  the phases after ${HANDOVER_AFTER} have to run in another process and one could not be prepared (${created.message}), so nothing was stopped and nothing was replaced\n`);
+    return null;
+  }
+  process.stdout.write(`HANDOVER  the phases after ${HANDOVER_AFTER} will be run by the scheduled task ${plan.taskName}, because a process cannot be trusted to survive being replaced\n`);
+  return plan;
+};
+
+/**
  * The command. One line on stdout, whatever the answer; the exit code is the answer a script reads.
  *
  * The only dispatcher (#1075): every verb the usage names is answered here, so a caller that imports this and a caller that starts the program are told
@@ -227,90 +282,156 @@ export const main = async (argv: readonly string[], deps: CommandDeps = { fence:
   const programData = process.env.ProgramData ?? process.env.PROGRAMDATA ?? '';
   const configurationDir = flags.configurationDir ?? path.join(programData, 'Kelancare', 'Configuration');
   const installationDir = flags.installationDir ?? path.join(programData, 'Kelancare', 'Host');
+  // One journal per installation, under the data root: not inside the package, which is per version and is overwritten by the phase the journal records.
+  const journalFile = flags.journalFile ?? journalPathFor(programData);
+  // The two halves of an apply (#1096). The first half is the gate and the phases up to and including `replacing`; the second half is everything after it,
+  // and it runs in a process the first half started rather than in the one that was replaced.
+  const continuing = command === 'apply' && flags.continuing === true;
 
-  if (!flags.signatureFile) {
-    // Without the platform's signature verdict there is nothing to verify, and "assume it is signed" is the one assumption this gate exists to refuse.
-    process.stdout.write('REFUSED  the update gate was not told what the signature check found, so nothing can be verified\n');
-    return 3;
-  }
-  const signature = readJson<SignatureState>(flags.signatureFile);
-  if (!signature.ok) {
-    process.stdout.write(`REFUSED  the signature verdict at ${signature.message} could not be read\n`);
-    return 3;
+  if (continuing) {
+    // No gate here, and not because it is inconvenient: by now the installation reports the package's own version, so `evaluateVersion` would refuse the
+    // update this process is in the middle of. The first half passed the gate before anything was stopped, and what the second half requires instead is that
+    // the journal is in the state a handover leaves - `replacing` finished, nothing after it entered.
+    const read = readManifest(flags.packageDir);
+    if (!read.ok) {
+      const verdict = refused(read.refusal);
+      process.stdout.write(`${verdict.line}\n`);
+      return verdict.code;
+    }
+    const journal = readJournal(journalFile);
+    if (journalUnreadable(journalFile)) {
+      process.stdout.write(`STOPPED  the journal at ${journalFile} cannot be read, so this machine's state is unknown: recover it with the restore path\n`);
+      return 5;
+    }
+    if (!handoverStalled(journal)) {
+      const last = journal === null || journal.entries.length === 0 ? undefined : journal.entries[journal.entries.length - 1];
+      process.stdout.write(`STOPPED  there is no replaced program to continue: the journal at ${journalFile} says ${last === undefined ? 'nothing' : `${last.phase}/${last.state}`}, so this is not a handover and nothing was touched\n`);
+      return 5;
+    }
+    if ((journal as Journal).package_version !== read.manifest.version) {
+      process.stdout.write(`STOPPED  the journal at ${journalFile} is for ${(journal as Journal).package_version} and this continuation is for ${read.manifest.version}: nothing was touched\n`);
+      return 5;
+    }
+  } else {
+    if (!flags.signatureFile) {
+      // Without the platform's signature verdict there is nothing to verify, and "assume it is signed" is the one assumption this gate exists to refuse.
+      process.stdout.write('REFUSED  the update gate was not told what the signature check found, so nothing can be verified\n');
+      return 3;
+    }
+    const signature = readJson<SignatureState>(flags.signatureFile);
+    if (!signature.ok) {
+      process.stdout.write(`REFUSED  the signature verdict at ${signature.message} could not be read\n`);
+      return 3;
+    }
+
+    if (!flags.migrationsFile) {
+      process.stdout.write('REFUSED  the update gate was not told which migrations this database has applied, so nothing can be verified\n');
+      return 3;
+    }
+    const migrations = readJson<unknown>(flags.migrationsFile);
+    if (!migrations.ok) {
+      process.stdout.write(`REFUSED  the applied migrations at ${migrations.message} could not be read\n`);
+      return 3;
+    }
+    if (!Array.isArray(migrations.value) || !migrations.value.every((name) => typeof name === 'string' && name.length > 0)) {
+      process.stdout.write(`REFUSED  the applied migrations at ${flags.migrationsFile} are not a list of migration names\n`);
+      return 3;
+    }
+
+    const verdict = verify({
+      packageDir: flags.packageDir,
+      installationDir,
+      configurationDir,
+      signature: signature.value,
+      appliedMigrations: migrations.value as string[],
+      freeBytes: flags.freeBytes,
+    });
+    process.stdout.write(`${verdict.line}\n`);
+    // Apply re-runs the gate rather than trusting an earlier verdict, and refuses before it writes anything when the package is not acceptable.
+    if (verdict.code !== 0 || command === 'verify') return verdict.code;
   }
 
-  if (!flags.migrationsFile) {
-    process.stdout.write('REFUSED  the update gate was not told which migrations this database has applied, so nothing can be verified\n');
-    return 3;
-  }
-  const migrations = readJson<unknown>(flags.migrationsFile);
-  if (!migrations.ok) {
-    process.stdout.write(`REFUSED  the applied migrations at ${migrations.message} could not be read\n`);
-    return 3;
-  }
-  if (!Array.isArray(migrations.value) || !migrations.value.every((name) => typeof name === 'string' && name.length > 0)) {
-    process.stdout.write(`REFUSED  the applied migrations at ${flags.migrationsFile} are not a list of migration names\n`);
-    return 3;
-  }
-
-  const verdict = verify({
-    packageDir: flags.packageDir,
-    installationDir,
-    configurationDir,
-    signature: signature.value,
-    appliedMigrations: migrations.value as string[],
-    freeBytes: flags.freeBytes,
-  });
-  process.stdout.write(`${verdict.line}\n`);
-  if (verdict.code !== 0 || command === 'verify') return verdict.code;
-
-  // Apply re-runs the gate rather than trusting an earlier verdict, and refuses before it writes anything when the package is not acceptable.
   if (!flags.driver) {
     process.stdout.write('STOPPED  the apply was not told which driver runs the platform steps, so nothing was touched\n');
     return 5;
   }
-  // Before anything runs, and only here: an apply that runs out of the installation cannot replace the files it is running from (#1096). The copy is
-  // what performs the replacement, and it re-runs the gate above on the way in - the same package, the same installation, the same verdict.
-  const relocation = relocationPlan({
-    platform: process.platform,
-    execPath: process.execPath,
-    cliFile: __filename,
-    installationDir,
-    driver: flags.driver,
-    tempDir: os.tmpdir(),
-    runId: `${process.pid}-${Date.now()}`,
-    alreadyRelocated: process.env.KELANCARE_APPLY_RELOCATED === '1',
-  });
-  if (relocation) {
-    sweepStaleCopies(os.tmpdir(), relocation.root);
-    performRelocation(relocation, { execPath: process.execPath });
-    // Said out loud, because this is the fact that explains the whole change: the run that replaces the program is not the program being replaced.
-    process.stdout.write(`RELOCATED  the apply runs from ${relocation.root}, because replacing overwrites ${relocation.appRoot} and a process cannot replace the files it is running from\n`);
-    const copied = spawnSync(relocation.node, [relocation.cli, command, ...relocatedArgs(rest, flags.driver, relocation.driver)], {
-      stdio: 'inherit',
-      env: { ...process.env, KELANCARE_APPLY_RELOCATED: '1' },
+
+  // The successor this run prepared, if any: it is what makes the handover possible, and what `handOver` below is asked about.
+  let continuation: Continuation | null = null;
+
+  // The manifest was read and its signature verified by the gate above, so its version is the one that was proven, not one read again here.
+  const packageVersion = (readManifest(flags.packageDir) as { ok: true; manifest: UpdateManifest }).manifest.version;
+
+  if (!continuing) {
+    // Before anything runs, and only here: an apply that runs out of the installation cannot replace the files it is running from (#1096). The copy is
+    // what performs the replacement, and it re-runs the gate above on the way in - the same package, the same installation, the same verdict.
+    const relocation = relocationPlan({
+      platform: process.platform,
+      execPath: process.execPath,
+      cliFile: __filename,
+      installationDir,
+      driver: flags.driver,
+      tempDir: os.tmpdir(),
+      runId: `${process.pid}-${Date.now()}`,
+      alreadyRelocated: process.env.KELANCARE_APPLY_RELOCATED === '1',
     });
-    if (copied.error) {
-      process.stdout.write(`STOPPED  the relocated apply could not start: ${copied.error.message}\n`);
+    if (relocation) {
+      sweepStaleCopies(os.tmpdir(), relocation.root);
+      performRelocation(relocation, { execPath: process.execPath });
+      // Said out loud, because this is the fact that explains the whole change: the run that replaces the program is not the program being replaced.
+      process.stdout.write(`RELOCATED  the apply runs from ${relocation.root}, because replacing overwrites ${relocation.appRoot} and a process cannot replace the files it is running from\n`);
+      const copied = spawnSync(relocation.node, [relocation.cli, command, ...relocatedArgs(rest, flags.driver, relocation.driver)], {
+        stdio: 'inherit',
+        // The copy is given the driver the caller named, because the copy's own `--driver` now points at a copy of it in %TEMP%: the successor has to run the
+        // driver the installation was given, which after the replacement is the installed one, not a file in a temporary folder that may be swept.
+        env: { ...process.env, KELANCARE_APPLY_RELOCATED: '1', KELANCARE_APPLY_DRIVER: flags.driver },
+      });
+      if (copied.error) {
+        process.stdout.write(`STOPPED  the relocated apply could not start: ${copied.error.message}\n`);
+        return 5;
+      }
+      // The copy's answer is this command's answer, including a death by signal: nothing here ran a phase, so nothing here has an opinion about them.
+      return copied.status ?? 5;
+    }
+
+    // The refusal the run would give, asked before anything is prepared: a machine whose journal already refuses must not have a scheduled task created and
+    // deleted on the way to being told so.
+    const refusal = journalUnreadable(journalFile)
+      ? `the journal at ${journalFile} cannot be read, so this machine's state is unknown: recover it with the restore path`
+      : refusalFor(readJournal(journalFile), packageVersion);
+    if (refusal !== null) {
+      process.stdout.write(`STOPPED  ${refusal}\n`);
       return 5;
     }
-    // The copy's answer is this command's answer, including a death by signal: nothing here ran a phase, so nothing here has an opinion about them.
-    return copied.status ?? 5;
+    // Windows only: the phases exist only there, and on a developer's Linux box a fixture replaces nothing, so there is no second half to hand to.
+    if (process.platform === 'win32') {
+      const successor = prepareSuccessor({
+        journalFile, installationDir, configurationDir, packageDir: flags.packageDir, driver: flags.driver,
+      });
+      if (successor === null) return 5;
+      continuation = successor;
+    }
   }
 
-  // One journal per installation, under the data root: not inside the package, which is per version and is overwritten by the phase the journal records.
-  const journalFile = flags.journalFile ?? journalPathFor(programData);
   const outcome = applyPackage({
-    // The manifest was read and its signature verified by the gate above, so its version is the one that was proven, not one read again here.
-    packageVersion: (readManifest(flags.packageDir) as { ok: true; manifest: UpdateManifest }).manifest.version,
+    packageVersion,
     journalFile,
+    // The successor runs only the phases after the handover; the first half runs all of them until the handover stops it.
+    phases: continuing ? PHASES_AFTER_HANDOVER : undefined,
+    // Asked, not declared: a driver that knows nothing about the handover records `replacing/done` with no note, and this process carries on as before.
+    handOver: continuation === null ? undefined : handoverRecorded,
     run: (phase: ApplyPhase) => {
       // The platform does the step; this file decides the order and keeps the journal. A driver that cannot be started is a failed phase, not a crash.
       const invocation = driverInvocation(flags.driver as string, phase, flags.packageDir as string);
+      // The handover reaches the driver in the environment rather than as parameters, because the driver that runs `replacing` is the *installed* program's:
+      // a parameter it does not know is a binding error that would fail the phase, while an environment variable it does not read is simply a driver that does
+      // not hand over - which `handOver` above already answers for.
+      const environment: NodeJS.ProcessEnv = { ...process.env, KELANCARE_APPLY_JOURNAL: journalFile };
+      if (continuation !== null) environment.KELANCARE_CONTINUE_TASK = continuation.taskName;
       // The driver's own error stream is captured rather than inherited, because a driver that never started and a phase that ran and failed both arrive
       // here as a non-zero status: `Starting the CLR failed with HRESULT 80004005` and exit `0xFFFF0000` is a runtime that did not load, and the run that
       // reported it as "backing_up failed" read as a backup that ran and failed (#1096). Captured, the sentence is printed where the phase is named.
-      const started = spawnSync(invocation.file, invocation.args, { stdio: ['inherit', 'inherit', 'pipe'] });
+      const started = spawnSync(invocation.file, invocation.args, { stdio: ['inherit', 'inherit', 'pipe'], env: environment });
       if (started.error) {
         process.stdout.write(`STOPPED  the driver could not start for ${phase}: ${started.error.message}\n`);
         return 4;
@@ -329,6 +450,11 @@ export const main = async (argv: readonly string[], deps: CommandDeps = { fence:
     },
   });
   process.stdout.write(`${outcome.line}\n`);
+  if (continuation !== null && outcome.code !== 6) {
+    // The successor was prepared and this run is not handing over to it: either it stopped before `replacing` or `replacing` could not start it. Either way
+    // a task that is still registered would run the remaining phases at the hour it was created for, and a machine must not be updated by a timer.
+    removeContinuation(continuation.taskName);
+  }
   return outcome.code;
 };
 

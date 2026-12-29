@@ -35,14 +35,15 @@ $Marker = [string]$env:KELANCARE_INTERRUPT_MARKER
 
 $ErrorActionPreference = 'Stop'
 
-# The real driver this harness delegates to. Named by the environment when a lane wants a different one, and named *per phase* on purpose: an experiment
-# that changes one phase should not add a process to the other five. `KELANCARE_REAL_DRIVER` replaces the driver everywhere, `KELANCARE_REAL_DRIVER_REPLACING`
-# only for `replacing` - which is what `test-apply-detached-installer.ps1` is for. They arrive in the environment rather than as parameters for the same
-# reason the delay does: the CLI passes this file a phase and `-Package`, and nothing else.
+# The real driver this harness delegates to. Named by the environment when a lane wants a different one; it arrives there rather than as a parameter for the
+# same reason the delay does - the CLI passes this file a phase and `-Package`, and nothing else.
+#
+# #1096 removed the per-phase redirect this file used to carry (`KELANCARE_REAL_DRIVER_REPLACING`, which swapped the driver for `replacing` only). It existed
+# for one experiment - replace the installer's ancestry and see whether the apply's CLI still died - and the experiment answered that it did. The architecture
+# replaced the question: `replacing` now starts the phases after itself in a process of its own, so no harness needs to rearrange that phase to ask anything.
 if ($env:KELANCARE_REAL_DRIVER) { $RealDriver = $env:KELANCARE_REAL_DRIVER }
 if ($RealDriver -eq '') { $RealDriver = Join-Path $PSScriptRoot 'apply-update.ps1' }
 $PhaseDriver = $RealDriver
-if ($Phase -eq 'replacing' -and $env:KELANCARE_REAL_DRIVER_REPLACING) { $PhaseDriver = $env:KELANCARE_REAL_DRIVER_REPLACING }
 if (-not (Test-Path -LiteralPath $RealDriver)) {
   Write-Host ('FAILED  ' + $Phase + ': the real driver is not there: ' + $RealDriver)
   exit 1
@@ -59,5 +60,7 @@ if ($Phase -eq 'migrating') {
   }
 }
 
+# The handover reaches the real driver through the environment, which this harness inherits and passes on: the task `replacing` must start, and the journal
+# the phases are recorded in. Nothing here reads them, and nothing here decides whether a handover happens - the driver does, and the CLI reads what it wrote.
 & powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $PhaseDriver $Phase -Package $Package
 exit $LASTEXITCODE

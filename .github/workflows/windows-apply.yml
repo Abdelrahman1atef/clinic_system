@@ -247,6 +247,11 @@ jobs:
       #
       # The reader in the last step prints the last moment each was alive, to compare with the moment the apply died. A probe that stops at that second
       # was ended by the same thing; one still writing was not, and the pair that differs is the answer.
+      #
+      # A fourth probe - `beside-cli` - is started by `verify-update.ps1` itself, in the applied step, from the variable it reads there. It is a plain node
+      # started by the same script that starts the CLI, with no role in the apply, so a run can tell "the kill reaches this script's children" apart from
+      # "the kill reaches the apply". It is a lane instrument and nothing in the product depends on it: with the variable unset the entry point behaves
+      # exactly as it did before the instrument existed.
       - name: three processes that write a heartbeat, so a failure names what the teardown ends
         shell: pwsh
         run: |
@@ -275,7 +280,7 @@ jobs:
           $ids += $cmd.Id
           [System.IO.File]::WriteAllLines((Join-Path $dir 'pids.txt'), [string[]]$ids)
           Start-Sleep -Seconds 4
-          foreach ($name in @('installed-node', 'temp-node', 'cmd')) {
+          foreach ($name in @('installed-node', 'temp-node', 'cmd', 'beside-cli')) {
             $file = Join-Path $dir ('beat-' + $name + '.txt')
             Write-Host ('  ' + $name + ': ' + $(if (Test-Path -LiteralPath $file) { 'writing' } else { 'NOT WRITING - the probe itself is broken, not the teardown' }))
           }
@@ -326,11 +331,10 @@ jobs:
           $delay = 20
           $env:KELANCARE_INTERRUPT_DELAY = [string]$delay
           $interrupting = Join-Path (Get-Location) 'deploy\windows\update\test-apply-interrupted.ps1'
-          # #1096: the installer is performed by a scheduled task, so the CLI is not its ancestor. This is the experiment: if the apply reaches
-          # `migrating/started` and the kill lands there, the relationship was the cause; if it still dies at the end of the installer's run, it was not.
-          # Only `replacing` is redirected: the other five phases keep the path they were proved on, because an experiment in one phase must not add a
-          # process to the others.
-          $env:KELANCARE_REAL_DRIVER_REPLACING = Join-Path (Get-Location) 'deploy\windows\update\test-apply-detached-installer.ps1'
+          # #1096: nothing here rearranges `replacing` any more. The experiment that did - an installer run from a scheduled task, so the CLI was not its
+          # ancestor - answered its question: the apply's CLI still died at the end of the installer's run, so the relationship was not the cause. The
+          # architecture replaced the question instead: the phases after `replacing` run in a process `replacing` starts. What this case kills is that
+          # process, which is the process in `migrating`.
           # The apply's own words, kept. It runs hidden, and the first version of this step threw them away: when it never wrote a journal, the lane could
           # only say "no journal" - not which refusal it printed, and not even that the process had already exited. A gate that refuses a package answers in
           # its first second, and that answer is a sentence with a reason in it.
@@ -364,10 +368,12 @@ jobs:
                 if ($state.entries.Count -ge 6) { break }
               }
             }
-            # A process that has exited will not write again, whatever the journal says - so the wait ends here and the verdict below says what the journal
-            # left behind. The first version of this loop looked only at the clock, and the second only ended the wait when the process had exited with no
-            # journal at all: a run whose apply failed in `backing_up` at 11:14:02 sat until 11:23:45 with a dead process and a journal saying so.
-            if ($apply.HasExited) { $exitedEarly = $true; break }
+            # A process that has exited will not write again, whatever the journal says - but since #1096 the process that started the apply is no longer the
+            # one that runs `migrating`: the first half hands over at `replacing` and exits, and the continuation writes the entry this case waits for. So an
+            # exit ends the wait only when the journal never reached the handover, which is the case where the first half died before it handed anything on.
+            # The first version of this loop looked only at the clock, and the second only ended the wait when the process had exited with no journal at all:
+            # a run whose apply failed in `backing_up` at 11:14:02 sat until 11:23:45 with a dead process and a journal saying so.
+            if ($apply.HasExited -and $lastSeen -ne 'replacing/done') { $exitedEarly = $true; break }
           }
           $waited = [math]::Round(((Get-Date) - $pollStarted).TotalSeconds, 1)
           Write-Host ('the poll waited ' + $waited + 's of its ' + $pollBudgetSeconds + 's budget; the last entry it saw was ' + $lastSeen)
@@ -409,18 +415,36 @@ jobs:
             throw ('the apply exited ' + $apply.ExitCode + ' after recording ' + $lastSeen + ', ' + $waited + 's after it started: the entry after it was never written, so the apply died between that phase and the next; its output is above')
             throw ('the apply never reached a journal entry saying migrating/started in ' + $waited + 's (budget ' + $pollBudgetSeconds + 's); the last entry seen was ' + $lastSeen + ' - either the budget is too small for the phases before it or the apply never got there, and that entry is what tells them apart')
           }
-          Write-Host 'the journal says migrating/started; killing the process tree there'
-          & taskkill /T /F /PID $apply.Id | ForEach-Object { Write-Host $_ }
+          # #1096: the process in `migrating` is the continuation, not the apply. It is found by what it is running - the one node process whose command line
+          # is `apply --continue` - rather than by a name or a task, and its tree is ended, which is the case this step exists for: a machine that dies inside
+          # a phase. Exactly one, because a second one would mean two processes were finishing one update.
+          Write-Host 'the journal says migrating/started; ending the continuation there'
+          $continuing = @(Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -match 'apply --continue' })
+          if ($continuing.Count -ne 1) {
+            throw ('expected exactly one process running the continuation in migrating, and found ' + $continuing.Count + ': ' + (($continuing | ForEach-Object { [string]$_.ProcessId }) -join ', '))
+          }
+          Write-Host ('the continuation is pid ' + $continuing[0].ProcessId + ': ' + $continuing[0].CommandLine)
+          & taskkill /T /F /PID $continuing[0].ProcessId | ForEach-Object { Write-Host $_ }
           # Long enough that a driver which survived the kill has finished its delay and written the marker. Derived from the same constant the driver
           # holds on, so the two cannot drift apart.
           Start-Sleep -Seconds ($delay + 10)
-          if (-not $apply.HasExited) { throw 'the apply process survived taskkill, so the interruption is not one' }
+          if (@(Get-Process -Id $continuing[0].ProcessId -ErrorAction SilentlyContinue).Count -ne 0) {
+            throw 'the continuation survived the kill, so the interruption is not one'
+          }
           # The child is the one that would finish the phase. The parent exiting says nothing about it, so the marker decides: if it is there, the driver
           # survived the kill and was about to run `migrating`, and a journal that still says started would be stale rather than interrupted.
           if (Test-Path -LiteralPath $marker) {
             throw ('the driver survived the kill and reached the phase: ' + (Get-Content -LiteralPath $marker -Raw))
           }
           Write-Host 'the driver never reached the phase: no marker was written'
+          # And the task that started the continuation is removed, so a task created for one attempt cannot run the phases at the hour it was created for. Its
+          # name comes from the record the CLI wrote when it prepared the continuation, not from a second copy of the name in this file.
+          $continuationRecord = 'C:\ProgramData\Kelancare\apply-continue.json'
+          if (Test-Path -LiteralPath $continuationRecord) {
+            $taskName = [string](Get-Content -LiteralPath $continuationRecord -Raw | ConvertFrom-Json).task
+            Write-Host ('removing the continuation task ' + $taskName)
+            & schtasks /delete /tn $taskName /f | ForEach-Object { Write-Host $_ }
+          }
           $before = (Get-FileHash -LiteralPath $journal -Algorithm SHA256).Hash
           $beforeEntries = @((Get-Content -LiteralPath $journal -Raw | ConvertFrom-Json).entries).Count
           Write-Host ('journal after the kill: ' + $beforeEntries + ' entries, sha256 ' + $before)
@@ -445,8 +469,14 @@ jobs:
           if (Test-Path -LiteralPath $marker) { throw 'the marker appeared after the refusal, so a killed driver finished the phase after all' }
 
       # The apply itself, through the entry point that did not exist before this change: `verify-update.ps1 -Apply` takes the gate's verdict and then
-      # runs the update through the driver, one phase per invocation. What this asserts is the whole thing: exit 0, six phases recorded, the new
-      # version in the installation record, and the clinic answering afterwards.
+      # runs the update through the driver, one phase per invocation. What this asserts is the whole thing: six phases recorded and done, the new version in
+      # the installation record, and the clinic answering afterwards.
+      #
+      # #1096: it does not assert an exit code for the first half, and that is the change this head makes. The apply is two halves - the phases up to and
+      # including `replacing`, and the phases after it - and the second half runs in a process `replacing` starts, because the process that replaced the
+      # program is terminated at the moment the installer's run ends. So the first half is expected to hand over (6) or to be terminated (-1) with the
+      # continuation finishing the update, and the journal is what decides whether the update applied. A lane that still required exit 0 here would fail a
+      # run that worked, and one that accepted any exit would pass a run that did not.
       #
       # It runs after the interruption case, and it clears the journal first. That is a reset the lane does on purpose and not something a clinic would
       # do: the case above leaves a journal that says the machine's state is unknown, and on a real machine the next step is the restore path. Here the
@@ -464,19 +494,59 @@ jobs:
           $applyLog = 'C:\pkg\apply.log'
           $applyErr = 'C:\pkg\apply.err.log'
           Remove-Item -LiteralPath $applyLog, $applyErr -Force -ErrorAction SilentlyContinue
+          # The fourth probe (#1096): a plain node started by the entry point itself, beside the CLI and with no role in the apply, so the reader can say
+          # whether whatever ends the apply reaches this script's children or only the apply. Set here because a step's environment does not outlive it.
+          $env:KELANCARE_PROBE_BESIDE_CLI = 'C:\pkg\probes\beat.js'
+          $env:KELANCARE_PROBE_BESIDE_CLI_BEAT = 'C:\pkg\probes\beat-beside-cli.txt'
+          Remove-Item -LiteralPath $env:KELANCARE_PROBE_BESIDE_CLI_BEAT -Force -ErrorAction SilentlyContinue
           $apply = Start-Process -FilePath 'powershell' -ArgumentList @(
             '-NoProfile', '-ExecutionPolicy', 'Bypass',
             '-File', 'deploy\windows\update\verify-update.ps1',
             '-Package', 'C:\pkg\v2',
             '-Apply',
             '-Driver', (Join-Path (Get-Location) 'deploy\windows\update\apply-update.ps1')
-          ) -PassThru -Wait -WindowStyle Hidden -RedirectStandardOutput $applyLog -RedirectStandardError $applyErr
+          ) -PassThru -WindowStyle Hidden -RedirectStandardOutput $applyLog -RedirectStandardError $applyErr
+          # The journal, not the process, is what this waits on: the first half exits at the handover and the continuation writes the rest, so waiting for a
+          # process to exit would stop at `replacing/done` on every run that worked.
+          $budget = 1200
+          $pollStarted = Get-Date
+          $lastSeen = 'no journal'
+          $finished = $false
+          while (((Get-Date) - $pollStarted).TotalSeconds -lt $budget) {
+            Start-Sleep -Milliseconds 500
+            if (Test-Path -LiteralPath $journal) {
+              try { $state = Get-Content -LiteralPath $journal -Raw | ConvertFrom-Json } catch { $state = $null }
+              if ($null -ne $state -and $null -ne $state.entries -and $state.entries.Count -gt 0) {
+                $last = $state.entries[$state.entries.Count - 1]
+                $lastSeen = [string]$last.phase + '/' + [string]$last.state
+                if ($lastSeen -eq 'ready/done') { $finished = $true; break }
+                if ([string]$last.state -eq 'failed') { break }
+              }
+            }
+            # The first half is expected to be gone: it hands over and exits. It is not expected to be gone before it wrote anything at all.
+            if ($apply.HasExited -and $lastSeen -eq 'no journal') { break }
+          }
+          $waited = [math]::Round(((Get-Date) - $pollStarted).TotalSeconds, 1)
+          Write-Host ('the journal poll waited ' + $waited + 's of its ' + $budget + 's budget; the last entry it saw was ' + $lastSeen)
           foreach ($file in @($applyLog, $applyErr)) {
             if (Test-Path -LiteralPath $file) { Get-Content -LiteralPath $file | ForEach-Object { Write-Host ([string]$_) } }
           }
-          $code = $apply.ExitCode
-          Write-Host ('the apply exited ' + $code)
-          if ($code -ne 0) { throw ('the apply exited ' + $code + ', so no update was applied') }
+          if (-not $apply.HasExited) { $null = $apply.WaitForExit(60000) }
+          $code = if ($apply.HasExited) { $apply.ExitCode } else { 'still running' }
+          Write-Host ('the first half exited ' + $code)
+          # The continuation's own words, and its exit code: the journal says which phases ran, and this says what they printed.
+          foreach ($file in @('C:\ProgramData\Kelancare\apply-continue.log', 'C:\ProgramData\Kelancare\apply-continue.exit')) {
+            if (Test-Path -LiteralPath $file) {
+              Write-Host ('=== ' + $file)
+              Get-Content -LiteralPath $file | ForEach-Object { Write-Host ('  ' + [string]$_) }
+            } else { Write-Host ('(nothing at ' + $file + ')') }
+          }
+          if (-not $finished) {
+            throw ('the apply never reached ready/done in ' + $waited + 's (budget ' + $budget + 's); the last entry seen was ' + $lastSeen + ', the first half exited ' + $code + ', and the journal and both halves'' words are above')
+          }
+          if ($code -notin @(0, 6, -1)) {
+            throw ('the first half exited ' + $code + ', which is neither a handover (6) nor the termination #1096 records (-1), so this run is not the case the lane is about; the journal is above')
+          }
           if (-not (Test-Path -LiteralPath $journal)) { throw ('the apply left no journal at ' + $journal) }
           $record = Get-Content -LiteralPath $journal -Raw | ConvertFrom-Json
           $phases = @($record.entries | ForEach-Object { $_.phase + '/' + $_.state })
@@ -509,12 +579,16 @@ jobs:
             }
           }
           Write-Host '=== the probes: the last moment each was alive'
-          foreach ($name in @('installed-node', 'temp-node', 'cmd')) {
+          foreach ($name in @('installed-node', 'temp-node', 'cmd', 'beside-cli')) {
             $file = 'C:\pkg\probes\beat-' + $name + '.txt'
             if (Test-Path -LiteralPath $file) {
               Write-Host ('  ' + $name + ': last beat ' + (Get-Item -LiteralPath $file).LastWriteTime.ToString('HH:mm:ss'))
             } else { Write-Host ('  ' + $name + ': never wrote') }
           }
+          Write-Host '=== the handover, as the CLI prepared it'
+          if (Test-Path -LiteralPath 'C:\ProgramData\Kelancare\apply-continue.json') {
+            Get-Content -LiteralPath 'C:\ProgramData\Kelancare\apply-continue.json' | ForEach-Object { Write-Host ('  ' + [string]$_) }
+          } else { Write-Host '  (no continuation was prepared)' }
           foreach ($probeId in @(Get-Content 'C:\pkg\probes\pids.txt' -ErrorAction SilentlyContinue)) {
             Stop-Process -Id $probeId -Force -ErrorAction SilentlyContinue
           }

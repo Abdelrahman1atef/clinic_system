@@ -49,11 +49,19 @@ describe('the apply lane, as a file', () => {
     expect(workflow).toContain('if ($after -ne $before) { throw (');
   });
 
-  it('kills the process tree inside the phase rather than one process and a race', () => {
-    // The CLI spawns the driver as a child. Killing the CLI alone leaves the child sleeping and it would then run the phase, which would make the
-    // journal stale rather than interrupted - a state the product never produces.
-    expect(workflow).toContain('taskkill /T /F /PID');
-    expect(workflow).toContain("if (-not $apply.HasExited) { throw 'the apply process survived taskkill");
+  it('ends the process that is actually in the phase, not the one that started the apply', () => {
+    // #1096: `migrating` runs in the continuation, because the phases after `replacing` run in a process `replacing` starts. The apply's own pid is the wrong
+    // thing to kill - it has handed over and exited by then - so the process is found by what it is running, required to be exactly one (two would mean two
+    // processes finishing one update), and its tree is ended. Killing one process and leaving the child sleeping is the same defect in a new place: the child
+    // would finish the phase and the journal would be stale rather than interrupted.
+    expect(workflow).toContain("$_.CommandLine -match 'apply --continue'");
+    expect(workflow).toContain('if ($continuing.Count -ne 1) {');
+    expect(workflow).toContain('& taskkill /T /F /PID $continuing[0].ProcessId');
+    expect(workflow).toContain('if (@(Get-Process -Id $continuing[0].ProcessId -ErrorAction SilentlyContinue).Count -ne 0) {');
+    expect(workflow).toContain('the continuation survived the kill, so the interruption is not one');
+    // And the task that started it is removed, by the name the CLI recorded rather than a second copy of the name in this file.
+    expect(workflow).toContain('apply-continue.json');
+    expect(workflow).toContain('& schtasks /delete /tn $taskName /f');
   });
 
   it('proves the child died too, rather than inferring it from the parent', () => {
@@ -233,13 +241,35 @@ describe('the apply lane, as a file', () => {
     expect(workflow).toContain('=== what the apply said');
     // And the wait ends the moment the process is gone, whatever the journal says: a run whose apply failed in `backing_up` at 11:14:02 sat until
     // 11:23:45 because the exit was only noticed when no journal existed at all.
-    expect(workflow).toContain('if ($apply.HasExited) { $exitedEarly = $true; break }');
+    // #1096: an exit ends the wait only when the journal never reached the handover. The first half is *expected* to exit at `replacing/done` - the
+    // continuation writes the entry this case waits for - so the old condition would have ended the wait one phase early on every run that worked.
+    expect(workflow).toContain("if ($apply.HasExited -and $lastSeen -ne 'replacing/done') { $exitedEarly = $true; break }");
     const journalReadAt = workflow.indexOf('if (Test-Path -LiteralPath $journal) {', workflow.indexOf('while (((Get-Date) - $pollStarted)'));
-    const exitCheckAt = workflow.indexOf('if ($apply.HasExited) { $exitedEarly = $true; break }');
+    const exitCheckAt = workflow.indexOf("if ($apply.HasExited -and $lastSeen -ne 'replacing/done') { $exitedEarly = $true; break }");
     expect(journalReadAt).toBeGreaterThan(-1);
     // The journal is read first, so a run that reached `migrating` and then exited is still the interruption and not an early exit.
     expect(exitCheckAt).toBeGreaterThan(journalReadAt);
     expect(workflow).toContain('before it wrote a journal');
+  });
+
+  it('judges the applied run by the journal, and accepts a handover rather than an exit 0', () => {
+    // #1096 made the apply two halves: the first hands over at `replacing` and exits - 6 when the handover was recorded, -1 when it is the termination the
+    // issue records - and the continuation finishes the update. So the lane waits on the journal (`ready/done`) instead of on a process, and the exit code it
+    // accepts is the one a handover can produce. A lane that still demanded 0 would fail a run that worked; one that accepted any exit would pass a run that
+    // did not, which is why the journal's end state is what is asserted.
+    const appliedStep = workflow.slice(workflow.indexOf('name: the update, applied'));
+    expect(appliedStep).toContain("if ($lastSeen -eq 'ready/done') { $finished = $true; break }");
+    expect(appliedStep).toContain('if (-not $finished) {');
+    expect(appliedStep).toContain('if ($code -notin @(0, 6, -1)) {');
+    // The continuation's own words are printed, because the journal says which phases ran and only the log says what they printed.
+    expect(appliedStep).toContain('apply-continue.log');
+    expect(appliedStep).toContain('apply-continue.exit');
+    // And it no longer waits on the process, which would stop at the handover on every run that worked.
+    expect(appliedStep).not.toContain('-PassThru -Wait');
+    // The fourth probe: a plain node started by the entry point, beside the CLI, with no role in the apply.
+    expect(entry).toContain('if ($env:KELANCARE_PROBE_BESIDE_CLI) {');
+    expect(entry).toContain('-FilePath $node -ArgumentList @($env:KELANCARE_PROBE_BESIDE_CLI, $env:KELANCARE_PROBE_BESIDE_CLI_BEAT)');
+    expect(appliedStep).toContain('$env:KELANCARE_PROBE_BESIDE_CLI = ');
   });
 
   it('runs the interruption before the successful apply, while the older version is still installed', () => {
@@ -278,12 +308,25 @@ describe('the apply lane, as a file', () => {
     expect(realCall).toBeGreaterThan(markerAt);
   });
 
-  it('redirects one phase to another driver only when the environment names one, and never the other five', () => {
-    // #1096: an experiment in `replacing` must not add a process to the phases that were already proved. The redirect is therefore per phase, and the
-    // default is the same driver every phase had before it existed.
-    expect(interrupt).toContain("$PhaseDriver = $RealDriver");
-    expect(interrupt).toContain("if ($Phase -eq 'replacing' -and $env:KELANCARE_REAL_DRIVER_REPLACING) { $PhaseDriver = $env:KELANCARE_REAL_DRIVER_REPLACING }");
-    expect(interrupt).not.toContain('KELANCARE_REAL_DRIVER_REPLACING} $RealDriver');
+  it('runs the installer from one file only, and that file records the phase it ran', () => {
+    // The harness this replaces ran `replacing` itself and never recorded it: the journal kept `replacing/started` for a phase that had finished, so the lane
+    // read a finished phase as an unfinished one - a harness that reports work as pending when it is done. The experiment it existed for is answered (an
+    // installer run from a scheduled task did not save the apply's CLI), and the architecture replaced the question: the phases after `replacing` now run in a
+    // process `replacing` starts, so no harness needs to rearrange that phase to ask anything.
+    //
+    // The rule that keeps the gap closed is not a shared function but a fact about the tree: the real driver is the only file in this folder that runs the
+    // installer, so it is the only file that can run a phase without recording it.
+    const folder = path.join(ROOT, 'deploy/windows/update');
+    const scripts = fs.readdirSync(folder).filter((name) => name.endsWith('.ps1'));
+    const runsTheInstaller = scripts.filter((name) => fs.readFileSync(path.join(folder, name), 'utf8').includes('/SKIPSCHEMA'));
+    expect(runsTheInstaller).toEqual(['apply-update.ps1']);
+    expect(fs.existsSync(path.join(folder, 'test-apply-detached-installer.ps1'))).toBe(false);
+    // Not the name in a comment - the read. A harness that reads it again is a harness that can rearrange the phase again.
+    expect(interrupt).not.toContain('$env:KELANCARE_REAL_DRIVER_REPLACING');
+    // The record is written by the process that finished the phase, with the note the handover needs, in the same call.
+    const applier = fs.readFileSync(path.join(folder, 'apply-update.ps1'), 'utf8');
+    expect(applier).toContain('Complete-Phase -Note $PhaseNote');
+    expect(applier).toContain("'continued by task '");
   });
 
   it('takes the entry point into the apply only through a flag that needs a driver', () => {

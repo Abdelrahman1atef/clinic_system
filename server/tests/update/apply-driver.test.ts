@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 
-import { APPLY_PHASES } from '../../src/cli/update/apply';
+import { APPLY_PHASES, HANDOVER_NOTE_PREFIX } from '../../src/cli/update/apply';
 
 /**
  * 079 (WP-06 slice 2, T030): the platform half of the apply, as a file.
@@ -142,5 +142,51 @@ describe('the stop before the schema, on the installer side', () => {
     expect(schema).toContain('function Invoke-ClinicSchema');
     expect(installHost).not.toContain("'dist/cli/db-roles.js'");
     expect(driver).not.toContain("'dist/cli/db-roles.js'");
+  });
+});
+
+describe('the handover in the driver (#1096)', () => {
+  // The same slice the cases above read, scoped here because `body` is defined inside the other describe.
+  const phaseBody = (phase: string): string => {
+    const start = driver.indexOf(`  '${phase}' {`);
+    if (start === -1) throw new Error(`the driver has no ${phase} phase, so this case cannot say anything about it`);
+    const later = APPLY_PHASES.map((other) => driver.indexOf(`  '${other}' {`)).filter((index) => index > start);
+    return driver.slice(start, later.length === 0 ? driver.indexOf('  default {') : Math.min(...later));
+  };
+
+  it('starts the successor only after the replacement landed, and records what it started', () => {
+    const replacing = phaseBody('replacing');
+    // Order is the whole property: a successor started before the version was read back would run `migrating` over a program that is about to be replaced, and
+    // one started after a failed installer would migrate a machine that was not updated.
+    const versionReadAt = replacing.indexOf('if ($installed -ne $packageVersion)');
+    const startAt = replacing.indexOf('& schtasks /run /tn $ContinueTask');
+    for (const [name, at] of [['the version read', versionReadAt], ['the continuation start', startAt]] as const) {
+      if (at === -1) throw new Error(`the replacing phase no longer contains ${name}, so this case cannot say anything about its order`);
+    }
+    expect(startAt).toBeGreaterThan(versionReadAt);
+    // And it is the driver's own record: the note is what the CLI reads to decide whether the phases after `replacing` are its own to run.
+    expect(replacing).toContain("$PhaseNote = 'continued by task ' + $ContinueTask");
+    expect(replacing).toContain('Complete-Phase -Note $PhaseNote');
+    expect(replacing).toContain('exit 7');
+  });
+
+  it('takes the handover from the environment, because the driver that runs replacing is the installed one', () => {
+    // A parameter this file grew would be a binding error on every machine updating from a version that predates the handover, which would fail the phase.
+    // An environment variable an older driver ignores is a driver that simply does not hand over, which `apply.ts` already answers for.
+    expect(driver).toContain('$journalFile = [string]$env:KELANCARE_APPLY_JOURNAL');
+    expect(driver).toContain('$ContinueTask = [string]$env:KELANCARE_CONTINUE_TASK');
+    // One journal, one path: the driver records into the journal the CLI writes, not into a second one it derives for itself.
+    expect(driver).toContain("if ($journalFile -eq '') { $journalFile = Join-Path $DataRoot 'apply-journal.json' }");
+    expect(driver).toContain('$file = $journalFile');
+  });
+
+  it('writes the note into the entry the phase recorded, and only there', () => {
+    // The note is the one field the journal's own shape cannot carry, and it belongs on the entry the process that finished the phase writes - not on a
+    // second entry of its own, which would make a journal nobody can read.
+    expect(driver).toContain("if ($Note -ne '') { $entry['note'] = $Note }");
+    expect(driver).toContain('[pscustomobject]$entry');
+    expect(driver).toContain('Complete-Phase -Note $PhaseNote');
+    // The words the CLI reads. Two languages, one string: a case in `apply.test.ts` reads the constant, and this one reads the driver.
+    expect(driver).toContain(HANDOVER_NOTE_PREFIX);
   });
 });
