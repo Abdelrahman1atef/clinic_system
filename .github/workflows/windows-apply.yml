@@ -113,11 +113,15 @@ jobs:
 
       - name: the clinic, installed from the payload
         shell: pwsh
+        env:
+          KELANCARE_BACKUP_KEY_DIR: D:\clinic-key
         run: |
           $ErrorActionPreference = 'Stop'
-          # #1119: no backup answers are passed here on purpose. The owner's decision of 25 December is that a same-machine backup destination is the
-          # default, changeable during setup - so a silent install with no answers should still record one, and an installation with none cannot take an
-          # update at all, because `backing_up` will not stop the API without a backup. This step reads what the setup actually wrote.
+          New-Item -ItemType Directory -Path 'D:\clinic-key' -Force | Out-Null
+          $ErrorActionPreference = 'Stop'
+          # #1119: the key media only, and no destination. The silent install takes the page's default destination when it is given a key and no
+          # destination, and refuses outright when it is given neither - so this is the shape that both installs and exercises the default. What the setup
+          # actually wrote is read below rather than assumed.
           $setup = $env:KELANCARE_FIRST_SETUP
           Unblock-File -LiteralPath $setup
           $process = Start-Process -FilePath $setup -ArgumentList '/S' -PassThru
@@ -141,7 +145,7 @@ jobs:
           if ($target.Count -eq 0) { throw 'the setup recorded no BACKUP_TARGET_DIR, so this installation cannot take an update: a silent install applied no default backup destination' }
           $targetValue = $target[0].Substring('BACKUP_TARGET_DIR='.Length).Trim()
           Write-Host ('backup destination the setup recorded: ' + $targetValue)
-          if ($targetValue -eq '') { throw 'the setup recorded an empty BACKUP_TARGET_DIR, so this installation cannot take an update' }
+          if ($targetValue -ne 'C:\ProgramData\Kelancare\Backups') { throw ('the setup recorded ' + $targetValue + ' as the destination, not the default the page ships with: a silent install given the key media and no destination should apply it') }
 
       # The second package: the same payload, one patch higher. This is what a clinic is sent, so the lane sends itself one.
       - name: the second setup, one patch higher
