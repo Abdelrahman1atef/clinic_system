@@ -37,6 +37,28 @@ function Check {
   if ($Holds) { Write-Host ('  PASS  ' + $Name) } else { Write-Host ('  FAIL  ' + $Name + ' - ' + $Detail); $script:failures = $script:failures + 1 }
 }
 
+# The rows as the script writes them, read out of the file. A row whose state is one of the three variables is resolved to its name; a row whose state
+# comes from somewhere else is marked as such rather than assumed to be a pass. The `-Saw` of a row that computed its evidence has no literal to read, so
+# it comes back empty and the rule below skips it - which is the honest reading of a line that cannot answer the question.
+function Get-RowTable {
+  param([Parameter(Mandatory = $true)][string]$Path)
+  $table = @()
+  foreach ($line in [System.IO.File]::ReadAllLines($Path)) {
+    if ($line -notmatch 'New-Row ') { continue }
+    $id = [regex]::Match($line, "-Id '([^']+)'").Groups[1].Value
+    if ($id -eq '') { continue }
+    $task = [regex]::Match($line, "-Task '([^']+)'").Groups[1].Value
+    $state = [regex]::Match($line, '-State (\S+)').Groups[1].Value
+    if ($state -eq '$script:Passed') { $state = 'passed' }
+    elseif ($state -eq '$script:Failed') { $state = 'failed' }
+    elseif ($state -eq '$script:Blocked') { $state = 'blocked' }
+    elseif ($state -ne 'passed' -and $state -ne 'failed' -and $state -ne 'blocked') { $state = 'from a variable' }
+    $saw = [regex]::Match($line, "-Saw '([^']*)'").Groups[1].Value
+    $table += [pscustomobject]@{ id = $id; task = $task; state = $state; saw = $saw }
+  }
+  return $table
+}
+
 $script:target = Join-Path $PSScriptRoot 'qualify-clinic.ps1'
 $work = Join-Path ([System.IO.Path]::GetTempPath()) ('qualify-clinic-test-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $work -Force | Out-Null
@@ -82,8 +104,7 @@ $refused = $false
 try { $null = New-Row -Id 'T023-A1' -Task 'T023' -Qualifies 'x' -State 'skipped' -Ran 'nothing' -Saw 'nothing' } catch { $refused = $true }
 Check 'a state that is not passed, failed or blocked is refused' $refused 'a fourth state was accepted, and would be read later as one of the three'
 
-Say 'a pass rests on what was seen, never on what is still needed'
-$refused = $false
+Say 'a pass rests on what was seen, never on what is still needed'$refused = $false
 try { $null = New-Row -Id 'T024-S1' -Task 'T024' -Qualifies 'a scanner feeds a document into the clinic' -State 'passed' -Ran 'nothing' -Saw 'needs a scanner attached to this machine' } catch { $refused = $true }
 Check 'a row cannot say passed while its evidence says what it needs' $refused 'the row was built: a record could then quote a scanner that never ran'
 $accepted = $true
@@ -125,6 +146,16 @@ foreach ($id in @('T023-A1', 'T023-A2', 'T023-A3', 'T023-P1', 'T023-F1', 'T023-F
   Check ('the row ' + $id + ' is written') ($text -match ("'" + [regex]::Escape($id) + "'")) 'the row is missing, and a missing row reads as a row nobody has to do'
 }
 Check 'and every row says what it ran, even when it ran nothing' (([regex]::Matches($text, '-Ran ')).Count -ge 13) 'a row without what it ran cannot be told apart from one that was skipped'
+
+Say 'the rows in the table rest on what they saw'
+# The rows themselves, read out of the script, because the cases above drive the constructor and the writer with rows of their own - which is why the
+# first version of this file passed against a scanner row put back as `passed`: the row was never built. This reads every row the script writes, resolves
+# a state given as one of the three variables, and holds the same rule to the table that the constructor holds to a single row.
+$table = Get-RowTable -Path $script:target
+Check 'every row in the table has one of the three states' ((@($table | Where-Object { @('passed', 'failed', 'blocked', 'from a variable') -notcontains $_.state })).Count -eq 0) ('states found: ' + (($table | ForEach-Object { $_.state } | Sort-Object -Unique) -join ', '))
+$wrong = @($table | Where-Object { $_.state -eq 'passed' -and $_.saw.TrimStart().StartsWith('needs') })
+Check 'no row says passed while its evidence says what it needs' ($wrong.Count -eq 0) ('rows that do: ' + (($wrong | ForEach-Object { $_.id }) -join ', '))
+Check 'and the table is not empty' ($table.Count -ge 10) ('rows read: ' + $table.Count)
 
 Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 

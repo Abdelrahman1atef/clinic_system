@@ -50,6 +50,11 @@ describe('the T023 and T024 qualification harness, as a file', () => {
     expect(script).toContain("StartsWith('needs')");
     expect(cases).toContain('a row cannot say passed while its evidence says what it needs');
     expect(cases).toContain('and a pass with real evidence is accepted');
+    // And the same rule over the rows the script actually writes, read out of the file: the constructor cases alone passed against a scanner row put
+    // back as `passed`, because those cases build rows of their own and never the mutated one. The first run of `-ProveItBites` on a runner is what
+    // showed it.
+    expect(cases).toContain('function Get-RowTable');
+    expect(cases).toContain('no row says passed while its evidence says what it needs');
   });
 
   it('records the build, because a row without its build belongs to no release', () => {
