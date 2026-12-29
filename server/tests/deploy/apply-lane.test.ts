@@ -177,6 +177,16 @@ describe('the apply lane, as a file', () => {
     expect(workflow).toContain('s after the previous entry');
   });
 
+  it('keeps what the apply said, and stops waiting once the apply has exited', () => {
+    // The first version of this step ran the apply hidden and threw its output away, and its poll only ever looked at the clock. When the apply exited in
+    // its first second without writing a journal, the lane waited the full 600s and then said "no journal" - which names neither the refusal nor the fact
+    // that the process was gone. Both are cheap to keep: the output goes to a file, and a process that has exited ends the wait.
+    expect(workflow).toContain('-RedirectStandardOutput $applyLog -RedirectStandardError $applyErr');
+    expect(workflow).toContain('=== what the apply said');
+    expect(workflow).toContain('if ($apply.HasExited -and -not (Test-Path -LiteralPath $journal)) { $exitedEarly = $true; break }');
+    expect(workflow).toContain('before it wrote a journal');
+  });
+
   it('runs the interruption before the successful apply, while the older version is still installed', () => {
     // The gate refuses a package that is not an upgrade. Run after the successful apply, the second attempt would be answered by the gate before the
     // driver started, no journal would be written, and the poll would time out - a case that proves only that something stopped.

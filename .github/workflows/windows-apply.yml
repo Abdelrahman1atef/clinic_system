@@ -238,14 +238,21 @@ jobs:
           $delay = 20
           $env:KELANCARE_INTERRUPT_DELAY = [string]$delay
           $interrupting = Join-Path (Get-Location) 'deploy\windows\update\test-apply-interrupted.ps1'
+          # The apply's own words, kept. It runs hidden, and the first version of this step threw them away: when it never wrote a journal, the lane could
+          # only say "no journal" - not which refusal it printed, and not even that the process had already exited. A gate that refuses a package answers in
+          # its first second, and that answer is a sentence with a reason in it.
+          $applyLog = 'C:\pkg\interrupt-apply.log'
+          $applyErr = 'C:\pkg\interrupt-apply.err.log'
+          Remove-Item -LiteralPath $applyLog, $applyErr -Force -ErrorAction SilentlyContinue
           $apply = Start-Process -FilePath 'powershell' -ArgumentList @(
             '-NoProfile', '-ExecutionPolicy', 'Bypass',
             '-File', 'deploy\windows\update\verify-update.ps1',
             '-Package', 'C:\pkg\v2',
             '-Apply',
             '-Driver', $interrupting
-          ) -PassThru -WindowStyle Hidden
+          ) -PassThru -WindowStyle Hidden -RedirectStandardOutput $applyLog -RedirectStandardError $applyErr
           $stopped = $false
+          $exitedEarly = $false
           # The budget, named, and reported when it runs out. It is an upper bound rather than a measurement, and it says so: the three phases before
           # `migrating` include `replacing`, which runs the NSIS installer for real, and this lane's own runs are where that gets measured. A red here
           # prints how long it waited and the last entry it saw, which tells the two failures apart - a budget too small, or an apply that never got there -
@@ -255,6 +262,9 @@ jobs:
           $lastSeen = 'no journal'
           while (((Get-Date) - $pollStarted).TotalSeconds -lt $pollBudgetSeconds) {
             Start-Sleep -Milliseconds 200
+            # A process that has exited will not write a journal later, so waiting out the rest of the budget answers nothing. The first version of this loop
+            # looked only at the clock, and a gate that refused the package in its first second spent ten minutes learning that no journal appeared.
+            if ($apply.HasExited -and -not (Test-Path -LiteralPath $journal)) { $exitedEarly = $true; break }
             if (-not (Test-Path -LiteralPath $journal)) { continue }
             try { $state = Get-Content -LiteralPath $journal -Raw | ConvertFrom-Json } catch { continue }
             if ($null -eq $state.entries -or $state.entries.Count -eq 0) { continue }
@@ -265,7 +275,20 @@ jobs:
           }
           $waited = [math]::Round(((Get-Date) - $pollStarted).TotalSeconds, 1)
           Write-Host ('the poll waited ' + $waited + 's of its ' + $pollBudgetSeconds + 's budget; the last entry it saw was ' + $lastSeen)
-          if (-not $stopped) { throw ('the apply never reached a journal entry saying migrating/started in ' + $waited + 's (budget ' + $pollBudgetSeconds + 's); the last entry seen was ' + $lastSeen + ' - either the budget is too small for the phases before it or the apply never got there, and that entry is what tells them apart') }
+          if (-not $stopped) {
+            # Whatever the apply said, before the verdict. Without this the only evidence was the absence of a file, which names neither the reason nor
+            # the step that refused.
+            $said = @()
+            foreach ($file in @($applyLog, $applyErr)) {
+              if (Test-Path -LiteralPath $file) { $said += (Get-Content -LiteralPath $file -Raw) }
+            }
+            $said = (@($said) -join "`n").Trim()
+            if ($said -eq '') { $said = '(the apply wrote nothing to stdout or stderr)' }
+            Write-Host '=== what the apply said'
+            foreach ($line in @($said -split "`n")) { Write-Host ('  ' + $line) }
+            if ($exitedEarly) { throw ('the apply exited ' + $apply.ExitCode + ' before it wrote a journal, ' + $waited + 's after it started; its output is above and the last entry seen was ' + $lastSeen) }
+            throw ('the apply never reached a journal entry saying migrating/started in ' + $waited + 's (budget ' + $pollBudgetSeconds + 's); the last entry seen was ' + $lastSeen + ' - either the budget is too small for the phases before it or the apply never got there, and that entry is what tells them apart')
+          }
           Write-Host 'the journal says migrating/started; killing the process tree there'
           & taskkill /T /F /PID $apply.Id | ForEach-Object { Write-Host $_ }
           # Long enough that a driver which survived the kill has finished its delay and written the marker. Derived from the same constant the driver
