@@ -70,6 +70,18 @@ describe('the apply lane, as a file', () => {
     expect(workflow).toContain('the marker appeared after the refusal');
   });
 
+  it('derives its wait from the same constant the driver holds on', () => {
+    // The first version of this case asserted the marker was absent three seconds after the kill, while a driver that survived would not write it until
+    // its default two minutes had passed. The assertion was true of the code and false of the run, and it went green. So: the delay is a number the lane
+    // sets, the driver reads that same number from the environment, and the wait is computed from it rather than written as a literal.
+    expect(interrupt).toContain('if ($env:KELANCARE_INTERRUPT_DELAY) { $DelaySeconds = [int]$env:KELANCARE_INTERRUPT_DELAY }');
+    expect(workflow).toContain('$env:KELANCARE_INTERRUPT_DELAY = [string]$delay');
+    expect(workflow).toContain('Start-Sleep -Seconds ($delay + 10)');
+    // And no fixed wait survives in the interruption step: a literal there is the defect coming back.
+    const interruptedStep = workflow.slice(workflow.indexOf('name: an apply killed inside migrating'), workflow.indexOf('name: the update, applied\n'));
+    expect(interruptedStep).not.toMatch(/Start-Sleep -Seconds \d/);
+  });
+
   it('runs the interruption before the successful apply, while the older version is still installed', () => {
     // The gate refuses a package that is not an upgrade. Run after the successful apply, the second attempt would be answered by the gate before the
     // driver started, no journal would be written, and the poll would time out - a case that proves only that something stopped.

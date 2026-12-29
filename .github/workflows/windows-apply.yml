@@ -198,6 +198,12 @@ jobs:
           $marker = 'C:\pkg\survived-the-kill.txt'
           Remove-Item -LiteralPath $marker -Force -ErrorAction SilentlyContinue
           $env:KELANCARE_INTERRUPT_MARKER = $marker
+          # The delay the test driver holds in `migrating`, and the only place it is set. Twenty seconds is far longer than the poll interval and than a
+          # fast `migrating`, so the kill still lands inside the phase - and the wait below is derived from this number rather than written as a literal,
+          # because the first version of this case asserted the marker was absent three seconds after the kill while a survivor would not write it until
+          # two minutes had passed. That assertion was true of the code and false of the run, and it went green.
+          $delay = 20
+          $env:KELANCARE_INTERRUPT_DELAY = [string]$delay
           $interrupting = Join-Path (Get-Location) 'deploy\windows\update\test-apply-interrupted.ps1'
           $apply = Start-Process -FilePath 'powershell' -ArgumentList @(
             '-NoProfile', '-ExecutionPolicy', 'Bypass',
@@ -219,7 +225,9 @@ jobs:
           if (-not $stopped) { throw 'the apply never reached a journal entry saying migrating/started, so there was nothing to interrupt' }
           Write-Host 'the journal says migrating/started; killing the process tree there'
           & taskkill /T /F /PID $apply.Id | ForEach-Object { Write-Host $_ }
-          Start-Sleep -Seconds 3
+          # Long enough that a driver which survived the kill has finished its delay and written the marker. Derived from the same constant the driver
+          # holds on, so the two cannot drift apart.
+          Start-Sleep -Seconds ($delay + 10)
           if (-not $apply.HasExited) { throw 'the apply process survived taskkill, so the interruption is not one' }
           # The child is the one that would finish the phase. The parent exiting says nothing about it, so the marker decides: if it is there, the driver
           # survived the kill and was about to run `migrating`, and a journal that still says started would be stale rather than interrupted.

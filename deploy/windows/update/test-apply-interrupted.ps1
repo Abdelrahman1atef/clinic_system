@@ -21,6 +21,12 @@ param(
   [string]$RealDriver = ''
 )
 
+# The delay, from the environment when the lane sets one. The CLI invokes this file the way it invokes the real driver - a phase and `-Package`, and
+# nothing else - so the lane cannot pass `-DelaySeconds`, and a lane stuck with the 120-second default could only assert the marker was absent while the
+# survivor was still asleep: green, and the property absent. Twenty seconds is still far longer than the poll interval and than a fast `migrating`, so
+# the kill still lands inside the phase.
+if ($env:KELANCARE_INTERRUPT_DELAY) { $DelaySeconds = [int]$env:KELANCARE_INTERRUPT_DELAY }
+
 # The marker, when the lane sets one, is written after the delay and before the phase's own work. It arrives in the environment rather than as a
 # parameter because the CLI invokes this file the way it invokes the real driver - a phase and `-Package`, and nothing else - so a parameter the CLI does
 # not pass would be a parameter that is never set. A lane that kills this process inside the phase asserts this file never appears: without it, a child
