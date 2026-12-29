@@ -18,9 +18,16 @@ export const freezeRecoveredInstallation = async (req: Request, res: Response, n
   const refusal = recoveryRefusal(state, req.method);
   if (refusal === null) return next();
   if (allowedWhileRecovered(req.method, req.path)) return next();
-  return errorResponse(res, refusal.status, refusal.message, {
-    code: state.mode === 'unknown' ? 'recovery_state_unreadable' : 'recovery_mode',
-    armed_at: state.armed_at?.toISOString() ?? null,
-    reason: state.reason ?? null,
-  });
+  // The facts go twice on purpose (#1017): `error` is what a program reads, and only the last argument reaches the sentence a person reads.
+  return errorResponse(
+    res,
+    refusal.status,
+    refusal.message,
+    {
+      code: state.mode === 'unknown' ? 'recovery_state_unreadable' : 'recovery_mode',
+      armed_at: state.armed_at?.toISOString() ?? null,
+      reason: state.reason ?? null,
+    },
+    { at: state.armed_at?.toISOString() ?? '-', reason: state.reason ?? '-' },
+  );
 };

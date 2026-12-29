@@ -52,7 +52,8 @@ const translate = (res: Response, key: string | undefined, params?: Record<strin
   // `accounting.book_not_activated` was rendered to a dentist as the code itself. The code still goes to the log, so an
   // operator keeps it, and the caller reads a sentence instead. The catalogue is held complete by
   // tests/architecture/error-locale-coverage.test.ts, so this is the net under a key that slips in later.
-  const message = t(key, { ...(params ?? {}), defaultValue: '' });
+  // `escapeValue: false` because the sentence leaves in a JSON body: i18next escapes for HTML unless told not to, and a person read `O&#39;Brien` (#1112).
+  const message = t(key, { ...(params ?? {}), defaultValue: '', interpolation: { escapeValue: false } });
   if (message) return message;
   logger.warn('translation key missing from the catalogue', { key });
   // The reference goes into the sentence, not only into the envelope: the client renders `reference` for a 5xx alone, and
