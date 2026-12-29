@@ -333,6 +333,22 @@ describe('the apply lane, as a file', () => {
     expect(interruptedStep).toContain('if ($after -ne $before) { throw (');
   });
 
+  it('ends each case with its assertions, not with a native command\'s answer', () => {
+    // #1096, and the last of the lane's own failures: a case whose second attempt exits 5 on purpose ended holding `$LASTEXITCODE` = 5, and a `pwsh` step
+    // that ends holding it exits with it. The run on `9783cdd` printed every assertion as passed and then failed the step with no message at all. Each case
+    // now prints the value before clearing it, so the next red names the number instead of leaving it to be guessed.
+    const interruptedStep = workflow.slice(at(workflow, 'name: an apply killed inside migrating', 'lane'), at(workflow, 'name: the update, applied\n', 'lane'));
+    const appliedStep = workflow.slice(at(workflow, 'name: the update, applied\n', 'lane'), at(workflow, 'name: what the run proved, and what it did not', 'lane'));
+    for (const [name, step] of [['interruption', interruptedStep], ['applied', appliedStep]] as const) {
+      expect(step).toContain('$global:LASTEXITCODE = 0');
+      // And the reset comes after the value was said out loud, so a non-zero answer is in the log rather than silently dropped.
+      const printedAt = step.indexOf("if ($LASTEXITCODE -ne 0) { Write-Host (");
+      const clearedAt = step.indexOf('$global:LASTEXITCODE = 0');
+      if (printedAt === -1) throw new Error(`the ${name} case no longer prints the native exit code before clearing it`);
+      expect(clearedAt).toBeGreaterThan(printedAt);
+    }
+  });
+
   it('runs the interruption before the successful apply, while the older version is still installed', () => {
     // The gate refuses a package that is not an upgrade. Run after the successful apply, the second attempt would be answered by the gate before the
     // driver started, no journal would be written, and the poll would time out - a case that proves only that something stopped.

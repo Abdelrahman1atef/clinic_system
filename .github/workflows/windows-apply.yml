@@ -516,6 +516,12 @@ jobs:
           Write-Host 'the journal is byte-identical after the refusal, so no phase ran'
           # And the driver that was killed never ran the phase, so the marker is still absent at the end of the case as well as the start.
           if (Test-Path -LiteralPath $marker) { throw 'the marker appeared after the refusal, so a killed driver finished the phase after all' }
+          # Every assertion above passed, and the step must end the way they say. `$LASTEXITCODE` still holds the second attempt's 5 - the answer this case
+          # asserts - and a `pwsh` step that ends holding it exits with it, which reads as a red lane on a case that passed. The run on `9783cdd` ended
+          # exactly there: every line printed, then "Process completed with exit code 1" and nothing else. Printed before it is cleared, so the next red
+          # names the value instead of leaving it to be guessed.
+          if ($LASTEXITCODE -ne 0) { Write-Host ('the last native command exited ' + $LASTEXITCODE + ', which is this case''s expected answer and not its verdict') }
+          $global:LASTEXITCODE = 0
 
       # The apply itself, through the entry point that did not exist before this change: `verify-update.ps1 -Apply` takes the gate's verdict and then
       # runs the update through the driver, one phase per invocation. What this asserts is the whole thing: six phases recorded and done, the new version in
@@ -596,6 +602,10 @@ jobs:
           if ($code -notin @(0, 6, -1)) {
             throw ('the first half exited ' + $code + ', which is neither a handover (6) nor the termination #1096 records (-1), so this run is not the case the lane is about; the journal is above')
           }
+          # Same rule as the interruption case: the assertions above are this step's verdict, and the last native command's answer is not. Printed before
+          # it is cleared, so a red names the value.
+          if ($LASTEXITCODE -ne 0) { Write-Host ('the last native command exited ' + $LASTEXITCODE + ', which this case does not read as a verdict') }
+          $global:LASTEXITCODE = 0
           if (-not (Test-Path -LiteralPath $journal)) { throw ('the apply left no journal at ' + $journal) }
           $record = Get-Content -LiteralPath $journal -Raw | ConvertFrom-Json
           $phases = @($record.entries | ForEach-Object { $_.phase + '/' + $_.state })
