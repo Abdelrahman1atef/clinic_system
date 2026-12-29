@@ -29,7 +29,7 @@ import { evaluateSignature, type SignatureState } from './signature';
 import { evaluateTrustEpoch, readTrust } from './trust';
 import { evaluateFreeSpace, evaluateSchema, evaluateVersion, PRODUCT_INSTALLED, readFreeBytes, readInstalledVersion } from './machine';
 import { applyPackage, journalPathFor, type ApplyPhase } from './apply';
-import { fenceCommand } from './fence';
+import { fenceCommand, type FenceOutcome } from './fence';
 import { spawnSync } from 'child_process';
 
 export interface VerifyInputs {
@@ -187,9 +187,25 @@ const readJson = <T>(file: string): { ok: true; value: T } | { ok: false; messag
   }
 };
 
-/** The command. One line on stdout, whatever the answer; the exit code is the answer a script reads. */
-export const main = (argv: readonly string[]): number => {
+/** What the command reaches outside itself for. Injected so that a case can drive both of the fence's answers without a service control manager. */
+export interface CommandDeps {
+  fence: () => Promise<FenceOutcome>;
+}
+
+/**
+ * The command. One line on stdout, whatever the answer; the exit code is the answer a script reads.
+ *
+ * The only dispatcher (#1075): every verb the usage names is answered here, so a caller that imports this and a caller that starts the program are told
+ * the same thing. It returns a promise because the fence polls the service control manager; the other verbs have nothing to wait for.
+ */
+export const main = async (argv: readonly string[], deps: CommandDeps = { fence: fenceCommand }): Promise<number> => {
   const [command, ...rest] = argv;
+  if (command === 'fence') {
+    // The fence is the restore's own (`recovery/writers.ts`), not a second implementation: one answer to "is this clinic stopped" on a machine.
+    const outcome = await deps.fence();
+    process.stdout.write(`${outcome.line}\n`);
+    return outcome.code;
+  }
   if (command !== 'verify' && command !== 'apply') {
     process.stdout.write(`REFUSED  ${USAGE}\n`);
     return 3;
@@ -273,19 +289,14 @@ export const main = (argv: readonly string[]): number => {
 };
 
 if (require.main === module) {
-  if (process.argv[2] === 'fence') {
-    // The fence is the restore's own (`recovery/writers.ts`), not a second implementation: one answer to "is this clinic stopped" on a machine.
-    void fenceCommand().then((outcome) => {
-      process.stdout.write(`${outcome.line}\n`);
-      process.exitCode = outcome.code;
-    });
-  } else try {
-    process.exitCode = main(process.argv.slice(2));
-  } catch (error) {
-    // A stack trace is not a sentence (acceptance B3). An unexpected fault is refused, never accepted.
-    process.stdout.write(`REFUSED  the update gate could not finish checking this package: ${(error as Error).message}\n`);
-    process.exitCode = 4;
-  }
+  main(process.argv.slice(2)).then(
+    (code) => { process.exitCode = code; },
+    (error: unknown) => {
+      // A stack trace is not a sentence (acceptance B3). An unexpected fault is refused, never accepted.
+      process.stdout.write(`REFUSED  the update gate could not finish checking this package: ${error instanceof Error ? error.message : String(error)}\n`);
+      process.exitCode = 4;
+    },
+  );
 }
 
 // Exported for the type-level check that every refusal has a sentence and the codes stay 0/3/4.

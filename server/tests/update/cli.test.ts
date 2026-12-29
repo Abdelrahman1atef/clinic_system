@@ -2,10 +2,11 @@
  * 079 (WP-06 slice 1, task 4): the whole gate, one case per row of the acceptance table, plus the two properties that make the answer usable -
  * one line on stdout (B3) and a code that tells "this machine is not ready" from "this package must not be trusted" (B4).
  */
+import { spawnSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 
-import { driverInvocation, main, verify, type VerifyInputs } from '../../src/cli/update/cli';
+import { driverInvocation, main, verify, type CommandDeps, type VerifyInputs } from '../../src/cli/update/cli';
 import { GIB, makeConfiguration, makeInstallation, makePackage, manifestFor, OTHER_BYTES, SET_ONE, tmpDir, TRUST_FILE_BODY } from './fixtures';
 
 const THUMBPRINT = TRUST_FILE_BODY.certificate_thumbprints[0];
@@ -133,21 +134,21 @@ describe('the command (WP-06 slice 1, task 4)', () => {
     return file;
   };
 
-  const run = (argv: string[]): { code: number; out: string } => {
+  const run = async (argv: string[], deps?: CommandDeps): Promise<{ code: number; out: string }> => {
     const write = jest.spyOn(process.stdout, 'write').mockImplementation(() => true);
     try {
-      const code = main(argv);
+      const code = await main(argv, deps);
       return { code, out: write.mock.calls.map((call) => String(call[0])).join('') };
     } finally {
       write.mockRestore();
     }
   };
 
-  it('answers 0 and one line for an accepted package', () => {
+  it('answers 0 and one line for an accepted package', async () => {
     const scratch = tmpDir('cli');
     const signature = writeJson(scratch, 'signature.json', { kind: 'installer-signed-by', manifestThumbprint: THUMBPRINT, thumbprint: THUMBPRINT });
     const migrations = writeJson(scratch, 'migrations.json', SET_ONE);
-    const result = run([
+    const result = await run([
       'verify',
       '--package',
       makePackage().dir,
@@ -166,21 +167,21 @@ describe('the command (WP-06 slice 1, task 4)', () => {
     expect(result.out).toBe('ACCEPTED  kelancare 0.2.0 can be applied to this installation\n');
   });
 
-  it('refuses rather than guessing when it was not told what the signature check found', () => {
-    const result = run(['verify', '--package', makePackage().dir]);
+  it('refuses rather than guessing when it was not told what the signature check found', async () => {
+    const result = await run(['verify', '--package', makePackage().dir]);
     expect(result.code).toBe(3);
     expect(result.out).toBe('REFUSED  the update gate was not told what the signature check found, so nothing can be verified\n');
   });
 
-  it('refuses rather than guessing when it was not told the applied migrations', () => {
+  it('refuses rather than guessing when it was not told the applied migrations', async () => {
     const scratch = tmpDir('cli');
     const signature = writeJson(scratch, 'signature.json', { kind: 'installer-signed-by', manifestThumbprint: THUMBPRINT, thumbprint: THUMBPRINT });
-    const result = run(['verify', '--package', makePackage().dir, '--signature', signature]);
+    const result = await run(['verify', '--package', makePackage().dir, '--signature', signature]);
     expect(result.code).toBe(3);
     expect(result.out).toContain('not told which migrations this database has applied');
   });
 
-  it('finds an interrupted apply whatever package the next attempt is for', () => {
+  it('finds an interrupted apply whatever package the next attempt is for', async () => {
     // The defect this pins: with the journal inside `Updates\<version>`, a machine that stopped inside `migrating` on 0.2.0 would leave its record where
     // an attempt at 0.3.0 never looks - and the gate would not stop that attempt either, because the installation still reports 0.2.0. So the second
     // package runs every phase again over a half-migrated database. One journal per installation is what makes the interrupted state findable.
@@ -204,7 +205,7 @@ describe('the command (WP-06 slice 1, task 4)', () => {
     const previous = process.env.ProgramData;
     process.env.ProgramData = programData;
     try {
-      const result = run(['apply', '--package', next.dir, '--installation', installation, '--configuration', configuration,
+      const result = await run(['apply', '--package', next.dir, '--installation', installation, '--configuration', configuration,
         '--signature', signature, '--migrations', migrations, '--driver', path.join(scratch, 'never-run.ps1')]);
       expect(result.code).toBe(5);
       expect(result.out).toContain('the previous apply stopped in migrating');
@@ -228,16 +229,92 @@ describe('the command (WP-06 slice 1, task 4)', () => {
     expect(driverInvocation('/tmp/fixture-driver', 'migrating', '/tmp/pkg')).toEqual({ file: '/tmp/fixture-driver', args: ['migrating', '--package', '/tmp/pkg'] });
   });
 
-  it('refuses a command it does not know, with the usage on one line', () => {
+  it('refuses a command it does not know, with the usage on one line', async () => {
     // `apply` is a command since slice 2, so this uses one that is not: rollback is slice 3 and is not built.
-    const result = run(['rollback']);
+    const result = await run(['rollback']);
     expect(result.code).toBe(3);
     expect(result.out.startsWith('REFUSED  usage: kelancare-update verify')).toBe(true);
   });
 
-  it('refuses a --free-bytes that is not a number', () => {
-    const result = run(['verify', '--package', makePackage().dir, '--free-bytes', 'plenty']);
+  it('refuses a --free-bytes that is not a number', async () => {
+    const result = await run(['verify', '--package', makePackage().dir, '--free-bytes', 'plenty']);
     expect(result.code).toBe(3);
     expect(result.out).toContain('--free-bytes needs a number');
+  });
+
+  // #1075: the usage advertised `fence` while `main` refused it, because the binary answered that verb before it called `main`. Two dispatchers is one more
+  // than can be kept in step, and a case that called `main(['fence'])` would have asserted the wrong behaviour.
+  it('answers the fence with the fence\'s own line and code, whichever way it went (#1075)', async () => {
+    const stopped = { code: 0 as const, line: 'STOPPED  the clinic is stopped on this machine, and every service answered STOPPED' };
+    const refused = { code: 3 as const, line: 'STOPPED  the clinic could not be stopped, so nothing may be replaced: clinic-api is RUNNING' };
+    for (const outcome of [stopped, refused]) {
+      const fence = jest.fn(async () => outcome);
+      expect(await run(['fence'], { fence })).toEqual({ code: outcome.code, out: `${outcome.line}\n` });
+      expect(fence).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('never reaches the fence for another verb: only `fence` stops a clinic (#1075)', async () => {
+    const fence = jest.fn(async () => ({ code: 0 as const, line: 'STOPPED  a verb that is not the fence stopped the clinic' }));
+    for (const argv of [['verify'], ['apply'], ['rollback'], []]) expect((await run(argv, { fence })).code).toBe(3);
+    expect(fence).not.toHaveBeenCalled();
+  });
+
+  it('knows every verb its own usage advertises, and no usage line is a verb it refuses (#1075)', async () => {
+    const fence = async () => ({ code: 0 as const, line: 'STOPPED  stubbed' });
+    const usage = (await run(['rollback'], { fence })).out;
+    // Read from the usage as it is printed, so a fourth verb added to the text and not to the dispatcher is refused here without this list being edited.
+    const advertised = [...usage.matchAll(/kelancare-update (\w+)/g)].map((match) => match[1]);
+    expect(advertised).toEqual(expect.arrayContaining(['verify', 'apply', 'fence']));
+    for (const verb of advertised) expect((await run([verb], { fence })).out).not.toMatch(/^REFUSED {2}usage:/);
+  });
+});
+
+/**
+ * The program itself, started the way the apply driver starts it. `main` returning the right number is half the contract: `apply-update.ps1` and
+ * `verify-update.ps1` read an exit code and a line from a process, and between `main` and that process is the entry point these cases run.
+ */
+describe('the binary (#1075)', () => {
+  const CLI = path.resolve(__dirname, '../../src/cli/update/cli.ts');
+  const start = (argv: string[]): { code: number | null; out: string; err: string } => {
+    const child = spawnSync(process.execPath, [require.resolve('tsx/cli'), CLI, ...argv], { encoding: 'utf8', timeout: 60_000 });
+    return { code: child.status, out: child.stdout, err: child.stderr };
+  };
+
+  it('refuses a verb it does not know with exit 3 and the usage', () => {
+    const child = start(['rollback']);
+    expect(child.code).toBe(3);
+    expect(child.out.startsWith('REFUSED  usage: kelancare-update verify')).toBe(true);
+  });
+
+  it('turns an unexpected fault into one line and exit 4, never a stack trace and exit 1 (B3)', () => {
+    // A signature verdict that is valid JSON and not a verdict: `null` gets past the reader and throws inside the decision, which is as unexpected as a
+    // fault gets here. An entry point that does not wait for the command loses this one to an unhandled rejection.
+    const scratch = tmpDir('cli-binary');
+    const signature = path.join(scratch, 'signature.json');
+    const migrations = path.join(scratch, 'migrations.json');
+    fs.writeFileSync(signature, 'null');
+    fs.writeFileSync(migrations, JSON.stringify(SET_ONE));
+    const child = start(['verify', '--package', makePackage().dir, '--installation', makeInstallation('0.1.0'),
+      '--configuration', makeConfiguration(TRUST_FILE_BODY, { installedVersion: '0.1.0' }), '--signature', signature, '--migrations', migrations]);
+    expect({ code: child.code, err: child.err }).toEqual({ code: 4, err: '' });
+    expect(child.out).toMatch(/^REFUSED {2}the update gate could not finish checking this package: [^\n]+\n$/);
+  });
+
+  // Not on Windows, and that is the point rather than a gap: there the real verb asks the service control manager to stop this machine's clinic, and a
+  // test suite must not be able to do that to the machine it runs on. The lane that applies an update runs it for real.
+  (process.platform === 'win32' ? it.skip : it)('gives the fence the same line and code as main does', async () => {
+    const child = start(['fence']);
+    const write = jest.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    let code: number;
+    let out: string;
+    try {
+      code = await main(['fence']);
+      out = write.mock.calls.map((call) => String(call[0])).join('');
+    } finally {
+      write.mockRestore();
+    }
+    expect({ code: child.code, out: child.out }).toEqual({ code, out });
+    expect(child.out).toContain('this is not Windows: nothing was touched');
   });
 });
