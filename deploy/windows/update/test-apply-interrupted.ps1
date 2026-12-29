@@ -35,6 +35,10 @@ $Marker = [string]$env:KELANCARE_INTERRUPT_MARKER
 
 $ErrorActionPreference = 'Stop'
 
+# The real driver this harness delegates to. Named by the environment when a lane wants a different one - `test-apply-detached-installer.ps1`, for instance,
+# which performs `replacing` from a scheduled task. It arrives in the environment rather than as a parameter for the same reason the delay does: the CLI
+# passes this file a phase and `-Package`, and nothing else.
+if ($env:KELANCARE_REAL_DRIVER) { $RealDriver = $env:KELANCARE_REAL_DRIVER }
 if ($RealDriver -eq '') { $RealDriver = Join-Path $PSScriptRoot 'apply-update.ps1' }
 if (-not (Test-Path -LiteralPath $RealDriver)) {
   Write-Host ('FAILED  ' + $Phase + ': the real driver is not there: ' + $RealDriver)

@@ -265,8 +265,13 @@ jobs:
             $process = Start-Process -FilePath $probe.exe -ArgumentList @($beat, (Join-Path $dir ('beat-' + $probe.name + '.txt'))) -WindowStyle Hidden -PassThru
             $ids += $process.Id
           }
+          # The control writes from a `.cmd` file rather than from a command line: the first version passed the loop as one argument to `cmd /c`, and
+          # Start-Process does not quote arguments - the loop never ran once and the control silently reported nothing. `ping` is the sleep because
+          # `timeout` refuses to run without a console.
           $cmdFile = Join-Path $dir 'beat-cmd.txt'
-          $cmd = Start-Process -FilePath 'cmd.exe' -ArgumentList @('/c', 'for /l %i in (1) do @(echo . >> "' + $cmdFile + '" & timeout /t 1 >nul)') -WindowStyle Hidden -PassThru
+          $cmdScript = Join-Path $dir 'beat.cmd'
+          [System.IO.File]::WriteAllText($cmdScript, "@echo off`r`n:beat`r`necho . >> `"$cmdFile`"`r`nping -n 2 127.0.0.1 >nul`r`ngoto beat`r`n")
+          $cmd = Start-Process -FilePath 'cmd.exe' -ArgumentList @('/c', $cmdScript) -WindowStyle Hidden -PassThru
           $ids += $cmd.Id
           [System.IO.File]::WriteAllLines((Join-Path $dir 'pids.txt'), [string[]]$ids)
           Start-Sleep -Seconds 4
@@ -292,6 +297,9 @@ jobs:
           $delay = 20
           $env:KELANCARE_INTERRUPT_DELAY = [string]$delay
           $interrupting = Join-Path (Get-Location) 'deploy\windows\update\test-apply-interrupted.ps1'
+          # #1096: the installer is performed by a scheduled task, so the CLI is not its ancestor. This is the experiment: if the apply reaches
+          # `migrating/started` and the kill lands there, the relationship was the cause; if it still dies at the end of the installer's run, it was not.
+          $env:KELANCARE_REAL_DRIVER = Join-Path (Get-Location) 'deploy\windows\update\test-apply-detached-installer.ps1'
           # The apply's own words, kept. It runs hidden, and the first version of this step threw them away: when it never wrote a journal, the lane could
           # only say "no journal" - not which refusal it printed, and not even that the process had already exited. A gate that refuses a package answers in
           # its first second, and that answer is a sentence with a reason in it.
