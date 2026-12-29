@@ -192,15 +192,16 @@ describe('the apply lane, as a file', () => {
     // `{"event":"tick_skipped","reason":"not-configured"}`, exits 1, and the apply stops before anything is stopped - which is what this lane hit the
     // first time its apply ran a phase at all. The setup permits installing with no destination (the clinic screen then says so), so the lane has to
     // give one the way a clinic's install does: the same two environment answers the installer lane passes, and the folders created before the setup runs.
-    expect(workflow).toContain('KELANCARE_BACKUP_TARGET: D:\\clinic-backup');
-    expect(workflow).toContain('KELANCARE_BACKUP_KEY_DIR: D:\\clinic-key');
+    // #1119: the lane installs with NO backup answers, because the owner's decision of 25 December is that a same-machine destination is the default.
+    // So the assertion is on what the setup recorded, not on a variable the lane supplied - a default that exists on the page and not in a silent install
+    // is the case that leaves every clinic one update away from being unable to update.
+    expect(workflow).not.toContain('KELANCARE_BACKUP_TARGET');
     const installAt = workflow.indexOf('name: the clinic, installed from the payload');
     expect(installAt).toBeGreaterThan(-1);
-    const envAt = workflow.indexOf('KELANCARE_BACKUP_TARGET', installAt);
-    const runAt = workflow.indexOf('$setup = $env:KELANCARE_FIRST_SETUP', installAt);
-    expect(envAt).toBeGreaterThan(installAt);
-    expect(envAt).toBeLessThan(runAt);
-    expect(workflow).toContain("New-Item -ItemType Directory -Path $dir -Force");
+    const readAt = workflow.indexOf("$target = @(Get-Content -LiteralPath $envFile", installAt);
+    const throwAt = workflow.indexOf('a silent install applied no default backup destination', installAt);
+    expect(readAt).toBeGreaterThan(installAt);
+    expect(throwAt).toBeGreaterThan(readAt);
   });
 
   it('makes its own module path usable before it asks for a signature', () => {

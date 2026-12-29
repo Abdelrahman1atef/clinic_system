@@ -113,16 +113,11 @@ jobs:
 
       - name: the clinic, installed from the payload
         shell: pwsh
-        # A clinic has a backup destination, and the update's first phase takes a backup before it stops anything: `apply-update.ps1` runs
-        # `clinic-recovery once`, which answers `{"event":"tick_skipped","reason":"not-configured"}` on an installation with no destination and exits 1,
-        # so `backing_up` stops the apply before anything is stopped. A silent install takes the three answers from the environment, and the installer
-        # lane gives the setup the same two, so this machine is installed the way a clinic's is.
-        env:
-          KELANCARE_BACKUP_TARGET: D:\clinic-backup
-          KELANCARE_BACKUP_KEY_DIR: D:\clinic-key
         run: |
           $ErrorActionPreference = 'Stop'
-          foreach ($dir in @('D:\clinic-backup', 'D:\clinic-key')) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+          # #1119: no backup answers are passed here on purpose. The owner's decision of 25 December is that a same-machine backup destination is the
+          # default, changeable during setup - so a silent install with no answers should still record one, and an installation with none cannot take an
+          # update at all, because `backing_up` will not stop the API without a backup. This step reads what the setup actually wrote.
           $setup = $env:KELANCARE_FIRST_SETUP
           Unblock-File -LiteralPath $setup
           $process = Start-Process -FilePath $setup -ArgumentList '/S' -PassThru
@@ -138,6 +133,15 @@ jobs:
           $record = 'C:\ProgramData\Kelancare\Configuration\installation.json'
           if (-not (Test-Path -LiteralPath $record)) { throw ('the setup left no installation record at ' + $record) }
           Write-Host ('installed: ' + (Get-Content -LiteralPath $record -Raw))
+          # #1119: read the destination the setup recorded, rather than the installer's source. A default that exists on the page and not in a silent
+          # install is the case that leaves every clinic one update away from being unable to update, and the refusal - correct as it is - would be
+          # useless at the same time.
+          $envFile = 'C:\ProgramData\Kelancare\Configuration\.env'
+          $target = @(Get-Content -LiteralPath $envFile | Where-Object { $_ -like 'BACKUP_TARGET_DIR=*' })
+          if ($target.Count -eq 0) { throw 'the setup recorded no BACKUP_TARGET_DIR, so this installation cannot take an update: a silent install applied no default backup destination' }
+          $targetValue = $target[0].Substring('BACKUP_TARGET_DIR='.Length).Trim()
+          Write-Host ('backup destination the setup recorded: ' + $targetValue)
+          if ($targetValue -eq '') { throw 'the setup recorded an empty BACKUP_TARGET_DIR, so this installation cannot take an update' }
 
       # The second package: the same payload, one patch higher. This is what a clinic is sent, so the lane sends itself one.
       - name: the second setup, one patch higher
