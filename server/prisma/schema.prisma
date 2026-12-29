@@ -5135,6 +5135,55 @@ model InstallationIdentity {
   @@map("installation_identities")
 }
 
+/// T132 (079 WP-04): the record of a clinic moving to a new host, and which certificate is current.
+///
+/// No organisation column and no RLS policy, like `installation_states`: a transfer is a fact about the installation, and the row has to be
+/// readable by a host that is not the clinic's authority yet.
+///
+/// The partial unique index that makes one certificate current per installation unrepresentable (`WHERE is_current`) lives in the migration and
+/// cannot be expressed here; Prisma does not manage partial indexes, and the case in `tests/transfer/installation-transfer-constraints.test.ts`
+/// is what proves the database refuses the second current row.
+model InstallationTransfer {
+  id                     String    @id @db.VarChar(36)
+  from_installation      String    @db.VarChar(120)
+  to_installation        String    @db.VarChar(120)
+  /// The thumbprint that is current after this transfer. The only value that authorises a write of this record.
+  certificate_thumbprint String    @db.VarChar(64)
+  /// History only: what the record can say about the machine it demoted. Nothing authorises on it.
+  previous_thumbprint    String?   @db.VarChar(64)
+  recovery_point         String?   @db.VarChar(400)
+  backup_age_seconds     Int?
+  state                  String    @default("requested") @db.VarChar(20)
+  /// The owner's commercial conditions. Null means none have been agreed, which is not the same as "no fee".
+  terms                  Json?
+  requested_at           DateTime  @default(now())
+  requested_by           String?   @db.VarChar(120)
+  approved_at            DateTime?
+  approved_by            String?   @db.VarChar(120)
+  approved_reason        String?   @db.VarChar(400)
+  completed_at           DateTime?
+  updated_at             DateTime  @default(now()) @updatedAt
+
+  @@index([state], map: "installation_transfers_state_idx")
+  @@map("installation_transfers")
+}
+
+/// T132 (079 WP-04): the certificates an installation has held, and which one is current. The thumbprint a workstation pins is the trusted
+/// revision floor §19.6 asks for: a certificate is machine state, so restoring an older backup cannot roll it back.
+model InstallationCertificate {
+  id           String    @id @db.VarChar(36)
+  installation String    @db.VarChar(120)
+  thumbprint   String    @db.VarChar(64)
+  is_current   Boolean   @default(false)
+  recorded_at  DateTime  @default(now())
+  retired_at   DateTime?
+  transfer_id  String?   @db.VarChar(36)
+
+  @@unique([installation, thumbprint], map: "installation_certificates_thumbprint")
+  @@index([installation], map: "installation_certificates_installation_idx")
+  @@map("installation_certificates")
+}
+
 model PlatformSetting {
   key        String   @id @db.VarChar(60)
   value      Json
