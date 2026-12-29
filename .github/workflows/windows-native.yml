@@ -169,7 +169,7 @@ jobs:
           $servedHash = $public.GetCertHashString('SHA256')
           Write-Host "the file the API reads: $local"
           Write-Host "the certificate the gateway serves: $servedHash"
-          if ($local -ne $servedHash) { throw "the API would hand out $local and the gateway serves $servedHash: a joining machine would refuse a correct clinic" }
+          if ($local -ne $servedHash) { throw "the API would hand out $local and the gateway serves ${servedHash}: a joining machine would refuse a correct clinic" }
 
       # T021 (079 WP-27): the desktop shell, installed and opened. This is the assertion the desktop piece exists for and the one `desktop-check`
       # cannot make on Linux: the NSIS installer's elevated step runs, `certutil` reaches `LocalMachine\Root`, the app reads that store back and
