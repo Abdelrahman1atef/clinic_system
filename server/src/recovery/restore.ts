@@ -972,7 +972,8 @@ const activate = async (deps: RestoreDeps, state: RunState): Promise<{ ok: true 
   // activated, with the command's own words as the detail.
   if (result.code === 3) {
     step(deps, state, 'activated', null);
-    deps.log.warn('the restore activated the installation and could not finish reporting it; the clinic is live', {
+    // The logger is a plain event sink, not a leveled one: the event name carries the severity.
+    deps.log('restore.activated_unreported', {
       detail: lastLine(result.stderr) ?? lastLine(result.stdout) ?? 'recovery-activate exited 3',
     });
     return { ok: true };
