@@ -58,6 +58,16 @@ const main = async () => {
   // it, and what they did - and it is not a fence timestamp: the downtime stays unknown, because nobody observed the moment it stopped.
   const attestedBy = value('isolation-attested-by')?.trim();
   const attestation = value('isolation-attestation')?.trim();
+  // Blank is not an attestation. A flag given an empty string is an operator who has not said anything, and recording `''` as the person
+  // who isolated the old host would be evidence that names nobody.
+  if (attestedBy !== undefined && attestedBy === '') {
+    process.stderr.write('recovery-activate: --isolation-attested-by was given but is empty; name the person who isolated the old host\n');
+    process.exit(1);
+  }
+  if (attestation !== undefined && attestation === '') {
+    process.stderr.write('recovery-activate: --isolation-attestation was given but is empty; say what was done to the old host\n');
+    process.exit(1);
+  }
   if ((attestedBy === undefined) !== (attestation === undefined)) {
     process.stderr.write(
       'recovery-activate: --isolation-attested-by and --isolation-attestation go together (who says the old host was isolated, and what they did)\n'

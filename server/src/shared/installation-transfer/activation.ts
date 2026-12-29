@@ -56,6 +56,14 @@ export const activationRefusal = (transfer: ActivationTransfer | null, thisInsta
   if (transfer === null) {
     return `there is no transfer record ${transferId}, so nothing says the clinic was moved to this computer`;
   }
+  // The machine before the state. If this is not the computer the record names, the record's state is not the operator's problem yet, and a
+  // refusal that leads with "not approved" would send them to approve a transfer for a different machine.
+  if (transfer.toInstallation !== thisInstallation) {
+    return (
+      `transfer ${transfer.id} moves the clinic to ${transfer.toInstallation}, and this computer is ${thisInstallation}, ` +
+      'so this is not the computer that transfer was for'
+    );
+  }
   if (transfer.state === 'requested') {
     return (
       `transfer ${transfer.id} is still requested: it has been recorded but nobody has approved it, so the clinic has not been moved. ` +
@@ -74,13 +82,10 @@ export const activationRefusal = (transfer: ActivationTransfer | null, thisInsta
       'Record a new transfer for this computer if the clinic is to move to it'
     );
   }
-  if (transfer.toInstallation !== thisInstallation) {
-    return (
-      `transfer ${transfer.id} moves the clinic to ${transfer.toInstallation}, and this computer is ${thisInstallation}, ` +
-      'so this is not the computer that transfer was for'
-    );
-  }
-  if (transfer.fenceClosedAt === null && (transfer.isolationAttestedAt ?? null) === null) {
+  // Blank is not evidence: an attestation whose person or sentence is empty names nobody and says nothing.
+  const attested =
+    (transfer.isolationAttestedAt ?? null) !== null && (transfer.isolationAttestedBy ?? '').trim() !== '';
+  if (transfer.fenceClosedAt === null && !attested) {
     // Completion is not isolation. A row that says `completed` records that the clinic changed hands in the database; it says nothing about
     // whether the old machine stopped writing. So the refusal is about the missing evidence, not about the record being wrong - and it names
     // the two ways to supply it, because "the record is bad" would leave an operator with nothing to do.

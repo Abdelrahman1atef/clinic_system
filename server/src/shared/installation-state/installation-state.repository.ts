@@ -1,5 +1,5 @@
 import prisma from '../../config/db';
-import { activationRefusal, downtimeSeconds } from '../installation-transfer/activation';
+import { activationRefusal } from '../installation-transfer/activation';
 import type { TransferState } from '../installation-transfer/installation-transfer';
 import redis, { redisConfigured } from '../../config/redis';
 import { env } from '../../config/env';
@@ -184,6 +184,10 @@ export const activate = async (
 
   // T132 slice 3: an activation cites the transfer that moved the clinic here, and the record has to name this computer in a state that
   // actually moved it. The rules and their sentences live in `shared/installation-transfer/activation.ts`; this reads what they need.
+  // The application's clock is not used for either instant. `fence_closed_at` was written by the database when the promotion completed,
+  // and the downtime is computed from `now()` in the same statement that writes it: two clocks would make the difference a measurement of
+  // their disagreement rather than of the outage, and the CHECK that refuses a negative would turn a machine whose application clock runs a
+  // few seconds behind into an activation refused by a constraint violation that has nothing to do with the clinic.
   const now = new Date();
   const identity = await db.$queryRaw<Array<{ identifier: string }>>`
     SELECT "identifier" FROM "installation_identities" WHERE "id" = 'installation'`;
@@ -211,13 +215,13 @@ export const activate = async (
   if (refusal !== null) throw new Error(refusal);
 
   // A record with no observed isolation has no downtime, and its attestation does not become one: nobody observed the moment the old host
-  // stopped, so the figure stays unknown rather than being inferred from when the record was completed. The rule is in `activationRefusal`.
-  const downtime = transfer === null || transfer.fenceClosedAt === null ? null : downtimeSeconds(transfer.fenceClosedAt, now);
+  // stopped, so the figure stays unknown rather than being inferred from when the record was completed. The rule is in `activationRefusal`,
+  // and the number itself is computed by the database below, from the clock that wrote the fence.
   await db.$transaction(async (tx) => {
     await tx.$executeRaw`
       UPDATE "installation_states"
-         SET "mode" = 'live', "session_epoch" = ${now}, "activated_at" = ${now},
-             "activated_by" = ${input.operator}, "activation_reason" = ${input.reason}, "updated_at" = ${now}
+         SET "mode" = 'live', "session_epoch" = now(), "activated_at" = now(),
+             "activated_by" = ${input.operator}, "activation_reason" = ${input.reason}, "updated_at" = now()
        WHERE "id" = 'installation'
     `;
     // The downtime is written beside the activation, in the same transaction: a record that says the clinic is live but not how long it was
@@ -236,8 +240,13 @@ export const activate = async (
         );
       }
     }
+    // The downtime is computed here, by the database, from the same clock that wrote `fence_closed_at` and `activated_at`. Null when there is
+    // no fence to measure from - an attested isolation has no observed moment, and an absent figure is honest where an inferred one is not.
     const written = await tx.$executeRaw`
-      UPDATE "installation_transfers" SET "downtime_seconds" = ${downtime}, "updated_at" = ${now}
+      UPDATE "installation_transfers"
+         SET "downtime_seconds" = CASE WHEN "fence_closed_at" IS NULL THEN NULL
+                                       ELSE GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (now() - "fence_closed_at"))))::int END,
+             "updated_at" = now()
        WHERE "id" = ${input.transferId}`;
     if (written !== 1) {
       throw new Error(
@@ -254,15 +263,23 @@ export const activate = async (
     });
   }
   forgetCache();
+  // Read back rather than return the application's guess: `activated_at`, `session_epoch` and the downtime were all written by the database's
+  // clock, and a caller that printed the application's `now` would report an instant the record does not carry.
+  const recorded = await db.$queryRaw<Array<{ activated_at: Date; session_epoch: Date; downtime_seconds: number | null }>>`
+    SELECT s."activated_at", s."session_epoch", t."downtime_seconds"
+      FROM "installation_states" s
+      LEFT JOIN "installation_transfers" t ON t."id" = ${input.transferId}
+     WHERE s."id" = 'installation'`;
+  const after = recorded[0];
   return {
     state: {
-      mode: 'live', armed_at: current.armed_at, session_epoch: now, operator: current.operator, reason: current.reason,
-      activated_at: now, activated_by: input.operator, activation_reason: input.reason,
+      mode: 'live', armed_at: current.armed_at, session_epoch: after?.session_epoch ?? now, operator: current.operator, reason: current.reason,
+      activated_at: after?.activated_at ?? now, activated_by: input.operator, activation_reason: input.reason,
     } as InstallationState,
     // The two promises, returned as two numbers so the operator sees what was recorded rather than having to read the row back. They are
     // never added together and never reported as one figure: they are an outage and a data-loss window.
     transferId: input.transferId,
-    downtimeSeconds: downtime,
+    downtimeSeconds: after?.downtime_seconds ?? null,
     backupAgeSeconds: (transfer as { backupAgeSeconds: number | null }).backupAgeSeconds,
   };
 };

@@ -22,10 +22,18 @@ const CLI = path.resolve(__dirname, '../../src/cli');
 const TRANSFER = 'transfer-role-guard';
 const IDENTITY = 'identity-role-guard';
 
+/**
+ * The identity row this file writes is put back afterwards. A suite that leaves an installation identity behind makes the next case in the
+ * file run against a machine that already has one, and the failure then looks unrelated to its cause.
+ */
+let savedIdentity: { identifier: string; public_key: string } | null = null;
+
 const fixture = async (): Promise<void> => {
   const client = new Client({ connectionString: TEST_DATABASE_URL });
   await client.connect();
   try {
+    const existing = await client.query(`SELECT identifier, public_key FROM installation_identities WHERE id = 'installation'`);
+    savedIdentity = existing.rows[0] ?? null;
     await client.query(
       `INSERT INTO installation_identities (id, identifier, public_key, algorithm) VALUES ('installation', $1, 'test-key', 'ed25519')
        ON CONFLICT (id) DO UPDATE SET identifier = $1`,
@@ -47,6 +55,14 @@ const removeFixture = async (): Promise<void> => {
   await client.connect();
   try {
     await client.query('DELETE FROM installation_transfers WHERE id = $1', [TRANSFER]);
+    if (savedIdentity === null) {
+      await client.query(`DELETE FROM installation_identities WHERE id = 'installation'`);
+    } else {
+      await client.query(`UPDATE installation_identities SET identifier = $1, public_key = $2 WHERE id = 'installation'`, [
+        savedIdentity.identifier,
+        savedIdentity.public_key,
+      ]);
+    }
   } finally {
     await client.end();
   }

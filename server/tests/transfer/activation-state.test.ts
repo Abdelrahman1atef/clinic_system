@@ -135,6 +135,23 @@ describe('an activation cites a completed transfer, and records the two promises
     expect((await stateRow()).downtime).toBeNull();
   });
 
+  it('measures the downtime on the database clock, so a skewed application clock cannot move it', async () => {
+    // `fence_closed_at` is written by the database when the promotion completes, so the difference has to be computed by the database too.
+    // With the application's clock an hour ahead, an activation that subtracted two application instants would record ~3660 seconds, and the
+    // CHECK that refuses a negative would turn a clock a few seconds behind into a refusal that has nothing to do with the clinic.
+    await transfer('completed', 60);
+    const realNow = Date.now();
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'setTimeout', 'setInterval', 'queueMicrotask'] });
+    jest.setSystemTime(new Date(realNow + 60 * 60 * 1000));
+    try {
+      const activated = await activate({ operator: 'operator@activation.test', reason: 'moved to a new host', transferId: TRANSFER }, owner);
+      expect(activated.downtimeSeconds).toBeGreaterThanOrEqual(55);
+      expect(activated.downtimeSeconds).toBeLessThanOrEqual(120);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('records the downtime on the transfer, and keeps it apart from the backup age', async () => {
     // The fence closed a minute before the activation and the recovery point was four hours old, so the two promises have magnitudes an order
     // of magnitude apart. If the activation wrote both from one instant they would agree, and this case would fail.

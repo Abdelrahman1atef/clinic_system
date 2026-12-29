@@ -40,6 +40,14 @@ describe('an activation cites a completed transfer naming this computer', () => 
     expect(activationRefusal(completed({ state: 'abandoned' }), HERE, 'transfer-1')).toContain('was abandoned');
   });
 
+  it('names the wrong computer before it names an unapproved transfer', () => {
+    // Which refusal comes first decides what the operator is told to do. A requested transfer that names another machine is a wrong-machine
+    // problem first: approving it would not help, and "get it approved" would send them to do something that changes nothing.
+    const refusal = activationRefusal(completed({ state: 'requested', toInstallation: ELSEWHERE }), HERE, 'transfer-1');
+    expect(refusal).toContain('this is not the computer that transfer was for');
+    expect(refusal).not.toContain('is still requested');
+  });
+
   it('refuses a transfer that moved the clinic to another computer, and names both', () => {
     const refusal = activationRefusal(completed({ toInstallation: ELSEWHERE }), HERE, 'transfer-1');
     expect(refusal).toContain(ELSEWHERE);

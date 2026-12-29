@@ -33,6 +33,12 @@ ALTER TABLE "installation_transfers" ADD COLUMN "isolation_attested_by" VARCHAR(
 ALTER TABLE "installation_transfers" ADD COLUMN "isolation_attested_at" TIMESTAMP(3);
 ALTER TABLE "installation_transfers" ADD COLUMN "isolation_attestation" VARCHAR(400);
 
--- An attestation has a person and a moment behind it, or it is not one.
+-- An attestation has a person and a moment behind it, or it is not one - and a blank string is not a person: the database refuses what the
+-- command refuses, rather than relying on the command to have done it.
 ALTER TABLE "installation_transfers" ADD CONSTRAINT "installation_transfers_attestation_complete"
-    CHECK ("isolation_attested_by" IS NULL OR ("isolation_attested_at" IS NOT NULL AND "isolation_attestation" IS NOT NULL));
+    CHECK ("isolation_attested_by" IS NULL OR (
+        "isolation_attested_at" IS NOT NULL
+        AND "isolation_attestation" IS NOT NULL
+        AND length(btrim("isolation_attested_by")) > 0
+        AND length(btrim("isolation_attestation")) > 0
+    ));
