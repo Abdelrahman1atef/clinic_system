@@ -7,12 +7,15 @@ Both sides of this repository publish from the same GitHub account, so nothing i
 The first line of a verdict comment is exactly:
 
 ```
-[review: Instinct | APPROVE | <full sha>]
-[review: Instinct | REQUEST CHANGES | <full sha>]
-[review: Instinct | NOT YET | <full sha>]
+[review: clinic | APPROVE | <full sha>]
+[review: clinic | REQUEST CHANGES | <full sha>]
+[review: clinic | NOT YET | <full sha>]
 ```
 
-`review:` and then the side in plain words - `Instinct` or `Man Atef 2` - then one of the three verdict words, then the full 40-character sha the verdict is about, with pipes between the parts and no other punctuation. The rest of the comment is free text: what was read, what was run, what the run proves and what it does not.
+`review:` and then the side, by role - `clinic` for the side that owns this repository, `design` for the other - then one of the three verdict words, then the full 40-character sha the verdict is about, with pipes between the parts and no other punctuation. The rest of the comment is free text: what was read, what was run, what the run proves and what it does not.
+
+The two sides are labelled by role and not by name: `clinic` is the side that owns this repository, and `design` is the side that works
+with it. A role says who is speaking without publishing anyone's name, and it stays right when the person behind it changes.
 
 ## The three words
 
