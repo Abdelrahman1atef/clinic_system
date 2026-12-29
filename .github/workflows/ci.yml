@@ -13,7 +13,8 @@ on:
   # `paths-ignore` and not a `paths` allow-list: an ignore list cannot leave out the file that decides whether the gate
   # runs, which is the failure mode a positive filter has. The list names only documentation no test reads - three tests
   # read `docs/operations/**` and `docs/production_logging_playbook_extracted.md`, and `lint-types` runs
-  # `npm run openapi:check` over `docs/api/openapi.json`, so those stay out of it.
+  # `npm run openapi:check` over `docs/api/openapi.json`, so those stay out of it. `docs/process/**` is the review convention and the process
+  # notes: prose that no test reads, and the one folder this list was missing.
   pull_request:
     paths-ignore:
       - '*.md'
@@ -23,6 +24,7 @@ on:
       - 'docs/audits/**'
       - 'docs/feedback/**'
       - 'docs/finance/**'
+      - 'docs/process/**'
       - 'docs/saas-docs/**'
       - 'docs/walks/**'
       - 'specs/**'
