@@ -90,7 +90,7 @@ The package prompt ([`WP-04-local-identity-and-enrollment.md`](../../agent-promp
 
 The prompt traces FR-023, FR-024, FR-026, FR-030, FR-046 and FR-090 to this package. Of those, T031 carries the installation-identity half; the others are T132's or the neighbouring packages' and are named here rather than claimed. OD-42 is T031's own open decision (§5); OD-33 is T132's and constrains the identity's shape, not its implementation.
 
-**Status: Specified. Not implemented, not verified, not accepted.** No source, schema, migration or deployment file was changed by this document set.
+**Status: Specified. Partly implemented on master, not verified, not accepted.** Corrected 29 December 2026, because this line said "not implemented" while the code it describes was already on master. What is on master is `server/src/shared/installation-identity/` - `installation-identity.rules.ts`, `installation-identity.repository.ts`, `installation-identity.mint.ts`, `installation-identity.acl.ts` - with the four test files that hold it, landed as `69b902eb` (T031-03), `abecb1aa` (T031-05) and `7d03e4a6`. What is still open is the registration living on two sides (#938) and the catalogue sync and owner grants needing a case that runs against a database (#943). **This is an implementation status and nothing more: no verification and no acceptance is claimed for T031**, and the package's own state on the register - partly present, with T132 unspecified - is unchanged by this line.
 
 ## 8. Acceptance
 
