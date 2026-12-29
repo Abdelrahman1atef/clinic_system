@@ -23,6 +23,10 @@ on:
       - 'docs/audits/**'
       - 'docs/feedback/**'
       - 'docs/finance/**'
+      # docs/process/** is the review convention and the process notes: prose no test reads. If a test ever
+      # starts reading a document under docs/process, this line comes out again - that is the condition it is
+      # safe under, and it is the only one.
+      - 'docs/process/**'
       - 'docs/saas-docs/**'
       - 'docs/walks/**'
       - 'specs/**'

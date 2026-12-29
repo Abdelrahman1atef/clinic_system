@@ -23,6 +23,11 @@ on:
       - 'docs/audits/**'
       - 'docs/feedback/**'
       - 'docs/finance/**'
+      # docs/process/** is the review convention and the process notes: prose no test reads, and a merged
+      # process document cannot change what the tests test, so the matrix after merging one buys nothing. If a
+      # test ever starts reading a document under docs/process, this line comes out again - that is the
+      # condition it is safe under, and it is the only one.
+      - 'docs/process/**'
       - 'docs/saas-docs/**'
       - 'docs/walks/**'
       - 'specs/**'
