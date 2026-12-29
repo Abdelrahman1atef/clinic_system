@@ -23,6 +23,10 @@ on:
       - 'docs/audits/**'
       - 'docs/feedback/**'
       - 'docs/finance/**'
+      # docs/process/** is the review convention and the process notes: prose no test reads. If a test ever
+      # starts reading a document under docs/process, this line comes out again - that is the condition it is
+      # safe under, and it is the only one.
+      - 'docs/process/**'
       - 'docs/saas-docs/**'
       - 'docs/walks/**'
       - 'specs/**'
@@ -198,11 +202,15 @@ jobs:
       # surfaced this, T065). Each of the 3 shards still runs as its own job against its own database.
       # --testTimeout=60000: several suites set a longer budget for their own slow cases; the 20 s config default was what
       # the local gate tripped on. Jest still prints one FAIL line per failing suite and its own summary, not the passing ones.
-      # 079 (#193): `--json` writes what the next step turns into annotations. The test step is allowed to fail so the annotations always
-      # appear - the step below is what fails the job, and it fails for a missing results file too, because a run that produced none did
-      # not finish.
+      # 079 (#193): `--json` writes what the next step turns into annotations, and that step is the shard's gate - it fails the job on a failed suite,
+      # on a missing results file and on a malformed one, so a run that produced nothing cannot read as a run that passed.
+      #
+      # #1134: this step used to end in `|| true` so the annotations would always appear, but that is not what makes them appear - the step below
+      # carries `if: always()`, which runs it whatever this step answered. What the flag bought was a step list where a shard that ran failing tests
+      # read `server tests (shard 3/3): success`. A step's status is what it performed, so the flag is gone and this step is red when its tests are;
+      # the annotation below runs anyway, and the guard in `server/tests/architecture/ci-workflow.test.ts` keeps the two tied together.
       - name: server tests (shard ${{ matrix.shard }}/3)
-        run: npx jest --shard=${{ matrix.shard }}/3 --maxWorkers=1 --workerIdleMemoryLimit=1200MB --forceExit --testTimeout=60000 --json --outputFile=jest-results.json || true
+        run: npx jest --shard=${{ matrix.shard }}/3 --maxWorkers=1 --workerIdleMemoryLimit=1200MB --forceExit --testTimeout=60000 --json --outputFile=jest-results.json
         working-directory: server
       - name: annotate failing tests (shard ${{ matrix.shard }}/3)
         if: always()

@@ -7,8 +7,10 @@ detail per failure, not a different process each time.
 ## Recognising an incident
 
 - `GET /health/ready` (polled by your uptime monitor and by Caddy's own active health check in `deploy/Caddyfile`)
-  answers `{"status":"error", "error": {"failing": ["database"|"redis"|"storage"]}}` with HTTP 503, naming only
-  which dependency is unreachable or slow (> 2 s) — never a version, host name or raw error text.
+  answers `{"status":"error", "error": {"failing": ["database"|"redis"|"storage"|"queue"|"installation_state"]}}` with HTTP 503, naming only
+  which dependency is unreachable or slow (> 2 s) — never a version, host name or raw error text. `installation_state` alone means every
+  dependency answers and the clinic still refuses to save: it is a recovered installation waiting for its activation
+  (`docs/operations/recovery.md`), or it cannot read its own recovery state.
 - Caddy shows the bilingual maintenance page (`deploy/maintenance/index.html`) to a browser navigating straight to
   the site while the API cannot be reached, and the JSON 503 envelope to the running application's own API calls
   (it shows *Service restarting* and retries reads automatically — D17 — never repeating a save on its own).

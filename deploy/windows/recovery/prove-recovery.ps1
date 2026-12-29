@@ -1153,29 +1153,12 @@ if ($patient.Code -ne 0) {
   Fail 7 'a patient for the document to belong to' ('psql exit ' + $patient.Code + ': ' + $patient.Output) ('The statement was: ' + $patientSql)
 }
 
-# The clinic caches the installation state inside the process for thirty seconds (`installation-state.repository.ts`, CACHE_MS), so for up to half
-# a minute after the restore's activation it still answers `errors.recovery_mode` to a write. Run 52235164994 is that window: the arm at 06:06:04,
-# the restore recorded as completed at 06:06:11, and this upload refused at 06:06:13. That is a documented delay and not a refusal of the folder, so
-# the row waits it out - but only that one code is tolerated and every other answer ends the wait, each refusal is printed rather than slept past,
-# and a clinic that is still read-only when the deadline passes is the failure below with the last body it gave.
-$upload = $null
-$uploadDeadline = (Get-Date).AddSeconds(60)
-$readOnly = 0
-while ((Get-Date) -lt $uploadDeadline) {
-  $upload = Invoke-ApiUpload -Client $apiClient -Path 'documents/upload' -Token $apiToken -Fields @{ patient_id = $uploadPatientId; category = 'other'; title = 'prove-recovery round trip' } -FileName $uploadName -Bytes $uploadBytes -MimeType 'image/jpeg'
-  $refusalCode = ''
-  if ($null -ne $upload.Json -and $null -ne $upload.Json.error) { $refusalCode = [string]$upload.Json.error.code }
-  if (($upload.Status -ne 503) -or ($refusalCode -ne 'recovery_mode')) { break }
-  $readOnly = $readOnly + 1
-  Say ('    the clinic is still read-only in this process: ' + $upload.Body)
-  Start-Sleep -Seconds 5
-}
+# Once, with no retry (#1098, #1129). `/health/ready` answered 200 above, and ready means the clinic accepts a write: this is the first one after it. The row used to
+# wait up to a minute for `recovery_mode` to clear (run 52235164994, ready and refused two seconds after the restore), and that wait was the defect.
+$upload = Invoke-ApiUpload -Client $apiClient -Path 'documents/upload' -Token $apiToken -Fields @{ patient_id = $uploadPatientId; category = 'other'; title = 'prove-recovery round trip' } -FileName $uploadName -Bytes $uploadBytes -MimeType 'image/jpeg'
 Say ('    the clinic answered the upload with ' + $upload.Status + ': ' + $upload.Body)
-if ($readOnly -gt 0) {
-  Say ('    it refused ' + $readOnly + ' time(s) with `recovery_mode` before the activation reached the running process, and then answered')
-}
 if ($upload.Status -ne 201) {
-  Fail 7 'the clinic to save a document through its own API' ([string]$upload.Status + ' ' + $upload.Body) ('This is the clinic''s own upload path: POST /api/v1/documents/upload as ' + $ownerEmail + ' with a ' + $uploadBytes.Length + '-byte JPEG for patient ' + $uploadPatientId + '. The API writes it under ' + $uploadsRoot + ', three directories below it. A 503 `errors.recovery_mode` that never clears means the restore''s activation never reached this process; anything else is the folder or the account, and both follow.' + (Get-UploadEvidence -Path $uploadsRoot))
+  Fail 7 'the clinic to save a document through its own API' ([string]$upload.Status + ' ' + $upload.Body) ('This is the clinic''s own upload path: POST /api/v1/documents/upload as ' + $ownerEmail + ' with a ' + $uploadBytes.Length + '-byte JPEG for patient ' + $uploadPatientId + '. The API writes it under ' + $uploadsRoot + ', three directories below it. A 503 `errors.recovery_mode` means the clinic said it was ready and then refused a save (#1098); anything else is the folder or the account, and both follow.' + (Get-UploadEvidence -Path $uploadsRoot))
 }
 $uploadDocumentId = [string]$upload.Json.data.id
 if ($uploadDocumentId -eq '') {
