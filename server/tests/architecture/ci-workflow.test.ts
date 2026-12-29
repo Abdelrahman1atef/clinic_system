@@ -241,6 +241,7 @@ describe('CI workflow hardening (044, audit REL-01 / SEC-10)', () => {
     'docs/audits/**',
     'docs/feedback/**',
     'docs/finance/**',
+    'docs/process/**',
     'docs/saas-docs/**',
     'docs/walks/**',
     'specs/**',
@@ -301,7 +302,7 @@ describe('CI workflow hardening (044, audit REL-01 / SEC-10)', () => {
     ]) {
       expect(documentationOnly.some((pattern) => matches(pattern, file))).toBe(false);
     }
-    for (const file of ['AGENTS.md', 'docs/engineering-rules.md', 'docs/audits/x/y.txt', 'specs/079-hybrid-local-first/spec.md']) {
+    for (const file of ['AGENTS.md', 'docs/engineering-rules.md', 'docs/audits/x/y.txt', 'docs/process/review-verdicts.md', 'specs/079-hybrid-local-first/spec.md']) {
       expect(documentationOnly.some((pattern) => matches(pattern, file))).toBe(true);
     }
   });
