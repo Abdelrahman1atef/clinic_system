@@ -31,6 +31,12 @@ on:
 permissions:
   contents: read
 
+# #560: a new head cancels the run it replaced. This lane holds a Windows runner for twenty minutes, so a run answering about a head the branch has
+# already replaced is the most expensive thing that can sit in a queue.
+concurrency:
+  group: windows-apply-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   apply:
     name: the update, applied on a real installation
@@ -147,9 +153,10 @@ jobs:
           "KELANCARE_SECOND_VERSION=$next" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "KELANCARE_SECOND_SETUP=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
-      # The package the gate and the driver both read, built from that installer and signed with a certificate this run mints. The manifest's
-      # `schema.from` is the migrations this machine has actually applied, read from its own database rather than assumed.
-      - name: the package, signed, with the trust file the machine needs
+      # What this step actually does: reads the migrations this installation has applied out of its own database, then builds the second package from
+      # that list and signs it. It was named for the package and the trust file, which read like a certificate problem - the first failure here was a
+      # database URL, and anyone triaging by the step name would have gone the wrong way.
+      - name: the applied migrations from the clinic's own database, then the package built from them
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -163,16 +170,37 @@ jobs:
             if ($line -match '^DATABASE_URL=(.*)$') { $url = $Matches[1].Trim() }
           }
           if ($url -eq '') { throw 'the installation''s .env carries no DATABASE_URL, so the applied migrations cannot be read' }
-          $applied = @(& $psql $url -t -A -c "select migration_name from _prisma_migrations where finished_at is not null order by finished_at" 2>&1 | Where-Object { ([string]$_).Trim() -ne '' } | ForEach-Object { ([string]$_).Trim() })
+          # Prisma's own query parameters are not connection parameters psql knows: `?schema=public` is a Prisma option, and psql refuses the whole URL
+          # over it with `invalid URI query parameter: "schema"`. The database, host, port and credentials are all before the `?`, so dropping the query
+          # is the whole fix - and it is the trigger, not the defect: the defect was that this step used whatever the capture returned as data.
+          $url = $url -replace '\?.*$', ''
+          $capture = @(& $psql $url -t -A -c "select migration_name from _prisma_migrations where finished_at is not null order by finished_at" 2>&1)
+          $psqlCode = $LASTEXITCODE
+          $joined = (@($capture) | ForEach-Object { [string]$_ }) -join ' | '
+          if ($psqlCode -ne 0) { throw ('psql could not read the applied migrations (exit ' + $psqlCode + '): ' + $joined) }
+          # And the shape, because a psql notice printed to stderr would arrive here as a line of text on a working database, and the next thing that
+          # touched this list would fail converting it - which is exactly how this step died the first time.
+          $applied = @()
+          foreach ($line in @($capture)) {
+            $text = ([string]$line).Trim()
+            if ($text -eq '') { continue }
+            if ($text -notmatch '^\d{14}_[A-Za-z0-9_]+$') { throw ('psql returned a line that is not a migration name, so this is not the list it was asked for: ' + $text + ' (full output: ' + $joined + ')') }
+            $applied += $text
+          }
           if ($applied.Count -eq 0) { throw 'the database reports no applied migrations, so the manifest would claim nothing to start from' }
           Write-Host ('the installation has applied ' + $applied.Count + ' migrations, last ' + $applied[-1])
+          # Written to a file rather than passed as an array: a native call splats an array into the following arguments, which is how the first version
+          # of this step handed `-TrustEpoch` a psql warning line.
+          $migrationsFile = 'C:\pkg\applied-migrations.txt'
+          New-Item -ItemType Directory -Path 'C:\pkg' -Force | Out-Null
+          [System.IO.File]::WriteAllLines($migrationsFile, [string[]]$applied)
           $to = (Get-ChildItem -LiteralPath 'server\prisma\migrations' -Directory | Sort-Object Name | Select-Object -Last 1).Name
           Write-Host ('the second build''s last migration is ' + $to)
           & powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\update\new-update-package.ps1 `
             -Installer $env:KELANCARE_SECOND_SETUP `
             -Version $env:KELANCARE_SECOND_VERSION `
             -OutputDir 'C:\pkg\v2' `
-            -AppliedMigrations $applied `
+            -AppliedMigrationsFile $migrationsFile `
             -SchemaTo $to `
             -TrustFile (Join-Path $data 'Configuration\update-trust.json') `
             -SignInstaller

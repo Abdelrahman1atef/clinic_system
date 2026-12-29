@@ -82,6 +82,27 @@ describe('the apply lane, as a file', () => {
     expect(interruptedStep).not.toMatch(/Start-Sleep -Seconds \d/);
   });
 
+  it('declares the concurrency block every pull-request workflow needs (#560)', () => {
+    // `tests/architecture/build-concurrency.test.ts` requires it of every workflow a pull request starts, and it was the first red on this lane: a run
+    // for a head the branch has replaced holds a Windows runner for twenty minutes to answer about code nobody will merge.
+    expect(workflow).toContain('group: windows-apply-${{ github.ref }}');
+    expect(workflow).toContain('cancel-in-progress: true');
+  });
+
+  it('refuses a migrations capture that is not the list it asked for', () => {
+    // The step died on `?schema=public`, which psql will not parse - but the defect was that whatever the capture returned was used as data. A psql
+    // notice on stderr would have done the same on a working database, and the array splat then handed a warning line to `-TrustEpoch`.
+    expect(workflow).toContain("$url = $url -replace '\\?.*$', ''");
+    expect(workflow).toContain('if ($psqlCode -ne 0) { throw (\'psql could not read the applied migrations');
+    expect(workflow).toContain('psql returned a line that is not a migration name');
+    // The list reaches the builder as a file, not as a splatted array, and the builder checks the shape again on its own side.
+    expect(workflow).toContain('-AppliedMigrationsFile $migrationsFile');
+    expect(packageBuilder).toContain('[string]$AppliedMigrationsFile');
+    expect(packageBuilder).toContain('the applied migrations are not a list of migration names');
+    // And the step is named for what it does: the first name read like a certificate failure and the cause was a database URL.
+    expect(workflow).toContain("name: the applied migrations from the clinic's own database, then the package built from them");
+  });
+
   it('reports the poll budget and the phase it last saw, and prints each phase duration', () => {
     // The poll has to survive `backing_up`, `stopping` and `replacing` before it can see `migrating`, and `replacing` runs the NSIS installer for real.
     // A bare "never reached migrating" would be read as a product failure when it is the budget, and the repair somebody reaches for is loosening the

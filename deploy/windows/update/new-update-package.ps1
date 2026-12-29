@@ -27,6 +27,9 @@ param(
   # The migrations the installation has already applied, oldest first: what the manifest's `schema.from` has to say for this machine to be allowed to
   # start from it. The gate compares this list with the installation's own history, so it is read from the machine and never assumed.
   [string[]]$AppliedMigrations = @(),
+  # The same list as a file, one migration name per line. A lane passes this rather than the array: PowerShell splats an array into a native command's
+  # arguments, which shifts every flag after it, and that is how a lane once handed `-TrustEpoch` a psql warning line.
+  [string]$AppliedMigrationsFile = '',
   [Parameter(Mandatory = $true)][string]$SchemaTo,
   [int]$TrustEpoch = 1,
   # Minted when absent. Passed in when one package builder makes several packages that must trust each other.
@@ -54,6 +57,24 @@ if ($null -eq ('System.Security.Cryptography.Pkcs.SignedCms' -as [type])) {
 
 if (-not (Test-Path -LiteralPath $Installer)) { Stop-Package ('the installer is not there: ' + $Installer) }
 if ($Version -eq '') { Stop-Package 'no version was given, and a manifest without one refuses every installation' }
+
+# Whatever list arrives, it is checked before it reaches the manifest. A capture that is not a list of migration names is refused with the text quoted,
+# never converted and never written: a manifest claiming a schema nothing read is worse than a package that failed to build.
+if ($AppliedMigrationsFile -ne '') {
+  if (-not (Test-Path -LiteralPath $AppliedMigrationsFile)) { Stop-Package ('the applied-migrations file is not there: ' + $AppliedMigrationsFile) }
+  $fromFile = @()
+  foreach ($line in [System.IO.File]::ReadAllLines($AppliedMigrationsFile)) {
+    $text = ([string]$line).Trim()
+    if ($text -ne '') { $fromFile += $text }
+  }
+  $AppliedMigrations = $fromFile
+}
+foreach ($name in @($AppliedMigrations)) {
+  if (([string]$name) -notmatch '^\d{14}_[A-Za-z0-9_]+$') {
+    Stop-Package ('the applied migrations are not a list of migration names, so the manifest would claim a schema nothing read: ' + [string]$name)
+  }
+}
+if (@($AppliedMigrations).Count -eq 0) { Stop-Package 'no applied migrations were given, and a manifest that says nothing was applied describes a machine that does not exist' }
 if ($SchemaTo -eq '') { Stop-Package 'no target schema was given, and the gate has nothing to compare the installation against' }
 
 if ($null -eq $Certificate) {
