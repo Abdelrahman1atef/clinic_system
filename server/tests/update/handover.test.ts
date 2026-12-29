@@ -80,6 +80,20 @@ it('creates the successor without starting it, and records where it is', () => {
   expect(record.command).toEqual(plan.command);
 });
 
+it('starts every attempt with no words from the last one', () => {
+  // The wrapper appends to its log, and the log and the exit file live at one path per machine. Left alone, a second attempt's log opens with the first
+  // attempt's words, and a reader takes them for this attempt's - the same defect as a fixture shared across steps and mutated rather than created per
+  // step. Removed where the attempt begins.
+  const plan = planFor(directory());
+  fs.writeFileSync(plan.log, 'the previous attempt said this\n', 'utf8');
+  fs.writeFileSync(plan.exitFile, '5\n', 'utf8');
+  expect(createContinuation(plan, () => ({ status: 0, stderr: '' }))).toEqual({ ok: true });
+  expect(fs.existsSync(plan.log)).toBe(false);
+  expect(fs.existsSync(plan.exitFile)).toBe(false);
+  // And the wrapper is written fresh, so a stale one cannot be run by the task either.
+  expect(fs.readFileSync(plan.wrapper, 'utf8')).toBe(plan.wrapperText);
+});
+
 it('answers a creation that failed instead of throwing, because the refusal comes before anything is stopped', () => {
   const plan = planFor(directory());
   const run: Runner = () => ({ status: 1, stderr: 'ERROR: Access is denied.\r\n' });

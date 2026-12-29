@@ -162,9 +162,11 @@ jobs:
           [System.IO.File]::WriteAllText((Join-Path (Get-Location) 'package.json'), ($package | ConvertTo-Json -Depth 20), (New-Object System.Text.UTF8Encoding($false)))
           Write-Host ('the second setup will be version ' + $next)
           npm run dist
+          # By name, and a miss is a failure. The first version of this fell back to "the newest .exe in dist", which is a different value from the one the
+          # build was asked for: a build that produced nothing would have handed the package builder the *previous* setup, and the manifest would then name a
+          # version its installer does not install - the package that lies, arrived at by accident. One value, produced once, or the lane stops.
           $exe = Get-ChildItem -LiteralPath 'dist' -Filter ('*' + $next + '*.exe') | Select-Object -First 1
-          if ($exe -eq $null) { $exe = Get-ChildItem -LiteralPath 'dist' -Filter '*.exe' | Sort-Object LastWriteTime -Descending | Select-Object -First 1 }
-          if ($exe -eq $null) { throw 'the second build produced no setup' }
+          if ($exe -eq $null) { throw ('the second build produced no setup named ' + $next + ', and taking whatever else is in dist would name a version the installer does not install') }
           Write-Host ('the second setup is ' + $exe.FullName)
           "KELANCARE_SECOND_VERSION=$next" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "KELANCARE_SECOND_SETUP=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
@@ -177,7 +179,7 @@ jobs:
           Write-Host ('the third setup will be version ' + $third)
           npm run dist
           $exe3 = Get-ChildItem -LiteralPath 'dist' -Filter ('*' + $third + '*.exe') | Select-Object -First 1
-          if ($exe3 -eq $null) { throw 'the third build produced no setup' }
+          if ($exe3 -eq $null) { throw ('the third build produced no setup named ' + $third + ', and taking whatever else is in dist would name a version the installer does not install') }
           Write-Host ('the third setup is ' + $exe3.FullName)
           "KELANCARE_THIRD_VERSION=$third" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "KELANCARE_THIRD_SETUP=$($exe3.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8

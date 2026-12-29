@@ -21,6 +21,19 @@ const INTERRUPT = path.join(ROOT, 'deploy/windows/update/test-apply-interrupted.
 const PACKAGE = path.join(ROOT, 'deploy/windows/update/new-update-package.ps1');
 
 const workflow = fs.readFileSync(WORKFLOW, 'utf8');
+
+/**
+ * Where a literal sits in a file, or a sentence naming what is missing.
+ *
+ * `indexOf` answers -1 for "not there", and a comparison that reads that -1 as a position fails with a message about ordering when the real fault is that
+ * the literal was renamed. That happened: the case reported `Expected: > 3833, Received: -1` and named nothing, and it cost a run to find out why. Every
+ * position in this suite goes through here, so a missing literal is its own sentence rather than a number that looks like a place.
+ */
+const at = (source: string, literal: string, what: string): number => {
+  const index = source.indexOf(literal);
+  if (index === -1) throw new Error(`the ${what} no longer contains ${JSON.stringify(literal)}, so this case cannot say anything about its order`);
+  return index;
+};
 const entry = fs.readFileSync(ENTRY, 'utf8');
 const interrupt = fs.readFileSync(INTERRUPT, 'utf8');
 const packageBuilder = fs.readFileSync(PACKAGE, 'utf8');
@@ -204,10 +217,10 @@ describe('the apply lane, as a file', () => {
     // So the assertion is on what the setup recorded, not on a variable the lane supplied - a default that exists on the page and not in a silent install
     // is the case that leaves every clinic one update away from being unable to update.
     expect(workflow).not.toContain('KELANCARE_BACKUP_TARGET');
-    const installAt = workflow.indexOf('name: the clinic, installed from the payload');
+    const installAt = at(workflow, 'name: the clinic, installed from the payload', 'lane');
     expect(installAt).toBeGreaterThan(-1);
-    const readAt = workflow.indexOf("$target = @(Get-Content -LiteralPath $envFile", installAt);
-    const throwAt = workflow.indexOf('a silent install applied no default backup destination', installAt);
+    const readAt = at(workflow.slice(installAt), "$target = @(Get-Content -LiteralPath $envFile", 'step that installs the clinic') + installAt;
+    const throwAt = at(workflow.slice(installAt), 'a silent install applied no default backup destination', 'step that installs the clinic') + installAt;
     expect(readAt).toBeGreaterThan(installAt);
     expect(throwAt).toBeGreaterThan(readAt);
   });
@@ -220,9 +233,9 @@ describe('the apply lane, as a file', () => {
     //
     // So the file names its module directories and imports the module it uses, and the import is checked rather than assumed. `install-host.ps1:99-103`
     // and `:208-214` are the same two steps, learned from an installer whose `PSModulePath` pointed nowhere.
-    const modulePathAt = entry.indexOf('$env:PSModulePath = $modulePath');
-    const importAt = entry.indexOf("Import-Module -Name 'Microsoft.PowerShell.Security' -ErrorAction Stop");
-    const signatureAt = entry.indexOf('Get-AuthenticodeSignature -LiteralPath');
+    const modulePathAt = at(entry, '$env:PSModulePath = $modulePath', 'entry point');
+    const importAt = at(entry, "Import-Module -Name 'Microsoft.PowerShell.Security' -ErrorAction Stop", 'entry point');
+    const signatureAt = at(entry, 'Get-AuthenticodeSignature -LiteralPath', 'entry point');
     expect(modulePathAt).toBeGreaterThan(-1);
     expect(importAt).toBeGreaterThan(modulePathAt);
     expect(signatureAt).toBeGreaterThan(importAt);
@@ -244,8 +257,9 @@ describe('the apply lane, as a file', () => {
     // #1096: an exit ends the wait only when the journal never reached the handover. The first half is *expected* to exit at `replacing/done` - the
     // continuation writes the entry this case waits for - so the old condition would have ended the wait one phase early on every run that worked.
     expect(workflow).toContain("if ($apply.HasExited -and $lastSeen -ne 'replacing/done') { $exitedEarly = $true; break }");
-    const journalReadAt = workflow.indexOf('if (Test-Path -LiteralPath $journal) {', workflow.indexOf('while (((Get-Date) - $pollStarted)'));
-    const exitCheckAt = workflow.indexOf("if ($apply.HasExited -and $lastSeen -ne 'replacing/done') { $exitedEarly = $true; break }");
+    const pollAt = at(workflow, 'while (((Get-Date) - $pollStarted)', 'lane');
+    const journalReadAt = at(workflow.slice(pollAt), 'if (Test-Path -LiteralPath $journal) {', 'poll in the interruption case') + pollAt;
+    const exitCheckAt = at(workflow, "if ($apply.HasExited -and $lastSeen -ne 'replacing/done') { $exitedEarly = $true; break }", 'lane');
     expect(journalReadAt).toBeGreaterThan(-1);
     // The journal is read first, so a run that reached `migrating` and then exited is still the interruption and not an early exit.
     expect(exitCheckAt).toBeGreaterThan(journalReadAt);
@@ -270,6 +284,20 @@ describe('the apply lane, as a file', () => {
     expect(entry).toContain('if ($env:KELANCARE_PROBE_BESIDE_CLI) {');
     expect(entry).toContain('-FilePath $node -ArgumentList @($env:KELANCARE_PROBE_BESIDE_CLI, $env:KELANCARE_PROBE_BESIDE_CLI_BEAT)');
     expect(appliedStep).toContain('$env:KELANCARE_PROBE_BESIDE_CLI = ');
+  });
+
+  it('names a missing literal instead of reading -1 as a position, and builds no package from the wrong file', () => {
+    // The class, not the instance: a literal that is searched for and whose absence is compared as a value. Three heads in a row were red for a lane defect
+    // that a sentence would have named in a second, so the helper is pinned by its own case - it throws, and it says which literal and which file.
+    expect(() => at('the lane', 'a literal that is not there', 'lane')).toThrow(/no longer contains "a literal that is not there"/);
+    expect(at('abc-def', 'def', 'lane')).toBe(4);
+
+    // And the same class one step further out: a build that produced nothing must not fall back to "whatever else is in dist", because that hands the
+    // package builder the previous setup and the manifest then names a version its installer does not install.
+    const setupStep = workflow.slice(at(workflow, 'name: the second setup, one patch higher', 'lane'), at(workflow, 'name: the applied migrations from the clinic', 'lane'));
+    expect(setupStep).not.toContain('Sort-Object LastWriteTime -Descending');
+    expect(setupStep).toContain("throw ('the second build produced no setup named '");
+    expect(setupStep).toContain("throw ('the third build produced no setup named '");
   });
 
   it('gives the refusal attempt a package the gate accepts, or it proves the gate and not the journal', () => {
@@ -302,8 +330,8 @@ describe('the apply lane, as a file', () => {
   it('runs the interruption before the successful apply, while the older version is still installed', () => {
     // The gate refuses a package that is not an upgrade. Run after the successful apply, the second attempt would be answered by the gate before the
     // driver started, no journal would be written, and the poll would time out - a case that proves only that something stopped.
-    const interruptedAt = workflow.indexOf('name: an apply killed inside migrating is refused');
-    const appliedAt = workflow.indexOf('name: the update, applied\n');
+    const interruptedAt = at(workflow, 'name: an apply killed inside migrating is refused', 'lane');
+    const appliedAt = at(workflow, 'name: the update, applied\n', 'lane');
     expect(interruptedAt).toBeGreaterThan(-1);
     expect(appliedAt).toBeGreaterThan(-1);
     expect(interruptedAt).toBeLessThan(appliedAt);
@@ -368,8 +396,8 @@ describe('the apply lane, as a file', () => {
   it('signs the manifest over the bytes it wrote, and signs the installer it actually ships', () => {
     // A signature made over a string that is then serialised differently is the mismatch the gate reports as `manifest-signature-mismatch`, and the
     // digest has to be the digest of the file in the package, after any signing of it.
-    const digestAt = packageBuilder.indexOf('$digest = (Get-FileHash -LiteralPath $installerPath -Algorithm SHA256)');
-    const signAt = packageBuilder.indexOf('Set-AuthenticodeSignature -LiteralPath $installerPath');
+    const digestAt = at(packageBuilder, '$digest = (Get-FileHash -LiteralPath $installerPath -Algorithm SHA256)', 'package builder');
+    const signAt = at(packageBuilder, 'Set-AuthenticodeSignature -LiteralPath $installerPath', 'package builder');
     expect(signAt).toBeGreaterThan(-1);
     expect(digestAt).toBeGreaterThan(signAt);
     expect(packageBuilder).toContain('[System.IO.File]::ReadAllBytes($manifestPath)');

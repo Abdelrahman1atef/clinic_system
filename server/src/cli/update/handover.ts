@@ -115,6 +115,11 @@ const runSchtasks: Runner = (file, args) => spawnSync(file, [...args], { windows
 export const createContinuation = (continuation: Continuation, run: Runner = runSchtasks): { ok: true } | { ok: false; message: string } => {
   try {
     fs.mkdirSync(path.dirname(continuation.wrapper), { recursive: true });
+    // The successor's log and exit file are per attempt, not per machine: the wrapper appends, so a second attempt's log would open with the first attempt's
+    // words and a reader would take them for this one's. Removed here, where the attempt begins, rather than trusted to be empty.
+    for (const file of [continuation.log, continuation.exitFile]) {
+      try { fs.rmSync(file, { force: true }); } catch { /* a file a running successor still holds is not this attempt's to remove */ }
+    }
     fs.writeFileSync(continuation.wrapper, continuation.wrapperText, 'utf8');
     fs.writeFileSync(continuation.record, `${JSON.stringify({
       task: continuation.taskName,
