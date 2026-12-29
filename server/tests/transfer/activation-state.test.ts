@@ -105,6 +105,11 @@ describe('an activation cites a completed transfer, and records the two promises
     await client.query(
       `UPDATE installation_states SET mode = 'recovered', armed_at = now(), session_epoch = now(), activated_at = NULL WHERE id = 'installation'`
     );
+    // The key the row carries is a fixture too, and a case that changes it changes it for every case after it: the same-host case puts this
+    // machine's public key in the row, and without this the move cases that follow find a match and take the same-host path, passing or failing
+    // for a reason that has nothing to do with what they name. Put back before each case rather than after the one that changes it, so the
+    // order of the cases cannot matter.
+    await client.query(`UPDATE installation_identities SET public_key = 'test-key' WHERE id = 'installation'`);
   });
 
   it('refuses a transfer that is only requested, and leaves the installation recovered', async () => {
