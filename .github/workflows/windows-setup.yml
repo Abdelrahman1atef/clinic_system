@@ -123,6 +123,19 @@ jobs:
           $ErrorActionPreference = 'Stop'
           powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\test-runtime-pin.ps1
           if ($LASTEXITCODE -ne 0) { throw 'test-runtime-pin.ps1 failed at its case above' }
+      # 079 (#1083, #1121): the preflight's own cases. Each file the contract names is taken out of a stand-in payload in turn, and each has to be refused with 10
+      # and by name before anything is installed. The payload is a stand-in because a preflight that lets a run through would install on this machine.
+      - name: a payload with any piece missing is refused before anything is installed
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\test-preflight.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'test-preflight.ps1 failed at its case above' }
+          foreach ($mutant in @('returns', 'unlisted')) {
+            powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\test-preflight.ps1 -ProveItBites -Mutant $mutant
+            if ($LASTEXITCODE -ne 0) { throw ('test-preflight.ps1 does not bite: the defect "' + $mutant + '" passes its cases') }
+          }
+          exit 0
       # 079 (#566): sharp's WebAssembly fallback is pruned from the payload, and the prune is conditional on sharp being in the payload at all -
       # the branch this lands on has no sharp, and a guard that ran there would fail a build over a package the payload never had. The cases below
       # hold both directions, plus the check that the native DLLs and the addon survive and that the payload's node still loads sharp without it.
