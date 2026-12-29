@@ -1,3 +1,4 @@
+import { PrismaClient } from '@prisma/client';
 import { Client } from 'pg';
 
 import prisma from '../../src/config/db';
@@ -14,6 +15,9 @@ import { TEST_DATABASE_URL } from '../setup/env';
  * Every refusal below is paired with the promotion that succeeds in the same run. A case that only shows a refusal proves that something
  * refuses; the pair is what says the rule is the record rather than the table being unwilling to accept any write.
  *
+ * The promotion runs on the owner connection, because the two tables are owner-only: that is the property which stops a demoted host, running
+ * as `clinic_app`, from rewriting the record. The last case proves that refusal with the application client rather than asserting it in prose.
+ *
  * The demoted host's certificate and the record's own `previous_thumbprint` are deliberately different values in the promoting case. If they
  * agreed, the stored `previous_thumbprint` could have come from either and the case would pass while the code trusted the record.
  */
@@ -27,9 +31,11 @@ const RECORDS_STALE_CLAIM = 'D'.repeat(64);
 
 describe('a promotion writes the record, the certificate and the state row together', () => {
   let client: Client;
+  let owner: PrismaClient;
   let savedStateThumbprint: string | null = null;
 
-  const promoteInTransaction = (input: PromotionInput): Promise<PromotionResult> => prisma.$transaction((tx) => promote(tx, input));
+  // The owner connection: TEST_DATABASE_URL is the role the migrations run as, which is the role a promotion is performed by.
+  const promoteInTransaction = (input: PromotionInput): Promise<PromotionResult> => owner.$transaction((tx) => promote(tx, input));
 
   const clean = async (): Promise<void> => {
     await client.query('DELETE FROM installation_certificates WHERE installation = ANY($1::text[])', [[DEMOTED, REPLACEMENT]]);
@@ -71,6 +77,7 @@ describe('a promotion writes the record, the certificate and the state row toget
   beforeAll(async () => {
     client = new Client({ connectionString: TEST_DATABASE_URL });
     await client.connect();
+    owner = new PrismaClient({ datasourceUrl: TEST_DATABASE_URL });
     savedStateThumbprint = await stateThumbprint();
   });
 
@@ -78,6 +85,7 @@ describe('a promotion writes the record, the certificate and the state row toget
     await clean();
     await client.query(`UPDATE installation_states SET certificate_thumbprint = $1 WHERE id = 'installation'`, [savedStateThumbprint]);
     await client.end();
+    await owner.$disconnect();
     await prisma.$disconnect();
   });
 
@@ -146,6 +154,15 @@ describe('a promotion writes the record, the certificate and the state row toget
     if (refused.kind === 'refused') expect(refused.sentence).toContain('is not the one the record approved');
     const row = await client.query('SELECT state FROM installation_transfers WHERE id = $1', [id]);
     expect(row.rows[0].state).toBe('approved');
+  });
+
+  it('refuses the application role the record itself, which is what stops a demoted host un-demoting itself', async () => {
+    // The claim the two tables rest on, executed rather than described: the role a demoted host runs as cannot read the record, so it cannot
+    // rewrite it either. The owner connection in the cases above is what can.
+    await transfer({ id: 'transfer-app-role' });
+    await expect(prisma.$queryRawUnsafe('SELECT id FROM installation_transfers WHERE id = $1', 'transfer-app-role')).rejects.toThrow(
+      /permission denied for table installation_transfers/
+    );
   });
 
   it('rolls the whole promotion back when one write in it fails', async () => {

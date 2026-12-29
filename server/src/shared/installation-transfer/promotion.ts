@@ -18,6 +18,12 @@
  * rows they touched: a write that matched nothing would leave the answer saying `promoted` over a record that did not move, which is the
  * failure this module exists to prevent, so it throws and the transaction rolls back.
  *
+ * **Which connection it runs on.** The owner's. `installation_transfers` and `installation_certificates` are owner-only - the revokes in
+ * `prisma/roles.sql` are what stop a demoted host from un-demoting itself, and the application role is not even granted `SELECT` on them, so a
+ * promotion attempted as `clinic_app` fails with `permission denied for table installation_transfers` rather than doing half of it. That is the
+ * design working, not a limitation to route around: the machine that promotes is the one holding the operator's connection, and the cases in
+ * `server/tests/transfer/promotion.test.ts` assert the refusal as well as the promotion.
+ *
  * **Why the caller owns the transaction.** This module takes the client rather than reaching for one, the way `shared/external-operations.ts`
  * does: the writes above are only correct inside a single transaction, and a function that could open its own would be one call away from
  * being used outside the one it needs. The client type is imported with `import type`, so nothing here loads Prisma at runtime.
