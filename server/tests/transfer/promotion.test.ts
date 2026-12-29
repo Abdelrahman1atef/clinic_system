@@ -178,7 +178,11 @@ describe('a promotion writes the record, the certificate and the state row toget
       ['cert-previous', REPLACEMENT, 'C'.repeat(64)]
     );
 
-    await expect(promoteInTransaction({ transferId: id, installation: REPLACEMENT, presentedThumbprint: NEW_THUMBPRINT })).rejects.toThrow();
+    // The reason it throws, not merely that it threw: a permission denial, a missing table or any other fault would also reject and also
+    // leave the rows alone, so a bare `rejects.toThrow()` would pass on a case that never reached the write it is named for.
+    await expect(
+      promoteInTransaction({ transferId: id, installation: REPLACEMENT, presentedThumbprint: NEW_THUMBPRINT })
+    ).rejects.toThrow(/installation_certificates_thumbprint/);
 
     // The retirement is undone: the certificate that was current is still current.
     expect(await currentFor(REPLACEMENT)).toEqual(['C'.repeat(64)]);
