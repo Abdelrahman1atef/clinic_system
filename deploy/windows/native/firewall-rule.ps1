@@ -15,8 +15,9 @@
     exactly that. The scope here is the clinic's own port on the clinic's own profiles.
   * **Domain and Private, never Public.** A clinic machine that joins a cafe's network must not become a clinic other people on that network can
     reach. If the machine is on a Public profile the rule is inert, and that is the answer, not a warning to click past.
-  * **The record, so the uninstaller removes what this added and nothing else.** `$DataRoot\firewall-rule.json` names the rule by its display name.
-    A rule a person added by hand is not this uninstaller's to change.
+  * **The record, so the uninstaller removes what this added and nothing else.** `C:\ProgramData\Kelancare\firewall-rule.json` names the rule by its
+    display name. A rule a person added by hand is not this uninstaller's to change. One machine has one such rule, so it has one record, in one place:
+    the uninstaller does not know an installation's data root, and a record kept there was one it could not find (#1077).
 
   **What is proved where.** `Get-ClinicFirewallRuleParameters` and `Test-ClinicFirewallRule` are pure functions and `test-firewall-rule.ps1` holds them
   without a firewall: no Public profile, the port, inbound, allow, TCP, and a read-back that fails when the rule is disabled or on Public. What only
@@ -32,9 +33,6 @@
 .PARAMETER Port
   The port the clinic serves on. 443 for every installation `native-stack.ps1` builds, which refuses an address that is not on 443.
 
-.PARAMETER DataRoot
-  Where the record lives: `C:\ProgramData\Kelancare` by default.
-
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File firewall-rule.ps1 -Add -Port 443
   powershell -ExecutionPolicy Bypass -File firewall-rule.ps1 -Remove
@@ -43,8 +41,7 @@
 param(
   [switch]$Add,
   [switch]$Remove,
-  [int]$Port = 443,
-  [string]$DataRoot = 'C:\ProgramData\Kelancare'
+  [int]$Port = 443
 )
 
 Set-StrictMode -Version Latest
@@ -53,11 +50,14 @@ $ErrorActionPreference = 'Stop'
 # The display name is the rule's identity: it is what the record stores, what the read-back looks for, and what the uninstaller removes by. A name
 # a person would recognise in `wf.msc` rather than a GUID, because the one time this matters a person is reading that list.
 $script:RuleName = 'KelanCare clinic'
-$script:RecordFile = Join-Path $DataRoot 'firewall-rule.json'
+# Not a parameter: whoever adds the rule and whoever removes it have to name the same file, and the uninstaller passes nothing (#1077).
+$script:RecordFile = 'C:\ProgramData\Kelancare\firewall-rule.json'
 
+# To the host, not to the output: `Remove-ClinicFirewallRule` returns the exit code, and a sentence in its output became part of that value - `exit` was
+# given both, answered 0 and printed neither (#1107). A child process's host is its stdout, so the installer and the uninstaller still read every line.
 function Say {
   param([string]$Text)
-  Write-Output $Text
+  Write-Host $Text
 }
 
 <#

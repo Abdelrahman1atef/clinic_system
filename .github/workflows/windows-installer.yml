@@ -1515,6 +1515,12 @@ jobs:
           $target = (Get-Content -LiteralPath "$env:TEMP\kelancare-chosen-folder.txt" -Raw).Trim()
           $uninstaller = Join-Path $target 'Uninstall KelanCare.exe'
           if (-not (Test-Path -LiteralPath $uninstaller)) { throw ('there is no uninstaller at ' + $uninstaller) }
+          # #1077: the inbound rule and its record, on the machine's own firewall. Read before the uninstall as well as after it: a rule that was never
+          # there would make the check below pass without the uninstaller having removed anything.
+          $firewallRecord = 'C:\ProgramData\Kelancare\firewall-rule.json'
+          $rules = @(Get-NetFirewallRule -DisplayName 'KelanCare clinic' -ErrorAction SilentlyContinue)
+          if ($rules.Count -ne 1) { throw ('the installation should have left one inbound rule named "KelanCare clinic", and Windows lists ' + $rules.Count) }
+          if (-not (Test-Path -LiteralPath $firewallRecord)) { throw ('the installation left no record of its firewall rule at ' + $firewallRecord) }
           # The result file has to be this uninstall's, not the one the in-place setup left behind. An upgrade runs the previous version's uninstaller with
           # `--updated`, and that uninstaller writes this same file with "registrations kept - an upgrade replaces them" - so a lane that only waited for
           # the file to exist read the upgrade's record, called it finished, and asserted against services the real uninstall had not reached yet. It
@@ -1555,6 +1561,10 @@ jobs:
             $service = Get-CimInstance -ClassName Win32_Service -Filter ("Name='" + $name + "'")
             if ($null -ne $service) { throw ($name + ' is still installed after the uninstall') }
           }
+          $rules = @(Get-NetFirewallRule -DisplayName 'KelanCare clinic' -ErrorAction SilentlyContinue)
+          if ($rules.Count -ne 0) { throw 'the inbound rule "KelanCare clinic" is still on this machine after the uninstall: port 443 stays open for a product that is gone' }
+          if (Test-Path -LiteralPath $firewallRecord) { throw ('the record of the firewall rule outlived it: ' + $firewallRecord) }
+          Write-Host 'the inbound rule was there before the uninstall, and neither it nor its record is there after'
           # 079 (#531): the shortcut the setup wrote is the uninstaller's to remove, and the tool it opens lives in `Host\bin` inside the folder below. Until
           # the feature existed this `Delete` line was never exercised, because there was never a file to delete - a line that cannot fail is not a check.
           # Checked before the folder itself, so a partial removal is reported as what it is rather than as "still there".

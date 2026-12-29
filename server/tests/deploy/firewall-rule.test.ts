@@ -15,6 +15,7 @@ const cases = fs.readFileSync(path.join(ROOT, 'deploy/windows/native/test-firewa
 const nativeStack = fs.readFileSync(path.join(ROOT, 'deploy/windows/native/native-stack.ps1'), 'utf8');
 const installer = fs.readFileSync(path.join(ROOT, 'desktop/installer/installer.nsh'), 'utf8');
 const workflow = fs.readFileSync(path.join(ROOT, '.github/workflows/windows-native.yml'), 'utf8');
+const installerLane = fs.readFileSync(path.join(ROOT, '.github/workflows/windows-installer.yml'), 'utf8');
 const packageJson = fs.readFileSync(path.join(ROOT, 'desktop/package.json'), 'utf8');
 
 const at = (haystack: string, needle: string): number => {
@@ -64,6 +65,27 @@ describe('the clinic firewall rule, as a file', () => {
     expect(removal).toContain('Remove-NetFirewallRule -DisplayName $name');
     // No record means nothing of this product's is there: that is exit 3, not a failure and not a scan of the firewall for look-alikes.
     expect(removal).toContain('return 3');
+  });
+
+  it('keeps one record for the machine, in the place the uninstaller reads, and takes no data root from anybody (#1077)', () => {
+    // The uninstaller runs `-Remove` and nothing else: it does not know an installation's data root. A record kept under that root was a record it could
+    // not find, and the rule outlived the product.
+    expect(rule).toContain("$script:RecordFile = 'C:\\ProgramData\\Kelancare\\firewall-rule.json'");
+    expect(rule).not.toContain('$DataRoot');
+    const call = nativeStack.split('\n').filter((line) => line.includes('$firewall = Invoke-Native'));
+    expect(call).toHaveLength(1);
+    expect(call[0]).not.toContain('DataRoot');
+    // And the uninstaller really does pass nothing, or the two lines above are about the wrong thing.
+    expect(installer).toMatch(/firewall-rule\.ps1" -Remove'/);
+  });
+
+  it('never gives its sentences to `exit` along with the code (#1107)', () => {
+    // `exit (Remove-ClinicFirewallRule)` is given everything the function writes to its output. With the sentence in there, `exit` answered 0 for "nothing
+    // was removed" and printed neither, and the uninstall log said the rule was gone.
+    const say = rule.slice(at(rule, 'function Say {'), at(rule, 'function Get-ClinicFirewallRuleParameters'));
+    expect(say).toContain('Write-Host $Text');
+    expect(say).not.toMatch(/^\s*Write-Output/m);
+    expect(rule).toContain('exit (Remove-ClinicFirewallRule)');
   });
 
   it('is a program when it is run and a library when it is dot-sourced', () => {
@@ -119,8 +141,27 @@ describe('the rule is written by the installation and removed by the uninstaller
     expect(workflow).toContain('-File deploy\\windows\\native\\test-firewall-rule.ps1');
     expect(workflow).toContain('-File deploy\\windows\\native\\test-firewall-rule.ps1 -ProveItBites');
     expect(workflow).toContain('test-firewall-rule.ps1 does not bite');
-    expect(cases).toContain('param([switch]$ProveItBites)');
+    // One run per defect, and each mutant names the case it has to break: "something failed" is not the proof.
+    for (const mutant of ['record', 'silent']) expect(workflow).toContain(`-File deploy\\windows\\native\\test-firewall-rule.ps1 -ProveItBites -Mutant ${mutant}`);
+    expect(cases).toContain("param([switch]$ProveItBites, [ValidateSet('public', 'record', 'silent')][string]$Mutant = 'public')");
     expect(cases).toContain("Profile = 'Domain,Private,Public'");
+  });
+
+  it('reads both commands out of the files that run them, and cannot reach a real firewall', () => {
+    // The defect was that two callers disagreed. A case that supplied both commands itself would agree with itself.
+    expect(cases).toContain('Get-InstallArguments -Path $script:nativeStack');
+    expect(cases).toContain('Get-UninstallArguments -Path $script:installer');
+    // And the four cmdlets are stand-ins, checked before the case runs: on an elevated machine the real ones would change its firewall.
+    for (const name of ['Get-NetFirewallRule', 'Get-NetFirewallPortFilter', 'New-NetFirewallRule', 'Remove-NetFirewallRule']) expect(cases).toContain(`function ${name} {`);
+    expect(cases).toContain("(Get-Command -Name $_).CommandType -ne 'Function'");
+  });
+
+  it('is looked for on a real machine, before the uninstall and after it (#1077)', () => {
+    const lane = installerLane.slice(at(installerLane, '- name: uninstall, and nothing of it is left behind'));
+    const started = at(lane, 'Start-Process -FilePath $uninstaller');
+    // Before as well as after: a rule that was never there would let the second check pass without the uninstaller having done anything.
+    expect(at(lane, 'if ($rules.Count -ne 1) { throw')).toBeLessThan(started);
+    expect(at(lane, 'if ($rules.Count -ne 0) { throw')).toBeGreaterThan(started);
   });
 
   it('has cases that would notice the rule being wrong', () => {
