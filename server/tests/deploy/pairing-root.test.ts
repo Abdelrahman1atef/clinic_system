@@ -36,6 +36,19 @@ describe('the pairing root, from the installation to the exchange', () => {
     expect(caddyfile).toContain('rewrite * /root.crt');
   });
 
+  it('is declared in the template the installation writes its .env from', () => {
+    // The first run at ec5e23de is why this case exists. `Set-DotEnvValue` replaces a line and refuses to invent one, so an installation whose template
+    // has no `LOCAL_CA_ROOT` line throws at step 9 instead of setting the key - three Windows jobs, one missing line. The template is
+    // `deploy/env.local.example`, which is what `start.sh --init` copies; a key declared in `server/.env.example` alone never reaches a machine.
+    const template = fs.readFileSync(path.join(ROOT, 'deploy/env.local.example'), 'utf8');
+    const start = fs.readFileSync(path.join(ROOT, 'deploy/local/start.sh'), 'utf8');
+    expect(template).toMatch(/^LOCAL_CA_ROOT=$/m);
+    expect(start).toContain('deploy/env.local.example >"$ENV_FILE"');
+    // Declared empty, and empty is the answer a hosted installation gives: the API refuses to mint a code rather than handing out the fingerprint of
+    // nothing. A value here would be a path from whichever machine wrote the template.
+    expect(template).not.toMatch(/^LOCAL_CA_ROOT=.+$/m);
+  });
+
   it('is the variable the exchange reads, by that name', () => {
     // The name is the contract between a PowerShell line and a TypeScript module: a rename on either side is a clinic where every code is refused.
     expect(fingerprint).toContain('process.env.LOCAL_CA_ROOT');

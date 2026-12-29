@@ -1396,6 +1396,8 @@ if (-not (Test-Path -LiteralPath $caddyData)) { New-Item -ItemType Directory -Pa
 # not give. Written here rather than in step 3 because it is derived from the gateway's own storage root, and that value is decided in this step; Caddy's
 # layout under it is `pki/authorities/local/root.crt`, which is also the file the Caddyfile serves at /local-ca.crt. The certificate itself appears when
 # the gateway first starts, and the API reads it when a code is minted rather than when it boots - so step 8 having started the API already is harmless.
+# The key itself is declared empty in `deploy/env.local.example`, which is what `start.sh --init` writes this .env from: `Set-DotEnvValue` replaces a line
+# and refuses to invent one, so a key nothing declares is a step that throws rather than a key that appears.
 $localCaRoot = Join-Path (Join-Path (Join-Path $caddyData 'pki') 'authorities') (Join-Path 'local' 'root.crt')
 Set-DotEnvValue -Path $envFile -Key 'LOCAL_CA_ROOT' -Value $localCaRoot
 Say ('    LOCAL_CA_ROOT -> ' + $localCaRoot)
