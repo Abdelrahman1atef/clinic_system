@@ -46,6 +46,19 @@ export const recoveryRefusal = (state: InstallationState, method: string): { sta
   return null;
 };
 
+/**
+ * #1098: what `/health/ready` answers, as a rule rather than as three lines inside a route.
+ *
+ * Readiness is what the installer, the update's `ready` phase and anything else watching the machine uses to decide the clinic is usable, so it has to
+ * agree with the write path: a machine that refuses writes is not ready, however healthy its database, Redis and documents folder are. A recovered (or
+ * unreadable) installation is still preparing rather than broken, and it says so by naming itself in `failing` instead of leaving a person to discover
+ * the difference from a save that fails.
+ */
+export const readinessVerdict = (state: InstallationState, failingDependencies: string[]): { ready: boolean; failing: string[] } => {
+  if (state.mode === 'live') return { ready: failingDependencies.length === 0, failing: failingDependencies };
+  return { ready: false, failing: [...failingDependencies, 'installation_state'] };
+};
+
 /** True when a token is older than the session epoch. A token with no `iat_ms` cannot be shown to be newer, so it is refused. */
 export const epochRefuses = (iatMs: number | undefined, epoch: Date | null): boolean => {
   if (epoch === null) return false;
