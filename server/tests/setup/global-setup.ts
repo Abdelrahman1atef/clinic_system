@@ -59,9 +59,14 @@ export default async function globalSetup() {
   // 079 (#279): and the queue role, on the same test-only password.
   const passwords = { app: TEST_DB_ROLE_PASSWORD, bypass: TEST_DB_ROLE_PASSWORD, store: TEST_DB_ROLE_PASSWORD, queue: TEST_DB_ROLE_PASSWORD };
   await ensureRoles(TEST_DATABASE_URL, passwords);
-  // 079 (#1088): with a lock_timeout, a statement_timeout and a wall-clock deadline, because this call waits on PostgreSQL's migration advisory lock in
-  // silence and jest does not time out globalSetup - two shards on master's `CI main` sat here for over two hours with no output. See ./migrate.
-  runMigrate({ cwd: path.resolve(__dirname, '../..'), env: migrateEnv(TEST_DATABASE_URL, process.env) });
+  // 079 (#1088): a guard against a wait with no end, not a repair. `prisma migrate deploy` waits on PostgreSQL's migration advisory lock in silence and
+  // jest does not time out globalSetup, so a held lock is a run that can neither pass nor fail - PostgreSQL is given a lock_timeout and a statement_timeout
+  // and the process a deadline, and the failure names which of the four ends it met. See ./migrate.
+  await runMigrate({
+    cwd: path.resolve(__dirname, '../..'),
+    env: migrateEnv(TEST_DATABASE_URL, process.env),
+    databaseUrl: TEST_DATABASE_URL,
+  });
   await ensureRoles(TEST_DATABASE_URL, passwords);
 
   // 3. Start from a clean slate.

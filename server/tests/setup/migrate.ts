@@ -1,44 +1,102 @@
-import { execSync } from 'child_process';
+import { spawnSync } from 'child_process';
+import { Client } from 'pg';
 
 /**
- * 079 (#1088): the migration `globalSetup` runs, with an end to it.
+ * 079 (#1088): the migration `globalSetup` runs, with a deadline around the whole call, and a failure that says which end it met.
  *
- * `prisma migrate deploy` takes PostgreSQL's **migration advisory lock** and, when another session holds it, waits on it silently - no line printed, no
- * progress, nothing to read in a log. Jest never times out `globalSetup`, so a held lock produced a CI job that could neither pass nor fail: two shards on
- * master's `CI main` sat in the jest step for over two hours with no output at all.
+ * **What this bounds, and what it does not.** `execSync` with no timeout meant a `prisma migrate deploy` that stopped making progress held a CI job open
+ * with no red and no green. The deadline below bounds the whole call. It does **not** add a PostgreSQL-level timeout: nothing here sets `lock_timeout` or
+ * `statement_timeout`, and `PGOPTIONS` is not read by Prisma's engine, so a claim that "PostgreSQL was told" would be false. The engine also bounds its
+ * **own** advisory lock - it gives up after ten seconds with "Timed out trying to acquire a postgres advisory lock" - so a held migration lock reds in ten
+ * seconds on its own; what nothing bounds is the rest of the work, and that is what the deadline is for.
  *
- * So the wait gets two ends, at two levels. PostgreSQL is told `lock_timeout` and `statement_timeout` through `PGOPTIONS`, so a lock it cannot take or a
- * statement that never finishes comes back as an error naming the timeout rather than as silence; and the process itself has a wall-clock deadline, so a
- * client wedged below SQL - a socket that never answers, a prompt nobody sees - is killed instead of inherited.
+ * This is a guard, not the repair of an incident. No held lock and no hung migration has been observed in this repository's CI.
  *
- * Both are generous rather than tight. The point is not to make a slow migration fail; it is that a migration which cannot proceed ends with a sentence
- * that says which lock it was waiting on. Nothing here may turn a red into a hang, and nothing here may turn a working migrate into a red.
+ * **The message reports what it established, not what it guessed.** Five things can end this call and they need five different responses: the process
+ * deadline (the call stopped making progress), the engine's own advisory-lock bound (somebody holds the migration lock), a lock timeout PostgreSQL raised
+ * itself, a statement timeout PostgreSQL raised itself, or the migration failing for a reason of its own. Attributing all five to "the lock" would be the
+ * same defect as an exit code inherited from a child: a report that states a cause it never checked.
+ *
+ * **Diagnostics are redacted before they are quoted.** The child's stderr is the useful half of a failure and the dangerous half: `prisma` prints the
+ * connection string it was given, and in CI that string carries the owner password. It is written through and quoted only after every `://user:pass@` and
+ * every `name = value` whose name looks like a credential has been replaced, and only up to a bounded length.
  */
-
-/** How long PostgreSQL may wait for a table lock before it gives up. */
-export const MIGRATE_LOCK_TIMEOUT_MS = 30_000;
-
-/** How long one statement may run. Generous: a migration statement slower than this in a test database is a finding, not a schedule. */
-export const MIGRATE_STATEMENT_TIMEOUT_MS = 300_000;
 
 /** The wall-clock deadline around the whole call, below the CI job's own budget so the failure is ours and not the runner's. */
 export const MIGRATE_DEADLINE_MS = 600_000;
 
 export const MIGRATE_COMMAND = 'npx prisma migrate deploy';
 
+/** The engine's own bound on the migration advisory lock, quoted in the message because it is what ends a held lock - not our deadline. */
+export const ENGINE_ADVISORY_LOCK_TIMEOUT_SECONDS = 10;
+
+/** What ended the migration. Five outcomes, five responses, and the message says which one it is. */
+export type MigrateFailure = 'deadline' | 'advisory-lock' | 'lock-timeout' | 'statement-timeout' | 'failed';
+
 /**
- * The environment the migration runs in: the test database under all three names the CLI reads, and the two PostgreSQL timeouts appended to whatever
- * `PGOPTIONS` the caller already had - a suite that needs a setting of its own keeps it.
+ * Which of the five ended it. `killed` comes from the process itself (the deadline or a signal); the rest are sentences somebody else wrote - the engine's
+ * advisory-lock message, or PostgreSQL's own two cancellations - and anything else is the migration failing on its own terms.
  */
-export const migrateEnv = (databaseUrl: string, base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv => {
-  const timeouts = `-c lock_timeout=${MIGRATE_LOCK_TIMEOUT_MS} -c statement_timeout=${MIGRATE_STATEMENT_TIMEOUT_MS}`;
-  return {
-    ...base,
-    TEST_DATABASE_URL: databaseUrl,
-    DATABASE_URL: databaseUrl,
-    DATABASE_MIGRATION_URL: databaseUrl,
-    PGOPTIONS: `${(base.PGOPTIONS ?? '').trim()} ${timeouts}`.trim(),
-  };
+export const classify = (stderr: string, killed: boolean): MigrateFailure => {
+  if (killed) return 'deadline';
+  if (/Timed out trying to acquire a postgres advisory lock|migrate-advisory-locking/i.test(stderr)) return 'advisory-lock';
+  if (/canceling statement due to lock timeout|\b55P03\b/i.test(stderr)) return 'lock-timeout';
+  if (/canceling statement due to statement timeout|\b57014\b/i.test(stderr)) return 'statement-timeout';
+  return 'failed';
+};
+
+/**
+ * Text that is safe to quote: no `://user:pass@`, no `password = ...`, and a bounded length. A diagnostic that leaks the credential it was diagnosing is
+ * the same disclosure one layer up, in a log this time.
+ */
+export const redact = (text: string, limit = 4000): string => {
+  const stripped = text
+    .replace(/:\/\/[^/\s@]+:[^@\s]+@/g, '://<redacted>@')
+    .replace(/((?:password|passwd|secret|token|api[_-]?key|private[_-]?key)\s*[=:]\s*)\S+/gi, '$1<redacted>');
+  return stripped.length > limit ? `${stripped.slice(0, limit)}... (${stripped.length - limit} characters cut)` : stripped;
+};
+
+/**
+ * The environment the migration runs in: the test database under all three names the CLI reads, and whatever else the caller had. Deliberately no
+ * `PGOPTIONS`: Prisma's engine does not read it, so writing timeouts there would be a claim nobody checks.
+ */
+export const migrateEnv = (databaseUrl: string, base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv => ({
+  ...base,
+  TEST_DATABASE_URL: databaseUrl,
+  DATABASE_URL: databaseUrl,
+  DATABASE_MIGRATION_URL: databaseUrl,
+});
+
+/**
+ * Who is holding a lock the migration would need: the sessions granted an advisory lock or a lock on `_prisma_migrations`. An operator told "somebody holds
+ * the lock" still has to go and find out who; naming the session is the difference between a diagnostic and a riddle. Identifiers only, never a value.
+ */
+export const describeLockHolders = async (databaseUrl: string): Promise<string[]> => {
+  const client = new Client({ connectionString: databaseUrl, connectionTimeoutMillis: 5_000, application_name: 'qualification-migrate-diagnostics' });
+  await client.connect();
+  try {
+    const { rows } = await client.query<{ pid: number; usename: string; application_name: string; locktype: string; mode: string; held: string }>(`
+      SELECT l.pid,
+             coalesce(a.usename, 'unknown') AS usename,
+             coalesce(a.application_name, '') AS application_name,
+             l.locktype,
+             l.mode,
+             coalesce(to_char(now() - a.query_start, 'HH24:MI:SS'), 'unknown') AS held
+        FROM pg_locks l
+        LEFT JOIN pg_stat_activity a ON a.pid = l.pid
+       WHERE l.granted
+         AND l.pid <> pg_backend_pid()
+         AND (l.locktype = 'advisory' OR l.relation = to_regclass('_prisma_migrations'))
+       ORDER BY l.pid`);
+    return rows.map(
+      (row) =>
+        `session ${row.pid} (role ${row.usename}${row.application_name === '' ? '' : `, application "${row.application_name}"`}) holds ${
+          row.locktype === 'advisory' ? 'an advisory lock' : `a lock on _prisma_migrations in mode ${row.mode}`
+        }, query running ${row.held}`
+    );
+  } finally {
+    await client.end();
+  }
 };
 
 export interface MigrateOptions {
@@ -48,26 +106,62 @@ export interface MigrateOptions {
   deadlineMs?: number;
   /** Overridable for the same reason: a case needs a command that hangs on purpose. */
   command?: string;
+  /** The database the diagnostics read from - the same one the migration targets. */
+  databaseUrl: string;
 }
 
-/**
- * Runs the migration and refuses to wait forever. On any failure the error names the advisory lock, says what ended the wait, and repeats the two
- * timeouts that were in force - a hang that becomes a red with a message is the whole point of this file.
- */
-export const runMigrate = ({ cwd, env, deadlineMs = MIGRATE_DEADLINE_MS, command = MIGRATE_COMMAND }: MigrateOptions): void => {
-  try {
-    execSync(command, { cwd, env, stdio: 'inherit', timeout: deadlineMs, killSignal: 'SIGKILL' });
-  } catch (error) {
-    const failure = error as { killed?: boolean; signal?: string | null; status?: number | null; message?: string };
-    const killed = failure.killed === true || failure.signal != null;
-    const ended = killed
-      ? `it was still running after ${deadlineMs} ms and was killed`
-      : `it exited ${failure.status ?? 'without a status'}`;
-    throw new Error(
-      `the test database could not be migrated: ${ended}. \`prisma migrate deploy\` takes PostgreSQL's migration advisory lock and waits on it ` +
-        `silently, so this is the wait that never ends unless something gives it one. PostgreSQL was told lock_timeout=${MIGRATE_LOCK_TIMEOUT_MS} ms ` +
-        `and statement_timeout=${MIGRATE_STATEMENT_TIMEOUT_MS} ms through PGOPTIONS, and the process had a ${deadlineMs} ms deadline. If another ` +
-        `migration holds the lock, wait for it to finish or terminate that session - do not re-run into it. (${failure.message ?? 'no message'})`
+const describe = (failure: MigrateFailure, deadlineMs: number, holders: string[]): string => {
+  const who = holders.length > 0 ? ` ${holders.join('; ')}` : '';
+  if (failure === 'deadline') {
+    return (
+      `it was still running after ${deadlineMs} ms and was killed - the deadline bounds the whole call, and this is what a client that stops making ` +
+      `progress looks like.${who}`
     );
   }
+  if (failure === 'advisory-lock') {
+    return (
+      `the engine gave up acquiring PostgreSQL's migration advisory lock after its own ${ENGINE_ADVISORY_LOCK_TIMEOUT_SECONDS}-second bound. That bound ` +
+      `is the engine's, not this file's: a held migration lock reds in ${ENGINE_ADVISORY_LOCK_TIMEOUT_SECONDS} seconds without help.${who}`
+    );
+  }
+  if (failure === 'lock-timeout') {
+    return `PostgreSQL cancelled it after waiting for a lock (lock_timeout, SQLSTATE 55P03).${who}`;
+  }
+  if (failure === 'statement-timeout') {
+    return 'PostgreSQL cancelled one statement after it ran too long (statement_timeout, SQLSTATE 57014). That is a slow statement, not a lock.';
+  }
+  return 'it exited with a failure of its own - not a lock timeout, not a statement timeout, not the deadline.';
+};
+
+/**
+ * Runs the migration and refuses to wait forever. On any failure the error names which of the five ends it met, says what this file actually bounds, quotes
+ * the redacted stderr, and - when a lock is what stopped it - names the sessions holding one.
+ */
+export const runMigrate = async ({ cwd, env, deadlineMs = MIGRATE_DEADLINE_MS, command = MIGRATE_COMMAND, databaseUrl }: MigrateOptions): Promise<void> => {
+  const result = spawnSync(command, {
+    shell: true,
+    cwd,
+    env,
+    stdio: ['ignore', 'inherit', 'pipe'],
+    encoding: 'utf8',
+    timeout: deadlineMs,
+    killSignal: 'SIGKILL',
+  });
+  const stderr = typeof result.stderr === 'string' ? result.stderr : '';
+  if (stderr !== '') process.stderr.write(redact(stderr));
+  const killed = result.error?.name === 'ETIMEDOUT' || result.signal != null;
+  const failure = classify(stderr, killed);
+  if (failure === 'failed' && result.status === 0 && !killed) return;
+
+  const wantsHolders = failure === 'deadline' || failure === 'advisory-lock' || failure === 'lock-timeout';
+  const holders = wantsHolders
+    ? await describeLockHolders(databaseUrl).catch((error) => [`the sessions holding a lock could not be read: ${redact(String(error))}`])
+    : [];
+  const quoted = stderr.trim() === '' ? '' : `\nWhat the migration itself said, with credentials removed:\n${redact(stderr)}`;
+  throw new Error(
+    `the test database could not be migrated: ${describe(failure, deadlineMs, holders)} ` +
+      `This file adds one bound and only one: a ${deadlineMs} ms deadline around the process. It sets no PostgreSQL-level timeout - \`PGOPTIONS\` is not ` +
+      `read by Prisma's engine, so none is claimed - and the engine bounds its own advisory lock at ${ENGINE_ADVISORY_LOCK_TIMEOUT_SECONDS} seconds. ` +
+      `If a session holds a lock, wait for it to finish or terminate that session - do not re-run into it.${quoted}`
+  );
 };
