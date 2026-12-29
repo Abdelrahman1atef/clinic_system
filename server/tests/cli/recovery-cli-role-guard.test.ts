@@ -1,4 +1,7 @@
 import { execFileSync } from 'child_process';
+import { generateKeyPairSync } from 'crypto';
+import { mkdtempSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
 import path from 'path';
 import { Client } from 'pg';
 import { prisma, disconnectDb } from '../setup/db';
@@ -21,6 +24,16 @@ const CLI = path.resolve(__dirname, '../../src/cli');
  */
 const TRANSFER = 'transfer-role-guard';
 const IDENTITY = 'identity-role-guard';
+const THIS_COMPUTER = 'this-computer-role-guard';
+
+/**
+ * T132 slice 3: activation decides which restore this is from a fact, so the owner run needs the key file this machine holds and the row's public
+ * key must be a different one - that is what makes this a move rather than a restore onto the computer the clinic came from. The key is real: the
+ * check parses the file and compares the exported public half, so a placeholder string would fail for the wrong reason.
+ */
+const keyDir = mkdtempSync(path.join(tmpdir(), 'role-guard-'));
+const keyFile = path.join(keyDir, 'identity.key');
+writeFileSync(keyFile, generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(), 'utf8');
 
 /**
  * The identity row this file writes is put back afterwards. A suite that leaves an installation identity behind makes the next case in the
@@ -41,9 +54,11 @@ const fixture = async (): Promise<void> => {
     );
     await client.query('DELETE FROM installation_transfers WHERE id = $1', [TRANSFER]);
     await client.query(
+      // The restored data carries the identity the clinic came from, so the transfer has to be the move of *that* computer's clinic: from the
+      // identity in the row, to this computer.
       `INSERT INTO installation_transfers (id, from_installation, to_installation, certificate_thumbprint, state, backup_age_seconds, fence_closed_at, approved_at, approved_by)
-       VALUES ($1, 'host-before', $2, $3, 'completed', 600, now() - interval '1 minute', now(), 'owner@role-guard.test')`,
-      [TRANSFER, IDENTITY, 'F'.repeat(64)]
+       VALUES ($1, $2, $3, $4, 'completed', 600, now() - interval '1 minute', now(), 'owner@role-guard.test')`,
+      [TRANSFER, IDENTITY, THIS_COMPUTER, 'F'.repeat(64)]
     );
   } finally {
     await client.end();
@@ -115,7 +130,7 @@ describe('the recovery CLIs refuse the application connection', () => {
     );
     await fixture();
     const r = run('recovery-activate.ts', TEST_DATABASE_URL, [
-      '--operator', 'Dr. Sami', '--reason', 'old machine retired', '--transfer', TRANSFER,
+      '--operator', 'Dr. Sami', '--reason', 'old machine retired', '--transfer', TRANSFER, '--identity-key', keyFile,
     ]);
     expect(r.out).not.toContain('application role');
     expect(r.code).toBe(0);

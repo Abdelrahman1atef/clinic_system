@@ -25,7 +25,8 @@ import { TEST_DATABASE_URL } from '../setup/env';
  * 2. **The database is read.** Prisma cannot express the partial unique index on `installation_certificates` (`WHERE is_current`), so the diff is blind
  *    to it by construction. Reading `pg_attribute` and `pg_index` covers what the diff cannot: the columns, their types, their nullability, their
  *    defaults, and every index on the two tables including that predicate. The expected values below are literals copied from
- *    `prisma/migrations/20261229120000_installation_transfers/migration.sql`, not read back from the same place they are compared against, so a
+ *    `prisma/migrations/20261229120000_installation_transfers/migration.sql` and `20261229190000_installation_transfer_downtime/migration.sql`, not read
+ *    back from the same place they are compared against, so a
  *    migration edited without its model - or a model edited without its migration - fails here.
  *
  * Neither half says anything about whether an unreachable old host is fenced. They say the record is the shape the code thinks it is.
@@ -146,6 +147,14 @@ describe('the transfer models and the transfer tables agree', () => {
       { name: 'approved_reason', type: 'character varying(400)', notNull: false, fallback: null },
       { name: 'completed_at', type: 'timestamp(3) without time zone', notNull: false, fallback: null },
       { name: 'updated_at', type: 'timestamp(3) without time zone', notNull: true, fallback: 'CURRENT_TIMESTAMP' },
+      // T132 slice 3, from `prisma/migrations/20261229190000_installation_transfer_downtime/migration.sql`: the two promises kept apart, and the
+      // attestation that stands in for an unobserved isolation. All five are nullable because a record that has not been promoted, activated or
+      // attested yet carries nothing in them, and null there means unknown rather than zero.
+      { name: 'fence_closed_at', type: 'timestamp(3) without time zone', notNull: false, fallback: null },
+      { name: 'downtime_seconds', type: 'integer', notNull: false, fallback: null },
+      { name: 'isolation_attested_by', type: 'character varying(120)', notNull: false, fallback: null },
+      { name: 'isolation_attested_at', type: 'timestamp(3) without time zone', notNull: false, fallback: null },
+      { name: 'isolation_attestation', type: 'character varying(400)', notNull: false, fallback: null },
     ]);
 
     const certificateColumns = await client.query<Column>(
