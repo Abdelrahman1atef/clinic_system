@@ -5109,6 +5109,10 @@ model InstallationState {
   activated_at       DateTime?
   activated_by       String?   @db.VarChar(120)
   activation_reason  String?   @db.VarChar(400)
+  /// T132 (079 WP-04): the certificate this machine holds, written by the promotion that made it the clinic's authority. Null until a
+  /// promotion names one. Nothing authorises on this column - the approved transfer row is the authorisation - it is what this machine can
+  /// say about itself when it is asked, and it is the value the promotion sets in the same transaction that completes the transfer.
+  certificate_thumbprint String? @db.VarChar(64)
   updated_at    DateTime  @default(now()) @updatedAt
 
   @@map("installation_states")
