@@ -54,6 +54,10 @@
         "to": "remove-clinic-host.ps1"
       },
       {
+        "from": "payload/deploy/windows/native/firewall-rule.ps1",
+        "to": "firewall-rule.ps1"
+      },
+      {
         "from": "payload",
         "to": "payload"
       }

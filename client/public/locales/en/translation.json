@@ -7714,7 +7714,28 @@
         "service-unavailable": "The backup service on this machine is not answering."
       },
       "documents_left_aside": "The clinic’s own documents were not moved back; they are in {{path}}. Put them back before the clinic is used - the steps are in docs/operations/clinic-recovery.md."
-    }
+    },
+    "pairing_title": "Machines on this clinic",
+    "pairing_help": "Another computer on this clinic's own network can join it: install the same setup there, choose \"this computer joins a clinic\", and type the address and the code from here.",
+    "pairing_mint": "Create a pairing code",
+    "pairing_no_code": "A code is read off this screen and typed on the other machine. It lasts ten minutes and works once.",
+    "pairing_on_the_other_machine": "On the other machine, in the setup:",
+    "pairing_address": "Address",
+    "pairing_code": "Code",
+    "pairing_expires": "Works until",
+    "pairing_fingerprint": "The certificate it will check",
+    "pairing_once": "The code is single use. When it is used, the machine appears below.",
+    "pairing_devices": "Machines that have joined",
+    "pairing_devices_loading": "Reading the machines...",
+    "pairing_devices_none": "No other machine has joined this clinic yet.",
+    "pairing_device_name": "Machine",
+    "pairing_device_joined": "Joined",
+    "pairing_device_seen": "Last seen",
+    "pairing_device_state": "State",
+    "pairing_never_seen": "not since it joined",
+    "pairing_admitted": "admitted",
+    "pairing_revoked": "revoked",
+    "pairing_expired": "That code has expired. Create another one if you still need it."
   },
   "tenant_host": {
     "unknown_title": "Address not in use",

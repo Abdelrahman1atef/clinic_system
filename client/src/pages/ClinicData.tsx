@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import * as lifecycleApi from '../api/lifecycle';
 import * as backupApi from '../api/backups';
 import { BackupServiceCard } from '../components/BackupServiceCard';
+import { PairingCard } from '../components/PairingCard';
 import { RestoreCard } from '../components/RestoreCard';
 import * as custodyApi from '../api/backup-key';
 import { navigateExternal } from '../utils/navigateExternal';
@@ -393,6 +394,14 @@ export default function ClinicData() {
               </>
             )}
           </Card>
+
+          {/* T029 (079 WP-06, G19): the other machines on this clinic's network. The card and its title are both the Owner's: the routes behind it refuse
+              anyone else, and a titled card with nothing under it reads as a screen that failed to load rather than as one this person has no business on. */}
+          {can('organization', 'write') ? (
+            <Card title={t('clinic_data.pairing_title')}>
+              <PairingCard />
+            </Card>
+          ) : null}
 
           <TableCard title={t('clinic_data.history')}>
             <Table>

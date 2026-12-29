@@ -82,6 +82,11 @@ test('the installer is a per-machine NSIS build, and every file it names is in t
     // 079 (#356): the uninstall's own step - the line this installation put in the hosts file, removed again. It ships beside the trust script for the
     // same reason: it runs from the installation, with the address the build compiled in, while the setup is still there to run it.
     { from: 'installer/remove-clinic-host.ps1', to: 'remove-clinic-host.ps1' },
+    // T029 (079 WP-06, G19): the clinic's inbound firewall rule, shipped beside `trust-root.ps1` for the same reason that script is - the uninstaller
+    // runs it to remove what the install added, and it has to be somewhere the uninstaller can still reach. Not the installed tree: `Host\app`
+    // receives the program and its dependencies, not `deploy\`, and the payload that carried this file is deleted when the install succeeds. It comes
+    // out of the payload's own deploy tree, so the copy that runs is the copy the install ran.
+    { from: 'payload/deploy/windows/native/firewall-rule.ps1', to: 'firewall-rule.ps1' },
     { from: 'payload', to: 'payload' },
   ]);
   // The script that creates the clinic's Owner travels with the setup, because the runtime it calls travels in the payload and neither is on the

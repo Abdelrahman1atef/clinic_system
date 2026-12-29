@@ -1390,6 +1390,17 @@ Copy-Item -LiteralPath $caddyfileSource -Destination $caddyfile -Force
 # written before it is assigned is an empty value in a file Caddy reads - which is the failure this step had, twice, for two different reasons.
 $caddyData = Join-Path $secretsDir 'caddy'
 if (-not (Test-Path -LiteralPath $caddyData)) { New-Item -ItemType Directory -Path $caddyData -Force | Out-Null }
+# 079 (T029, G19): the root this clinic serves, as a path the API can read. A pairing code carries this certificate's SHA-256 fingerprint and the joining
+# machine compares it with what it is actually served (`server/src/modules/device/device.fingerprint.ts`), so an installation that never sets this key
+# refuses every code it mints with `errors.pairing_unavailable` - the answer a hosted installation gives on purpose, and the one an installed clinic must
+# not give. Written here rather than in step 3 because it is derived from the gateway's own storage root, and that value is decided in this step; Caddy's
+# layout under it is `pki/authorities/local/root.crt`, which is also the file the Caddyfile serves at /local-ca.crt. The certificate itself appears when
+# the gateway first starts, and the API reads it when a code is minted rather than when it boots - so step 8 having started the API already is harmless.
+# The key itself is declared empty in `deploy/env.local.example`, which is what `start.sh --init` writes this .env from: `Set-DotEnvValue` replaces a line
+# and refuses to invent one, so a key nothing declares is a step that throws rather than a key that appears.
+$localCaRoot = Join-Path (Join-Path (Join-Path $caddyData 'pki') 'authorities') (Join-Path 'local' 'root.crt')
+Set-DotEnvValue -Path $envFile -Key 'LOCAL_CA_ROOT' -Value $localCaRoot
+Say ('    LOCAL_CA_ROOT -> ' + $localCaRoot)
 $gatewayEnv = Join-Path $gatewayDir 'clinic.env'
 $envBody = @(
   'CLINIC_HOST=' + $clinicHost
@@ -1482,6 +1493,18 @@ try {
 }
 catch {
   Fail 9 'the services to be able to read what they run' ($_.Exception.Message) 'icacls needs to run as an administrator to change these.'
+}
+
+# 079 (T029, G19): the one inbound rule the clinic needs, and the read-back that says it is really there. Windows' default inbound policy blocks 443,
+# so without this a workstation on the same network cannot reach the host at all - the join would fail for a reason that has nothing to do with the
+# join. It sits before the gateway's start rather than beside it, so that the update path - which registers the services and does not start them - still
+# leaves the clinic reachable: an update replaces the service definitions, and a rule that only an install writes is a rule an update can lose.
+# A failure here fails the step rather than warning: a clinic nobody can reach is not an installed clinic.
+$firewallScript = Join-Path $PSScriptRoot 'firewall-rule.ps1'
+if (-not (Test-Path -LiteralPath $firewallScript)) { Fail 9 'the clinic''s firewall rule to be written' $firewallScript 'It is deploy\windows\native\firewall-rule.ps1 in this tree; a payload carries it.' }
+$firewall = Invoke-Native -Exe 'powershell' -ArgList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $firewallScript, '-Add', '-Port', [string]$clinicPort, '-DataRoot', $DataRoot)
+if ($firewall.Code -ne 0) {
+  Fail 9 ('the clinic''s firewall rule for port ' + $clinicPort) ('firewall-rule.ps1 exited ' + $firewall.Code) ('The line above says what Windows answered. The rule is inbound TCP on Domain and Private only; a machine whose firewall policy is managed elsewhere refuses it, and the clinic is then reachable only from itself.')
 }
 
 # **The account first, then the start.** This block used to start the gateway and set its account afterwards, and a process keeps the token it started
