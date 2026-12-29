@@ -21,11 +21,15 @@
   **Nothing is assumed.** A value that cannot be read is written `not determined` with the reason, never a plausible default - a record that guesses is
   worse than one that says it does not know, because the guess is what gets quoted later.
 
+  **Synthetic data only.** A run against a clinic uses fully synthetic patient records - no real patient, no real clinic, nothing copied out of one. The
+  record is handed back and quoted, and a record with a real person in it is not a qualification, it is a disclosure.
+
 .PARAMETER OutFile
   Where the record goes. Default: the person's Desktop, named with the date and time.
 
 .PARAMETER InstallRoot
-  The installation folder. Default: read from the uninstall entry the setup writes, and from the services when that is missing.
+  The installation folder. There is no default and nothing is looked up: the record says `not determined` with the reason when it is not given, because a
+  path this script guessed is a path the record would then assert about.
 
 .PARAMETER DataRoot
   `C:\ProgramData\Kelancare` by default - where the installation's record and configuration live.
@@ -365,7 +369,12 @@ if ($MyInvocation.InvocationName -ne '.') {
       architecture = [string]$env:PROCESSOR_ARCHITECTURE
     }
   }
-  if ($facts.machine.edition -eq '') { $facts.machine.edition = $script:NotDetermined + ': the operating system could not be read' }
+  # Every one of these can come out blank on a machine that answers nothing, and a blank cell in a record reads as a value that was measured.
+  $unknown = $script:NotDetermined + ': the operating system did not answer'
+  if ($facts.machine.edition -eq '') { $facts.machine.edition = $unknown }
+  if ($facts.machine.version -eq '') { $facts.machine.version = $unknown }
+  if ($facts.machine.build -eq '') { $facts.machine.build = $unknown }
+  if ($facts.machine.architecture -eq '') { $facts.machine.architecture = $unknown }
 
   $credentials = ($OwnerEmail -ne '' -and $OwnerPasswordFile -ne '')
   $rows = Get-QualificationRows -Base $Address.TrimEnd('/') -Email $OwnerEmail -PasswordFile $OwnerPasswordFile -Patient $PatientId -Credentials $credentials

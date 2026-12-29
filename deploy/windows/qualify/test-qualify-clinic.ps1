@@ -19,6 +19,18 @@
   red against it. A case file that has never failed has never been shown to work.
 
   Exits 0 when every case holds, 1 otherwise. Needs nothing but a temporary directory.
+
+  **What a zero exit means in CI.** The workflow runs this file twice: once as it ships, and once with `-ProveItBites`. The first run exits 0 only when
+  every case held - a failing case prints its name and the count, and exits 1. The second exits 0 only when the case the mutant exists to break is among
+  the failures; anything else, including a failure for an unrelated reason, exits 1. So a green step means "the cases held" and then "the cases can fail",
+  and neither is a statement about a clinic.
+
+  **The harness measures two rows and blocks the rest.** `qualify-clinic.ps1` drives T024-R1 and T024-R2 on any machine; the other eleven are blocked with
+  what they need, and the observations that matter come from a person on a machine with the hardware. A green run of this file says the harness's rules
+  hold, not that a clinic was qualified.
+
+  **Synthetic data only.** Any run of the harness against a clinic uses fully synthetic patient records. Nothing from a real clinic goes into the
+  repository, into a comment, or into a record that is handed back.
 #>
 param(
   [string]$RepoRoot = '',
@@ -31,10 +43,13 @@ if ($RepoRoot -eq '') { $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\.
 $RepoRoot = (Resolve-Path -LiteralPath $RepoRoot).Path
 
 $script:failures = 0
+# Which cases failed, by name. `-ProveItBites` needs this: "something failed" is not the same as "the case this switch exists to prove failed", and a run
+# that reports the truth by accident is the shape of check this whole file is written against.
+$script:failedNames = @()
 function Say { param([string]$Text) Write-Host $Text }
 function Check {
   param([string]$Name, [bool]$Holds, [string]$Detail)
-  if ($Holds) { Write-Host ('  PASS  ' + $Name) } else { Write-Host ('  FAIL  ' + $Name + ' - ' + $Detail); $script:failures = $script:failures + 1 }
+  if ($Holds) { Write-Host ('  PASS  ' + $Name) } else { Write-Host ('  FAIL  ' + $Name + ' - ' + $Detail); $script:failures = $script:failures + 1; $script:failedNames += $Name }
 }
 
 # The rows as the script writes them, read out of the file. A row whose state is one of the three variables is resolved to its name; a row whose state
@@ -165,11 +180,18 @@ Say ''
 # And the count is turned into a string before it is joined: an Int32 on the left of `+` makes PowerShell convert the sentence to a number, which throws
 # instead of printing how many cases failed.
 if ($ProveItBites) {
+  $expected = 'no row says passed while its evidence says what it needs'
   if ($script:failures -eq 0) {
     Say 'the cases held against the mutant: they cannot see the defect they exist for'
     exit 1
   }
-  Say ('the cases bite: ' + $script:failures.ToString() + ' failed against the mutant')
+  # Not "something failed": the case the mutant exists to break has to be one of the ones that failed, or this run is reporting an environment fault as a
+  # proof.
+  if ($script:failedNames -notcontains $expected) {
+    Say ('the cases failed, but not the one this switch exists to prove: ' + ($script:failedNames -join '; ') + ' - expected ' + $expected)
+    exit 1
+  }
+  Say ('the cases bite: ' + $script:failures.ToString() + ' failed against the mutant, including ' + $expected)
   exit 0
 }
 if ($script:failures -gt 0) {

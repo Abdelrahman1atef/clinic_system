@@ -96,6 +96,11 @@ describe('the T023 and T024 qualification harness, as a file', () => {
     expect(cases).toContain('if ($ProveItBites) {');
     expect(cases).toContain('the cases held against the mutant: they cannot see the defect they exist for');
     expect(cases).toContain('the cases bite: ');
+    // And "something failed" is not the proof: the case the mutant exists to break has to be one of the ones that failed, or an environment fault reads
+    // as a proof of the cases.
+    expect(cases).toContain('$script:failedNames += $Name');
+    expect(cases).toContain('$script:failedNames -notcontains $expected');
+    expect(cases).toContain("$expected = 'no row says passed while its evidence says what it needs'");
     expect(cases).toContain('$script:failures.ToString()');
   });
 });
