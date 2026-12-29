@@ -390,6 +390,14 @@ jobs:
             foreach ($line in @($said -split "`n")) { Write-Host ('  ' + $line) }
             # The machine's own record, before the verdict: a process that is taken down leaves nothing in its own output, and the two ways of dying -
             # a crash and a kill - are told apart by what Windows wrote about it, not by what the apply did not print.
+            # The successor's own words, when it ran and refused or failed. Without them a handover that recorded nothing is a phase that timed out, and
+            # the reason it recorded nothing is in a file nobody printed - which is what the first run of this head cost.
+            foreach ($file in @('C:\ProgramData\Kelancare\apply-continue.log', 'C:\ProgramData\Kelancare\apply-continue.exit')) {
+              if (Test-Path -LiteralPath $file) {
+                Write-Host ('=== ' + $file)
+                Get-Content -LiteralPath $file | ForEach-Object { Write-Host ('  ' + [string]$_) }
+              } else { Write-Host ('(nothing at ' + $file + ')') }
+            }
             Write-Host '=== what the machine recorded about the apply'
             $since = (Get-Date).AddSeconds(-1 * ($waited + 60))
             try {

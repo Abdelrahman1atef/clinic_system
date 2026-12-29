@@ -164,10 +164,20 @@ describe('the handover in the driver (#1096)', () => {
       if (at === -1) throw new Error(`the replacing phase no longer contains ${name}, so this case cannot say anything about its order`);
     }
     expect(startAt).toBeGreaterThan(versionReadAt);
-    // And it is the driver's own record: the note is what the CLI reads to decide whether the phases after `replacing` are its own to run.
+    // And the record comes between the two. The successor's own precondition is that the journal says `replacing` finished, and it reads that the moment it
+    // starts: a handover written after the start is a successor that refuses to accept it, which is what the first run of this head did - the continuation
+    // refused with "the journal says replacing/started" and the phase timed out waiting for it.
+    const recordAt = replacing.indexOf('Complete-Phase -Note $PhaseNote');
+    if (recordAt === -1) throw new Error('the replacing phase no longer records itself before the handover, so this case cannot say anything about its order');
+    expect(recordAt).toBeGreaterThan(versionReadAt);
+    expect(startAt).toBeGreaterThan(recordAt);
+    // The note is what the CLI reads to decide whether the phases after `replacing` are its own to run, and it is rewritten once the successor has answered.
     expect(replacing).toContain("$PhaseNote = 'continued by task ' + $ContinueTask");
-    expect(replacing).toContain('Complete-Phase -Note $PhaseNote');
+    expect(replacing).toContain('Set-PhaseNote -Note $PhaseNote');
     expect(replacing).toContain('exit 7');
+    // The rewrite touches this phase's own finished entry and nothing else.
+    expect(driver).toContain('[string]$last.phase -ne $Phase -or [string]$last.state -ne \'done\'');
+    expect(driver).toContain("$PhaseNote = 'the continuation task ' + $ContinueTask + ' was started and recorded nothing");
   });
 
   it('takes the handover from the environment, because the driver that runs replacing is the installed one', () => {

@@ -120,6 +120,36 @@ function Complete-Phase {
   }
 }
 
+# The note on a `done` entry this phase already recorded, rewritten. Only the handover needs it, and for one reason: the entry has to exist before the
+# successor starts - the successor's own precondition is that the journal says `replacing` finished - and what the successor did is only known afterwards.
+function Set-PhaseNote {
+  param([string]$Note = '')
+  if (-not (Test-Path -LiteralPath $journalFile)) { return }
+  try {
+    $journal = Get-Content -LiteralPath $journalFile -Raw | ConvertFrom-Json
+    $entries = @($journal.entries)
+    if ($entries.Count -eq 0) { return }
+    $last = $entries[$entries.Count - 1]
+    # Only this phase's own entry, and only once it is finished: anything else is somebody else's record.
+    if ([string]$last.phase -ne $Phase -or [string]$last.state -ne 'done') { return }
+    $entry = [ordered]@{
+      phase = $Phase
+      state = 'done'
+      at = [string]$last.at
+      exit_code = 0
+    }
+    if ($Note -ne '') { $entry['note'] = $Note }
+    $entries[$entries.Count - 1] = [pscustomobject]$entry
+    $journal.entries = $entries
+    $temporary = $journalFile + '.tmp'
+    $encoding = New-Object System.Text.UTF8Encoding($false)
+    [System.IO.File]::WriteAllText($temporary, (($journal | ConvertTo-Json -Depth 6) + "`n"), $encoding)
+    Move-Item -LiteralPath $temporary -Destination $journalFile -Force
+  } catch {
+    Say ('note: ' + $Phase + ' could not rewrite its own note (' + $_.Exception.Message + ')')
+  }
+}
+
 $packageDir = $Package
 
 if ($Phase -eq '') {
@@ -235,12 +265,17 @@ switch ($Phase) {
     # before anything was stopped and is started here, now that the installation reports the package's version. Nothing is started when the replacement did
     # not land, which is why this sits after the version read above and not before it.
     if ($ContinueTask -ne '') {
+      # The record first, the successor second. The successor's own precondition is that the journal says `replacing` finished - it refuses to run over a
+      # journal that still says `started` - and it reads that the moment it starts. Written the other way round, the handover is a successor that is not
+      # allowed to accept it: the first run of this head did exactly that and the continuation refused with "the journal says replacing/started".
+      $PhaseNote = 'continued by task ' + $ContinueTask
+      Complete-Phase -Note $PhaseNote
       Say ('starting the continuation ' + $ContinueTask + ', because the program is now ' + $installed)
       & schtasks /run /tn $ContinueTask | ForEach-Object { Say ([string]$_) }
       if ($LASTEXITCODE -ne 0) {
         $PhaseNote = 'the continuation task ' + $ContinueTask + ' could not be started, so the phases after replacing have not run: start it with "schtasks /run /tn ' + $ContinueTask + '", or run "kelancare-update apply --continue"'
         Say ('FAILED  replacing: ' + $PhaseNote)
-        Complete-Phase -Note $PhaseNote
+        Set-PhaseNote -Note $PhaseNote
         exit 7
       }
       # Proof rather than a claim. A task that was asked to run is not a task that did, so the handover is measured by what the successor wrote: its own first
@@ -259,12 +294,14 @@ switch ($Phase) {
         if ([string]$latest.phase -ne $Phase) { $handoverEntry = [string]$latest.phase + '/' + [string]$latest.state; break }
       }
       if ($handoverEntry -eq '') {
-        $PhaseNote = 'the continuation task ' + $ContinueTask + ' was started and recorded nothing in the journal within 90s, so the phases after replacing are not running: run "kelancare-update apply --continue"'
+        $PhaseNote = 'the continuation task ' + $ContinueTask + ' was started and recorded nothing in the journal within 90s, so the phases after replacing are not running: read ' + (Join-Path (Split-Path -Parent $journalFile) 'apply-continue.log') + ', then run "kelancare-update apply --continue"'
         Say ('FAILED  replacing: ' + $PhaseNote)
-        Complete-Phase -Note $PhaseNote
+        Set-PhaseNote -Note $PhaseNote
         exit 7
       }
       $PhaseNote = 'continued by task ' + $ContinueTask + ', which recorded ' + $handoverEntry + ' ' + [math]::Round(((Get-Date) - $handoverStarted).TotalSeconds, 1) + 's after it was started'
+      # The note written before the start said only that a task had been asked to run. This one says what it did, and it is the note the CLI reads.
+      Set-PhaseNote -Note $PhaseNote
       Say ('OK  the handover: ' + $PhaseNote)
     }
     Say ('OK  replacing: the program is ' + $installed + ', the services are registered and stopped, and the schema was left to the next phase')
