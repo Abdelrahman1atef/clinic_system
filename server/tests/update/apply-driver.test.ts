@@ -13,11 +13,21 @@ import { APPLY_PHASES } from '../../src/cli/update/apply';
 
 const ROOT = path.resolve(__dirname, '../../..');
 const driver = fs.readFileSync(path.join(ROOT, 'deploy/windows/update/apply-update.ps1'), 'utf8');
+const accountHelper = fs.readFileSync(path.join(ROOT, 'deploy/windows/setup/service-account.ps1'), 'utf8');
 const schema = fs.readFileSync(path.join(ROOT, 'deploy/windows/native/schema.ps1'), 'utf8');
 const installHost = fs.readFileSync(path.join(ROOT, 'deploy/windows/setup/install-host.ps1'), 'utf8');
 const installer = fs.readFileSync(path.join(ROOT, 'desktop/installer/installer.nsh'), 'utf8');
 
 describe('the apply driver, as a file', () => {
+  // Read as branches rather than as one text: a command that exists in the file but sits in the wrong phase is the defect this reads for - the
+  // backup in `stopping`, or the fence in `replacing`, would each be a real machine doing the right thing at the wrong moment.
+  const body = (phase: string): string => {
+    const start = driver.indexOf(`  '${phase}' {`);
+    expect(start).toBeGreaterThan(-1);
+    const later = APPLY_PHASES.map((other) => driver.indexOf(`  '${other}' {`)).filter((index) => index > start);
+    return driver.slice(start, later.length === 0 ? driver.indexOf('  default {') : Math.min(...later));
+  };
+
   it('has one branch per phase the journal names, in the order the journal runs them', () => {
     // Read out of the module rather than listed here: a phase added to `APPLY_PHASES` and not to the driver would make the journal name a step
     // nothing performs, and the apply would report a phase done that never ran.
@@ -26,15 +36,6 @@ describe('the apply driver, as a file', () => {
   });
 
   it('performs each phase through the thing that already does it, and only in that phase', () => {
-    // Read as branches rather than as one text: a command that exists in the file but sits in the wrong phase is the defect this reads for - the
-    // backup in `stopping`, or the fence in `replacing`, would each be a real machine doing the right thing at the wrong moment.
-    const body = (phase: string): string => {
-      const start = driver.indexOf(`  '${phase}' {`);
-      expect(start).toBeGreaterThan(-1);
-      const later = APPLY_PHASES.map((other) => driver.indexOf(`  '${other}' {`)).filter((index) => index > start);
-      return driver.slice(start, later.length === 0 ? driver.indexOf('  default {') : Math.min(...later));
-    };
-
     // The backup is the recovery service's own, taken while the clinic is still answering - and it is not the fence's business.
     expect(body('backing_up')).toContain("'once'");
     expect(body('backing_up')).toContain("'--env-file'");
@@ -56,6 +57,30 @@ describe('the apply driver, as a file', () => {
     // Readiness is the installation's own check, with its --ssl-no-revoke and its two failure sentences.
     expect(body('ready')).toContain("'..\\setup\\wait-for-ready.ps1'");
     expect(body('ready')).toContain('/health/ready');
+  });
+
+  it('reads back the account each writer is running as, from its process, after starting it', () => {
+    // #1070. Step 8 of the installation starts each service and reads the account off its process; the update passes `-NoStart`, so the path that
+    // replaces the service definitions and then starts them had no such check at all - and an update is exactly when the definitions change. A
+    // service defined for `NT SERVICE\clinic-api` that runs as LocalSystem is a clinic whose every ACL names an account nothing runs as, and the
+    // installation reported success once for exactly that reason because nothing asked.
+    const starting = body('starting');
+    // One definition, dot-sourced: the read-back, the virtual account it must be, and the comparison. The installation's step 8 loads the same file,
+    // so a change to what a clinic writer must run as cannot land in one path and miss the other.
+    expect(starting).toContain("'..\\setup\\service-account.ps1'");
+    expect(starting).toContain('. $accountHelper');
+    expect(starting).toContain('Test-RunningAccount -Name $name');
+    // The three writers the fence stopped, and not the database: `kelancare-postgres` runs as the account its own installer gave it, so holding it to
+    // `NT SERVICE\kelancare-postgres` would refuse every machine.
+    expect(starting).toContain("$writers = @('clinic-api', 'clinic-worker', 'clinic-gateway')");
+    expect(starting).toContain('$writers -contains $name');
+    // Read and compared are two answers, and the phase stops with the one it found: a process that cannot be read is not a mismatch.
+    expect(starting).toContain('if (-not $account.Read) { Stop-Phase');
+    expect(starting).toContain('if (-not $account.Matches) { Stop-Phase');
+    // And the comparison is the helper's, against a literal account - not something the caller passes in and could get wrong on its own.
+    expect(accountHelper).toContain("return ('NT SERVICE\\' + $Name)");
+    expect(accountHelper).toContain('GetOwner');
+    expect(accountHelper).toContain('function Test-RunningAccount');
   });
 
   it('runs the installer the gate proved, not one that appeared afterwards', () => {

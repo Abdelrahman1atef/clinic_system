@@ -46,7 +46,7 @@ The order and the journal are the CLI's (`server/src/cli/update/apply.ts`): it w
 | `stopping` | `kelancare-update fence`, which is `windowsWriters` from `server/src/recovery/writers.ts` - the answer the restore already relies on |
 | `replacing` | the package's installer, silently, with `/SKIPSCHEMA` and `/NOSTART`: the files and the service definitions are replaced, and the schema and the starts are left to the phases that follow |
 | `migrating` | `deploy/windows/native/schema.ps1`, the one copy of the order the installer's step 7 also runs |
-| `starting` | the database and the clinic's three writer services, started and waited for |
+| `starting` | the database and the clinic's three writer services, started and waited for, and the account each writer's process is actually running as - read from the process, because `replacing` just rewrote the definitions (#1070) |
 | `ready` | the version the configuration now reports, and `/health/ready` through the clinic's own address |
 
 Two facts decide whether a phase succeeded, and neither is an exit code alone: `replacing` re-checks the installer's sha256 against the manifest the

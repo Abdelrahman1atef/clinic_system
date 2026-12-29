@@ -424,6 +424,18 @@ describe('the native stack, as an installation rather than a database', () => {
     expect(at(script, 'Get-Service -Name $service.Name')).toBeLessThan(at(script, '$shared = Repair-ServicePermissions'));
   });
 
+  it('reads back the account a started service runs as, from one definition both paths load', () => {
+    // #1070. The read-back that catches a service defined for `NT SERVICE\clinic-api` and running as LocalSystem lived in this file, so it ran only
+    // when the installation started the services itself - and the update apply starts them with `-NoStart` behind it. It is one file now, dot-sourced
+    // here and by `deploy/windows/update/apply-update.ps1`, and both starts read the account back through it.
+    expect(script).toContain(". (Join-Path $PSScriptRoot '..\\setup\\service-account.ps1')");
+    expect(script).toContain('Test-RunningAccount -Name $service.Name');
+    expect(script).toContain('Test-RunningAccount -Name $GatewayServiceName');
+    // Carried rather than shared, that is the drift this shape exists to stop: two copies of what a clinic writer must run as.
+    expect(script).not.toContain('function Get-RunningAccount');
+    expect(script).not.toContain('function Test-RunningAccount');
+  });
+
   it('puts the clinic behind its own gateway, on its own name', () => {
     // The gateway is Caddy, pinned by content: a binary an installation downloads is a supply-chain question and the answer is the hash. The
     // version is the one `deploy/web.Dockerfile` pins, which is the one the desktop proof runs.

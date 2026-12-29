@@ -155,6 +155,9 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '..\recovery\service-control.ps1')
 # 079 (T030): the schema order, in one file, because the update apply runs the same five commands in a phase of its own (`schema.ps1`).
 . (Join-Path $PSScriptRoot 'schema.ps1')
+# 079 (#1070): who a service is actually running as, read from its process - shared with the update apply, which starts the services the installation
+# registered and, before this, asked nothing about the account it started them under.
+. (Join-Path $PSScriptRoot '..\setup\service-account.ps1')
 if ($PostgresZipSha256 -eq '') { $PostgresZipSha256 = Get-PostgresZipPin }
 $script:Total = 9
 $script:Step = 1
@@ -286,19 +289,9 @@ function Wait-Account {
 # A grant added to whatever a directory already has, for the one case where removing inheritance would be a regression: `Host` inherits from
 # Program Files, and the recovery service's own account reads age and rclone out of `Host\bin` without this script granting it. Adding is the right
 # shape there; replacing the set is right for the data directories, where the point is that only the named accounts can read them.
-# The account a service's process is **actually** running as, read from the process's own token - not from `StartName`, which is what the SCM will use at
-# the next start. The two disagree exactly when a service was configured after it started, and a line that reports the configuration while the process runs
-# as something else is the defect this whole change is about.
-function Get-RunningAccount {
-  param([Parameter(Mandatory = $true)][string]$Name)
-  $svc = Get-CimInstance -ClassName Win32_Service -Filter ("Name='" + $Name + "'") -ErrorAction SilentlyContinue
-  if ($null -eq $svc -or $svc.ProcessId -le 0) { return '' }
-  $proc = Get-CimInstance -ClassName Win32_Process -Filter ('ProcessId=' + $svc.ProcessId) -ErrorAction SilentlyContinue
-  if ($null -eq $proc) { return '' }
-  $owner = Invoke-CimMethod -InputObject $proc -MethodName GetOwner -ErrorAction SilentlyContinue
-  if ($null -eq $owner -or $owner.ReturnValue -ne 0) { return '' }
-  return ($owner.Domain + '\' + $owner.User)
-}
+# The account a service's process is **actually** running as, and the comparison against the virtual account it is defined for: both live in
+# `deploy\windows\setup\service-account.ps1`, dot-sourced at the top of this file, because the update apply starts these same services and has to hold
+# them to the same answer (`Test-RunningAccount`). It was defined here until #1070.
 
 function Add-DirectoryGrant {
   param([string]$Path, [string[]]$Grant)
@@ -1295,13 +1288,12 @@ if (-not $NoStart) {
     }
     # And what it is running as, from the process. The account is set before this start, so the two should agree - and a row that reports what the SCM
     # holds while the process runs as something else is exactly what this change exists to stop saying.
-    $expected = 'NT SERVICE\' + $service.Name
-    $running = Get-RunningAccount -Name $service.Name
-    if ($running -eq '') { Fail 8 ('the ' + $service.Name + ' service to say which account it runs as') 'its process, or that process''s owner, could not be read' 'The SCM holds ' + $expected + '; a process keeps the token it started with, so a start after the set is what makes them agree.' }
-    if (-not [string]::Equals($running, $expected, [System.StringComparison]::OrdinalIgnoreCase)) {
-      Fail 8 ('the ' + $service.Name + ' service to run as ' + $expected) ('it is running as ' + $running) 'The account is set on the service and the process is running as another: every ACL written for the virtual account names an account nothing runs as.'
+    $account = Test-RunningAccount -Name $service.Name
+    if (-not $account.Read) { Fail 8 ('the ' + $service.Name + ' service to say which account it runs as') 'its process, or that process''s owner, could not be read' 'The SCM holds ' + $account.Expected + '; a process keeps the token it started with, so a start after the set is what makes them agree.' }
+    if (-not $account.Matches) {
+      Fail 8 ('the ' + $service.Name + ' service to run as ' + $account.Expected) ('it is running as ' + $account.Running) 'The account is set on the service and the process is running as another: every ACL written for the virtual account names an account nothing runs as.'
     }
-    Say ('    ' + $service.Name + ' is running as ' + $running)
+    Say ('    ' + $service.Name + ' is running as ' + $account.Running)
   }
   $ready = Wait-Http -Url ('http://127.0.0.1:' + $ApiPort + '/health/ready') -Seconds $TimeoutSeconds
   if (-not $ready.Ok) {
@@ -1531,14 +1523,14 @@ if (-not $NoStart) {
 
   # Read back from the process, not from the service: `StartName` is what the SCM will use at the next start, and the process's own token is what is
   # running now. The line says both, because they are two different facts.
-  $gatewayRunning = Get-RunningAccount -Name $GatewayServiceName
-  if ($gatewayRunning -eq '') {
+  $gatewayRead = Test-RunningAccount -Name $GatewayServiceName
+  if (-not $gatewayRead.Read) {
     Fail 9 ('the ' + $GatewayServiceName + ' service to say which account it runs as') 'its process, or that process''s owner, could not be read' ('The SCM holds ' + $gatewayAccount + '.')
   }
-  if (-not [string]::Equals($gatewayRunning, $gatewayAccount, [System.StringComparison]::OrdinalIgnoreCase)) {
-    Fail 9 ('the ' + $GatewayServiceName + ' service to run as ' + $gatewayAccount) ('it is running as ' + $gatewayRunning) 'The account is set on the service and the process is running as another: every ACL written for the virtual account names an account nothing runs as.'
+  if (-not $gatewayRead.Matches) {
+    Fail 9 ('the ' + $GatewayServiceName + ' service to run as ' + $gatewayAccount) ('it is running as ' + $gatewayRead.Running) 'The account is set on the service and the process is running as another: every ACL written for the virtual account names an account nothing runs as.'
   }
-  Say ('    ' + $GatewayServiceName + ' is running as ' + $gatewayRunning + ', and the SCM holds ' + $gatewayAccount)
+  Say ('    ' + $GatewayServiceName + ' is running as ' + $gatewayRead.Running + ', and the SCM holds ' + $gatewayAccount)
 }
 else {
   Say '    the gateway is registered and left stopped (-NoStart): the update apply starts it in the phase its journal names'
