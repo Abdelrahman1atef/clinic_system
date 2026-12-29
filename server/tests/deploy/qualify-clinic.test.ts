@@ -115,6 +115,10 @@ describe('the T023 and T024 qualification harness, as a file', () => {
     // A runner ends a pwsh step with `exit $LASTEXITCODE`. So a step whose whole point is a child that exits 1 - the mutant runs here - fails itself
     // unless it says `exit 0` at the end, and the failure reads as the mutant not biting. It has now cost three rounds in three files, this step among
     // them, so the rule is checked rather than remembered: every step that runs a mutant ends with `exit 0`.
+    //
+    // What this case proves, and it is less than it looks: that the success exit is present and last in the run body. It does not prove that every failure
+    // path inside the body stops before that line - a `throw` or a `break` between two checks would not be seen here. The Windows lane is what proves that
+    // half, because it is the only place the body runs.
     const steps = workflow.split(/\n(?=      - name: )/).filter((step) => step.includes('-ProveItBites') || step.includes('-Mutant'));
     expect(steps.length).toBeGreaterThan(0);
     // The `run: |` body only: the comment block above the next step belongs to that step, and a trailing comment here would read as the last statement.
@@ -154,10 +158,16 @@ describe('the T023 and T024 qualification harness, as a file', () => {
     expect(cases).toContain('$script:failures.ToString()');
     // And that guard is executed, not described: a second defect breaks a different case, so the run has to exit 1 and name the case it broke. Without
     // it, the "not the one this switch exists to prove" branch is a sentence nothing has ever run.
-    expect(cases).toContain("[ValidateSet('scanner', 'summary')]");
+    expect(cases).toContain("[ValidateSet('scanner', 'summary', 'state')]");
     expect(cases).toContain("if ($Mutant -eq 'scanner') {");
     expect(cases).toContain('the summary counts every row as a pass');
     expect(workflow).toContain('-File deploy\\windows\\qualify\\test-qualify-clinic.ps1 -ProveItBites -Mutant summary');
+    // And the row whose state comes from a variable: the mutant makes it resolve to `passed` above evidence that says what it needs, so it only fails if the
+    // case reads the variable instead of skipping the row.
+    expect(workflow).toContain('-File deploy\\windows\\qualify\\test-qualify-clinic.ps1 -ProveItBites -Mutant state');
+    expect(cases).toContain("elseif ($Mutant -eq 'state') {");
+    expect(cases).toContain('no row takes its state from a variable the case cannot read');
+    expect(cases).toContain('$lastState');
     expect(workflow).toContain("if ($LASTEXITCODE -ne 1) { throw ('the guard did not fire");
     expect(workflow).toContain('not the one this switch exists to prove');
     expect(workflow).toContain('the summary counts each state');

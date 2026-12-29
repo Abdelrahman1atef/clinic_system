@@ -18,6 +18,9 @@
   `-ProveItBites` puts one defect back - the scanner row claiming passed while its evidence still says it needs a scanner - and requires the cases to go
   red against it. A case file that has never failed has never been shown to work.
 
+  `-ProveItBites -Mutant state` puts back a row that takes its state from `$state` while its evidence still says what it needs, which only fails if the
+  case resolves that variable instead of skipping the row.
+
   `-ProveItBites -Mutant summary` puts a different defect back - the summary counting every row as a pass - and that one breaks a different case. The run
   has to exit 1 and name the case it broke, because "something failed" is not the proof: without this second mutant the check that the *expected* case
   failed would never have run itself, and a guard nobody has watched fire is a sentence rather than a check.
@@ -41,7 +44,7 @@
 param(
   [string]$RepoRoot = '',
   [switch]$ProveItBites,
-  [ValidateSet('scanner', 'summary')][string]$Mutant = 'scanner'
+  [ValidateSet('scanner', 'summary', 'state')][string]$Mutant = 'scanner'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -65,7 +68,13 @@ function Check {
 function Get-RowTable {
   param([Parameter(Mandatory = $true)][string]$Path)
   $table = @()
+  # The last state the file assigned to `$state`, so a row that takes its state from that variable is resolved to what the script itself will use. Five rows
+  # are written that way - T023-A1, A2, A3, T024-R1 and R2 - and they are the ones a stale value would make wrong, so the rule below has to see them rather
+  # than skip them.
+  $lastState = ''
   foreach ($line in [System.IO.File]::ReadAllLines($Path)) {
+    $assigned = [regex]::Match($line, '\$state\s*=\s*\$script:(Passed|Failed|Blocked)')
+    if ($assigned.Success) { $lastState = $assigned.Groups[1].Value.ToLower(); continue }
     if ($line -notmatch 'New-Row ') { continue }
     $id = [regex]::Match($line, "-Id '([^']+)'").Groups[1].Value
     if ($id -eq '') { continue }
@@ -74,6 +83,7 @@ function Get-RowTable {
     if ($state -eq '$script:Passed') { $state = 'passed' }
     elseif ($state -eq '$script:Failed') { $state = 'failed' }
     elseif ($state -eq '$script:Blocked') { $state = 'blocked' }
+    elseif ($state -eq '$state' -and $lastState -ne '') { $state = $lastState }
     elseif ($state -ne 'passed' -and $state -ne 'failed' -and $state -ne 'blocked') { $state = 'from a variable' }
     $saw = [regex]::Match($line, "-Saw '([^']*)'").Groups[1].Value
     $table += [pscustomobject]@{ id = $id; task = $task; state = $state; saw = $saw }
@@ -100,6 +110,17 @@ if ($ProveItBites) {
       }
     }
     Say 'ProveItBites: the scanner row claims passed while its evidence says what it needs'
+  }
+  elseif ($Mutant -eq 'state') {
+    # A row that takes its state from `$state`, above an assignment that resolves to `passed`, while its evidence still says what it needs. Without the
+    # resolution in Get-RowTable this row reads as "from a variable" and the rule below skips it - which is the hole this mutant exists to prove closed.
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+      if ($lines[$i] -match "T024-S1" -and $lines[$i] -match [regex]::Escape('-State $script:Blocked')) {
+        $lines[$i] = $lines[$i].Replace('-State $script:Blocked', '-State $state')
+        $changed++
+      }
+    }
+    Say 'ProveItBites: the scanner row takes its state from $state, above an assignment that resolves to passed'
   }
   else {
     # The second defect, and a different case: the summary counts every row as a pass. It breaks 'the summary counts each state', which is not the case
@@ -192,6 +213,10 @@ Say 'the rows in the table rest on what they saw'
 # a state given as one of the three variables, and holds the same rule to the table that the constructor holds to a single row.
 $table = Get-RowTable -Path $script:target
 Check 'every row in the table has one of the three states' ((@($table | Where-Object { @('passed', 'failed', 'blocked', 'from a variable') -notcontains $_.state })).Count -eq 0) ('states found: ' + (($table | ForEach-Object { $_.state } | Sort-Object -Unique) -join ', '))
+# And a row that takes its state from a variable is resolved rather than skipped: `from a variable` is a row the rule below cannot see, and the five that were
+# in that state are the ones a stale value would make wrong.
+$unresolved = @($table | Where-Object { $_.state -eq 'from a variable' })
+Check 'no row takes its state from a variable the case cannot read' ($unresolved.Count -eq 0) ('rows that do: ' + (($unresolved | ForEach-Object { $_.id }) -join ', '))
 $wrong = @($table | Where-Object { $_.state -eq 'passed' -and $_.saw.TrimStart().StartsWith('needs') })
 Check 'no row says passed while its evidence says what it needs' ($wrong.Count -eq 0) ('rows that do: ' + (($wrong | ForEach-Object { $_.id }) -join ', '))
 Check 'and the table is not empty' ($table.Count -ge 10) ('rows read: ' + $table.Count)
