@@ -8,10 +8,11 @@ name: windows-apply
 # is the first thing that takes it end to end: a real install, a real second installer at a higher version, a signed manifest, and an apply through
 # all six phases. Then the case that matters most, an apply killed inside `migrating`, which the next attempt must refuse and name.
 #
-# **This workflow is deliberately not a required status check, and must not be made one.** It is path-filtered, so on a pull request that touches none
-# of those paths it never reports; a required check that never reports leaves the pull request unmergeable, and the repair somebody reaches for is
-# deleting the filter. The required set is unchanged by this file. The alternative shape - an always-running companion job reporting the same name and
-# passing when the filter does not match - was rejected because a job that passes without running anything is a check that cannot fail.
+# This workflow is path-filtered, so on a pull request that touches none of those paths it never reports. Whether a check is *required* lives in the
+# repository's branch protection, not in this file, and nothing here can state or change it. If this lane is ever made required, a pull request that
+# touches none of these paths will not report it and will sit unmergeable, and the repair somebody reaches for is deleting the filter. The alternative
+# shape - an always-running companion job reporting the same name and passing when the filter does not match - was not taken, because a job that passes
+# without running anything is a check that cannot fail.
 #
 # It costs about 20 minutes of Windows runner time per run, which is why the filter is narrow: the update driver, the setup scripts, the installer, and
 # the CLI that decides the phases.

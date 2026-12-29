@@ -1,5 +1,9 @@
+import { createHash } from 'crypto';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
+
+import { readManifest } from '../../src/cli/update/manifest';
 
 /**
  * 079 (WP-06 slice 2, #1071): the apply lane, as a file.
@@ -82,10 +86,40 @@ describe('the apply lane, as a file', () => {
     expect(packageBuilder).toContain('[System.IO.File]::ReadAllBytes($manifestPath)');
   });
 
-  it('says in the file that it must not become a required check', () => {
-    // The one property a path-filtered workflow cannot enforce itself. Written in the workflow so the person who reaches for "make it required" reads
-    // why first, and asserted here so deleting the note is a failing test rather than a silent edit.
-    expect(workflow).toContain('deliberately not a required status check');
-    expect(workflow).toContain('on a pull request that touches none');
+  it('writes the manifest in the shape the product reads it in, and the reader is the judge', () => {
+    // The builder cannot run here, so the shape it writes is pinned literally: `from` is a **list of sets**, because `manifest.ts` runs
+    // `schema.from.every(isStringArray)`, and a flat list of names fails every element. Written flat, the package is refused as untrusted with exit 4
+    // before the gate looks at the signature, the digest or the migrations - which is what the first run of this lane found.
+    expect(packageBuilder).toContain('from = @(, @($AppliedMigrations))');
+    expect(packageBuilder).not.toContain('from = @($AppliedMigrations)');
+
+    // And the reader decides, not this suite's idea of the format: a builder tested against its own copy of the shape is the defect that produced the
+    // flat list in the first place. Both forms are put in front of `readManifest`, the function the gate uses.
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'apply-manifest-'));
+    try {
+      const installer = Buffer.from('the installer this package carries');
+      const digest = createHash('sha256').update(installer).digest('hex');
+      const base = { product: 'kelancare', version: '0.2.0', trust_epoch: 1, installer: { file: 'KelanCare-Setup-0.2.0.exe', sha256: digest }, released_at: '2026-12-30T09:00:00Z' };
+
+      const setsDir = path.join(scratch, 'sets');
+      fs.mkdirSync(setsDir);
+      fs.writeFileSync(path.join(setsDir, 'KelanCare-Setup-0.2.0.exe'), installer);
+      fs.writeFileSync(path.join(setsDir, 'manifest.json'), JSON.stringify({ ...base, schema: { from: [['20261228180000_stock_holds']], to: '20261230090000_inventory' } }));
+      const sets = readManifest(setsDir);
+      expect(sets.ok).toBe(true);
+
+      const flatDir = path.join(scratch, 'flat');
+      fs.mkdirSync(flatDir);
+      fs.writeFileSync(path.join(flatDir, 'KelanCare-Setup-0.2.0.exe'), installer);
+      fs.writeFileSync(path.join(flatDir, 'manifest.json'), JSON.stringify({ ...base, schema: { from: ['20261228180000_stock_holds'], to: '20261230090000_inventory' } }));
+      const flat = readManifest(flatDir);
+      // The refusal is read through its own field rather than narrowed from `ok`: the point of the case is the message the gate would print, not the
+      // union's shape, and the reader's own type is what decides which field exists.
+      const flatMessage = (flat as { refusal?: { message: string } }).refusal?.message ?? 'the flat form was accepted as a package';
+      expect(flat.ok).toBe(false);
+      expect(flatMessage).toContain('schema section');
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
   });
 });

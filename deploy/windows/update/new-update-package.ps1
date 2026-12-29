@@ -84,7 +84,10 @@ $digest = (Get-FileHash -LiteralPath $installerPath -Algorithm SHA256).Hash.ToLo
 $manifest = [ordered]@{
   product = 'kelancare'
   version = $Version
-  schema = [ordered]@{ from = @($AppliedMigrations); to = $SchemaTo }
+  # `from` is a **list of sets**, not a list of names: `manifest.ts` requires `schema.from.every(isStringArray)`, because a clinic may have installed
+  # at a version that carried more migrations than one set. `@(, @(...))` is the comma operator building a one-element array whose element is the
+  # applied list - written flat, every element is a string and the reader refuses the package as untrusted before it looks at the signature.
+  schema = [ordered]@{ from = @(, @($AppliedMigrations)); to = $SchemaTo }
   trust_epoch = $TrustEpoch
   installer = [ordered]@{ file = $installerName; sha256 = $digest }
   released_at = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
