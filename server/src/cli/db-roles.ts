@@ -133,7 +133,13 @@ export const BYPASS_APPEND_ONLY_RECORDS = ['backup_runs'] as const;
  * `backup.sh` and the application's audited client share has no business writing either. Both revokes are below, against `clinic_app` as well,
  * because a guarantee that holds on one of the two connections the application holds is not a guarantee (#226).
  */
-export const BYPASS_READ_ONLY_TABLES = ['installation_states', 'backup_key_custody_records'] as const;
+/**
+ * T132 (079 WP-04): the transfer record and the table that says which certificate is current. Added to this list for the same reason as the
+ * freeze: a host the record demotes runs as an application role, so a row it can reach is not evidence. The promotion writes them on the owner
+ * connection, and the record's own rule (`installation-transfer.ts`, `canWriteRecord`) refuses the demoted thumbprint as well - the grant and
+ * the rule are the two halves, and neither is trusted alone.
+ */
+export const BYPASS_READ_ONLY_TABLES = ['installation_states', 'backup_key_custody_records', 'installation_transfers', 'installation_certificates'] as const;
 /**
  * 063 hardening (review item h): a signed e-invoice document is a tax record - the application role may read, insert and update its bookkeeping, never delete it
  * (a bug or an injection in the clinic realm cannot remove one). The clinic's own deletion (data lifecycle) removes them through the audited bypass client.
