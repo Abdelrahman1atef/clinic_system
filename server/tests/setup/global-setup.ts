@@ -1,12 +1,12 @@
 // 026 (R23 CI shards): imported first so its `dotenv.config()` runs before `@prisma/client`'s own auto-load of
 // `server/.env` can set `DATABASE_URL` to the development database — see the comment in ./env.
 import { assertTestDatabaseIdentity, TEST_DATABASE_URL, TEST_UPLOAD_DIR, TEST_DB_ROLE_PASSWORD } from './env';
-import { execSync } from 'child_process';
 import path from 'path';
 import fs from 'fs';
 import { PrismaClient } from '@prisma/client';
 import { ensureRoles } from '../../src/cli/db-roles';
 import { truncateTables } from './truncate';
+import { migrateEnv, runMigrate } from './migrate';
 
 /**
  * Jest globalSetup: make sure the test database exists and is migrated to the
@@ -59,15 +59,13 @@ export default async function globalSetup() {
   // 079 (#279): and the queue role, on the same test-only password.
   const passwords = { app: TEST_DB_ROLE_PASSWORD, bypass: TEST_DB_ROLE_PASSWORD, store: TEST_DB_ROLE_PASSWORD, queue: TEST_DB_ROLE_PASSWORD };
   await ensureRoles(TEST_DATABASE_URL, passwords);
-  execSync('npx prisma migrate deploy', {
+  // 079 (#1088): a guard, not the repair of an incident. `execSync` had no timeout at all, so a `prisma migrate deploy` that stopped making progress held a
+  // CI job open with no red and no green. The deadline in ./migrate bounds the whole call and the failure says which of the five ends it met; nothing there
+  // sets a PostgreSQL-level timeout, and the engine bounds its own advisory lock at ten seconds. See ./migrate.
+  await runMigrate({
     cwd: path.resolve(__dirname, '../..'),
-    stdio: 'inherit',
-    env: {
-      ...process.env,
-      TEST_DATABASE_URL,
-      DATABASE_URL: TEST_DATABASE_URL,
-      DATABASE_MIGRATION_URL: TEST_DATABASE_URL,
-    },
+    env: migrateEnv(TEST_DATABASE_URL, process.env),
+    databaseUrl: TEST_DATABASE_URL,
   });
   await ensureRoles(TEST_DATABASE_URL, passwords);
 
