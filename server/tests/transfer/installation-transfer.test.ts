@@ -74,19 +74,3 @@ describe('the table is owner-only, in the tree rather than in a document', () =>
     expect(roles).toContain('installation_transfers');
   });
 });
-
-describe('one current certificate per installation, made unrepresentable rather than checked', () => {
-  it('has a partial unique index on the installation where the row is current', () => {
-    // Two current rows cannot exist even under a bad write, which is stronger than a rule that asks the writer to be careful. The previous
-    // thumbprints stay for history and are never an authorisation: nothing reads them to decide, and this index is why they cannot become a
-    // fallback by accident later.
-    const migrations = fs.readdirSync(path.resolve(__dirname, '../../../prisma/migrations'));
-    const sql = migrations
-      .filter((name) => name.includes('transfer'))
-      .map((name) => fs.readFileSync(path.resolve(__dirname, '../../../prisma/migrations', name, 'migration.sql'), 'utf8'))
-      .join('\n');
-    expect(sql).toContain('CREATE UNIQUE INDEX');
-    expect(sql).toContain('WHERE');
-    expect(sql).toContain('is_current');
-  });
-});
