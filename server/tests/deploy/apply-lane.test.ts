@@ -259,12 +259,31 @@ describe('the apply lane, as a file', () => {
     expect(interrupt).toContain('Start-Sleep -Seconds $DelaySeconds');
     const sleepAt = interrupt.indexOf('Start-Sleep -Seconds $DelaySeconds');
     const markerAt = interrupt.indexOf('SURVIVED  the delay finished');
-    const realCall = interrupt.indexOf('& powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $RealDriver $Phase -Package $Package');
-    expect(sleepAt).toBeGreaterThan(-1);
+    // #1096: the call names `$PhaseDriver`, which is the real driver unless the environment redirects one phase. The property this case exists for is the
+    // order - sleep, marker, call - and it does not care which variable the call names, only that the call is the last of the three.
+    const realCall = interrupt.indexOf('& powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $PhaseDriver $Phase -Package $Package');
+    // Each literal is asserted present before any position is compared. `indexOf` answers -1 for "not there", and a comparison that reads that -1 as a
+    // position fails with a message about ordering when the real fault is that the harness was renamed - which is what happened when the call line gained
+    // a variable: the case reported `Expected: > 3833, Received: -1` and named nothing. A missing literal is now its own sentence.
+    for (const [name, at, literal] of [
+      ['the sleep', sleepAt, 'Start-Sleep -Seconds $DelaySeconds'],
+      ['the marker', markerAt, 'SURVIVED  the delay finished'],
+      ['the phase call', realCall, '-File $PhaseDriver $Phase -Package $Package'],
+    ] as const) {
+      if (at === -1) throw new Error(`the harness no longer contains ${name} (${literal}), so this case cannot say anything about its order`);
+    }
     expect(realCall).toBeGreaterThan(sleepAt);
     // The marker is written after the delay and before the phase: a marker before the sleep would prove nothing about surviving into the phase.
     expect(markerAt).toBeGreaterThan(sleepAt);
     expect(realCall).toBeGreaterThan(markerAt);
+  });
+
+  it('redirects one phase to another driver only when the environment names one, and never the other five', () => {
+    // #1096: an experiment in `replacing` must not add a process to the phases that were already proved. The redirect is therefore per phase, and the
+    // default is the same driver every phase had before it existed.
+    expect(interrupt).toContain("$PhaseDriver = $RealDriver");
+    expect(interrupt).toContain("if ($Phase -eq 'replacing' -and $env:KELANCARE_REAL_DRIVER_REPLACING) { $PhaseDriver = $env:KELANCARE_REAL_DRIVER_REPLACING }");
+    expect(interrupt).not.toContain('KELANCARE_REAL_DRIVER_REPLACING} $RealDriver');
   });
 
   it('takes the entry point into the apply only through a flag that needs a driver', () => {
