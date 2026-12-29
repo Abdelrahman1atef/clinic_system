@@ -23,19 +23,13 @@ What it does not prove: that the workstation survives the host being gone for an
 1. Run `KelanCare-Setup-<version>.exe`. On the page that asks what this machine is, leave the default: **this computer is the clinic**. Windows will warn that the publisher is unknown; that is expected and accepted.
 2. When it finishes, the clinic opens. Create the clinic and the Owner.
 3. Note the address in the window's address bar, and use it exactly as it is written there. It is the clinic's own address on your network, normally `https://clinic.local` - **with no port**. A clinic's installation refuses an address that is not served on 443, so there is no `:8443` to add; that form belongs to the stand-in host the automated lanes use, not to a machine the setup installed.
-4. **Mint a pairing code.** There is no screen for this yet, so it is two commands in PowerShell on the host. Sign in first, then mint:
+4. **Mint a pairing code.** In the clinic's own window, open **Clinic data** and find **Machines on this clinic**, then press **Create a pairing code**. The card shows the three values the other machine needs:
 
-```powershell
-# the address from the host's window, exactly as written there - normally https://clinic.local
-$host_ = 'https://clinic.local'
-$login = Invoke-RestMethod -Method Post -Uri "$host_/api/v1/auth/login" -ContentType 'application/json' `
-  -Body (@{ email = 'OWNER@EXAMPLE.COM'; password = 'THE-OWNER-PASSWORD' } | ConvertTo-Json)
-$token = $login.data.token
-$mint = Invoke-RestMethod -Method Post -Uri "$host_/api/v1/pairing-codes" -Headers @{ Authorization = "Bearer $token" }
-$mint.data | Format-List code, expires_at
-```
+   - the **address** - the clinic's own address, exactly as written there and in the window's address bar;
+   - the **code** - eight characters;
+   - the **fingerprint** - the certificate the workstation will check the host against. It does not need typing: the workstation reads the host's certificate and refuses it if the fingerprint is not this one. It is on the card so two machines can be compared by eye if something looks wrong.
 
-The answer carries `code` (eight characters), `expires_at` (ten minutes) and `fingerprint` - the fingerprint of the certificate the host serves, which the workstation will check.
+   The code lasts ten minutes and works once. The card lists the machines that have joined, and a machine appears there within a few seconds of using a code - so if it does not appear, the code was not used, and the join failed on the other machine for a reason that machine will name.
 
 5. Keep the code and the address for the next step. Do not close the host's window.
 

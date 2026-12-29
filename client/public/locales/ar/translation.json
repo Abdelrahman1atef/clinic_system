@@ -7910,7 +7910,8 @@
     "pairing_device_state": "الحالة",
     "pairing_never_seen": "لم يُرَ منذ انضمامه",
     "pairing_admitted": "مقبول",
-    "pairing_revoked": "ملغى"
+    "pairing_revoked": "ملغى",
+    "pairing_expired": "انتهت صلاحية ذلك الرمز. أنشئ رمزاً آخر إن كنت ما زلت تحتاجه."
   },
   "tenant_host": {
     "unknown_title": "العنوان غير مستخدم",

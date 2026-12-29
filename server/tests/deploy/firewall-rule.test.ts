@@ -14,6 +14,7 @@ const rule = fs.readFileSync(path.join(ROOT, 'deploy/windows/native/firewall-rul
 const cases = fs.readFileSync(path.join(ROOT, 'deploy/windows/native/test-firewall-rule.ps1'), 'utf8');
 const nativeStack = fs.readFileSync(path.join(ROOT, 'deploy/windows/native/native-stack.ps1'), 'utf8');
 const installer = fs.readFileSync(path.join(ROOT, 'desktop/installer/installer.nsh'), 'utf8');
+const workflow = fs.readFileSync(path.join(ROOT, '.github/workflows/windows-native.yml'), 'utf8');
 const packageJson = fs.readFileSync(path.join(ROOT, 'desktop/package.json'), 'utf8');
 
 const at = (haystack: string, needle: string): number => {
@@ -69,7 +70,9 @@ describe('the clinic firewall rule, as a file', () => {
     // `test-firewall-rule.ps1` dot-sources this file to reach the two pure functions. Without the guard, the test would run the command block -
     // and remove rules from whatever machine it ran on.
     expect(rule).toContain("if ($MyInvocation.InvocationName -ne '.') {");
-    expect(cases).toContain(". (Join-Path $PSScriptRoot 'firewall-rule.ps1')");
+    // The case file dot-sources a *target*, so `-ProveItBites` can point it at a mutated copy in %TEMP%.
+    expect(cases).toContain('. $script:target');
+    expect(cases).toContain("$script:target = Join-Path $PSScriptRoot 'firewall-rule.ps1'");
   });
 
   it('is pure ASCII and declares the PowerShell a clinic has', () => {
@@ -107,6 +110,17 @@ describe('the rule is written by the installation and removed by the uninstaller
     // And the file is packaged into resources from the payload, which is where the build puts the deploy tree.
     expect(packageJson).toContain('"from": "payload/deploy/windows/native/firewall-rule.ps1"');
     expect(packageJson).toContain('"to": "firewall-rule.ps1"');
+  });
+
+  it('runs its cases in CI, and proves they bite', () => {
+    // Until this step existed, `test-firewall-rule.ps1` was matched as text by the TypeScript case and never executed anywhere - five refusals and an
+    // acceptance that had never run. The second invocation is the one that matters: a rule that opens the Public profile has to fail the cases, or the
+    // passing run says nothing.
+    expect(workflow).toContain('-File deploy\\windows\\native\\test-firewall-rule.ps1');
+    expect(workflow).toContain('-File deploy\\windows\\native\\test-firewall-rule.ps1 -ProveItBites');
+    expect(workflow).toContain('test-firewall-rule.ps1 does not bite');
+    expect(cases).toContain('param([switch]$ProveItBites)');
+    expect(cases).toContain("Profile = 'Domain,Private,Public'");
   });
 
   it('has cases that would notice the rule being wrong', () => {

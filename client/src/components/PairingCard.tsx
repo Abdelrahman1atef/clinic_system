@@ -35,6 +35,8 @@ export const PairingCard = () => {
   const { can } = usePermissions();
   const [devices, setDevices] = useState<deviceApi.ClinicDevice[] | null>(null);
   const [minted, setMinted] = useState<deviceApi.PairingCode | null>(null);
+  /** Set when the poll notices the code has run out, so the card says why the code is gone instead of quietly returning to the button. */
+  const [expired, setExpired] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -63,6 +65,7 @@ export const PairingCard = () => {
     const timer = setInterval(() => {
       if (Date.now() > new Date(minted.expires_at).getTime()) {
         setMinted(null);
+        setExpired(true);
         return;
       }
       void load();
@@ -75,6 +78,7 @@ export const PairingCard = () => {
   const mint = async () => {
     setBusy(true);
     setError(null);
+    setExpired(false);
     try {
       setMinted(await deviceApi.mintPairingCode());
     } catch (failure) {
@@ -100,7 +104,9 @@ export const PairingCard = () => {
         <Button disabled={busy} isLoading={busy} onClick={() => void mint()}>
           {t('clinic_data.pairing_mint')}
         </Button>
-        {minted ? null : <span className="text-md text-text-secondary">{t('clinic_data.pairing_no_code')}</span>}
+        {minted ? null : (
+          <span className="text-md text-text-secondary">{expired ? t('clinic_data.pairing_expired') : t('clinic_data.pairing_no_code')}</span>
+        )}
       </div>
 
       {minted ? (

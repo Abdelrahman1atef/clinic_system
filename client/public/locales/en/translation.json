@@ -7734,7 +7734,8 @@
     "pairing_device_state": "State",
     "pairing_never_seen": "not since it joined",
     "pairing_admitted": "admitted",
-    "pairing_revoked": "revoked"
+    "pairing_revoked": "revoked",
+    "pairing_expired": "That code has expired. Create another one if you still need it."
   },
   "tenant_host": {
     "unknown_title": "Address not in use",

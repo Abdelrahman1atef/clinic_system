@@ -19,12 +19,33 @@
   It touches no firewall: `Get-NetFirewallRule` is never called here. What only a machine can prove is that Windows accepted the rule, and
   `firewall-rule.ps1 -Add` reads it back and refuses on a mismatch for exactly that reason.
 
+.PARAMETER ProveItBites
+  Runs the same cases against a copy of the script with one defect put back - the Public profile in the rule it writes - and requires them to fail.
+  A case that has only ever passed has not been shown to notice anything; this is the same switch `test-gate-room.ps1` carries, for the same reason.
+
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File deploy\windows\native\test-firewall-rule.ps1
+  powershell -ExecutionPolicy Bypass -File deploy\windows\native\test-firewall-rule.ps1 -ProveItBites
 #>
+param([switch]$ProveItBites)
+
 $ErrorActionPreference = 'Stop'
 
-. (Join-Path $PSScriptRoot 'firewall-rule.ps1')
+$script:target = Join-Path $PSScriptRoot 'firewall-rule.ps1'
+$script:scratch = $null
+if ($ProveItBites) {
+  # The defect this file exists for, put back: a rule that also opens on the Public profile. The copy lives in %TEMP% and nothing else is written there.
+  $script:scratch = Join-Path ([System.IO.Path]::GetTempPath()) ('firewall-rule-' + [System.Guid]::NewGuid().ToString('N'))
+  New-Item -ItemType Directory -Path $script:scratch -Force | Out-Null
+  $source = [System.IO.File]::ReadAllText($script:target)
+  $broken = $source.Replace("Profile = 'Domain,Private'", "Profile = 'Domain,Private,Public'")
+  if ($broken -ceq $source) { throw 'the script no longer writes the profile this copy mutates, so it would prove nothing' }
+  $script:target = Join-Path $script:scratch 'firewall-rule.ps1'
+  [System.IO.File]::WriteAllText($script:target, $broken, (New-Object System.Text.UTF8Encoding($true)))
+}
+
+try {
+. $script:target
 
 $failures = 0
 
@@ -98,6 +119,22 @@ if (-not $result.Ok) { Bad ('the rule this file writes was refused: ' + $result.
 Say '7  no rule at all is refused'
 $result = Test-ClinicFirewallRule -Rule $null -PortFilter $null
 if ($result.Ok) { Bad 'a missing rule was accepted' } else { Ok ('refused: ' + $result.Problem) }
+
+}
+finally {
+  if ($null -ne $script:scratch) { Remove-Item -LiteralPath $script:scratch -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
+if ($ProveItBites) {
+  # The other half of a case: it has to fail when the thing it checks is wrong. The mutant opens Public, and case 1 reads the profile the script itself
+  # writes - so a run where nothing failed is a case that cannot see the defect.
+  if ($failures -eq 0) {
+    Say 'the cases passed against a rule that opens the Public profile: they cannot see the defect they exist for'
+    exit 1
+  }
+  Say ('the cases bite: ' + $failures + ' refused against a rule that opens Public')
+  exit 0
+}
 
 if ($failures -gt 0) {
   Say ('the firewall rule cannot be trusted: ' + $failures + ' finding(s)')

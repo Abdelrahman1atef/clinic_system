@@ -395,11 +395,13 @@ export default function ClinicData() {
             )}
           </Card>
 
-          {/* T029 (079 WP-06, G19): the other machines on this clinic's network. It renders nothing without `organization:write`, so an Owner is the
-              only person who sees it - which is who the setup's join page sends to read the code off the host. */}
-          <Card title={t('clinic_data.pairing_title')}>
-            <PairingCard />
-          </Card>
+          {/* T029 (079 WP-06, G19): the other machines on this clinic's network. The card and its title are both the Owner's: the routes behind it refuse
+              anyone else, and a titled card with nothing under it reads as a screen that failed to load rather than as one this person has no business on. */}
+          {can('organization', 'write') ? (
+            <Card title={t('clinic_data.pairing_title')}>
+              <PairingCard />
+            </Card>
+          ) : null}
 
           <TableCard title={t('clinic_data.history')}>
             <Table>

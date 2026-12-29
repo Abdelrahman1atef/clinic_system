@@ -1390,6 +1390,15 @@ Copy-Item -LiteralPath $caddyfileSource -Destination $caddyfile -Force
 # written before it is assigned is an empty value in a file Caddy reads - which is the failure this step had, twice, for two different reasons.
 $caddyData = Join-Path $secretsDir 'caddy'
 if (-not (Test-Path -LiteralPath $caddyData)) { New-Item -ItemType Directory -Path $caddyData -Force | Out-Null }
+# 079 (T029, G19): the root this clinic serves, as a path the API can read. A pairing code carries this certificate's SHA-256 fingerprint and the joining
+# machine compares it with what it is actually served (`server/src/modules/device/device.fingerprint.ts`), so an installation that never sets this key
+# refuses every code it mints with `errors.pairing_unavailable` - the answer a hosted installation gives on purpose, and the one an installed clinic must
+# not give. Written here rather than in step 3 because it is derived from the gateway's own storage root, and that value is decided in this step; Caddy's
+# layout under it is `pki/authorities/local/root.crt`, which is also the file the Caddyfile serves at /local-ca.crt. The certificate itself appears when
+# the gateway first starts, and the API reads it when a code is minted rather than when it boots - so step 8 having started the API already is harmless.
+$localCaRoot = Join-Path (Join-Path (Join-Path $caddyData 'pki') 'authorities') (Join-Path 'local' 'root.crt')
+Set-DotEnvValue -Path $envFile -Key 'LOCAL_CA_ROOT' -Value $localCaRoot
+Say ('    LOCAL_CA_ROOT -> ' + $localCaRoot)
 $gatewayEnv = Join-Path $gatewayDir 'clinic.env'
 $envBody = @(
   'CLINIC_HOST=' + $clinicHost
