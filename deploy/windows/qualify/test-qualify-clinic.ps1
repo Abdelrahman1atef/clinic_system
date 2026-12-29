@@ -86,7 +86,9 @@ $work = Join-Path ([System.IO.Path]::GetTempPath()) ('qualify-clinic-test-' + [G
 New-Item -ItemType Directory -Path $work -Force | Out-Null
 
 if ($ProveItBites) {
-  $mutant = Join-Path $work 'qualify-clinic.ps1'
+  # Not `$mutant`: PowerShell does not distinguish it from the `-Mutant` parameter, so the assignment would write the validated parameter and fail its
+  # own ValidateSet before a line of the mutant was written. This is the `$account` clobber of #1042 in a different file.
+  $mutantFile = Join-Path $work 'qualify-clinic.ps1'
   $lines = [System.IO.File]::ReadAllLines($script:target)
   $changed = 0
   if ($Mutant -eq 'scanner') {
@@ -113,8 +115,8 @@ if ($ProveItBites) {
     Say 'ProveItBites: the summary counts every row as a pass'
   }
   if ($changed -ne 1) { Say ('the defect could not be put back: ' + $changed + ' lines changed'); exit 1 }
-  [System.IO.File]::WriteAllLines($mutant, $lines)
-  $script:target = $mutant
+  [System.IO.File]::WriteAllLines($mutantFile, $lines)
+  $script:target = $mutantFile
 }
 
 . $script:target

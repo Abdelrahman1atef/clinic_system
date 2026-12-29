@@ -84,6 +84,33 @@ describe('the T023 and T024 qualification harness, as a file', () => {
     expect(script).toContain("if ($MyInvocation.InvocationName -ne '.') {");
   });
 
+  it('assigns to no name that differs from a script parameter only by case', () => {
+    // PowerShell does not distinguish `$mutant` from `-Mutant`, so a local of that name inside the file that declares the parameter writes the validated
+    // parameter and the run dies at that line - which is what #1082's second mutant did on its first CI run, and the `$account` clobber of #1042 before
+    // it. Only the script-level `param()` block is read: a function's own parameter does not collide with a variable in another function.
+    const parameterNames = (file: string): string[] => {
+      const start = file.indexOf('param(');
+      const end = file.indexOf('\n)', start);
+      return [...file.slice(start, end).matchAll(/\[(?:string|switch|int|bool)\]\$([A-Za-z_][A-Za-z0-9_]*)/g)].map((match) => match[1]);
+    };
+    const collisions = (file: string): string[] => {
+      const names = parameterNames(file);
+      const found: string[] = [];
+      for (const line of file.split('\n')) {
+        for (const match of line.matchAll(/\$([A-Za-z_][A-Za-z0-9_]*)\s*=(?!=)/g)) {
+          const written = match[1];
+          if (names.includes(written)) continue;
+          if (names.some((name) => name.toLowerCase() === written.toLowerCase())) found.push(line.trim());
+        }
+      }
+      return found;
+    };
+    for (const name of ['qualify-clinic.ps1', 'test-qualify-clinic.ps1', 'measure-install.ps1', 'test-measure-install.ps1']) {
+      const file = fs.readFileSync(path.join(ROOT, 'deploy/windows/qualify', name), 'utf8');
+      expect({ file: name, collisions: collisions(file) }).toEqual({ file: name, collisions: [] });
+    }
+  });
+
   it('is run by the Windows setup lane, and shown to bite', () => {
     expect(workflow).toContain('-File deploy\\windows\\qualify\\test-qualify-clinic.ps1');
     expect(workflow).toContain('-File deploy\\windows\\qualify\\test-qualify-clinic.ps1 -ProveItBites');
