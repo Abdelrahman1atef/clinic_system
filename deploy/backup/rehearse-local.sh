@@ -441,8 +441,12 @@ MODE=$(timeout "$DOCKER_TIMEOUT" docker exec "$NAME-dst" psql -U postgres -d "$T
 
 # Activation is the owner's local procedure: the same CLI a clinic runs, against the restored database.
 # The image's own COMMON_ENV carries the Redis this stack runs, so the session purge has somewhere to go; DATABASE_URL names the restored copy.
-if in_image -e "DATABASE_URL=$DST_OWNER" "$IMAGE" \
-  node /app/dist/cli/recovery-activate.js --operator rehearsal --reason "rehearsal-local.sh step 7" --identity-key /keys/identity.key >"$REHEARSAL_LOG" 2>&1; then
+# T132: the key is put where the installer puts it - <root>/keys/identity.key - and activation is given neither the flag nor the variable, so
+# what this step proves is the derivation a real clinic relies on. A drill that passes the path explicitly would keep passing after the
+# installer started writing the key somewhere else.
+if in_image -v "$NAME-keys:/keys:ro" -e "DATABASE_URL=$DST_OWNER" "$IMAGE" \
+  sh -c 'mkdir -p /app/keys && cp /keys/identity.key /app/keys/identity.key && chmod 600 /app/keys/identity.key \
+    && node /app/dist/cli/recovery-activate.js --operator rehearsal --reason "rehearsal-local.sh step 7"' >"$REHEARSAL_LOG" 2>&1; then
   ACTIVATED=$(timeout "$DOCKER_TIMEOUT" docker exec "$NAME-dst" psql -U postgres -d "$TARGET_DB" -X -A -t -c \
     "SELECT mode || '|' || coalesce(activated_by, '') FROM installation_states WHERE id = 'installation'" | tr -d '[:space:]')
   # T132: the drill's data carries the identity minted in step 3a and this machine holds that key, so this is a same-host restore - nothing

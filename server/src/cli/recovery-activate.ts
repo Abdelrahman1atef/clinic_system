@@ -11,12 +11,26 @@
  *
  *   node dist/cli/recovery-activate.js --operator "<name>" --reason "<why this installation may take writes again>"
  */
+import fs from 'fs';
+import path from 'path';
+
 import { activate, currentRole } from '../shared/installation-state/installation-state.repository';
 import { ownerOnlyRefusal } from '../shared/installation-state/installation-state.rules';
 import { logEvent } from '../shared/log/events';
 import { logger } from '../config/logger';
 import prisma from '../config/db';
 import redis from '../config/redis';
+
+/**
+ * Where this machine's identity key is when nobody says. The installer writes it under the installation root, beside the app it belongs to, so
+ * `dist/cli/../../keys/identity.key` is `<root>/keys/identity.key` - derived rather than remembered, because a restore that depends on an
+ * operator setting a variable correctly is a restore that refuses on the day it is needed. `--identity-key` and `IDENTITY_KEY_FILE` override
+ * it for a machine that keeps the key somewhere else, such as the drill, which mounts it at /keys.
+ */
+const derivedIdentityKeyFile = (): string | undefined => {
+  const candidate = path.join(__dirname, '..', '..', 'keys', 'identity.key');
+  return fs.existsSync(candidate) ? candidate : undefined;
+};
 
 const args = process.argv.slice(2);
 const value = (name: string): string | undefined => {
@@ -49,7 +63,7 @@ const main = async () => {
   // Which path this is comes from the data and the disk, not from this flag: the transfer is required only when the restored data belongs to
   // another computer. `--identity-key` is the key file on this machine, and its match is what makes a restore a same-host restore.
   const transferId = value('transfer')?.trim() || undefined;
-  const identityKeyFile = value('identity-key')?.trim() || undefined;
+  const identityKeyFile = value('identity-key')?.trim() || (process.env.IDENTITY_KEY_FILE ?? '').trim() || derivedIdentityKeyFile();
 
   // T132 slice 3: an operator may attest that the old host was isolated. That is recorded as an attestation - a named person, when they said
   // it, and what they did - and it is not a fence timestamp: the downtime stays unknown, because nobody observed the moment it stopped.

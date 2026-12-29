@@ -43,8 +43,17 @@ that identity then the data came from here.
   to either path: nothing in the data says which computer the clinic came from. Restore a backup that carries the identity, or mint one and
   record a transfer.
 
-Activation is handed this machine's key file (`--identity-key`, and `IDENTITY_KEY_FILE` for the restore that runs it): `recovery-activate
---identity-key C:\clinic\keys\identity.key`. Without it, activation cannot tell a restore from a move and says so instead of guessing.
+Activation finds this machine's key file itself: the installer writes it to `<installation root>\keys\identity.key`, and `recovery-activate`
+derives that path from where it is installed. `--identity-key` or `IDENTITY_KEY_FILE` overrides it for a machine that keeps the key elsewhere.
+Without a key it cannot tell a restore from a move and says so instead of guessing.
+
+**How the move path knows which computer it is on.** The restored data says which computer the clinic *came from*; it does not say which
+computer it is now, because the restore replaced this machine's identity row with the source's. So the move path checks the source: the
+transfer's `from_installation` must be the identity in the restored data, or the record describes a different move. The destination is carried
+by the transfer row being on this machine and by its promotion having run here - a promotion this machine cannot perform for another computer,
+because it signs with this machine's own key. The alternative, restoring this machine's own identity row before activation so the destination
+could be compared directly, would mean the restore decided which computer it is running on, and that is the decision this design deliberately
+leaves to the key.
 
 ## The refusals, and what to do about them
 
