@@ -1,3 +1,4 @@
+import { TEST_DATABASE_NAME } from '../setup/env';
 import { disconnectDb, resetDb, prisma } from '../setup/db';
 import { seedOrgBranchAdmin } from '../setup/auth';
 import { runAsOrganization } from '../../src/shared/request-context';
@@ -22,10 +23,14 @@ import { row, rowsToRun, type Row } from './rows';
 let ctx: Awaited<ReturnType<typeof seedOrgBranchAdmin>>;
 const as = <T,>(work: () => Promise<T>) => runAsOrganization(ctx.organizationId, work);
 
+/**
+ * The build the rows belong to. The database is its **name**, not `TEST_DATABASE_URL`: that value carries the role's password in CI, and a record is a
+ * document that gets quoted and handed back. `tests/setup/env.ts` already parses the name out of the URL for exactly this reason.
+ */
 const build = (): Build => ({
   version: process.env.npm_package_version ?? 'not determined: no package version in this run',
   commit: process.env.GITHUB_SHA ?? process.env.QUALIFICATION_COMMIT ?? 'not determined: no commit was given to this run',
-  database: process.env.TEST_DATABASE_URL ?? 'not determined: no database url in this run',
+  database: TEST_DATABASE_NAME,
 });
 
 /** The rows this suite drives, keyed by id, so `rowsToRun()` stays the single list of what the tasks are made of. */

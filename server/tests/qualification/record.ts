@@ -34,6 +34,57 @@ export interface RecordInput {
   ranBy: string;
 }
 
+/**
+ * The shapes a secret takes in text, and the reason this is a rule rather than a habit: a record leaves the building - quoted in a review, pasted into an
+ * issue, handed back by whoever ran it - so a credential that reaches one has been disclosed, and no later edit un-discloses it.
+ *
+ * The first version of this file filled the database header from `TEST_DATABASE_URL`, which in CI is `postgresql://postgres:<password>@...`: the record
+ * would have carried the owner password into the document whose whole purpose is to be quoted.
+ */
+const SECRET_SHAPES: ReadonlyArray<{ what: string; pattern: RegExp }> = [
+  { what: 'a URL that carries a username and a password', pattern: /:\/\/[^/\s@]+:[^@\s]+@/ },
+  { what: 'an assignment to something named like a credential', pattern: /(password|passwd|secret|token|api[_-]?key|private[_-]?key)\s*[=:]\s*\S+/i },
+  { what: 'a bearer token', pattern: /\bbearer\s+[A-Za-z0-9._~+/=-]{8,}/i },
+  { what: 'a JSON web token', pattern: /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/ },
+];
+
+/**
+ * Which secret shape a piece of text holds, or `null`. It answers **what** was found and never **what it was**: an error message that quotes the credential
+ * is the same disclosure one layer up, in a log this time.
+ */
+export const findSecret = (text: string): string | null => {
+  for (const shape of SECRET_SHAPES) {
+    if (shape.pattern.test(text)) return shape.what;
+  }
+  return null;
+};
+
+/** Every field that reaches the record, so the rule is held over the whole document rather than over the fields somebody remembered. */
+const fieldsOf = (input: RecordInput): Array<{ where: string; text: string }> => {
+  const fields = [
+    { where: 'build.version', text: input.build.version },
+    { where: 'build.commit', text: input.build.commit },
+    { where: 'build.database', text: input.build.database },
+    { where: 'ranAt', text: input.ranAt },
+    { where: 'ranBy', text: input.ranBy },
+  ];
+  for (const one of input.rows) {
+    fields.push({ where: `${one.id}.qualifies`, text: one.qualifies });
+    fields.push({ where: `${one.id}.ran`, text: one.ran });
+    fields.push({ where: `${one.id}.saw`, text: one.saw });
+    if (one.needs !== null) fields.push({ where: `${one.id}.needs`, text: one.needs });
+  }
+  return fields;
+};
+
+/** Refuses to render a record that holds a credential, naming the field and the shape and never the value. */
+export const assertNoSecrets = (input: RecordInput): void => {
+  for (const field of fieldsOf(input)) {
+    const found = findSecret(field.text);
+    if (found !== null) throw new Error(`the qualification record would carry a secret in ${field.where}: ${found}`);
+  }
+};
+
 export interface Summary {
   passed: number;
   failed: number;
@@ -53,6 +104,7 @@ export const summarise = (rows: readonly Row[]): Summary => {
 const cell = (text: string): string => text.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
 
 export const renderRecord = (input: RecordInput): string => {
+  assertNoSecrets(input);
   const summary = summarise(input.rows);
   const lines: string[] = [];
   lines.push('# WP-21 qualification: T042 and T043');

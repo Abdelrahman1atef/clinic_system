@@ -98,6 +98,25 @@ describe('the record', () => {
     expect(text).toContain('line one line two \\| three');
   });
 
+  it('refuses to carry a credential, and says which field and what shape without quoting it', () => {
+    // The rule is in the writer, over every field, because the failure it prevents happened once already: the database header was filled from
+    // `TEST_DATABASE_URL`, which in CI holds the owner password.
+    const withUrl = { ...build, database: 'postgresql://postgres:clinic_ci_owner_password@127.0.0.1:5434/clinic_test' };
+    expect(() => renderRecord({ build: withUrl, rows, ranAt: '2026-12-29T04:00:00Z', ranBy: 'ci' })).toThrow(/build\.database: a URL that carries a username and a password/);
+    // The message must not repeat the value: an error that quotes the credential is the same disclosure in a log.
+    try {
+      renderRecord({ build: withUrl, rows, ranAt: '2026-12-29T04:00:00Z', ranBy: 'ci' });
+    } catch (error) {
+      expect(String(error)).not.toContain('clinic_ci_owner_password');
+    }
+    const inRow = row({ id: 'T042-W1', task: 'T042', qualifies: 'x', state: 'failed', ran: 'curl -H "Authorization: Bearer abcdefghijklmnop"', saw: 'HTTP 401' });
+    expect(() => renderRecord({ build, rows: [inRow], ranAt: '2026-12-29T04:00:00Z', ranBy: 'ci' })).toThrow(/T042-W1\.ran: a bearer token/);
+    const token = row({ id: 'T042-W2', task: 'T042', qualifies: 'x', state: 'failed', ran: 'x', saw: 'the reply was api_key=sk-live-1234567890' });
+    expect(() => renderRecord({ build, rows: [token], ranAt: '2026-12-29T04:00:00Z', ranBy: 'ci' })).toThrow(/credential/);
+    // And a record with none of those shapes renders: the rule is about secrets, not about words that look like them in a sentence.
+    expect(renderRecord({ build, rows, ranAt: '2026-12-29T04:00:00Z', ranBy: 'ci' })).toContain('| Database | clinic_test at 20261226050000_external_operations |');
+  });
+
   it('is written where it was told, and is the same text that was rendered', () => {
     const target = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'qualification-')), 'record.md');
     const written = writeRecord({ build, rows, ranAt: '2026-12-29T04:00:00Z', ranBy: 'ci' }, target);
