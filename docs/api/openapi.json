@@ -11471,6 +11471,7 @@
                   "currency": {},
                   "default_follow_up_fee": {},
                   "default_new_consultation_fee": {},
+                  "follow_up_fees": {},
                   "max_discount_pct": {},
                   "payment_terms_days": {
                     "type": "integer"

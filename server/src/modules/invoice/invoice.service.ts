@@ -21,7 +21,7 @@ import * as auditService from '../audit/audit.service';
 import * as coverageService from '../patient/patient.coverage.service';
 import * as treatmentPlanService from '../treatment-plan/treatment-plan.service';
 import { sessionLabels } from '../treatment-plan/treatment-plan.sessions';
-import { visitCategoryOf } from '../encounter/encounter.visit-category';
+import { followUpSequenceOfAppointment, visitCategoryOf } from '../encounter/encounter.visit-category';
 import * as appointmentService from '../appointment/appointment.service';
 import * as repo from './invoice.repository';
 import { buildStatement, presentApplication, statementLimit } from './invoice.statement';
@@ -120,12 +120,26 @@ type ProviderFees = { new_consultation_fee: Decimalish; follow_up_fee: Decimalis
  * Rule 14 in one place (049, MVP v1.47 §5 SR2): the provider's own fee for the category, else the clinic default, in minor units —
  * `null` when neither was ever chosen (*not set*, never read as 0).
  */
-const feeFor = (provider: ProviderFees, category: VisitCategoryValue, settings: Pick<BillingSettings, 'default_new_consultation_fee' | 'default_follow_up_fee'>): number | null => {
+const feeFor = async (
+  provider: ProviderFees,
+  category: VisitCategoryValue,
+  settings: Pick<BillingSettings, 'default_new_consultation_fee' | 'default_follow_up_fee' | 'follow_up_fees'>,
+  appointment_id?: string | null,
+): Promise<number | null> => {
   const units = (v: Decimalish) => (v === null || v === undefined ? null : toUnits(v.toString()));
+  // Owner decision 2026-12-29: a follow-up is priced by its number inside its window, and the number is read from the redemption the
+  // arrival wrote - one source, so the price and the slot it was given cannot disagree. A visit with no appointment (a walk-in that
+  // has not arrived) has no number yet and takes the clinic's single fee, which is what the desk collected for it before the ladder.
+  const follow_up_sequence = category === 'follow_up' && appointment_id ? await followUpSequenceOfAppointment(appointment_id) : null;
   return consultationFee({
     provider: { new_consultation_fee: units(provider?.new_consultation_fee), follow_up_fee: units(provider?.follow_up_fee) },
     category,
-    settings: { default_new_consultation_fee: units(settings.default_new_consultation_fee), default_follow_up_fee: units(settings.default_follow_up_fee) },
+    follow_up_sequence,
+    settings: {
+      default_new_consultation_fee: units(settings.default_new_consultation_fee),
+      default_follow_up_fee: units(settings.default_follow_up_fee),
+      follow_up_fees: (settings.follow_up_fees ?? []).map((f) => ({ sequence: f.sequence, amount: units(f.amount) })),
+    },
   });
 };
 
@@ -214,7 +228,7 @@ interface VisitLines {
  * invoice — never on a supplementary one.
  */
 const encounterLines = async (enc: repo.BillingEncounter, settings: BillingSettings, except?: repo.ExceptInvoices, tx?: repo.Tx): Promise<VisitLines> => {
-  const fee = feeFor(enc.provider, enc.visit_category, settings);
+  const fee = await feeFor(enc.provider, enc.visit_category, settings, enc.appointment_id);
   const lines: NewLine[] = [];
   const exceptIds = except === undefined ? [] : typeof except === 'string' ? [except] : [...except];
   // 037 (rule 29): the consultation was paid at reception on the appointment's check-in invoice — never billed twice.
@@ -508,7 +522,7 @@ export const visitConsultation = async (encounterId: string, actor: Actor, scope
   const enc = await repo.findEncounter(encounterId, actor.organization_id);
   if (!enc || (scope === 'summary' && enc.provider_id !== actor.id)) throw notFound('errors.encounter_not_found');
   const settings = await settingsOrThrow(actor.organization_id);
-  const fee = feeFor(enc.provider, enc.visit_category, settings);
+  const fee = await feeFor(enc.provider, enc.visit_category, settings, enc.appointment_id);
   const [checkIn, invoices, held] = await Promise.all([
     enc.appointment_id ? repo.findLiveByAppointment(enc.appointment_id) : null,
     repo.findVisitInvoices(enc.id),
@@ -551,7 +565,7 @@ const checkInFee = async (apt: repo.BillingAppointment, settings: BillingSetting
   const visit = apt.encounters[0] ?? null;
   // 054: the category fixed at the arrival (or told by the arrival being decided), then the visit's, else the rule's answer for the day.
   const category = told ?? apt.visit_category ?? visit?.visit_category ?? (await visitCategoryOf({ patient_id: apt.patient_id, provider_id: apt.provider_id, date: day }, actor, 'all')).category;
-  return { category, fee: feeFor(apt.provider, category, settings) };
+  return { category, fee: await feeFor(apt.provider, category, settings, apt.id) };
 };
 
 /**
@@ -671,7 +685,7 @@ const walkInFee = async ({ patient_id, provider_id, actor }: WalkInVisitQuery): 
   let fee: number | null;
   try {
     const { category } = await visitCategoryOf({ patient_id, provider_id, date: nowInZone(settings.timezone).date }, actor, 'all');
-    fee = feeFor(provider, category, settings);
+    fee = await feeFor(provider, category, settings);
   } catch (error) {
     if (error instanceof AppError && error.status === 404) return undefined;
     throw error;
@@ -1612,7 +1626,7 @@ const referenceOf = async (item: repo.InvoiceItemRow, actor: Actor, settings: Bi
     const invoice = await repo.findDetail(item.invoice_id, actor.organization_id);
     if (invoice?.encounter_id) {
       const enc = await repo.findEncounter(invoice.encounter_id, actor.organization_id);
-      const fee = enc ? feeFor(enc.provider, enc.visit_category, settings) : null;
+      const fee = enc ? await feeFor(enc.provider, enc.visit_category, settings, enc.appointment_id) : null;
       return fee && fee > 0 ? fee : null;
     }
     if (invoice?.appointment_id) {
@@ -2206,7 +2220,7 @@ export const visitBilling = async (encounterId: string, actor: Actor, scope: Sco
  */
 const assertConsultationDecided = async (tx: repo.Tx, invoiceId: string, encounterId: string, organization_id: string, settings: BillingSettings) => {
   const enc = await repo.findEncounter(encounterId, organization_id, tx);
-  if (!enc || feeFor(enc.provider, enc.visit_category, settings) !== null) return;
+  if (!enc || (await feeFor(enc.provider, enc.visit_category, settings, enc.appointment_id)) !== null) return;
   if (enc.appointment_id && (await repo.findLiveByAppointment(enc.appointment_id, tx))) return;
   if ((await repo.findItems(tx, invoiceId)).some((i) => i.line_kind === 'consultation')) return;
   // 052 (MVP v1.50 §12 rules 14, 39): a supplementary invoice never carries the consultation — the visit's first invoice decided it.
@@ -2485,7 +2499,7 @@ const boardFees = async (cards: { id: string; provider_id: string }[], categorie
   const fees = new Map<string, number | null>();
   for (const card of cards) {
     const category = categories.get(card.id)?.visit_category;
-    if (category) fees.set(card.id, feeFor(feesOf.get(card.provider_id), category, settings));
+    if (category) fees.set(card.id, await feeFor(feesOf.get(card.provider_id), category, settings, card.id));
   }
   return { settings, fees };
 };

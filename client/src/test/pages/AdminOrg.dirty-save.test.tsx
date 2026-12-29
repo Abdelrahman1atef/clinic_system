@@ -7,7 +7,7 @@ import { adminUser, makeApiError } from '../mocks/api';
 import { renderPage } from '../render';
 import { switchLanguage } from '../setup';
 import FollowUpPolicyCard from '../../components/billing/FollowUpPolicyCard';
-import type * as settingsApi from '../../api/billing-settings';
+import * as settingsApi from '../../api/billing-settings';
 
 vi.mock('../../api/organizations', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../api/organizations')>()),
@@ -158,13 +158,18 @@ describe('<FollowUpPolicyCard> sends only the fields it owns', () => {
   it('saves the window and the allowance, and never the clinic name', async () => {
     const org = organization({ follow_up_window_days: 14, free_follow_ups: 1 });
     serve(org);
-    const settings = { currency: 'EGP', default_follow_up_fee: null } as unknown as settingsApi.BillingSettings;
+    const settings = { currency: 'EGP', default_follow_up_fee: null, follow_up_fees: [] } as unknown as settingsApi.BillingSettings;
 
     renderPage(<FollowUpPolicyCard settings={settings} onFeeSaved={vi.fn()} />, { route: '/dashboard', path: '/dashboard' });
     fireEvent.change(await screen.findByRole('spinbutton', { name: 'Follow-up window (days)' }), { target: { value: '21' } });
+    // Owner decision 2026-12-29: a follow-up carries a price, and it travels with the billing settings - the card still sends the organisation
+    // only the two fields this case is about.
+    fireEvent.change(screen.getByLabelText('Follow-up 1 price'), { target: { value: '50' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save follow-up policy' }));
     await act(async () => {});
 
     expect(organizationsApi.update).toHaveBeenCalledExactlyOnceWith(adminUser.organization_id, { follow_up_window_days: 21, free_follow_ups: 1 });
+    // The price goes to the billing settings, which is the other half of "only the fields it owns": neither call carries the other's fields.
+    expect(settingsApi.update).toHaveBeenCalledWith({ default_follow_up_fee: '50', follow_up_fees: [{ sequence: 1, amount: 50 }] });
   });
 });

@@ -184,21 +184,53 @@ export interface ConsultationFeeInput {
   provider: { new_consultation_fee: number | null; follow_up_fee: number | null };
   category: VisitCategoryValue;
   /** 049 (MVP v1.47 §5 SR2): `null` = the clinic never chose its default. */
-  settings: { default_new_consultation_fee: number | null; default_follow_up_fee: number | null };
+  settings: {
+    default_new_consultation_fee: number | null;
+    default_follow_up_fee: number | null;
+    /** Owner decision 2026-12-29: the clinic's price for each numbered follow-up in the window (1 = the first). A number with no
+     * row takes `default_follow_up_fee`, and no list at all means that one fee prices every follow-up - the behaviour before the
+     * ladder existed, which is why a clinic that never opens the card charges exactly what it charged before. */
+    follow_up_fees?: ReadonlyArray<{ sequence: number; amount: number | null }> | null;
+  };
+  /** The follow-up number this visit is inside its window (1 = the first). Absent on a new consultation, and on a visit whose
+   * number is not known yet - then the ladder cannot be read and the clinic's single fee applies. */
+  follow_up_sequence?: number | null;
 }
 
 /**
  * Rule 14: the consultation fee of a visit in minor units; 0 means no line. The provider's own fee (even 0) wins, else the
  * clinic default. 049 (MVP v1.47 §5 SR2): `null` when neither was chosen — the fee is **not set**, never read as 0.
  */
-export const consultationFee = ({ provider, category, settings }: ConsultationFeeInput): number | null =>
+/**
+ * The clinic's price for one numbered follow-up, in minor units - `null` when the clinic set none for that number, which leaves the
+ * single fee to price it. `sequence` is the follow-up's number inside its window, the same number the policy card shows.
+ */
+export const followUpFeeFor = (
+  fees: ReadonlyArray<{ sequence: number; amount: number | null }> | null | undefined,
+  sequence: number | null | undefined,
+): number | null => {
+  if (sequence === null || sequence === undefined) return null;
+  const row = fees?.find((fee) => fee.sequence === sequence);
+  return row === undefined ? null : row.amount;
+};
+
+/**
+ * Rule 14: the consultation fee of a visit in minor units; 0 means no line. The provider's own fee (even 0) wins, else - for a
+ * follow-up - the clinic's price for that follow-up's number, else the clinic's single fee. 049 (MVP v1.47 §5 SR2): `null` when
+ * none of them was ever chosen — the fee is **not set**, never read as 0.
+ *
+ * The order matters and is deliberate: a doctor's own follow-up fee is one number for all of their follow-ups, so it overrides the
+ * clinic's ladder rather than being a fallback from it. The ladder is the clinic's default per number, not a second opinion on a
+ * doctor who priced their own work.
+ */
+export const consultationFee = ({ provider, category, settings, follow_up_sequence }: ConsultationFeeInput): number | null =>
   // 056 (MVP v1.56 §12 rule 14): a session of an open treatment plan has no consultation fee - never *not set*.
   // Owner review 2026-10-31: a visit still pending classification asks for no consultation fee either (nothing is exempted by default).
   category === 'treatment_session' || category === 'pending_classification'
     ? 0
     : category === 'new_consultation'
       ? (provider.new_consultation_fee ?? settings.default_new_consultation_fee)
-      : (provider.follow_up_fee ?? settings.default_follow_up_fee);
+      : (provider.follow_up_fee ?? followUpFeeFor(settings.follow_up_fees, follow_up_sequence) ?? settings.default_follow_up_fee);
 
 /** 039 (MVP v1.35 §12 rule 33): how much of the check-in invoice admits the patient to the waiting room. */
 export type CheckinPaymentRuleValue = 'full_share' | 'any_amount';

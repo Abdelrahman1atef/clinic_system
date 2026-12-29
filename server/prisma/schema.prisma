@@ -475,6 +475,7 @@ model Organization {
   additional_cost_requests        AdditionalCostRequest[]
   follow_up_entitlements          FollowUpEntitlement[]
   follow_up_redemptions           FollowUpRedemption[]
+  follow_up_fees                  FollowUpFee[]
   id                              String                  @id @default(uuid()) @db.Uuid
   /// 038 (MVP v1.34 Â§27): dermatology back-relations (no column on this table).
   derm_lesions                    DermLesion[]
@@ -7155,6 +7156,29 @@ model FollowUpRedemption {
   @@unique([entitlement_id, sequence])
   @@index([organization_id])
   @@map("follow_up_redemptions")
+}
+
+/// Owner decision 2026-12-29: a clinic prices each follow-up in its window separately. The policy card shows one fee per
+/// follow-up and one control copies the first to all of them; `free_follow_ups` says how many there are.
+///
+/// `sequence` is the follow-up's number inside the window (1 = the first), so the rows are keyed by the thing the card shows.
+/// No row for a number = that follow-up takes the clinic's `default_follow_up_fee`, which is exactly what every clinic charged
+/// before this table existed, so an empty table is the old behaviour. `amount` 0 is a free follow-up and is written as a row:
+/// free and not-set are different answers, and an invoice that charges nothing has to say so on purpose.
+model FollowUpFee {
+  id              String   @id @default(uuid()) @db.Uuid
+  organization_id String   @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  /// 1 = the first follow-up inside the window; the CHECK in the migration keeps it within the allowance (1-20).
+  sequence        Int      @db.SmallInt
+  amount          Decimal  @db.Decimal(13, 3)
+  created_at      DateTime @default(now())
+  updated_at      DateTime @default(now()) @updatedAt
+
+  organization Organization @relation(fields: [organization_id], references: [id], onDelete: Cascade)
+
+  @@unique([organization_id, sequence])
+  @@index([organization_id])
+  @@map("follow_up_fees")
 }
 
 // ---- 063 (MVP v1.63 Â§12 rule 43; specs/063-clinic-einvoicing/data-model.md): clinic e-invoicing -----------------------------------------
