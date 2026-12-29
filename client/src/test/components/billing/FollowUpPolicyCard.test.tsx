@@ -19,10 +19,11 @@ const organization = (over: Partial<organizationsApi.Organization> = {}): organi
   status: 'active', patient_number_prefix: 'P-', logo: null, logo_url: null, follow_up_window_days: 14, free_follow_ups: 1, ...over,
 });
 
-const settings = { currency: 'SAR', default_follow_up_fee: '0.00' } as settingsApi.BillingSettings;
+const settings = { currency: 'SAR', default_follow_up_fee: '0.00', follow_up_fees: [] } as settingsApi.BillingSettings;
 const user = { ...adminUser, organization_id: 'org1', organization: { id: 'org1', name: 'Clinic', name_ar: null, currency: 'SAR' } };
 
-const renderCard = (onFeeSaved = vi.fn()) => renderPage(<FollowUpPolicyCard settings={settings} onFeeSaved={onFeeSaved} />, { route: '/x', path: '/x', user: user as typeof adminUser });
+const renderCard = (onFeeSaved = vi.fn(), over: Partial<settingsApi.BillingSettings> = {}) =>
+  renderPage(<FollowUpPolicyCard settings={{ ...settings, ...over }} onFeeSaved={onFeeSaved} />, { route: '/x', path: '/x', user: user as typeof adminUser });
 const windowField = () => screen.getByLabelText(/Follow-up window \(days\)/) as HTMLInputElement;
 const countField = () => screen.getByLabelText(/Follow-ups in the window/) as HTMLInputElement;
 const save = () => userEvent.click(screen.getByRole('button', { name: 'Save follow-up policy' }));
@@ -59,7 +60,8 @@ describe('<FollowUpPolicyCard>', () => {
     fireEvent.change(screen.getByLabelText(/^Follow-up fee/), { target: { value: '50' } });
     await save();
     await waitFor(() => expect(organizationsApi.update).toHaveBeenCalledWith('org1', expect.objectContaining({ free_follow_ups: null })));
-    await waitFor(() => expect(settingsApi.update).toHaveBeenCalledWith({ default_follow_up_fee: '50' }));
+    // Owner decision 2026-12-29: a clinic with no limit keeps the single fee and holds no ladder, so the ladder is cleared.
+    await waitFor(() => expect(settingsApi.update).toHaveBeenCalledWith({ default_follow_up_fee: '50', follow_up_fees: [] }));
     expect(onFeeSaved).toHaveBeenCalledWith('50.000');
   });
 
@@ -78,6 +80,54 @@ describe('<FollowUpPolicyCard>', () => {
       expect(await screen.findByText('Enter a whole number from 1 to 20, or leave it empty for no limit')).toBeInTheDocument();
     }
     expect(organizationsApi.update).not.toHaveBeenCalled();
+  });
+
+  /**
+   * Owner decision 2026-12-29: the count decides how many prices the card asks for, and one control beside the first copies it to
+   * the rest. The fields are not a mode - they stay editable after the copy, which is what the owner asked for.
+   */
+  it('asks for one price per follow-up as the count is typed, and copies the first to all', async () => {
+    renderCard();
+    await waitFor(() => expect(countField()).toHaveValue(1));
+    expect(screen.getByLabelText('Follow-up 1 price')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Follow-up 2 price')).not.toBeInTheDocument();
+
+    fireEvent.change(countField(), { target: { value: '3' } });
+    const first = screen.getByLabelText('Follow-up 1 price') as HTMLInputElement;
+    expect(screen.getByLabelText('Follow-up 2 price')).toBeInTheDocument();
+    expect(screen.getByLabelText('Follow-up 3 price')).toBeInTheDocument();
+    fireEvent.change(first, { target: { value: '40' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Same price for all' }));
+    expect((screen.getByLabelText('Follow-up 2 price') as HTMLInputElement).value).toBe('40');
+    expect((screen.getByLabelText('Follow-up 3 price') as HTMLInputElement).value).toBe('40');
+
+    // Editable afterwards: the copy is a shortcut, not a mode.
+    fireEvent.change(screen.getByLabelText('Follow-up 3 price'), { target: { value: '60' } });
+    await save();
+    await waitFor(() =>
+      expect(settingsApi.update).toHaveBeenCalledWith({
+        default_follow_up_fee: '40',
+        follow_up_fees: [{ sequence: 1, amount: 40 }, { sequence: 2, amount: 40 }, { sequence: 3, amount: 60 }],
+      }),
+    );
+  });
+
+  it('refuses an empty price and says what to do instead of writing 0', async () => {
+    renderCard();
+    await waitFor(() => expect(countField()).toHaveValue(1));
+    fireEvent.change(countField(), { target: { value: '2' } });
+    fireEvent.change(screen.getByLabelText('Follow-up 1 price'), { target: { value: '30' } });
+    await save();
+    expect(await screen.findByText('Type the price of follow-up 2, or 0 if it is free.')).toBeInTheDocument();
+    expect(settingsApi.update).not.toHaveBeenCalled();
+  });
+
+  it('shows the prices the clinic already has for its follow-ups', async () => {
+    vi.mocked(organizationsApi.get).mockResolvedValue(organization({ free_follow_ups: 2 }));
+    renderCard(vi.fn(), { follow_up_fees: [{ sequence: 1, amount: '30.000' }, { sequence: 2, amount: '60.000' }] });
+    await waitFor(() => expect(countField()).toHaveValue(2));
+    expect(screen.getByLabelText('Follow-up 1 price')).toHaveValue(30);
+    expect(screen.getByLabelText('Follow-up 2 price')).toHaveValue(60);
   });
 
   it('reads in Arabic', async () => {
