@@ -8632,7 +8632,11 @@
     "fee_hint": "0 = free. Each doctor can keep their own follow-up fee in the table below.",
     "save": "Save follow-up policy",
     "saved": "Follow-up policy saved",
-    "no_limit_hint": "Applies to consultations from now on. Visits already linked to an earlier consultation keep the policy saved when that consultation arrived."
+    "no_limit_hint": "Applies to consultations from now on. Visits already linked to an earlier consultation keep the policy saved when that consultation arrived.",
+    "fee_for": "Follow-up {{number}} price",
+    "copy_to_all": "Same price for all",
+    "fees_hint": "The price of each follow-up in the window ({{currency}}). Type 0 for a free follow-up; an empty field is not saved.",
+    "fee_required": "Type the price of follow-up {{number}}, or 0 if it is free."
   },
   "followUpBasis": {
     "in_window": "Follow-up — consultation on {{date}} with {{doctor}}, {{used}} of {{allowed}} used, until {{until}}",

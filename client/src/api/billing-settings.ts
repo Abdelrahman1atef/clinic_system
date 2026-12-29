@@ -21,6 +21,9 @@ export interface BillingSettings {
   /** 049 (MVP v1.47 §5 SR2): `null` = not chosen yet; "0.00" = free, chosen on purpose. */
   default_new_consultation_fee: string | null;
   default_follow_up_fee: string | null;
+  /** Owner decision 2026-12-29: the clinic's price for each numbered follow-up in its window (`sequence` 1 = the first). A number
+   * with no row takes `default_follow_up_fee`, so an empty list is a clinic that charges one fee for all of them. */
+  follow_up_fees: { sequence: number; amount: string | null }[];
   /** 049 (§5 SR3): the first save of these settings — `null` until then (no invoice can be issued before). */
   billing_confirmed_at?: string | null;
   payment_terms_days: number;
@@ -45,6 +48,8 @@ export interface BillingSettingsInput {
   vat_exempt_citizens?: boolean;
   default_new_consultation_fee?: number | string;
   default_follow_up_fee?: number | string;
+  /** Owner decision 2026-12-29: the whole ladder, replaced as sent; an empty list clears it. Omitted = leave it as it is. */
+  follow_up_fees?: { sequence: number; amount: number }[];
   payment_terms_days?: number;
   max_discount_pct?: number | string | null;
   checkin_payment_required?: boolean;
