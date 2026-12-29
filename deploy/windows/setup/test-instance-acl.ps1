@@ -230,8 +230,12 @@ foreach ($name in $definedAt.Keys) {
   }
 }
 Check 'no function is called before it is defined' ($early.Count -eq 0) ('called before defined: ' + ($early -join '; '))
-$runningCalls = [regex]::Matches($nativeStack, 'Get-RunningAccount -Name').Count
-Check 'and every start is followed by reading the account off the process' (($nativeStack -match 'function Get-RunningAccount') -and $runningCalls -ge 2) ('the helper is defined: ' + ($nativeStack -match 'function Get-RunningAccount') + '; calls: ' + $runningCalls + ' - the gateway and the loop are the two starts, and the account must come from the process rather than from the configuration')
+$runningCalls = [regex]::Matches($nativeStack, 'Test-RunningAccount -Name').Count
+# The helper moved to `deploy\windows\setup\service-account.ps1` in #1070, so that the update apply can hold a started service to the same account:
+# the case is that native-stack reaches the definition rather than carrying its own, and that both of its starts read the account back.
+$accountFile = [System.IO.File]::ReadAllText((Join-Path $RepoRoot 'deploy\windows\setup\service-account.ps1'))
+Check 'the account read-back is one definition, shared with the update apply' (($accountFile -match 'function Get-RunningAccount') -and ($accountFile -match 'function Test-RunningAccount') -and ($nativeStack -match "\. \(Join-Path \`$PSScriptRoot '\.\.\\setup\\service-account\.ps1'\)") -and -not ($nativeStack -match 'function Get-RunningAccount')) ('the shared file defines it: ' + ($accountFile -match 'function Get-RunningAccount') + '; native-stack loads it: ' + ($nativeStack -match 'service-account\.ps1') + '; native-stack still defines its own: ' + ($nativeStack -match 'function Get-RunningAccount'))
+Check 'and every start is followed by reading the account off the process' ($runningCalls -ge 2) ('calls: ' + $runningCalls + ' - the gateway and the loop are the two starts, and the account must come from the process rather than from the configuration')
 
 Say 'the repair grants the account the backup runs the engine it runs it with'
 # The invocation, not the word: `icacls.exe $engineDir '/grant' (<sid> + ':(OI)(CI)RX')` is the call, and a case that matched the path alone would pass on a

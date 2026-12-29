@@ -19,7 +19,7 @@
     replacing   the package's own installer, silently, with `/SKIPSCHEMA` and `/NOSTART`: the files and the service definitions are replaced, and
                 the schema and the starts are left to the phases that follow
     migrating   the five commands in `deploy/windows/native/schema.ps1` - the same order the installer runs, in the phase the journal names first
-    starting    the clinic's services, started and waited for
+    starting    the clinic's services, started and waited for, and the account each writer's process is actually running as
     ready       the installed version the configuration now reports, and /health/ready through the clinic's own address
 
   Exit codes: 0 the phase did its job; 1 the phase failed, and the line it printed says what it found; 2 the driver was called wrongly, which is a
@@ -190,6 +190,19 @@ switch ($Phase) {
   'starting' {
     # The database first, because everything else needs it, then the three writers the fence stopped.
     $services = @('kelancare-postgres', 'clinic-api', 'clinic-worker', 'clinic-gateway')
+    # The three the fence stopped, and the three whose definitions name a virtual account. `kelancare-postgres` is not one of them: its account is the
+    # database's own, written by the PostgreSQL installer, so holding it to `NT SERVICE\kelancare-postgres` would fail every machine.
+    $writers = @('clinic-api', 'clinic-worker', 'clinic-gateway')
+    # The account a started service is actually running as, and the comparison against the virtual account it is defined for: the same file the
+    # installation's step 8 reads it from (#1070). An update replaces the service definitions and then starts them, which is exactly when the account a
+    # service runs under can differ from the one written for it. The installed copy is preferred: it came in with the program just replaced.
+    $accountHelper = Join-Path $appDir 'deploy\windows\setup\service-account.ps1'
+    if (-not (Test-Path -LiteralPath $accountHelper)) {
+      $accountHelper = Join-Path $PSScriptRoot '..\setup\service-account.ps1'
+      Say ('note: the installation carries no service-account.ps1 of its own; using ' + $accountHelper)
+    }
+    if (-not (Test-Path -LiteralPath $accountHelper)) { Stop-Phase ('there is no way to read back the account a service runs as: neither the installation nor ' + $PSScriptRoot + ' carries service-account.ps1') }
+    . $accountHelper
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
     foreach ($name in $services) {
       $service = Get-Service -Name $name -ErrorAction SilentlyContinue
@@ -202,9 +215,18 @@ switch ($Phase) {
         $service.Refresh()
       }
       if ($service.Status -ne 'Running') { Stop-Phase ('the service ' + $name + ' is ' + $service.Status + ' after ' + $TimeoutSeconds + ' seconds') }
-      Say ('    ' + $name + ': running')
+      # And who it is running as, from the process rather than from the SCM's configuration: `replacing` rewrote the definitions, and a process keeps the
+      # token it was started with. An installation that reported success while its services ran as LocalSystem is what step 8 exists to stop; this is the
+      # same read-back on the path that lost it (#1070).
+      if ($writers -contains $name) {
+        $account = Test-RunningAccount -Name $name
+        if (-not $account.Read) { Stop-Phase ('the ' + $name + ' service to say which account it runs as: its process, or that process''s owner, could not be read (the SCM holds ' + $account.Expected + ')') }
+        if (-not $account.Matches) { Stop-Phase ('the ' + $name + ' service is running as ' + $account.Running + ' and its definition names ' + $account.Expected + ': every ACL written for the virtual account names an account nothing runs as') }
+        Say ('    ' + $name + ': running as ' + $account.Running)
+      }
+      else { Say ('    ' + $name + ': running') }
     }
-    Say 'OK  starting: the database and the clinic''s three writer services are running'
+    Say 'OK  starting: the database and the clinic''s three writer services are running, each as the account its definition names'
   }
 
   'ready' {
