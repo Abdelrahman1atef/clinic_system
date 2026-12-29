@@ -7173,6 +7173,7 @@ model FollowUpFee {
   organization Organization @relation(fields: [organization_id], references: [id], onDelete: Cascade)
 
   @@unique([organization_id, sequence])
+  @@index([organization_id])
   @@map("follow_up_fees")
 }
 

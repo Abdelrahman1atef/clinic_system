@@ -14,7 +14,7 @@ vi.mock('../../api/organizations', async (importOriginal) => ({ ...(await import
 const settings = (over: Partial<settingsApi.BillingSettings> = {}): settingsApi.BillingSettings => ({
   vat_rate: '15.00', vat_exempt_citizens: true, default_new_consultation_fee: '150.00', default_follow_up_fee: '75.00', payment_terms_days: 0, max_discount_pct: null,
   checkin_payment_required: true, checkin_payment_rule: 'full_share',
-  currency: 'SAR', tax_id: '300123456700003', country: 'SA',
+  currency: 'SAR', tax_id: '300123456700003', country: 'SA', follow_up_fees: [],
   providers: [
     { id: 'p1', first_name: 'Dina', last_name: 'Doctor', first_name_ar: 'دينا', last_name_ar: 'الطبيبة', new_consultation_fee: '300.00', follow_up_fee: null },
     { id: 'p2', first_name: 'Omar', last_name: 'Smith', first_name_ar: null, last_name_ar: null, new_consultation_fee: null, follow_up_fee: null },

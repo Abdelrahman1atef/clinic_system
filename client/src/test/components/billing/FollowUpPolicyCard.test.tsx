@@ -19,7 +19,8 @@ const organization = (over: Partial<organizationsApi.Organization> = {}): organi
   status: 'active', patient_number_prefix: 'P-', logo: null, logo_url: null, follow_up_window_days: 14, free_follow_ups: 1, ...over,
 });
 
-const settings = { currency: 'SAR', default_follow_up_fee: '0.00', follow_up_fees: [] } as settingsApi.BillingSettings;
+/** Only the fields this card reads; the cast is to the full settings shape the page passes it. */
+const settings = { currency: 'SAR', default_follow_up_fee: '0.00', follow_up_fees: [] } as unknown as settingsApi.BillingSettings;
 const user = { ...adminUser, organization_id: 'org1', organization: { id: 'org1', name: 'Clinic', name_ar: null, currency: 'SAR' } };
 
 const renderCard = (onFeeSaved = vi.fn(), over: Partial<settingsApi.BillingSettings> = {}) =>

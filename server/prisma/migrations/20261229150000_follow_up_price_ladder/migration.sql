@@ -14,7 +14,7 @@
 -- rollback-safe: additive only. A rollback is the DROP at the bottom; no existing row or index is touched.
 CREATE TABLE "follow_up_fees" (
   "id" uuid NOT NULL,
-  "organization_id" uuid NOT NULL,
+  "organization_id" uuid NOT NULL DEFAULT (NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid,
   "sequence" smallint NOT NULL,
   "amount" decimal(13,3) NOT NULL,
   "created_at" timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
