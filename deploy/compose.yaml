@@ -172,13 +172,15 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+    # #1117: a recovered installation is not ready until somebody activates it, and its container is not broken: it serves reads, and the restart that
+    # compose.autoheal.yaml answers a failed check with would take those away and cure nothing. So a refusal whose only item is `installation_state` passes here.
     healthcheck:
       test:
         [
           'CMD',
           'node',
           '-e',
-          "require('http').get('http://localhost:5000/health/ready', (r) => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))",
+          "require('http').get('http://localhost:5000/health/ready', (r) => { let b = ''; r.on('data', (c) => (b += c)).on('end', () => { let f; try { f = JSON.parse(b).error.failing.join() } catch {} process.exit(r.statusCode === 200 || (r.statusCode === 503 && f === 'installation_state') ? 0 : 1) }) }).on('error', () => process.exit(1))",
         ]
       interval: 10s
       timeout: 5s
