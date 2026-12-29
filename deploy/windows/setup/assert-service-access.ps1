@@ -746,8 +746,19 @@ if ($ProbeDocumentsSwap) {
 # OpenService with "Access is denied", so every restore refused with writers-running. It is asked here because this script is what an operator runs after
 # an install and after `-ServicesOnly`, and `-ServicesOnly` reinstalls the services - a fresh object carries the default descriptor, which silently
 # removes the grant.
-. (Join-Path $PSScriptRoot '..\recovery\service-control.ps1')
-foreach ($recovery in $RecoveryServiceNames) {
+#
+# The file is looked for before it is loaded (#1042): in a tree without it, loading it stopped this script here, with every finding above collected and
+# no summary printed.
+$serviceControl = Join-Path $PSScriptRoot '..\recovery\service-control.ps1'
+$fenceNames = @()
+if (-not (Test-Path -LiteralPath $serviceControl)) {
+  Bad ('whether the recovery service may stop and start the clinic could not be checked: ' + $serviceControl + ' is not there, so these scripts are older than that check or incomplete. Run this from the tree the installation came from')
+}
+else {
+  . $serviceControl
+  $fenceNames = $RecoveryServiceNames
+}
+foreach ($recovery in $fenceNames) {
   $fenceAccount = 'NT SERVICE\' + $recovery
   foreach ($name in (@($ApiServiceNames) + @($GatewayServiceNames))) {
     $fenceMask = -1
