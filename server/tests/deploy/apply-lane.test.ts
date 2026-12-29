@@ -294,33 +294,42 @@ describe('the apply lane, as a file', () => {
 
     // And the same class one step further out: a build that produced nothing must not fall back to "whatever else is in dist", because that hands the
     // package builder the previous setup and the manifest then names a version its installer does not install.
-    const setupStep = workflow.slice(at(workflow, 'name: the second setup, one patch higher', 'lane'), at(workflow, 'name: the applied migrations from the clinic', 'lane'));
+    const setupStep = workflow.slice(at(workflow, 'name: the setups one, two and three patches higher', 'lane'), at(workflow, 'name: the applied migrations from the clinic', 'lane'));
     expect(setupStep).not.toContain('Sort-Object LastWriteTime -Descending');
     expect(setupStep).toContain("throw ('the second build produced no setup named '");
     expect(setupStep).toContain("throw ('the third build produced no setup named '");
+    expect(setupStep).toContain("throw ('the fourth build produced no setup named '");
   });
 
-  it('gives the refusal attempt a package the gate accepts, or it proves the gate and not the journal', () => {
-    // #1096: the first attempt replaces the program before `migrating` is killed, so the machine reports the second version when the second attempt runs.
-    // Handed the same package, the gate refuses it as "not newer" (exit 3) before the journal is read - which is what the run on `73d4a0db` did - and the
-    // case would then be passing on the gate's arithmetic while saying nothing about an interrupted apply. So the refusal attempt gets the third package, and
-    // the third package is built from a real third setup, one patch above the second, rather than from a package that lies about its version.
-    const interruptedStep = workflow.slice(workflow.indexOf('name: an apply killed inside migrating'), workflow.indexOf('name: the update, applied\n'));
-    expect(interruptedStep).toContain("-Package 'C:\\pkg\\v3'");
-    expect(interruptedStep).not.toContain("-Package 'C:\\pkg\\v2'");
+  it('gives every attempt a package the gate accepts, or it proves the gate and not the journal', () => {
+    // #1096: the first attempt replaces the program before `migrating` is killed, so the machine reports the version that attempt applied when the second
+    // attempt runs. Handed the same package, the gate refuses it as "not newer" (exit 3) before the journal is read - which is what the run on `73d4a0db`
+    // did - and the case would then be passing on the gate's arithmetic while saying nothing about an interrupted apply. So each attempt gets a package
+    // above the version the machine reports, and every package is built from a real setup one patch higher rather than from one that lies about its version.
+    //
+    // The run on `b83f2e9` is the same fault one case out: the applied case was handed `C:\pkg\v2`, the version the interruption case had already landed,
+    // and the gate answered `REFUSED  the update package is for kelancare 0.1.1, and this installation is kelancare 0.1.1`. That case now runs first, on
+    // the machine nothing has applied to, and the two attempts after it are handed the third and fourth packages.
+    const interruptedStep = workflow.slice(at(workflow, 'name: an apply killed inside migrating', 'lane'), at(workflow, 'name: what the run proved', 'lane'));
+    expect(interruptedStep).toContain("-Package', 'C:\\pkg\\v3'");
+    expect(interruptedStep).toContain("-Package 'C:\\pkg\\v4'");
+    expect(interruptedStep).not.toContain("-Package', 'C:\\pkg\\v2'");
     expect(workflow).toContain('KELANCARE_THIRD_SETUP');
+    expect(workflow).toContain('KELANCARE_FOURTH_SETUP');
     expect(workflow).toContain("-OutputDir 'C:\\pkg\\v3'");
+    expect(workflow).toContain("-OutputDir 'C:\\pkg\\v4'");
     expect(workflow).toContain("$third = $parts[0] + '.' + $parts[1] + '.' + ([int]$parts[2] + 2)");
-    // And one certificate for both, or the second build's thumbprint replaces the first's in the trust file and the package the lane applies is refused as
-    // untrusted: exit 4, fourteen seconds in, no journal - which is what the run on `1b8322b6` did. `-Certificate` exists for exactly this case.
+    expect(workflow).toContain("$fourth = $parts[0] + '.' + $parts[1] + '.' + ([int]$parts[2] + 3)");
+    // And one certificate for all three, or the later build's thumbprint replaces the earlier one's in the trust file and the package the lane applies is
+    // refused as untrusted: exit 4, fourteen seconds in, no journal - which is what the run on `1b8322b6` did. `-Certificate` exists for exactly this case.
     expect(workflow).toContain('$certificate = New-SelfSignedCertificate');
-    const packageStep = workflow.slice(at(workflow, 'name: the applied migrations from the clinic', 'lane'), at(workflow, 'name: an apply killed inside migrating', 'lane'));
+    const packageStep = workflow.slice(at(workflow, 'name: the applied migrations from the clinic', 'lane'), at(workflow, 'name: three processes that write a heartbeat', 'lane'));
     const signed = packageStep.split('-SignInstaller').length - 1;
     // A thumbprint, not the object: the builder is started as its own process, and an object handed across that boundary arrives as its display text -
     // "Illegal characters in path" on a value that looked like a certificate in the caller. That is how this head failed first.
     const withCertificate = packageStep.split('-CertificateThumbprint $certificate.Thumbprint').length - 1;
-    expect(signed).toBe(2);
-    expect(withCertificate).toBe(2);
+    expect(signed).toBe(3);
+    expect(withCertificate).toBe(3);
     expect(packageStep).not.toContain('-Certificate $certificate');
     expect(packageBuilder).toContain('[string]$CertificateThumbprint');
     expect(packageBuilder).toContain("Get-ChildItem -Path ('Cert:\\CurrentUser\\My\\' + $CertificateThumbprint)");
@@ -337,8 +346,8 @@ describe('the apply lane, as a file', () => {
     // #1096, and the last of the lane's own failures: a case whose second attempt exits 5 on purpose ended holding `$LASTEXITCODE` = 5, and a `pwsh` step
     // that ends holding it exits with it. The run on `9783cdd` printed every assertion as passed and then failed the step with no message at all. Each case
     // now prints the value before clearing it, so the next red names the number instead of leaving it to be guessed.
-    const interruptedStep = workflow.slice(at(workflow, 'name: an apply killed inside migrating', 'lane'), at(workflow, 'name: the update, applied\n', 'lane'));
-    const appliedStep = workflow.slice(at(workflow, 'name: the update, applied\n', 'lane'), at(workflow, 'name: what the run proved, and what it did not', 'lane'));
+    const interruptedStep = workflow.slice(at(workflow, 'name: an apply killed inside migrating', 'lane'), at(workflow, 'name: what the run proved', 'lane'));
+    const appliedStep = workflow.slice(at(workflow, 'name: the update, applied\n', 'lane'), at(workflow, 'name: an apply killed inside migrating', 'lane'));
     for (const [name, step] of [['interruption', interruptedStep], ['applied', appliedStep]] as const) {
       expect(step).toContain('$global:LASTEXITCODE = 0');
       // And the reset comes after the value was said out loud, so a non-zero answer is in the log rather than silently dropped.
@@ -349,14 +358,34 @@ describe('the apply lane, as a file', () => {
     }
   });
 
-  it('runs the interruption before the successful apply, while the older version is still installed', () => {
-    // The gate refuses a package that is not an upgrade. Run after the successful apply, the second attempt would be answered by the gate before the
-    // driver started, no journal would be written, and the poll would time out - a case that proves only that something stopped.
-    const interruptedAt = at(workflow, 'name: an apply killed inside migrating is refused', 'lane');
+  it('runs the successful apply first, on the machine the setup left, and the interruption last', () => {
+    // Order, for two reasons that point the same way. The gate refuses a package that is not an upgrade, so a case that runs after another one has to be
+    // handed a package above the version that landed - the applied case installs the second version, so the interruption case's attempts take the third
+    // and the fourth. And the interruption case wrecks the machine it runs on: a journal saying the state is unknown, a program one version ahead of its
+    // schema, a stopped clinic. A case that started from that would be measuring a state no clinic is meant to be in, and the lane would have to pass off a
+    // deleted journal as the recovery the product actually asks for.
+    //
+    // It used to be the other way round, and the run on `b83f2e9` is what that cost: the applied case was handed the package the interrupted attempt had
+    // already landed and the gate refused it, so the case never ran at all. A comment above the applied case said the interrupted attempt "never ran a
+    // phase", which was false - it had run `replacing` - and the case had been written against the comment instead of against the machine.
     const appliedAt = at(workflow, 'name: the update, applied\n', 'lane');
-    expect(interruptedAt).toBeGreaterThan(-1);
-    expect(appliedAt).toBeGreaterThan(-1);
-    expect(interruptedAt).toBeLessThan(appliedAt);
+    const interruptedAt = at(workflow, 'name: an apply killed inside migrating is refused', 'lane');
+    expect(appliedAt).toBeLessThan(interruptedAt);
+    // The applied case is handed the second package, and it says out loud what state it starts from.
+    const appliedStep = workflow.slice(appliedAt, interruptedAt);
+    expect(appliedStep).toContain("-Package', 'C:\\pkg\\v2'");
+    expect(workflow).toContain('It runs **first**, on the machine the first setup installed');
+    // The applied case's journal is kept, because the interruption case deletes the live one to start its own attempt and the reader would otherwise
+    // measure the wreckage and label it "how long each phase took".
+    expect(appliedStep).toContain("Copy-Item -LiteralPath $journal -Destination 'C:\\pkg\\applied-journal.json' -Force");
+    expect(workflow).toContain('$measured = if (Test-Path -LiteralPath $applied)');
+    // And the interruption case clears what the applied case's continuation left behind before it starts: its log, its exit code, and the task. A reader
+    // that printed them without clearing them showed the previous case's words as this one's, which is what `b83f2e9`'s failure did - the applied case's
+    // red was reported next to a `HOLDING migrating` line that belonged to the case after it.
+    const interruptedStep = workflow.slice(interruptedAt, at(workflow, 'name: what the run proved', 'lane'));
+    expect(interruptedStep).toContain("'C:\\ProgramData\\Kelancare\\apply-continue.log', 'C:\\ProgramData\\Kelancare\\apply-continue.exit'");
+    expect(interruptedStep).toContain('$previousTask');
+    expect(interruptedStep).toContain('& schtasks /delete /tn $previousTask /f');
   });
 
   it('holds the interruption in the phase the journal has already recorded as started', () => {
