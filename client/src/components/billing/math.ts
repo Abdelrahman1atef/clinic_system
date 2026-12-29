@@ -6,6 +6,13 @@
  * no I/O; both files are checked against `tests/fixtures/billing-reference.json`.
  *
  * Percentages arrive as ordinary numbers (12.5 = 12.5 %) and are held as hundredths of a percent internally.
+ *
+ * What that mirror is worth, said plainly so nobody reads more into it: the fixture is the CONTRACT. The two copies agree on every
+ * case it holds, and on nothing else - a case nobody wrote can still differ, and the server stays the source of truth for what the
+ * answer should be. So a change to this file without the same change to `server/src/shared/billing-math.ts` is a bug even when both
+ * suites are green, and a new rule goes into `tests/fixtures/billing-reference.json` first, because that is the one place both sides
+ * run. (Owner decision 2026-12-29: the follow-up ladder is the most recent rule to travel this way - `followUpFeeFor` here and
+ * `followUpFeeFor` there, with the ladder's cases in the fixture.)
  */
 
 export type FileTypeValue = 'cash' | 'discount' | 'insurance';
