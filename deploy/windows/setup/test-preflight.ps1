@@ -12,7 +12,8 @@
 
     1  the whole payload reaches the installation script - otherwise every refusal below could be about something else;
     2  each file in the contract, taken away one at a time, is refused with 10 and named, with nothing installed;
-    3  so is each piece the preflight checks outside that list: the runtime pin, the database archive, and what the manifest records.
+    3  so is each piece the preflight checks outside that list: the runtime pin, the database archive, and what the manifest records;
+    4  each refusal is in the log that the setup's message asks for, and no refusal loses part of its sentence.
 
   Everything is written under one temporary folder, the run's own `TEMP` included. No administrator is needed: the elevation check is a stand-in as well, and
   `test-install-elevation.ps1` is about the real one.
@@ -91,12 +92,28 @@ function Read-Case {
   $code = $Case.Process.ExitCode
   if ($Case.Names -eq '') { Check $Case.What ($code -eq 0 -and $installed -and -not $refused) ('exit ' + $code + ': ' + $text); return }
   $named = $text.Contains($Case.Names)
-  Check $Case.What ($code -eq 10 -and $refused -and $named -and -not $installed) ('exit ' + $code + ', refused in its own words: ' + $refused + ', named: ' + $named + ', the installation ran: ' + $installed)
+  # The box a person gets for 10 asks for a log by name, so that log has to be there and has to hold this refusal.
+  $logged = $true
+  foreach ($name in $askedFor) {
+    $logs = @(Get-ChildItem -Path (Join-Path $Case.Root 'temp') -Filter $name)
+    if ($logs.Count -ne 1 -or -not [System.IO.File]::ReadAllText($logs[0].FullName).Contains('FAILED before the first step: ')) { $logged = $false }
+  }
+  Check $Case.What ($code -eq 10 -and $refused -and $named -and $logged -and -not $installed) ('exit ' + $code + ', refused in its own words: ' + $refused + ', named: ' + $named + ', in the log the setup asks for (' + ($askedFor -join ', ') + '): ' + $logged + ', the installation ran: ' + $installed)
 }
 
 try {
   New-Item -ItemType Directory -Path $payload -Force | Out-Null
   $source = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'install-host.ps1'))
+  # Two parameters, and PowerShell drops a third argument without a word: the sentence that was in it is then never shown to anybody.
+  $tree = [System.Management.Automation.Language.Parser]::ParseInput($source, [ref]$null, [ref]$null)
+  $refusals = @($tree.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] -and $node.GetCommandName() -eq 'Fail-Preflight' }, $true))
+  $dropping = @($refusals | Where-Object { $_.CommandElements.Count -ne 3 } | ForEach-Object { 'line ' + $_.Extent.StartLineNumber })
+  Check 'every refusal says all of its sentence' ($refusals.Count -gt 0 -and $dropping.Count -eq 0) ('more or fewer than two arguments at ' + ($dropping -join ', '))
+
+  $messages = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\..\..\desktop\installer\setup-messages.nsh'))
+  $askedFor = @([regex]::Matches((@([regex]::Matches($messages, '(?m)^  LangString MsgPayloadDamaged .*$') | ForEach-Object { $_.Value }) -join "`n"), '[\w*-]+\.log') | ForEach-Object { $_.Value } | Sort-Object -Unique)
+  if ($askedFor.Count -eq 0) { throw 'MsgPayloadDamaged names no log any more, so there is nothing to hold it to' }
+
   $start = $source.IndexOf('$required = @(')
   if ($start -lt 0) { throw 'install-host.ps1 no longer has the list these cases take the payload from' }
   $end = $source.IndexOf("`n)", $start)

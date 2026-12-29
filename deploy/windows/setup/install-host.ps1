@@ -227,7 +227,7 @@ if ($nodeDigest -ne $payloadNode.sha256.ToLowerInvariant()) {
 Say ('    node ' + $runningNode + ' sha256 ' + $nodeDigest + ', as the payload recorded')
 
 $postgres = Get-ChildItem -LiteralPath $PayloadRoot -Filter 'postgresql-*-windows-x64-binaries.zip' -File | Select-Object -First 1
-if ($postgres -eq $null) { Fail-Preflight 'the PostgreSQL binaries archive in the payload' 'no postgresql-*-windows-x64-binaries.zip in ' + $PayloadRoot }
+if ($postgres -eq $null) { Fail-Preflight 'the PostgreSQL binaries archive in the payload' ('no postgresql-*-windows-x64-binaries.zip in ' + $PayloadRoot) }
 Say ('    ' + $postgres.Name)
 
 # What this payload actually holds, printed rather than assumed: the two lists the installer's lane needs side by side when the program does not land
@@ -247,7 +247,7 @@ Say ('    server\dist\server.js: ' + (Test-Path -LiteralPath $serverEntry))
 # payload check above, and it costs a second instead of a run.
 foreach ($module in @('Microsoft.PowerShell.Security', 'Microsoft.PowerShell.Utility', 'Microsoft.PowerShell.Management')) {
   try { Import-Module -Name $module -ErrorAction Stop }
-  catch { Fail-Preflight ('the PowerShell module ' + $module) $_.Exception.Message ('The installation needs it and this shell cannot load it. PSModulePath is "' + $env:PSModulePath + '"; the modules are in $PSHOME\Modules and in ' + $env:SystemRoot + '\system32\WindowsPowerShell\v1.0\Modules.') }
+  catch { Fail-Preflight ('the PowerShell module ' + $module) ($_.Exception.Message + ' The installation needs it and this shell cannot load it. PSModulePath is "' + $env:PSModulePath + '"; the modules are in $PSHOME\Modules and in ' + $env:SystemRoot + '\system32\WindowsPowerShell\v1.0\Modules.') }
 }
 Say ('    modules loaded: Microsoft.PowerShell.Security, Utility, Management (PSModulePath ' + $env:PSModulePath + ')')
 
