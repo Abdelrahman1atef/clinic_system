@@ -162,6 +162,9 @@ jobs:
           if ($text -notmatch 'schema\.ps1') { throw 'the refusal did not name the file it was missing' }
           if (Test-Path -LiteralPath $installRoot) { throw 'a refused payload still created the installation folder: the preflight ran after something else did' }
           Write-Host ('refused with exit ' + $code + ', and named the file: ' + (($text -split "`n") | Where-Object { $_ -match 'schema\.ps1' } | Select-Object -First 1))
+          # The refusal's exit code is the finding, not this step's: the runner ends a PowerShell step with `exit $LASTEXITCODE`, so leaving the child's 10
+          # there fails the step that just proved the refusal was correct. That is what the first run of this step did.
+          exit 0
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
