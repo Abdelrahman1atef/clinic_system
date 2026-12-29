@@ -35,7 +35,7 @@ standing until it is withdrawn is how a change nobody reviewed gets merged on th
 
 ## The merge comment
 
-The merge comment reproduces the approval line verbatim and links the approval comment. If the approval is not there, or its sha is not the head, the merge does not happen.
+The merge comment reproduces the approval line verbatim and links the approval comment, so the record of the merge names the verdict it stood on.
 
 ## What the label is not
 
