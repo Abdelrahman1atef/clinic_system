@@ -70,20 +70,19 @@ Check 'nothing answering at all fails' ($result.ok -eq $false) ('ok=' + $result.
 Check 'and the sentence says nothing answered, rather than "answered no answer"' ($result.sentence -match 'nothing answered at all') $result.sentence
 Check 'and does not read like a fault in the message' (-not ($result.sentence -match 'answered no answer')) $result.sentence
 
-# The two failures that never produce a response. These are built the way Windows PowerShell raises them: a refused certificate arrives as a
-# WebException carrying an AuthenticationException, a name that does not resolve as one carrying a SocketException. The lane that lost a day had both
-# of these reported as "no answer".
-$trustFailure = [System.Net.WebException]::new(
+# The two failures that never produce a response. The mapping walks the exception chain, so the wrapper here is a plain Exception carrying the inner
+# exception Windows puts there: an AuthenticationException for a refused certificate ("The remote certificate is invalid according to the validation
+# procedure"), a SocketException with HostNotFound for a name that does not resolve. The wrapper is built with the two-argument Exception constructor
+# rather than a three-argument WebException, which Windows PowerShell 5.1 could not bind to an overload on the first head of this case.
+$trustFailure = [System.Exception]::new(
   'The underlying connection was closed: Could not establish trust relationship for the SSL/TLS secure channel.',
-  [System.Security.Authentication.AuthenticationException]::new('The remote certificate is invalid according to the validation procedure.'),
-  [System.Net.WebExceptionStatus]::TrustFailure)
+  [System.Security.Authentication.AuthenticationException]::new('The remote certificate is invalid according to the validation procedure.'))
 Check 'a refused certificate is not read as "no answer"' ((Get-ProbeFailureCode $trustFailure) -eq -1) ('code=' + (Get-ProbeFailureCode $trustFailure))
-$nameFailure = [System.Net.WebException]::new(
+$nameFailure = [System.Exception]::new(
   'The remote name could not be resolved: ''clinic.local''',
-  [System.Net.Sockets.SocketException]::new([int][System.Net.Sockets.SocketError]::HostNotFound),
-  [System.Net.WebExceptionStatus]::NameResolutionFailure)
+  [System.Net.Sockets.SocketException]::new([int][System.Net.Sockets.SocketError]::HostNotFound))
 Check 'a name that does not resolve is told apart from a refused certificate' ((Get-ProbeFailureCode $nameFailure) -eq -2) ('code=' + (Get-ProbeFailureCode $nameFailure))
-$plainTimeout = [System.Net.WebException]::new('The operation has timed out.', [System.Net.WebExceptionStatus]::Timeout)
+$plainTimeout = [System.Exception]::new('The operation has timed out.')
 Check 'a plain timeout is still "nothing answered"' ((Get-ProbeFailureCode $plainTimeout) -eq 0) ('code=' + (Get-ProbeFailureCode $plainTimeout))
 
 $result = Invoke-WithStatuses @(-1) 5 1
