@@ -66,6 +66,12 @@ const ALSO_INVALIDATES: Record<string, readonly string[]> = {
   'billing-settings': ['billing-settings', 'services', 'providers'],
   organization: ['organization'],
   organizations: ['organization'],
+  // #1146: a branch's rooms, weekly hours and holidays are read as `/branches/:id/rooms` — one answer kept under the
+  // `branches` tag — but a single one is changed at the top level (`PUT /rooms/:id`). Without this a saved edit made only
+  // its own resource stale, so the list kept answering with the values from before the save until its minute ran out.
+  rooms: ['branches'],
+  'working-hours': ['branches'],
+  holidays: ['branches'],
 };
 
 /** The tags a saved change to `url` makes stale: its own resource and what is built from it. */

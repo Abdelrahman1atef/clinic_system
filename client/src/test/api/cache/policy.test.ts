@@ -63,6 +63,17 @@ describe('069 routes kept by the API client', () => {
     expect(tagsForWrite('/users/u1')).toEqual(['users', 'providers']);
     expect(tagsForWrite('/branches/b1/working-hours/copy')).toEqual(['branches', 'providers']);
     expect(tagsForWrite('/organization/address')).toEqual(['organization']);
+  });
+
+  // #1146: a branch's rooms, hours and holidays are read under the branch and changed at the top level. The change has to
+  // carry the tag the list is kept under, or the list goes on answering with what it held before the save.
+  it('a change to one room, hour or holiday carries the branch list it appears in', () => {
+    expect(tagsForWrite('/rooms/r1')).toEqual(['rooms', 'branches']);
+    expect(tagsForWrite('/working-hours/w1')).toEqual(['working-hours', 'branches']);
+    expect(tagsForWrite('/holidays/h1')).toEqual(['holidays', 'branches']);
+    for (const url of ['/rooms/r1', '/working-hours/w1', '/holidays/h1']) {
+      expect(tagsForWrite(url)).toContain('branches');
+    }
     expect(isBackgroundWrite('/users/me/preferences')).toBe(true);
     expect(isBackgroundWrite('/notifications/n1/read')).toBe(true);
     expect(isBackgroundWrite('/patients/p1')).toBe(false);

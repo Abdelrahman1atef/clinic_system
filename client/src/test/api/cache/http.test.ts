@@ -70,6 +70,35 @@ describe('069 the API client keeps listed reads', () => {
     expect(network.mock.calls.filter(([c]) => c.method === 'get')).toHaveLength(2);
   });
 
+  // #1146: a room, an hour or a holiday is read as part of its branch's list and changed at the top level (`PUT /rooms/:id`),
+  // so the saved change has to make that list stale — otherwise the screen goes on showing what it held before the save, and
+  // the next edit is filled in from those old values.
+  it('a saved edit to one room, hour or holiday is seen at once (#1146)', async () => {
+    served['GET /branches/b1/rooms'] = [{ id: 'r1', name: 'room 1' }];
+    served['GET /branches/b1/working-hours'] = [{ id: 'w1', start_time: '09:00' }];
+    served['GET /branches/b1/holidays'] = [{ id: 'h1', name: 'Eid' }];
+    const reads = (url: string) => network.mock.calls.filter(([c]) => c.method === 'get' && c.url === url).length;
+
+    await api.get('/branches/b1/rooms');
+    await api.get('/branches/b1/working-hours');
+    await api.get('/branches/b1/holidays');
+
+    await api.put('/rooms/r1', { name: 'Room A' });
+    await api.put('/working-hours/w1', { start_time: '10:00' });
+    await api.delete('/holidays/h1');
+
+    served['GET /branches/b1/rooms'] = [{ id: 'r1', name: 'Room A' }];
+    served['GET /branches/b1/working-hours'] = [{ id: 'w1', start_time: '10:00' }];
+    served['GET /branches/b1/holidays'] = [];
+
+    expect((await api.get<Array<{ name: string }>>('/branches/b1/rooms')).data[0].name).toBe('Room A');
+    expect((await api.get<Array<{ start_time: string }>>('/branches/b1/working-hours')).data[0].start_time).toBe('10:00');
+    expect((await api.get<Array<unknown>>('/branches/b1/holidays')).data).toHaveLength(0);
+    expect(reads('/branches/b1/rooms')).toBe(2);
+    expect(reads('/branches/b1/working-hours')).toBe(2);
+    expect(reads('/branches/b1/holidays')).toBe(2);
+  });
+
   it('a background save keeps the lists built from its resource; a real change to it does not', async () => {
     const gets = () => network.mock.calls.filter(([c]) => c.method === 'get').length;
     await api.get('/providers');
