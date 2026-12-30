@@ -176,6 +176,11 @@ if ($manifestSignature -eq 'manifest-signature-mismatch') {
   $state = @{ kind = 'manifest-signature-missing' }
 }
 
+# The verdict above is bound to the bytes it was computed over. The CLI recomputes this digest from the manifest in the package directory it was handed and
+# refuses when the two differ, so a verdict obtained for one package cannot be handed to the gate beside another. Hashed from the file rather than from a
+# value read earlier: the signature check and this hash have to describe the same bytes on disk.
+$state.manifestSha256 = (Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash.ToLowerInvariant()
+
 # 3. The applied migration history, asked of the database rather than guessed from the files. It is read here and not in the CLI because it needs the
 #    installation's credentials, and `server/src/cli/update/` is not allowed a second way of talking to PostgreSQL.
 $psql = Join-Path $DataRoot 'Host\pgsql\bin\psql.exe'

@@ -7,6 +7,7 @@ import fs from 'fs';
 import path from 'path';
 
 import { driverInvocation, main, verify, type CommandDeps, type VerifyInputs } from '../../src/cli/update/cli';
+import { manifestDigest } from '../../src/cli/update/manifest';
 import { GIB, makeConfiguration, makeInstallation, makePackage, manifestFor, OTHER_BYTES, SET_ONE, tmpDir, TRUST_FILE_BODY } from './fixtures';
 
 const THUMBPRINT = TRUST_FILE_BODY.certificate_thumbprints[0];
@@ -134,6 +135,14 @@ describe('the command (WP-06 slice 1, task 4)', () => {
     return file;
   };
 
+  // The verdict the driver writes carries the digest of the manifest it was computed over, and the gate recomputes it from the package it was handed.
+  // These cases therefore have to say which package their verdict belongs to - which is the whole point of the field.
+  const digestOf = (packageDir: string): string => {
+    const digest = manifestDigest(packageDir);
+    if (!digest.ok) throw new Error(`the fixture package at ${packageDir} has no readable manifest`);
+    return digest.sha256;
+  };
+
   const run = async (argv: string[], deps?: CommandDeps): Promise<{ code: number; out: string }> => {
     const write = jest.spyOn(process.stdout, 'write').mockImplementation(() => true);
     try {
@@ -146,12 +155,13 @@ describe('the command (WP-06 slice 1, task 4)', () => {
 
   it('answers 0 and one line for an accepted package', async () => {
     const scratch = tmpDir('cli');
-    const signature = writeJson(scratch, 'signature.json', { kind: 'installer-signed-by', manifestThumbprint: THUMBPRINT, thumbprint: THUMBPRINT });
+    const pkg = makePackage();
+    const signature = writeJson(scratch, 'signature.json', { kind: 'installer-signed-by', manifestThumbprint: THUMBPRINT, thumbprint: THUMBPRINT, manifestSha256: digestOf(pkg.dir) });
     const migrations = writeJson(scratch, 'migrations.json', SET_ONE);
     const result = await run([
       'verify',
       '--package',
-      makePackage().dir,
+      pkg.dir,
       '--installation',
       makeInstallation('0.1.0'),
       '--configuration',
@@ -173,10 +183,27 @@ describe('the command (WP-06 slice 1, task 4)', () => {
     expect(result.out).toBe('REFUSED  the update gate was not told what the signature check found, so nothing can be verified\n');
   });
 
+  it("refuses a signature verdict obtained for another package's manifest", async () => {
+    // The replay: a genuine verdict, produced for a package that really was signed by the trusted key, written to a file and handed to the gate beside a
+    // package whose manifest was never signed at all. Every field in the verdict is true - of the other package. The digest is the only thing that makes
+    // the verdict a statement about the bytes in front of it, and this case fails if that check is taken out.
+    const scratch = tmpDir('replay');
+    const genuine = makePackage();
+    const other = makePackage({ manifest: manifestFor({ version: '0.4.0' }) });
+    const signature = writeJson(scratch, 'signature.json', { kind: 'installer-signed-by', manifestThumbprint: THUMBPRINT, thumbprint: THUMBPRINT, manifestSha256: digestOf(genuine.dir) });
+    const migrations = writeJson(scratch, 'migrations.json', SET_ONE);
+    expect(digestOf(genuine.dir)).not.toBe(digestOf(other.dir));
+    const result = await run(['verify', '--package', other.dir, '--installation', makeInstallation('0.1.0'),
+      '--configuration', makeConfiguration(TRUST_FILE_BODY, { installedVersion: '0.1.0' }), '--signature', signature, '--migrations', migrations]);
+    expect(result.code).toBe(4);
+    expect(result.out).toBe("REFUSED  the signature verdict was computed over a different manifest, so it says nothing about this package's\n");
+  });
+
   it('refuses rather than guessing when it was not told the applied migrations', async () => {
     const scratch = tmpDir('cli');
-    const signature = writeJson(scratch, 'signature.json', { kind: 'installer-signed-by', manifestThumbprint: THUMBPRINT, thumbprint: THUMBPRINT });
-    const result = await run(['verify', '--package', makePackage().dir, '--signature', signature]);
+    const pkg = makePackage();
+    const signature = writeJson(scratch, 'signature.json', { kind: 'installer-signed-by', manifestThumbprint: THUMBPRINT, thumbprint: THUMBPRINT, manifestSha256: digestOf(pkg.dir) });
+    const result = await run(['verify', '--package', pkg.dir, '--signature', signature]);
     expect(result.code).toBe(3);
     expect(result.out).toContain('not told which migrations this database has applied');
   });
@@ -189,7 +216,8 @@ describe('the command (WP-06 slice 1, task 4)', () => {
     const programData = path.join(scratch, 'ProgramData');
     const installation = makeInstallation('0.1.0');
     const configuration = makeConfiguration(TRUST_FILE_BODY, { installedVersion: '0.1.0' });
-    const signature = writeJson(scratch, 'apply-signature.json', { kind: 'installer-signed-by', manifestThumbprint: THUMBPRINT, thumbprint: THUMBPRINT });
+    const next = makePackage({ manifest: manifestFor({ version: '0.3.0' }) });
+    const signature = writeJson(scratch, 'apply-signature.json', { kind: 'installer-signed-by', manifestThumbprint: THUMBPRINT, thumbprint: THUMBPRINT, manifestSha256: digestOf(next.dir) });
     const migrations = writeJson(scratch, 'apply-migrations.json', [...SET_ONE]);
     const journal = path.join(programData, 'Kelancare', 'apply-journal.json');
     fs.mkdirSync(path.dirname(journal), { recursive: true });
@@ -201,7 +229,6 @@ describe('the command (WP-06 slice 1, task 4)', () => {
     ] }));
 
     // A different package, and one the gate accepts: 0.3.0 over an installation reporting 0.1.0.
-    const next = makePackage({ manifest: manifestFor({ version: '0.3.0' }) });
     const previous = process.env.ProgramData;
     process.env.ProgramData = programData;
     try {
@@ -288,14 +315,18 @@ describe('the binary (#1075)', () => {
   });
 
   it('turns an unexpected fault into one line and exit 4, never a stack trace and exit 1 (B3)', () => {
-    // A signature verdict that is valid JSON and not a verdict: `null` gets past the reader and throws inside the decision, which is as unexpected as a
-    // fault gets here. An entry point that does not wait for the command loses this one to an unhandled rejection.
+    // A verdict that gets past the binding and is not a verdict: its digest names this package, and its thumbprint is a number, which throws inside the
+    // trust comparison - as unexpected as a fault gets here. (A `null` verdict no longer reaches the decision: the binding refuses it by name first.)
+    // An entry point that does not wait for the command loses this one to an unhandled rejection.
     const scratch = tmpDir('cli-binary');
+    const pkg = makePackage();
     const signature = path.join(scratch, 'signature.json');
     const migrations = path.join(scratch, 'migrations.json');
-    fs.writeFileSync(signature, 'null');
+    const digest = manifestDigest(pkg.dir);
+    if (!digest.ok) throw new Error('the fixture package has no readable manifest');
+    fs.writeFileSync(signature, JSON.stringify({ kind: 'installer-signed-by', manifestThumbprint: 123, thumbprint: 123, manifestSha256: digest.sha256 }));
     fs.writeFileSync(migrations, JSON.stringify(SET_ONE));
-    const child = start(['verify', '--package', makePackage().dir, '--installation', makeInstallation('0.1.0'),
+    const child = start(['verify', '--package', pkg.dir, '--installation', makeInstallation('0.1.0'),
       '--configuration', makeConfiguration(TRUST_FILE_BODY, { installedVersion: '0.1.0' }), '--signature', signature, '--migrations', migrations]);
     expect({ code: child.code, err: child.err }).toEqual({ code: 4, err: '' });
     expect(child.out).toMatch(/^REFUSED {2}the update gate could not finish checking this package: [^\n]+\n$/);

@@ -55,6 +55,25 @@ export const KNOWN_SIGNATURE_STATES: readonly SignatureState['kind'][] = [
   'installer-signature-error',
 ];
 
+/**
+ * Whether the signature verdict describes *this* package's manifest.
+ *
+ * The verdict is written by `verify-update.ps1` and read here as JSON, so it is an input from outside this decision, and a verdict with no digest - or
+ * with one for different bytes - is not a verdict about this package. Refused rather than assumed: the one thing a replayable "the manifest is signed by
+ * the trusted key" must not do is stand in for the package it was not computed over. This is what the digest buys and all it buys: it binds the verdict
+ * to the bytes it names. It is not authentication of the verdict itself, which is trusted as an input the way every other platform answer here is.
+ */
+export const bindSignatureToPackage = (recorded: unknown, manifestSha256: string): Refusal | null => {
+  const digest = typeof recorded === 'object' && recorded !== null ? (recorded as { manifestSha256?: unknown }).manifestSha256 : undefined;
+  if (typeof digest !== 'string' || !/^[0-9a-f]{64}$/i.test(digest)) {
+    return untrusted('the signature verdict does not say which manifest it was computed over, so it cannot be bound to this package');
+  }
+  if (digest.toLowerCase() !== manifestSha256.toLowerCase()) {
+    return untrusted("the signature verdict was computed over a different manifest, so it says nothing about this package's");
+  }
+  return null;
+};
+
 export const evaluateSignature = (state: SignatureState, trust: UpdateTrust): Refusal | null => {
   if (!KNOWN_SIGNATURE_STATES.includes(state.kind)) {
     return untrusted('this machine does not recognise the signature state it was given, so the package cannot be trusted');

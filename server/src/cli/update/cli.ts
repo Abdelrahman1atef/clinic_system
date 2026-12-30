@@ -16,6 +16,12 @@
  * file, then the two signatures, and only then - with the manifest's bytes proven to be the bytes that were signed - the facts it carries. A manifest
  * whose signature does not verify is never read for its schema.
  *
+ * The platform's signature verdict is trusted as an input, not re-derived here: this file does not read a certificate or check a signature, and it cannot
+ * tell a verdict a genuine `verify-update.ps1` produced from one written by somebody else. What it does check is that the verdict is about *this*
+ * package - it carries the digest of the manifest it was computed over, and the gate recomputes that digest from the package it was handed. That closes
+ * replay: a verdict for one package cannot be used to pass another. It is not authentication of the verdict itself, which is the platform's answer and
+ * is trusted as such.
+ *
  * Everything the platform has to answer - what `Get-AuthenticodeSignature` and `SignedCms` said, the applied migration history, the free space it can
  * measure better than this can - arrives as flags from `deploy/windows/update/verify-update.ps1`. This file decides, and decides the same way on a
  * developer's Linux box as on a clinic's Windows machine, which is what makes the acceptance table a test suite rather than a Windows-only hope.
@@ -24,9 +30,9 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 
-import { evaluateProduct, PRODUCT, readManifest, type UpdateManifest } from './manifest';
+import { evaluateProduct, manifestDigest, PRODUCT, readManifest, type UpdateManifest } from './manifest';
 import { notReady, type Refusal } from './refusal';
-import { evaluateSignature, type SignatureState } from './signature';
+import { bindSignatureToPackage, evaluateSignature, type SignatureState } from './signature';
 import { evaluateTrustEpoch, readTrust } from './trust';
 import { evaluateFreeSpace, evaluateSchema, evaluateVersion, PRODUCT_INSTALLED, readFreeBytes, readInstalledVersion } from './machine';
 import {
@@ -355,6 +361,19 @@ export const main = async (argv: readonly string[], deps: CommandDeps = { fence:
     if (!signature.ok) {
       process.stdout.write(`REFUSED  the signature verdict at ${signature.message} could not be read\n`);
       return 3;
+    }
+
+    // The verdict is bound to the manifest's bytes before it is used for anything: the file is an input from outside this decision, and a verdict with no
+    // digest, or one for different bytes, is not a verdict about the package this gate was pointed at.
+    const digest = manifestDigest(flags.packageDir);
+    if (!digest.ok) {
+      process.stdout.write(`REFUSED  ${digest.refusal.message}\n`);
+      return 4;
+    }
+    const binding = bindSignatureToPackage(signature.value, digest.sha256);
+    if (binding !== null) {
+      process.stdout.write(`REFUSED  ${binding.message}\n`);
+      return 4;
     }
 
     if (!flags.migrationsFile) {
