@@ -43,7 +43,8 @@ describe('sign-in on a clinic address', () => {
   it('keeps the ordinary sign-in on any other 404 (an older API, a misrouted proxy)', async () => {
     vi.mocked(publicApi.tenantHost).mockRejectedValue(makeApiError(404, 'Route not found', {}, { code: 'route_not_found' }));
     renderAnonymous(<Login />, '/login');
-    expect(await screen.findByLabelText(/email/i)).toBeInTheDocument();
+    // 064: the sign-in form asks for the sign-in name.
+    expect(await screen.findByLabelText(/^Username/)).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Address not in use' })).toBeNull();
   });
 
