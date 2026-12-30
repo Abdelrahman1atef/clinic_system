@@ -3562,7 +3562,7 @@
     "download_refused_xlsx": "Download refused rows as Excel",
     "include_row": "Import anyway",
     "no_rows": "No rows in this group",
-    "column_row": "File row",
+    "column_row": "Row",
     "column_reason": "Reason",
     "match_column": "Match",
     "match_existing": "Matches {{number}}",
@@ -8974,7 +8974,7 @@
     "loading": "Loading…",
     "load_failed": "The switches could not be read.",
     "save_failed": "That switch could not be saved.",
-    "control.not_in_clinic_title": "Your clinic does not run this",
-    "control.not_in_clinic_body": "This page belongs to a module the clinic has switched off. An owner can turn it back on from What the clinic runs."
+    "not_in_clinic_title": "Your clinic does not run this",
+    "not_in_clinic_body": "This page belongs to a module the clinic has switched off. An owner can turn it back on from What the clinic runs."
   }
 }
