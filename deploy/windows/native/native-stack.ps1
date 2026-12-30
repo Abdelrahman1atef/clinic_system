@@ -1641,8 +1641,29 @@ if (-not [int]::TryParse(([string]$identityCount.Output).Trim(), [ref]$identityE
   # A check that reads "nothing" as zero would mint a second identity, which is the one thing this step must never do.
   Fail 10 "the installation''s identity to be read" ('psql answered "' + ([string]$identityCount.Output).Trim() + '", not a count') 'A row count that is not a number means the query did not run.'
 }
-if ($identityExisting -ge 1) {
-  Say ('    this installation already has an identity: nothing was minted, and ' + $identityKey + ' is left as it is')
+
+# The row and the key are two halves of one identity, so both are read. A step that looks only at the row cannot tell a complete identity from half of
+# one: it would print "already has an identity" for a machine whose key is gone, and the failure would land later at a restore, where nobody connects it
+# back to the install. Four states, and each one says what it found rather than what it assumes.
+$identityHasKey = Test-Path -LiteralPath $identityKey
+if ($identityExisting -ge 1 -and $identityHasKey) {
+  Say ('    this installation already has an identity, and its key is at ' + $identityKey + ': nothing was minted, and the key''s presence was checked rather than assumed')
+}
+elseif ($identityExisting -ge 1) {
+  # Not a reason to stop the install. Nothing reads the key while the clinic runs - the mint and `verify-restore` are its only readers - so this machine
+  # works today; what it cannot do is prove itself in a restore. A warning that stops an install over a file nothing has used yet would take a working
+  # machine down for the wrong reason, so this is said loudly, written into the log, and the install continues.
+  Say ''
+  Say '    WARNING  this installation records an identity whose key is not on this machine.'
+  Say ('             expected at: ' + $identityKey)
+  Say '             A restore that lost its key leaves exactly this state. The clinic runs; a restore of its own backup cannot prove which computer'
+  Say '             it came from until the key is recovered. Keep this line with the installation''s records.'
+  Say ''
+}
+elseif ($identityHasKey) {
+  # The key is there and the table is empty. Two histories lead here - a database replaced under a key that was minted for it, or a mint that wrote the
+  # key and failed before its row committed - and this step cannot tell them apart, so it asserts neither and leaves the only copy of the key alone.
+  Fail 10 "the identity key at $identityKey to belong to this database" 'the key exists and installation_identities has no row' ('Either the database was replaced under a key that was minted for it, or a mint wrote the key and failed before its row committed. This step cannot tell those apart, so the key has been left untouched rather than overwritten. If it is not this database''s key, move it aside deliberately and run the setup again.')
 }
 else {
   $identityPreviousUrl = $env:DATABASE_URL
@@ -1655,6 +1676,12 @@ else {
   Say ('    ' + ([string]$identityMint.Output).Trim())
   Say ('    the key: ' + $identityKey + ' - with the clinic''s data, not with the program it can be replaced under')
 }
+
+# The directory and the permissions it actually carries, read back rather than described. A support call about the key should start from what the machine
+# says, not from what this script intended.
+$identityAcl = Invoke-Native -Exe 'icacls.exe' -ArgList @($identityDir) -Quiet
+Say ('    the keys directory: ' + $identityDir)
+Say ('    its permissions: ' + ((($identityAcl.Output -split "`n") | Where-Object { $_.Trim() -ne '' } | Select-Object -First 6) -join ' | '))
 
 Say ''
 if ($NoStart) {
