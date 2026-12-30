@@ -30,10 +30,10 @@ import { evaluateSignature, type SignatureState } from './signature';
 import { evaluateTrustEpoch, readTrust } from './trust';
 import { evaluateFreeSpace, evaluateSchema, evaluateVersion, PRODUCT_INSTALLED, readFreeBytes, readInstalledVersion } from './machine';
 import {
-  applyPackage, handoverRecorded, HANDOVER_AFTER, handoverStalled, journalPathFor, journalUnreadable, PHASES_AFTER_HANDOVER, readJournal, refusalFor,
-  type ApplyPhase, type Journal,
+  applyPackage, HANDOVER_AFTER, HANDOVER_NOTE_PREFIX, handoverPending, handoverRecorded, handoverStalled, journalPathFor, journalUnreadable,
+  PHASES_AFTER_HANDOVER, readJournal, refusalFor, writeJournal, type ApplyPhase, type Journal,
 } from './apply';
-import { createContinuation, continuationPlan, removeContinuation, type Continuation } from './handover';
+import { CONTINUATION_TASK, createContinuation, continuationPlan, removeContinuation, type Continuation } from './handover';
 import { fenceCommand, type FenceOutcome } from './fence';
 import { performRelocation, relocatedArgs, relocationPlan, sweepStaleCopies } from './relocate';
 import { spawnSync } from 'child_process';
@@ -205,12 +205,16 @@ export interface CommandDeps {
 }
 
 /**
- * Prepare the successor that runs the phases after `replacing` (#1096): created here, before anything is stopped, and started by the driver once the
- * installation reports the package's version.
+ * Prepare the successor that runs the phases after `replacing` (#1096): created here, before anything is stopped, and started by the driver **before it runs
+ * the installer**, so that whatever ends the installer cannot end the thing that continues the update.
  *
  * Preparing it first is the whole point. A successor started after the installer finishes would have to be started by the process the installer ends, and
- * that process is the one this exists to stop relying on. And a machine that cannot prepare one must not be replaced at all: an installation that is
- * replaced and cannot be migrated is worse than one that was never touched, so the refusal comes here, before `backing_up`, and it says why.
+ * that process is the one this exists to stop relying on - the lane measured it: the journal stopped at `replacing/started`, every service stopped, and no
+ * continuation process was ever created. And a machine that cannot prepare one must not be replaced at all: an installation that is replaced and cannot be
+ * migrated is worse than one that was never touched, so the refusal comes here, before `backing_up`, and it says why.
+ *
+ * `version` is the condition the successor waits on: the installation record has to report this version before the phases after `replacing` run, and the
+ * record is written by the installer at the end of a successful install, so nothing half-replaced can satisfy it.
  *
  * Null means refused, and the sentence has already been printed.
  */
@@ -218,6 +222,7 @@ const prepareSuccessor = (input: {
   journalFile: string;
   installationDir: string;
   configurationDir: string;
+  version: string;
   packageDir: string;
   driver: string;
 }): Continuation | null => {
@@ -239,6 +244,7 @@ const prepareSuccessor = (input: {
     driver: process.env.KELANCARE_APPLY_DRIVER ?? input.driver,
     installationDir: input.installationDir,
     configurationDir: input.configurationDir,
+    version: input.version,
   });
   const created = createContinuation(plan);
   if (!created.ok) {
@@ -303,13 +309,40 @@ export const main = async (argv: readonly string[], deps: CommandDeps = { fence:
       process.stdout.write(`STOPPED  the journal at ${journalFile} cannot be read, so this machine's state is unknown: recover it with the restore path\n`);
       return 5;
     }
-    if (!handoverStalled(journal)) {
-      const last = journal === null || journal.entries.length === 0 ? undefined : journal.entries[journal.entries.length - 1];
-      process.stdout.write(`STOPPED  there is no replaced program to continue: the journal at ${journalFile} says ${last === undefined ? 'nothing' : `${last.phase}/${last.state}`}, so this is not a handover and nothing was touched\n`);
+    if (journal !== null && (journal as Journal).package_version !== read.manifest.version) {
+      process.stdout.write(`STOPPED  the journal at ${journalFile} is for ${(journal as Journal).package_version} and this continuation is for ${read.manifest.version}: nothing was touched\n`);
       return 5;
     }
-    if ((journal as Journal).package_version !== read.manifest.version) {
-      process.stdout.write(`STOPPED  the journal at ${journalFile} is for ${(journal as Journal).package_version} and this continuation is for ${read.manifest.version}: nothing was touched\n`);
+    // The gated handover (#1096). The successor is started **before** the installer, so the journal it finds says `replacing/started` and the installation
+    // may not report the package's version yet - or ever, if the installer failed. What the wait found is recorded here, once, because one transition has
+    // one writer: `replacing/done` is the successor's entry now, not the driver's, and a driver that wrote it too would be a journal with two answers.
+    if (handoverPending(journal)) {
+      const installedNow = readInstalledVersion({ configurationDir, installationDir });
+      const reports = installedNow.ok ? installedNow.version : null;
+      if (reports !== read.manifest.version) {
+        const note = installedNow.ok
+          ? `the installation reports ${reports} and the package is ${read.manifest.version}, so the replacement did not land and the phases after replacing have not run`
+          : `the installation's version could not be read (${installedNow.refusal}), so the replacement cannot be shown to have landed and the phases after replacing have not run`;
+        writeJournal(journalFile, {
+          package_version: read.manifest.version,
+          entries: [...(journal as Journal).entries, { phase: HANDOVER_AFTER, state: 'failed', at: new Date().toISOString(), note }],
+        });
+        process.stdout.write(`FAILED  replacing: ${note}\n`);
+        return 8;
+      }
+      writeJournal(journalFile, {
+        package_version: read.manifest.version,
+        entries: [...(journal as Journal).entries, {
+          phase: HANDOVER_AFTER,
+          state: 'done',
+          at: new Date().toISOString(),
+          note: `${HANDOVER_NOTE_PREFIX}${CONTINUATION_TASK}, which was started before the installer ran and waited for the installation to report ${read.manifest.version}`,
+        }],
+      });
+      process.stdout.write(`HANDOVER  the installation reports ${read.manifest.version}, so replacing is recorded as done and the phases after it run here\n`);
+    } else if (!handoverStalled(journal)) {
+      const last = journal === null || journal.entries.length === 0 ? undefined : journal.entries[journal.entries.length - 1];
+      process.stdout.write(`STOPPED  there is no replaced program to continue: the journal at ${journalFile} says ${last === undefined ? 'nothing' : `${last.phase}/${last.state}`}, so this is not a handover and nothing was touched\n`);
       return 5;
     }
   } else {
@@ -406,7 +439,7 @@ export const main = async (argv: readonly string[], deps: CommandDeps = { fence:
     // Windows only: the phases exist only there, and on a developer's Linux box a fixture replaces nothing, so there is no second half to hand to.
     if (process.platform === 'win32') {
       const successor = prepareSuccessor({
-        journalFile, installationDir, configurationDir, packageDir: flags.packageDir, driver: flags.driver,
+        journalFile, installationDir, configurationDir, packageDir: flags.packageDir, driver: flags.driver, version: packageVersion,
       });
       if (successor === null) return 5;
       continuation = successor;

@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 
-import { APPLY_PHASES, HANDOVER_NOTE_PREFIX } from '../../src/cli/update/apply';
+import { APPLY_PHASES } from '../../src/cli/update/apply';
 
 /**
  * 079 (WP-06 slice 2, T030): the platform half of the apply, as a file.
@@ -154,30 +154,29 @@ describe('the handover in the driver (#1096)', () => {
     return driver.slice(start, later.length === 0 ? driver.indexOf('  default {') : Math.min(...later));
   };
 
-  it('starts the successor only after the replacement landed, and records what it started', () => {
+  it('starts the successor before the installer runs, and lets it record the phase', () => {
     const replacing = phaseBody('replacing');
-    // Order is the whole property: a successor started before the version was read back would run `migrating` over a program that is about to be replaced, and
-    // one started after a failed installer would migrate a machine that was not updated.
-    const versionReadAt = replacing.indexOf('if ($installed -ne $packageVersion)');
+    // Order is the whole change (#1096). Starting the successor after the installer finished meant the start was issued by the process the installer ends,
+    // and the lane measured the result: the journal stopped at `replacing/started`, every service was stopped, no continuation process existed, and the
+    // update had nobody left to continue it. Started before the installer, the successor is already running and waiting when the replacement happens.
     const startAt = replacing.indexOf('& schtasks /run /tn $ContinueTask');
-    for (const [name, at] of [['the version read', versionReadAt], ['the continuation start', startAt]] as const) {
+    const installerAt = replacing.indexOf('Start-Process -FilePath $installer');
+    for (const [name, at] of [['the continuation start', startAt], ['the installer', installerAt]] as const) {
       if (at === -1) throw new Error(`the replacing phase no longer contains ${name}, so this case cannot say anything about its order`);
     }
-    expect(startAt).toBeGreaterThan(versionReadAt);
-    // And the record comes between the two. The successor's own precondition is that the journal says `replacing` finished, and it reads that the moment it
-    // starts: a handover written after the start is a successor that refuses to accept it, which is what the first run of this head did - the continuation
-    // refused with "the journal says replacing/started" and the phase timed out waiting for it.
-    const recordAt = replacing.indexOf('Complete-Phase -Note $PhaseNote');
-    if (recordAt === -1) throw new Error('the replacing phase no longer records itself before the handover, so this case cannot say anything about its order');
-    expect(recordAt).toBeGreaterThan(versionReadAt);
-    expect(startAt).toBeGreaterThan(recordAt);
-    // The note is what the CLI reads to decide whether the phases after `replacing` are its own to run, and it is rewritten once the successor has answered.
-    expect(replacing).toContain("$PhaseNote = 'continued by task ' + $ContinueTask");
-    expect(replacing).toContain('Set-PhaseNote -Note $PhaseNote');
+    expect(startAt).toBeLessThan(installerAt);
+    // The successor is the writer of `replacing/done` now: the phase body records nothing itself, so a run cannot end with two answers about one phase.
+    // The file's last line still records a phase whose driver survived, and `Complete-Phase` refuses one that is already recorded.
+    expect(replacing).not.toContain('Complete-Phase -Note $PhaseNote');
+    expect(driver).toContain("if ([string]$last.phase -ne $Phase -or [string]$last.state -ne 'started') { return }");
+    // What the driver does instead is wait for the successor's own entry and report it - including the failure, which is a phase that says so rather than a
+    // poll that times out.
+    expect(replacing).toContain('$handoverEntry');
+    expect(replacing).toContain("if ($handoverEntry -eq ([string]$Phase + '/failed'))");
+    expect(replacing).toContain('Set-PhaseNote -Note $handoverNote');
     expect(replacing).toContain('exit 7');
-    // The rewrite touches this phase's own finished entry and nothing else.
-    expect(driver).toContain('[string]$last.phase -ne $Phase -or [string]$last.state -ne \'done\'');
-    expect(driver).toContain("$PhaseNote = 'the continuation task ' + $ContinueTask + ' was started and recorded nothing");
+    // And the condition it reports is the version the installer landed, not a clock.
+    expect(replacing).toContain('after the installation reported ');
   });
 
   it('takes the handover from the environment, because the driver that runs replacing is the installed one', () => {
@@ -191,12 +190,14 @@ describe('the handover in the driver (#1096)', () => {
   });
 
   it('writes the note into the entry the phase recorded, and only there', () => {
-    // The note is the one field the journal's own shape cannot carry, and it belongs on the entry the process that finished the phase writes - not on a
-    // second entry of its own, which would make a journal nobody can read.
+    // The note is the one field the journal's own shape cannot carry, and it belongs on the entry for the phase - not on a second entry of its own, which
+    // would make a journal nobody can read. Since the successor is the writer of `replacing/done`, the driver no longer writes the handover note at all: it
+    // carries the successor's note back onto the entry (`Set-PhaseNote`), and refuses to touch anything that is not its own finished phase.
     expect(driver).toContain("if ($Note -ne '') { $entry['note'] = $Note }");
     expect(driver).toContain('[pscustomobject]$entry');
-    expect(driver).toContain('Complete-Phase -Note $PhaseNote');
-    // The words the CLI reads. Two languages, one string: a case in `apply.test.ts` reads the constant, and this one reads the driver.
-    expect(driver).toContain(HANDOVER_NOTE_PREFIX);
+    expect(driver).toContain("if ([string]$last.phase -ne $Phase -or [string]$last.state -ne 'done') { return }");
+    expect(driver).toContain('Set-PhaseNote -Note $handoverNote');
+    // The words the CLI reads, spelled once, in the CLI: a case in `apply.test.ts` reads the constant and the continuation's note is built from it.
+    expect(driver).not.toContain("$PhaseNote = 'continued by task '");
   });
 });

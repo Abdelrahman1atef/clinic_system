@@ -432,7 +432,12 @@ describe('the apply lane, as a file', () => {
     // The record is written by the process that finished the phase, with the note the handover needs, in the same call.
     const applier = fs.readFileSync(path.join(folder, 'apply-update.ps1'), 'utf8');
     expect(applier).toContain('Complete-Phase -Note $PhaseNote');
-    expect(applier).toContain("'continued by task '");
+    // Except for the handover (#1096): `replacing/done` is the successor's entry now, because the driver that used to write it is the process the
+    // installer ends. The driver waits for that entry and carries the successor's note onto it, and the note's own words live in the CLI that writes it.
+    expect(applier).not.toContain("$PhaseNote = 'continued by task '");
+    expect(applier).toContain('Set-PhaseNote -Note $handoverNote');
+    const successor = fs.readFileSync(path.join(ROOT, 'server/src/cli/update/cli.ts'), 'utf8');
+    expect(successor).toContain('HANDOVER_NOTE_PREFIX');
   });
 
   it('takes the entry point into the apply only through a flag that needs a driver', () => {

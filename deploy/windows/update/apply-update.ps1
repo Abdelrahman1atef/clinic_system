@@ -248,42 +248,54 @@ switch ($Phase) {
     }
     # `/SKIPSCHEMA` and `/NOSTART`: the schema and the starts are the next two phases, in the order the journal names them. Without `/NOSTART` the
     # setup would start the clinic again right after the fence stopped it, and the migration would run against a clinic that is answering.
+    # The handover (#1096): the successor is started **here**, before the installer runs, and not after it.
+    #
+    # This is the whole point of the change. Starting it after the installer finished meant the start was issued by the process the installer ends, and the
+    # lane measured what that costs: the journal stopped at `replacing/started`, every service was stopped, no continuation process existed, and the update
+    # had nobody left to continue it. A successor that is already running when the installer starts does not care who ends what. It waits for the condition
+    # the installer itself satisfies - the installation record reporting this package's version - and then records `replacing/done` and runs the rest.
+    #
+    # Nothing is started when the task cannot be started at all: the phase fails before the program is replaced, which is the only moment a failure is cheap.
+    if ($ContinueTask -ne '') {
+      Say ('starting the continuation ' + $ContinueTask + ' before the installer runs, because the process that runs the installer is the one being replaced')
+      & schtasks /run /tn $ContinueTask | ForEach-Object { Say ([string]$_) }
+      if ($LASTEXITCODE -ne 0) {
+        $PhaseNote = 'the continuation task ' + $ContinueTask + ' could not be started, so nothing was replaced and the phases after replacing have not run: start it with "schtasks /run /tn ' + $ContinueTask + '", or run "kelancare-update apply --continue"'
+        Say ('FAILED  replacing: ' + $PhaseNote)
+        Stop-Phase $PhaseNote
+      }
+    }
     # `/D=` last and unquoted: NSIS reads the rest of the command line after it, and a quoted path with spaces is the documented way to make it fail.
     $arguments = '/S /SKIPSCHEMA /NOSTART /D=' + $InstallRoot
     $process = Start-Process -FilePath $installer -ArgumentList $arguments -Wait -PassThru
-    if ($process.ExitCode -ne 0) { Stop-Phase ('the installer exited ' + $process.ExitCode + ' while replacing the program, so the files are not the ones this package carries') }
+    if ($process.ExitCode -ne 0) {
+      # The successor is already running and waiting. Removing the task does not stop the process that is already in the gate, and it must not: the gate
+      # watches the journal too, sees the failure this line is about to write, and leaves the CLI to refuse. The task goes so it cannot fire again.
+      if ($ContinueTask -ne '') { & schtasks /delete /tn $ContinueTask /f 2>&1 | Out-Null }
+      Stop-Phase ('the installer exited ' + $process.ExitCode + ' while replacing the program, so the files are not the ones this package carries')
+    }
     # The setup reports its own failures in a box and finishes rather than aborting, so its exit code is not the answer on its own: the version record
     # the configuration now reports is. A record that still names the old version is an installation that did not replace itself.
     $record = Join-Path $configurationDir 'installation.json'
     if (-not (Test-Path -LiteralPath $record)) { Stop-Phase ('the installation left no version record at ' + $record + ', so what it installed cannot be established') }
     $installed = [string](Get-Content -LiteralPath $record -Raw | ConvertFrom-Json).version
     if ($installed -ne $packageVersion) {
+      if ($ContinueTask -ne '') { & schtasks /delete /tn $ContinueTask /f 2>&1 | Out-Null }
       Stop-Phase ('the installation reports version ' + $installed + ' and the package is ' + $packageVersion + ', so the replacement did not land')
     }
     # The handover (#1096). The phases after this one must not run in the process that replaced the program - that process is terminated at the moment the
-    # installer's run ends, measured three times with the image, the folder and the ancestor relationship each eliminated - so the successor was created
-    # before anything was stopped and is started here, now that the installation reports the package's version. Nothing is started when the replacement did
-    # not land, which is why this sits after the version read above and not before it.
+    # installer's run ends, measured three times with the image, the folder and the ancestor relationship each eliminated.
+    #
+    # The successor is the writer of `replacing/done` now, not this file. It was started above, it waited for the version this file has just confirmed, and
+    # it records the phase with a note naming itself before it runs anything. So what this file does is wait for that record and report it: writing the
+    # entry here as well would be two writers for one transition, and a journal with two answers about the same phase is a record nobody can read.
     if ($ContinueTask -ne '') {
-      # The record first, the successor second. The successor's own precondition is that the journal says `replacing` finished - it refuses to run over a
-      # journal that still says `started` - and it reads that the moment it starts. Written the other way round, the handover is a successor that is not
-      # allowed to accept it: the first run of this head did exactly that and the continuation refused with "the journal says replacing/started".
-      $PhaseNote = 'continued by task ' + $ContinueTask
-      Complete-Phase -Note $PhaseNote
-      Say ('starting the continuation ' + $ContinueTask + ', because the program is now ' + $installed)
-      & schtasks /run /tn $ContinueTask | ForEach-Object { Say ([string]$_) }
-      if ($LASTEXITCODE -ne 0) {
-        $PhaseNote = 'the continuation task ' + $ContinueTask + ' could not be started, so the phases after replacing have not run: start it with "schtasks /run /tn ' + $ContinueTask + '", or run "kelancare-update apply --continue"'
-        Say ('FAILED  replacing: ' + $PhaseNote)
-        Set-PhaseNote -Note $PhaseNote
-        exit 7
-      }
-      # Proof rather than a claim. A task that was asked to run is not a task that did, so the handover is measured by what the successor wrote: its own first
-      # journal entry, which cannot exist unless the process the replacement started is running the rest. The window is generous because a scheduled task can
-      # take seconds to get going, and the note says how long it took.
+      # Proof rather than a claim. A task that was asked to run is not a task that did, so the handover is measured by what the successor wrote. The window
+      # is generous because the successor has to see the new version record and start the program the replacement put there.
       $handoverStarted = Get-Date
-      $handoverDeadline = $handoverStarted.AddSeconds(90)
+      $handoverDeadline = $handoverStarted.AddSeconds(120)
       $handoverEntry = ''
+      $handoverNote = ''
       while ((Get-Date) -lt $handoverDeadline) {
         Start-Sleep -Milliseconds 500
         if (-not (Test-Path -LiteralPath $journalFile)) { continue }
@@ -291,18 +303,24 @@ switch ($Phase) {
         $written = @($state.entries)
         if ($written.Count -eq 0) { continue }
         $latest = $written[$written.Count - 1]
-        if ([string]$latest.phase -ne $Phase) { $handoverEntry = [string]$latest.phase + '/' + [string]$latest.state; break }
+        if ([string]$latest.phase -ne $Phase) {
+          $handoverEntry = [string]$latest.phase + '/' + [string]$latest.state
+          if ($null -ne $latest.PSObject.Properties['note']) { $handoverNote = [string]$latest.note }
+          break
+        }
       }
       if ($handoverEntry -eq '') {
-        $PhaseNote = 'the continuation task ' + $ContinueTask + ' was started and recorded nothing in the journal within 90s, so the phases after replacing are not running: read ' + (Join-Path (Split-Path -Parent $journalFile) 'apply-continue.log') + ', then run "kelancare-update apply --continue"'
+        $PhaseNote = 'the continuation task ' + $ContinueTask + ' was started before the installer and recorded nothing in the journal within 120s of the installation reporting ' + $installed + ', so the phases after replacing are not running: read ' + (Join-Path (Split-Path -Parent $journalFile) 'apply-continue.log') + ', then run "kelancare-update apply --continue"'
         Say ('FAILED  replacing: ' + $PhaseNote)
         Set-PhaseNote -Note $PhaseNote
         exit 7
       }
-      $PhaseNote = 'continued by task ' + $ContinueTask + ', which recorded ' + $handoverEntry + ' ' + [math]::Round(((Get-Date) - $handoverStarted).TotalSeconds, 1) + 's after it was started'
-      # The note written before the start said only that a task had been asked to run. This one says what it did, and it is the note the CLI reads.
-      Set-PhaseNote -Note $PhaseNote
-      Say ('OK  the handover: ' + $PhaseNote)
+      if ($handoverEntry -eq ([string]$Phase + '/failed')) {
+        Say ('FAILED  replacing: ' + $handoverNote)
+        Set-PhaseNote -Note $handoverNote
+        exit 7
+      }
+      Say ('OK  the handover: ' + $handoverNote + ' (' + $handoverEntry + ' ' + [math]::Round(((Get-Date) - $handoverStarted).TotalSeconds, 1) + 's after the installation reported ' + $installed + ')')
     }
     Say ('OK  replacing: the program is ' + $installed + ', the services are registered and stopped, and the schema was left to the next phase')
   }

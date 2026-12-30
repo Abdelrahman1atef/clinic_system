@@ -157,11 +157,26 @@ export const handoverStalled = (journal: Journal | null): boolean => {
 };
 
 /**
+ * True when the journal says `replacing` started and nothing after it: the successor exists, was started before the installer ran, and is waiting for the
+ * installation to report the package's version (#1096).
+ *
+ * This is the state a gated handover leaves behind while it waits, and it is not the interrupted case even though it looks like it: nothing ran after the
+ * `started` line because nothing was allowed to. The wait decides it - the version the installer landed, or the bound - and the successor records the answer
+ * as `replacing/done` or `replacing/failed`. A second attempt is refused while it waits, because a machine in the middle of a replacement is not a machine
+ * to start another one on.
+ */
+export const handoverPending = (journal: Journal | null): boolean => {
+  if (!journal || journal.entries.length === 0) return false;
+  const last = journal.entries[journal.entries.length - 1];
+  return last.phase === HANDOVER_AFTER && last.state === 'started';
+};
+
+/**
  * The words a successful handover is recorded with, in the `note` of the `replacing/done` entry the driver writes.
  *
- * One string, because the two sides are two processes and two languages: the driver writes the note and this file reads it, and a note that does not start
- * this way is a handover that did not happen. The driver spells the same words in `apply-update.ps1`, and a case reads that file for them so the two cannot
- * drift apart without a red.
+ * One string, because the two sides are two processes: the successor writes the note (#1096 - it is the writer of `replacing/done` now, since the driver
+ * that would have written it is the process the installer ends) and this file reads it, and a note that does not start this way is a handover that did not
+ * happen. A driver that predates the handover records `replacing/done` with no note at all, which reads as "no handover" and keeps the old behaviour.
  */
 export const HANDOVER_NOTE_PREFIX = 'continued by task ';
 

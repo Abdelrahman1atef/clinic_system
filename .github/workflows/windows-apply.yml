@@ -459,7 +459,28 @@ jobs:
             } else { Write-Host ('(nothing at ' + $file + ')') }
           }
           if (-not $finished) {
-            throw ('the apply never reached ready/done in ' + $waited + 's (budget ' + $budget + 's); the last entry seen was ' + $lastSeen + ', the first half exited ' + $code + ', and the journal and both halves'' words are above')
+            # The machine's own record, before the verdict, and for the same reason the interruption case prints it: a process that is taken down leaves
+            # nothing in its own output, and the two ways of dying - a crash and a kill - are told apart by what Windows wrote about it. Without this the run
+            # on `64494567` could name the phase (`replacing/started`) and not what ended the CLI, which cost a diagnosis it should not have cost.
+            Write-Host '=== what the machine recorded about the apply'
+            $since = (Get-Date).AddSeconds(-1 * ($waited + 60))
+            try {
+              $events = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $since } -MaxEvents 60 -ErrorAction Stop |
+                Where-Object { $_.ProviderName -match 'Application Error|Windows Error Reporting|Application Hang' })
+              if ($events.Count -eq 0) { Write-Host '  (no Application Error, Windows Error Reporting or Application Hang event in this window)' }
+              foreach ($event in $events) { Write-Host ('  ' + $event.TimeCreated.ToString('HH:mm:ss') + ' ' + $event.ProviderName + ': ' + (($event.Message -replace "`r?`n", ' '))) }
+            } catch { Write-Host ('  (the Application log could not be read: ' + $_.Exception.Message + ')') }
+            # The installer's own account of what it did, when it wrote one: the upgrade path runs the previous uninstaller, which records what it stopped
+            # and what it removed, and a termination it performed would be named there.
+            foreach ($record in @("$env:TEMP\kelancare-uninstall-result.txt", 'C:\Windows\Temp\kelancare-uninstall-result.txt')) {
+              if (Test-Path -LiteralPath $record) {
+                Write-Host ('--- ' + $record)
+                Get-Content -LiteralPath $record | ForEach-Object { Write-Host ('  ' + [string]$_) }
+              }
+            }
+            Write-Host '=== the journal, as it was left'
+            if (Test-Path -LiteralPath $journal) { Get-Content -LiteralPath $journal | ForEach-Object { Write-Host $_ } } else { Write-Host '(no journal)' }
+            throw ('the apply never reached ready/done in ' + $waited + 's (budget ' + $budget + 's); the last entry seen was ' + $lastSeen + ', the first half exited ' + $code + ', and the journal, both halves'' words and the machine record are above')
           }
           if ($code -notin @(0, 6, -1)) {
             throw ('the first half exited ' + $code + ', which is neither a handover (6) nor the termination #1096 records (-1), so this run is not the case the lane is about; the journal is above')

@@ -2,7 +2,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 
-import { CONTINUATION_TASK, continuationPlan, createContinuation, removeContinuation, type Runner } from '../../src/cli/update/handover';
+import { CONTINUATION_TASK, continuationPlan, createContinuation, GATE_SECONDS, removeContinuation, type Runner } from '../../src/cli/update/handover';
 
 /**
  * 079 (WP-06 slice 2, #1096): the handover - what the second half of an apply is, and how it is started.
@@ -23,6 +23,7 @@ const planFor = (root: string) => continuationPlan({
   driver: 'C:\\Program Files\\Kelancare\\Host\\app\\deploy\\windows\\update\\apply-update.ps1',
   installationDir: 'C:\\Program Files\\Kelancare\\Host\\app',
   configurationDir: 'C:\\ProgramData\\Kelancare\\Configuration',
+  version: '0.1.1',
 });
 
 it('runs the second half from the program that was installed, with the flags the CLI parses', () => {
@@ -114,4 +115,43 @@ it('removes the task by name, best effort', () => {
   });
   expect(calls[0].file).toBe('schtasks.exe');
   expect(calls[0].args).toEqual(['/delete', '/tn', CONTINUATION_TASK, '/f']);
+});
+
+it('waits for the version the installer landed before it runs the phases, and bounds the wait', () => {
+  const plan = planFor(directory());
+  // The successor is started before the installer runs (#1096), so the program on disk is still the old one when the task starts. The wrapper therefore
+  // waits first and starts the CLI afterwards - that is what makes the orchestrator the program the replacement put there, and it is why the wait is not
+  // in the CLI.
+  const gateLine = plan.wrapperText.split('\r\n').find((line) => line.includes('apply-continue-gate.ps1'));
+  if (gateLine === undefined) throw new Error('the wrapper no longer runs the gate, so nothing waits for the installer before the phases run');
+  const cliLine = plan.wrapperText.split('\r\n').findIndex((line) => line.includes('cli.js') && line.includes('apply --continue'));
+  expect(plan.wrapperText.split('\r\n').indexOf(gateLine)).toBeLessThan(cliLine);
+  // The condition is the installation record reporting the package's version, not a timer: `write-installation-record.ps1` is called by `installer.nsh` at
+  // the end of a successful install, so nothing half-replaced satisfies it.
+  expect(gateLine).toContain(`-Record "${path.join('C:\\ProgramData\\Kelancare\\Configuration', 'installation.json')}"`);
+  expect(gateLine).toContain('-Version "0.1.1"');
+  expect(gateLine).toContain(`-Seconds ${GATE_SECONDS}`);
+  expect(gateLine).toContain(`-Journal "${path.join(path.dirname(plan.record), 'apply-journal.json')}"`);
+  // And the gate decides nothing itself: it exits 0 on every path, so the CLI is the one that records what the wait found.
+  expect(plan.gateText).toContain("if ($saw -eq $Version) {");
+  expect(plan.gateText).toContain("if ((Get-Date) -ge $deadline) {");
+  expect(plan.gateText).not.toContain('exit 1');
+  // Two ways out that are conditions rather than a clock: the version landed, or the journal stopped saying `replacing/started` because something else
+  // already decided this phase.
+  expect(plan.gateText).toContain("-not ([string]$last.phase -eq 'replacing' -and [string]$last.state -eq 'started')");
+  // A bound, said out loud, because an unbounded wait in an installer turns "the replacement did not land" into "the update is still going".
+  expect(GATE_SECONDS).toBe(900);
+  expect(plan.gateText).toContain('Start-Sleep -Seconds 2');
+});
+
+it('writes the gate beside the wrapper, and records it where an operator can find it', () => {
+  const root = directory();
+  const plan = planFor(root);
+  const calls: string[][] = [];
+  const run: Runner = (_file, args) => { calls.push([...args]); return { status: 0 }; };
+  const created = createContinuation(plan, run);
+  expect(created.ok).toBe(true);
+  expect(fs.readFileSync(plan.gate, 'utf8')).toBe(plan.gateText);
+  expect(plan.gate).toBe(path.join(path.dirname(plan.record), 'apply-continue-gate.ps1'));
+  expect(fs.readFileSync(plan.record, 'utf8')).toContain('apply-continue-gate.ps1');
 });

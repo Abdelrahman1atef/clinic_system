@@ -2,7 +2,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import {
-  APPLY_PHASES, applyPackage, completed, HANDOVER_AFTER, HANDOVER_NOTE_PREFIX, handoverRecorded, handoverStalled, interruptedAt, journalPathFor,
+  APPLY_PHASES, applyPackage, completed, HANDOVER_AFTER, HANDOVER_NOTE_PREFIX, handoverPending, handoverRecorded, handoverStalled, interruptedAt, journalPathFor,
   PHASES_AFTER_HANDOVER, readJournal, refusalFor, writeJournal, type ApplyPhase, type Journal,
 } from '../../src/cli/update/apply';
 
@@ -285,4 +285,41 @@ it('names a journal that ends at the handover, so the state is visible and recov
   expect(handoverStalled({ ...journal, entries: [...journal.entries, { phase: 'ready', state: 'done', at: '2026-12-29T20:20:00.000Z', exit_code: 0 }] })).toBe(false);
   expect(handoverStalled({ ...journal, entries: [...journal.entries, { phase: 'migrating', state: 'started', at: '2026-12-29T20:09:00.000Z' }] })).toBe(false);
   expect(handoverStalled(null)).toBe(false);
+});
+
+it('tells a handover that is still waiting from one that stalled, and from one that was interrupted', () => {
+  // The gated handover (#1096) leaves `replacing/started` behind while the successor waits for the version the installer lands. That looks exactly like the
+  // interrupted case and is not: nothing ran after the `started` line because nothing was allowed to. The difference is what the successor may do with it -
+  // `apply --continue` may turn `started` into `done` (or `failed`), and may not turn a `migrating/started` into anything, because that phase's work is
+  // unknown. A case per state, because the two are one `if` apart and getting them the wrong way round either refuses every good update or resumes a
+  // half-migrated database.
+  const waiting: Journal = { package_version: '0.1.1', entries: [
+    { phase: 'backing_up', state: 'done', at: '2026-12-30T00:00:00.000Z', exit_code: 0 },
+    { phase: 'stopping', state: 'done', at: '2026-12-30T00:00:02.000Z', exit_code: 0 },
+    { phase: 'replacing', state: 'started', at: '2026-12-30T00:00:02.500Z' },
+  ] };
+  expect(handoverPending(waiting)).toBe(true);
+  expect(handoverStalled(waiting)).toBe(false);
+  expect(interruptedAt(waiting)).toBe('replacing');
+  // The state the successor leaves when it has recorded the phase and not yet run the next one.
+  const recorded: Journal = { package_version: '0.1.1', entries: [
+    ...waiting.entries.slice(0, 2),
+    { phase: 'replacing', state: 'done', at: '2026-12-30T00:07:30.000Z', exit_code: 0, note: HANDOVER_NOTE_PREFIX + 'KelancareApplyContinue' },
+  ] };
+  expect(handoverPending(recorded)).toBe(false);
+  expect(handoverStalled(recorded)).toBe(true);
+  expect(handoverRecorded(recorded.entries[2])).toBe(true);
+  // And the state after the successor started migrating, which no continuation may resume.
+  const migrating: Journal = { package_version: '0.1.1', entries: [...recorded.entries, { phase: 'migrating', state: 'started', at: '2026-12-30T00:07:31.000Z' }] };
+  expect(handoverPending(migrating)).toBe(false);
+  expect(handoverStalled(migrating)).toBe(false);
+  expect(interruptedAt(migrating)).toBe('migrating');
+  // The failure the gate records when the installer never landed the version: not pending, not stalled, and not something to continue.
+  const failed: Journal = { package_version: '0.1.1', entries: [
+    ...waiting.entries.slice(0, 2),
+    { phase: 'replacing', state: 'failed', at: '2026-12-30T00:15:00.000Z', note: 'the installation reports 0.1.0 and the package is 0.1.1' },
+  ] };
+  expect(handoverPending(failed)).toBe(false);
+  expect(handoverStalled(failed)).toBe(false);
+  expect(interruptedAt(failed)).toBe(null);
 });
