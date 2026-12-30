@@ -5,7 +5,7 @@ import * as audit from '../audit/audit.service';
 import { bypassDb as bypassPrisma } from '../../config/db-bypass';
 import { cacheConfigured, cacheKey } from '../../shared/cache';
 import { env, type DeploymentProfile } from '../../config/env';
-import { FEATURE_KEYS, MODULES, SUB_FEATURES, TOGGLEABLE_MODULE_KEYS, moduleByKey, requiresOf } from '../../config/modules';
+import { FEATURE_KEYS, MODULES, SUB_FEATURES, TOGGLEABLE_MODULE_KEYS, moduleByKey, withholdMissingPrerequisites } from '../../config/modules';
 import * as entitlementRepository from './entitlement.repository';
 
 /**
@@ -101,15 +101,7 @@ export const localEntitlements = (
   // chart off, both automation tiers with manual messaging off - and `errors.module_requires_prerequisite` could never fire locally. Same fixpoint, same
   // reason: withholding one module can withhold the one that needed it.
   const entitledKeys = new Set(switched.map((m) => m.key));
-  for (let changed = true; changed; ) {
-    changed = false;
-    for (const key of [...entitledKeys]) {
-      const missing = requiresOf(key).find((need) => !entitledKeys.has(need));
-      if (!missing) continue;
-      entitledKeys.delete(key);
-      changed = true;
-    }
-  }
+  withholdMissingPrerequisites(entitledKeys);
   const entitled = MODULES.filter((m) => entitledKeys.has(m.key));
   return {
     modules: entitled.map((m) => m.key),
@@ -201,16 +193,9 @@ export const compute = (
   // recorded on it names the prerequisite. The loop runs to a fixpoint because withholding a module can withhold the one that needed it - the graph
   // is validated acyclic at import, so this terminates, but it is written as a fixpoint rather than in graph order so a future edge cannot change
   // the answer by being added in the wrong place.
-  for (let changed = true; changed; ) {
-    changed = false;
-    for (const key of [...entitled]) {
-      const missing = requiresOf(key).find((need) => !entitled.has(need));
-      if (!missing) continue;
-      entitled.delete(key);
-      // §9.8 stage 6 is where a dependency unavailable belongs, so the trace names eligibility rather than the stage that would have granted it.
-      sources[key] = { ...sources[key], prerequisite: missing, stage: 'eligibility' };
-      changed = true;
-    }
+  // §9.8 stage 6 is where a dependency unavailable belongs, so the trace names eligibility rather than the stage that would have granted it.
+  for (const [key, missing] of withholdMissingPrerequisites(entitled)) {
+    sources[key] = { ...sources[key], prerequisite: missing, stage: 'eligibility' };
   }
 
   const features = new Set(entitled);

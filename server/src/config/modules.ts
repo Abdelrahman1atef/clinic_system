@@ -116,6 +116,32 @@ validateGraph(MODULES);
 export const requiresOf = (key: string): readonly string[] => MODULES.find((m) => m.key === key)?.requires ?? [];
 
 /**
+ * 079 WP-07 T066-01 (G10, FR-027): the dependency graph's last word, in one place.
+ *
+ * A module whose prerequisite is not entitled goes too, and the loop runs to a fixpoint because withholding a module can withhold the one that needed it -
+ * the graph is validated acyclic above, so it terminates, but it is written as a fixpoint rather than in graph order so a future edge cannot change the
+ * answer by being added in the wrong place.
+ *
+ * Both resolvers call this: the hosted one starts from a plan and the local one from a specialty list, but once the set of candidates exists the rule is
+ * the same rule, and two copies of it would eventually disagree. `entitled` is mutated; the returned map names, for each key taken out, the prerequisite
+ * that took it out, which is what the hosted trace records.
+ */
+export const withholdMissingPrerequisites = (entitled: Set<string>): Map<string, string> => {
+  const withheld = new Map<string, string>();
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const key of [...entitled]) {
+      const missing = requiresOf(key).find((need) => !entitled.has(need));
+      if (!missing) continue;
+      entitled.delete(key);
+      withheld.set(key, missing);
+      changed = true;
+    }
+  }
+  return withheld;
+};
+
+/**
  * The modules among `wanted` whose prerequisites are not all in `entitled`, each with the first one missing. Used by the console before a purchase
  * and by the grant path, so both name the same prerequisite rather than two different ones.
  */
