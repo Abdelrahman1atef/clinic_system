@@ -198,14 +198,16 @@ describe('OPS-05: the install command itself mints, registers and refuses (T031-
     expect((await prisma.installationIdentity.findFirstOrThrow()).organization_id).toBe(organizationId);
   });
 
-  it('refuses a second run of the command, and a run whose key cannot be written, without touching the identity it has', async () => {
+  it('reports the identity it already has on a second run, and refuses a run whose key cannot be written, without touching the identity it has', async () => {
     const keyFile = keyFileIn(dir);
     expect(runMint([keyFile]).status).toBe(0);
     const first = await prisma.installationIdentity.findFirstOrThrow();
 
+    // 3 is "this installation already has an identity, and its key is at the path given" - the installer's own sentence comes from that code, so the
+    // second run reports rather than refuses. A refusal would leave the install unable to tell a finished machine from a broken one.
     const again = runMint([keyFile]);
-    expect(again.status).toBe(1);
-    expect(again.stderr).toContain('installation-mint:');
+    expect(again.status).toBe(3);
+    expect(again.stdout).toContain('identity present');
     expect(await prisma.installationIdentity.count()).toBe(1);
     expect((await prisma.installationIdentity.findFirstOrThrow()).identifier).toBe(first.identifier);
 
@@ -222,22 +224,40 @@ describe('OPS-05: the install command itself mints, registers and refuses (T031-
    * regenerated the pair before deciding to refuse would leave the identifier alone and the key file rewritten - an installation whose stored public
    * key no longer matches the key on disk, which is the state that cannot prove itself at all.
    */
-  it('leaves the identifier, the public key and the key file byte-identical after a refused second mint', async () => {
+  it('leaves the identifier, the public key and the key file byte-identical after a second run', async () => {
     const keyFile = keyFileIn(dir);
     expect(runMint([keyFile]).status).toBe(0);
 
     const before = await prisma.installationIdentity.findFirstOrThrow();
     const keyBefore = readFileSync(keyFile);
 
-    const refused = runMint([keyFile]);
-    expect(refused.status).toBe(1);
-    expect(refused.stderr).toContain('installation-mint:');
+    const second = runMint([keyFile]);
+    expect(second.status).toBe(3);
+    expect(second.stdout).toContain('identity present');
 
     const after = await prisma.installationIdentity.findFirstOrThrow();
     expect(after.identifier).toBe(before.identifier);
     expect(after.public_key).toBe(before.public_key);
     expect(after.minted_at.getTime()).toBe(before.minted_at.getTime());
     // The bytes, not the path: a rewritten key file with the same name would pass every assertion above.
+    expect(readFileSync(keyFile).equals(keyBefore)).toBe(true);
+  });
+
+  /**
+   * The guard the two cases above no longer reach. `mint()` runs only when the command's state check says `absent`, so its own refusal is what covers
+   * the one case the check cannot: a second row created between the read and the insert. That is the last line of defence for the single-row
+   * constraint, and it is asked directly here rather than through the command, because a case that goes through the command proves the command.
+   */
+  it('refuses a second mint at the function, and leaves the identity and the key untouched', async () => {
+    const keyFile = keyFileIn(dir);
+    const first = await mint({ keyFile, mintedBy: null });
+    const keyBefore = readFileSync(keyFile);
+
+    await expect(mint({ keyFile, mintedBy: null })).rejects.toBeInstanceOf(InstallationIdentityExists);
+
+    const row = await prisma.installationIdentity.findFirstOrThrow();
+    expect(row.identifier).toBe(first.identity.identifier);
+    expect(await prisma.installationIdentity.count()).toBe(1);
     expect(readFileSync(keyFile).equals(keyBefore)).toBe(true);
   });
 });

@@ -67,7 +67,7 @@ describe('the native Windows stack, as a file', () => {
     const strict = at(code, 'Set-StrictMode -Version Latest');
     // The parameter block comes first by syntax; everything else - the error preference, the step counter, the log path - comes after this.
     expect(strict).toBeLessThan(at(code, "$ErrorActionPreference = 'Stop'"));
-    expect(strict).toBeLessThan(at(code, '$script:Total = 9'));
+    expect(strict).toBeLessThan(at(code, '$script:Total = 10'));
     expect(strict).toBeLessThan(at(code, 'function Say'));
     // And a trap, so a strict-mode error names the step it happened in rather than exiting with the step's own number.
     expect(code).toContain('trap {');
@@ -281,7 +281,7 @@ describe('the native Windows stack, as a file', () => {
       expect(index).toBeGreaterThan(previous);
       previous = index;
     }
-    expect(script).toContain('$script:Total = 9');
+    expect(script).toContain('$script:Total = 10');
     // The secrets exist before initdb, because initdb is given the owner password the file already carries - one source for it, not a second
     // copy in the configuration directory.
     expect(at(script, '$env:CLINIC_ENV_FILE = ConvertTo-PosixPath')).toBeLessThan(at(script, "'--pwfile='"));
@@ -334,7 +334,7 @@ describe('the native Windows stack, as a file', () => {
     const calls = [...script.matchAll(/Fail (\d+)/g)].map((match) => Number(match[1]));
     expect(calls.length).toBeGreaterThan(12);
     for (const step of calls) expect(step).toBeGreaterThanOrEqual(1);
-    for (const step of calls) expect(step).toBeLessThanOrEqual(9);
+    for (const step of calls) expect(step).toBeLessThanOrEqual(10);
     expect(script).toContain("Say ('FAILED at step '");
     expect(script).toContain('  expected: ');
     expect(script).toContain('  got:      ');
