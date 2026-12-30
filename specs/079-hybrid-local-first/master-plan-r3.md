@@ -544,6 +544,7 @@ C:\ProgramData\Kelancare\
     Backups\
     Logs\
     Recovery\
+    keys\
     Updates\
 ```
 
