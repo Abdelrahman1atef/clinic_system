@@ -511,7 +511,10 @@ try {
   # `clinic-api` and `clinic-worker` because they are on these directories and this script is not the only writer of them - a backup service that
   # could write the uploads could delete a patient's file and back up the absence, and a backup service that replaces the set could take the API's
   # write away, which is what this used to do.
-  if (Test-Path -LiteralPath $logsDir) { $null = Repair-ServicePermissions -DataRoot $DataRoot -InstallerAccount $installerAccount -Say { param($text) Say $text } }
+  # The set is repaired when there is an installation to repair, not when one of its directories happens to exist: the keys grant this repair also
+  # writes is what lets a restore prove the machine later, and gating the whole repair on `Logs` meant a machine without that one directory got no keys
+  # entry and no error either.
+  if (Test-Path -LiteralPath $DataRoot) { $null = Repair-ServicePermissions -DataRoot $DataRoot -InstallerAccount $installerAccount -Say { param($text) Say $text } }
 }
 catch {
   Fail 4 'the recovery directories to be given their permissions' ($_.Exception.Message) 'icacls needs an administrator to change these. If it says it cannot map the account, the service did not register in step 3.'

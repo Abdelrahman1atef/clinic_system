@@ -152,7 +152,7 @@ function Get-PrincipalSid {
 #>
 function Get-InstanceAclGrants {
   param(
-    [Parameter(Mandatory = $true)][ValidateSet('Uploads', 'Logs', 'Configuration', 'EnvFile')][string]$Directory,
+    [Parameter(Mandatory = $true)][ValidateSet('Uploads', 'Logs', 'Configuration', 'EnvFile', 'Keys')][string]$Directory,
     [string[]]$ApiAccounts = @(),
     [string[]]$RecoveryAccounts = @(),
     # The gateway: Caddy behind WinSW. It writes nothing but its own log - it proxies the API and serves the app - and `Logs` is where its wrapper
@@ -188,6 +188,15 @@ function Get-InstanceAclGrants {
     }
     'Configuration' {
       foreach ($account in $ApiAccounts) { $grants += ($account + ':(OI)(CI)R') }
+      foreach ($account in $RecoveryAccounts) { $grants += ($account + ':(OI)(CI)R') }
+    }
+    'Keys' {
+      # T139/#1138: the installation's identity private key - the file that lets a restored copy prove which computer the clinic came from. Two readers,
+      # both named here rather than assumed: the installer mints it (Administrators and SYSTEM hold full control above, and the installer account when it
+      # is named), and the recovery service reads it while the clinic is down, in `verify-restore`. The API holds no grant: nothing that runs under
+      # `clinic-api` reads this file - the only importers of `shared/installation-identity` are `cli/installation-mint.ts` and `cli/verify-restore.ts` -
+      # and a read grant for a reader that does not exist is an account that can read the clinic's identity for no reason. Read only, and no service
+      # writes: the mint is the one writer, and a service that could write this file could forge an identity for a machine that is not this one.
       foreach ($account in $RecoveryAccounts) { $grants += ($account + ':(OI)(CI)R') }
     }
     'EnvFile' {
@@ -640,6 +649,12 @@ function Repair-ServicePermissions {
     @{ Path = (Join-Path $DataRoot 'Logs'); Directory = 'Logs' },
     @{ Path = (Join-Path $DataRoot 'Configuration'); Directory = 'Configuration' }
   )
+  # The identity key's directory, when this machine has one: an installation that has not minted yet has no directory to give, and creating one here
+  # would be this function inventing an installation state rather than repairing one. It is its own condition and not the caller's: the keys grant is
+  # what makes a restore possible on a machine that has been running for months, and it must not be skipped because a directory this function does not
+  # need happens to be missing.
+  $keysDir = Join-Path $DataRoot 'keys'
+  if (Test-Path -LiteralPath $keysDir) { $targets += @{ Path = $keysDir; Directory = 'Keys' } }
   foreach ($target in $targets) {
     $grant = Set-InstanceDirectoryAcl -Path $target.Path -Directory $target.Directory -ApiAccounts $api -RecoveryAccounts $recovery -GatewayAccounts $gateway -InstallerAccount $InstallerAccount
     & $report ('    ' + $target.Path + ': ' + ($grant -join ', '))
