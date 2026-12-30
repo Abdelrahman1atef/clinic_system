@@ -52,7 +52,8 @@ describe('signing in with a first-time password', () => {
     } as never);
     renderAt('/login');
 
-    await user.type(screen.getByLabelText(/Email address/), 'sami@alshifa.test');
+    // 064: the sign-in field takes the sign-in name (an address still works for a person who has one).
+    await user.type(screen.getByLabelText(/^Username/), 'sami@alshifa.test');
     await user.type(screen.getByLabelText(/^Password/), 'Clinic-Start-2026');
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
 
