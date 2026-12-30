@@ -34,4 +34,27 @@ test.describe.serial('the clinic control screen', () => {
     await toggle.check();
     await expect(reports).toContainText('On');
   });
+
+  test('a switched-off module refuses its address with a sentence, not a broken screen', async ({ page, bootstrapInfo }, testInfo) => {
+    await signIn(page, bootstrapInfo.ownerEmail, bootstrapInfo.ownerPassword, 'en');
+
+    // Off, from the Owner's own screen.
+    await page.goto('/admin/modules');
+    const inventory = page.getByRole('row').filter({ hasText: 'Inventory' }).first();
+    await expect(inventory).toBeVisible();
+    const toggle = inventory.getByRole('checkbox');
+    await toggle.uncheck();
+    await expect(inventory).toContainText('Off');
+
+    // Typed, not followed: the route answers with one sentence rather than a page of refused requests.
+    await page.goto('/billing/accounting/inventory');
+    await expect(page.getByRole('heading', { name: 'Your clinic does not run this' })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('control-screen-refusal.png'), fullPage: true });
+
+    // Back on, so the lane leaves the clinic as it found it.
+    await page.goto('/admin/modules');
+    const again = page.getByRole('row').filter({ hasText: 'Inventory' }).first();
+    await again.getByRole('checkbox').check();
+    await expect(again).toContainText('On');
+  });
 });
