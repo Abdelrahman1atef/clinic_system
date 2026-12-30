@@ -122,6 +122,11 @@ Remove-Item Env:\DATABASE_URL
 
 **You should see:** a line saying the installation is active. **If not:** it says why; nothing is lost, and step 10 has not happened.
 
+**Exit code 3 is not a failed activation.** `recovery-activate` exits 3 when the activation **committed** and the command could not finish
+reporting it - the installation is live, and only the report failed. Do not restore again: read `installation_states` to see who activated it and
+when. Exit 1 is the refusal, and the clinic is still read-only.
+
+
 ## 10. Swap the documents in
 
 ```powershell

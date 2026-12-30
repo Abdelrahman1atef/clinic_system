@@ -107,9 +107,17 @@ describe('a promotion writes the record, the certificate and the state row toget
 
     expect(result.kind).toBe('promoted');
     expect(await currentFor(REPLACEMENT)).toEqual([NEW_THUMBPRINT]);
-    const row = await client.query('SELECT state, completed_at, previous_thumbprint FROM installation_transfers WHERE id = $1', [id]);
+    const row = await client.query(
+      'SELECT state, completed_at, fence_closed_at, previous_thumbprint FROM installation_transfers WHERE id = $1',
+      [id]
+    );
     expect(row.rows[0].state).toBe('completed');
     expect(row.rows[0].completed_at).not.toBeNull();
+    // The fence is the promotion's own instant, from the database's clock, in the same statement: equal to `completed_at` and not merely close,
+    // because one `now()` writes both. A null here is the defect this line exists for - the activation would refuse every promoted transfer for
+    // missing isolation evidence and no downtime would ever be recorded for a real move.
+    expect(row.rows[0].fence_closed_at).not.toBeNull();
+    expect(row.rows[0].fence_closed_at).toEqual(row.rows[0].completed_at);
     // Read from the demoted host's current certificate, not from the record and not from the caller: both of those say something else here.
     expect(row.rows[0].previous_thumbprint).toBe(OLD_THUMBPRINT);
     expect(await stateThumbprint()).toBe(NEW_THUMBPRINT);

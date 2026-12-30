@@ -1,7 +1,7 @@
-import { existsSync } from 'fs';
 import type { PrismaClient } from '@prisma/client';
 import prisma from '../../config/db';
 import type { InstallationIdentity } from './installation-identity.rules';
+import { keyFileIsPresent } from './identity-key';
 
 /**
  * T031-02 (079 WP-04): the installation identity row, read and written with raw SQL.
@@ -28,5 +28,10 @@ export const write = async (input: { identifier: string; publicKey: string; mint
   `;
 };
 
-/** Whether the host already holds a key file - the other half of "may this mint proceed?". */
-export const keyFileExists = (keyFile: string): boolean => existsSync(keyFile);
+/**
+ * Whether the host already holds a key file - the other half of "may this mint proceed?".
+ *
+ * A probe, not a boolean: a key that is there and this account may not stat it counts as present, because the mint's next act would be to overwrite it
+ * (`keyFileIsPresent`). The name is kept because the question it answers is still yes/no, and `mintRefusal` reads it as one.
+ */
+export const keyFileExists = (keyFile: string): boolean => keyFileIsPresent(keyFile);

@@ -5157,7 +5157,19 @@ model InstallationTransfer {
   /// History only: what the record can say about the machine it demoted. Nothing authorises on it.
   previous_thumbprint    String?   @db.VarChar(64)
   recovery_point         String?   @db.VarChar(400)
+  /// How old the recovery point was when the transfer started. One of the two promises; the other is `downtime_seconds`.
   backup_age_seconds     Int?
+  /// T132 slice 3: when the promotion took the clinic over and the old host stopped being the authority. Written by the promotion; the
+  /// activation measures the downtime from it.
+  fence_closed_at        DateTime?
+  /// T132 slice 3: from the fence closing to the replacement serving, in whole seconds. Written by the activation, never recomputed later.
+  /// Null when no isolation was observed - see `isolation_attested_*`, which records an attestation and never a duration.
+  downtime_seconds       Int?
+  /// T132 slice 3: the operator who attested that the old host was isolated, when they said it, and what they did. An attestation is not a
+  /// fence timestamp, and a record carrying one still has no measured downtime.
+  isolation_attested_by  String?   @db.VarChar(120)
+  isolation_attested_at  DateTime?
+  isolation_attestation  String?   @db.VarChar(400)
   state                  String    @default("requested") @db.VarChar(20)
   /// The owner's commercial conditions. Null means none have been agreed, which is not the same as "no fee".
   terms                  Json?
