@@ -431,6 +431,40 @@ switch ($Phase) {
   }
 
   'starting' {
+    # The instance's directories, given the installation's own answer for who may read them (#1138). An installation built before the keys grant
+    # existed keeps an identity key its own recovery service cannot read, and a restore of its own backup then refuses to prove which machine it came
+    # from - a failure the clinic only meets on the day it needs the backup. The repair is the same definition the installer applies, so this is not a
+    # second opinion; it runs here because this phase is elevated and every service account exists by the time an update is applied. It is idempotent:
+    # it writes the set and reads it back, so a machine that is already correct is left exactly as it is.
+    $aclHelper = Join-Path $appDir 'deploy\windows\native\instance-acl.ps1'
+    if (-not (Test-Path -LiteralPath $aclHelper)) { $aclHelper = Join-Path $PSScriptRoot '..\native\instance-acl.ps1' }
+    if (-not (Test-Path -LiteralPath $aclHelper)) { Stop-Phase ('there is no instance-acl.ps1 to repair the instance directories with: neither the installation nor ' + $PSScriptRoot + ' carries it') }
+    . $aclHelper
+    $instanceRoot = Join-Path $env:ProgramData 'Kelancare'
+    # The callback writes to the host, not to the pipeline, for the reason the schema phase above records: `Say` is `Write-Output`, so a callback built
+    # on it puts the repair's own lines into the function's return value - and `$null =` then threw them away. The log of job 163473619480 shows what
+    # that looked like: every directory the repair writes was reported by the function and not one of those lines reached the log. The lines are kept as
+    # well, because the sentence below has to say what the repair reported rather than what the change was for.
+    $repairLines = New-Object System.Collections.Generic.List[string]
+    try {
+      $null = Repair-ServicePermissions -DataRoot $instanceRoot -InstallerAccount '' -Say {
+        param($text)
+        $repairLines.Add($text)
+        Write-Host ('    ' + $text)
+      }
+    }
+    catch { Stop-Phase ('the instance directories could not be repaired: ' + $_.Exception.Message) }
+    # What the repair reported, not what this file hoped for. On a machine that has not minted, or one whose recovery service is not registered, the
+    # helper reports a skip for the key file - and a sentence that said "keys included" would be the one line an operator trusted and the one line that
+    # was wrong.
+    $keyLines = @($repairLines | Where-Object { $_ -match 'identity\.key' })
+    if ($keyLines.Count -gt 0) {
+      Say ('OK  the instance directories were repaired to the installation''s own set, the identity key file among them: ' + ($keyLines -join '; '))
+    }
+    else {
+      Say ('OK  the instance directories were repaired to the installation''s own set; the identity key file was not among what the repair reported (' + $repairLines.Count + ' lines), so this machine has no minted key or no recovery service for it')
+    }
+
     # The database first, because everything else needs it, then the three writers the fence stopped.
     $services = @('kelancare-postgres', 'clinic-api', 'clinic-worker', 'clinic-gateway')
     # The three the fence stopped, and the three whose definitions name a virtual account. `kelancare-postgres` is not one of them: its account is the
