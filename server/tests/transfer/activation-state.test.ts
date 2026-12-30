@@ -6,6 +6,7 @@ import path from 'node:path';
 import { PrismaClient } from '@prisma/client';
 import { Client } from 'pg';
 
+import { promote } from '../../src/shared/installation-transfer/promotion';
 import {
   ActivationCommittedError,
   activate,
@@ -221,6 +222,33 @@ describe('an activation cites a completed transfer, and records the two promises
 
     expect(((await refused) as Error).message).toContain(`already belongs to ${IDENTITY}`);
     expect((await stateRow()).mode).toBe('recovered');
+  });
+
+  it('records a downtime from the fence the promotion wrote, not from one a case set by hand', async () => {
+    // The end-to-end number this slice exists for: a real promotion writes `fence_closed_at`, and a real activation measures the outage from it.
+    // Every other case in this file inserts the fence by hand, which is how the defect survived - the promotion wrote `completed_at` and nothing
+    // wrote the fence, so a promoted transfer would have refused for missing isolation evidence and no downtime would ever have been recorded.
+    await client.query('DELETE FROM installation_transfers WHERE id = $1', [TRANSFER]);
+    await client.query(
+      `INSERT INTO installation_transfers (id, from_installation, to_installation, certificate_thumbprint, state, backup_age_seconds, approved_at, approved_by)
+       VALUES ($1, $2, $3, $4, 'approved', 600, now(), 'owner@activation.test')`,
+      [TRANSFER, IDENTITY, THIS_COMPUTER, 'E'.repeat(64)]
+    );
+
+    const promoted = await owner.$transaction((tx) =>
+      promote(tx, { transferId: TRANSFER, installation: THIS_COMPUTER, presentedThumbprint: 'E'.repeat(64) })
+    );
+    expect(promoted.kind).toBe('promoted');
+
+    const activated = await activate(
+      { operator: 'operator@activation.test', reason: 'moved to a new host', transferId: TRANSFER, identityKeyFile: keyFile },
+      owner
+    );
+
+    if (activated.path !== 'move') throw new Error(`expected the move path, got ${activated.path}`);
+    expect(activated.downtimeSeconds).not.toBeNull();
+    expect(activated.downtimeSeconds).toBeGreaterThanOrEqual(0);
+    expect(activated.downtimeSeconds).toBeLessThanOrEqual(60);
   });
 
   it('refuses a restore from another computer with no transfer, and says so', async () => {
