@@ -1,8 +1,10 @@
 /** 079 (WP-06 slice 1, task 2): the two signature checks, and the one boundary that keeps them apart from the machine's checks. */
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 
-import { evaluateSignature, KNOWN_SIGNATURE_STATES, type SignatureState } from '../../src/cli/update/signature';
+import { bindSignatureToPackage, evaluateSignature, KNOWN_SIGNATURE_STATES, type SignatureState } from '../../src/cli/update/signature';
+import { manifestDigest, MANIFEST_FILE } from '../../src/cli/update/manifest';
 import type { UpdateTrust } from '../../src/cli/update/trust';
 import { TRUST_FILE_BODY } from './fixtures';
 
@@ -102,5 +104,62 @@ describe('the state vocabulary (WP-06 slice 1)', () => {
       // Recognised: it may still be refused, for its own reason, but never as an unknown state.
       expect(refusal?.message ?? '').not.toContain('does not recognise the signature state');
     }
+  });
+});
+
+describe('the signature verdict is bound to the package it was computed over', () => {
+  const scratch = (name: string, body: string): string => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kelancare-bind-'));
+    fs.writeFileSync(path.join(dir, name), body);
+    return dir;
+  };
+
+  it('reads the digest of the manifest the gate was pointed at', () => {
+    const dir = scratch(MANIFEST_FILE, '{"product":"kelancare"}');
+    const digest = manifestDigest(dir);
+    expect(digest.ok).toBe(true);
+    if (!digest.ok) return;
+    // The same bytes, hashed independently here: the value under test is the one the verdict is compared with, so it has to be the bytes on disk.
+    const expected = require('crypto').createHash('sha256').update(fs.readFileSync(path.join(dir, MANIFEST_FILE))).digest('hex');
+    expect(digest.sha256).toBe(expected);
+    expect(digest.sha256).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('refuses a package with no manifest to bind the verdict to', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kelancare-bind-'));
+    const digest = manifestDigest(dir);
+    expect(digest.ok).toBe(false);
+    if (digest.ok) return;
+    expect(digest.refusal.code).toBe(4);
+  });
+
+  it('accepts a verdict whose digest is the manifest in the package, in either case', () => {
+    const dir = scratch(MANIFEST_FILE, '{"product":"kelancare"}');
+    const digest = manifestDigest(dir);
+    if (!digest.ok) throw new Error('the fixture has no manifest');
+    expect(bindSignatureToPackage({ kind: 'installer-signed-by', manifestSha256: digest.sha256 }, digest.sha256)).toBeNull();
+    expect(bindSignatureToPackage({ kind: 'installer-signed-by', manifestSha256: digest.sha256.toUpperCase() }, digest.sha256)).toBeNull();
+  });
+
+  it('refuses a verdict that does not say which manifest it was computed over', () => {
+    // The replay this closes: a genuine verdict for a genuine package, written to a file and handed to the gate beside a package whose manifest was
+    // never signed. Without the digest the verdict would verify the second package on the strength of the first.
+    const refusal = bindSignatureToPackage({ kind: 'installer-signed-by', manifestThumbprint: SIGNER, thumbprint: SIGNER }, 'a'.repeat(64));
+    expect(refusal?.code).toBe(4);
+    expect(refusal?.message).toContain('does not say which manifest it was computed over');
+    expect(bindSignatureToPackage(null, 'a'.repeat(64))?.code).toBe(4);
+    expect(bindSignatureToPackage({ manifestSha256: 'not-a-digest' }, 'a'.repeat(64))?.code).toBe(4);
+  });
+
+  it('refuses a verdict computed over a different manifest', () => {
+    const mine = scratch(MANIFEST_FILE, '{"product":"kelancare","version":"0.2.0"}');
+    const theirs = scratch(MANIFEST_FILE, '{"product":"kelancare","version":"0.3.0"}');
+    const mineDigest = manifestDigest(mine);
+    const theirDigest = manifestDigest(theirs);
+    if (!mineDigest.ok || !theirDigest.ok) throw new Error('the fixtures have no manifest');
+    expect(mineDigest.sha256).not.toBe(theirDigest.sha256);
+    const refusal = bindSignatureToPackage({ kind: 'installer-signed-by', manifestSha256: theirDigest.sha256 }, mineDigest.sha256);
+    expect(refusal?.code).toBe(4);
+    expect(refusal?.message).toContain('computed over a different manifest');
   });
 });

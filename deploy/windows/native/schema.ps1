@@ -24,6 +24,14 @@
 
 .PARAMETER OnLine
   Called with every line the five commands print, so the caller can put it in its own log. Optional.
+
+.PARAMETER EnvFile
+  The installation's `.env`, imported into this process before the first command. Optional, and it is what makes the five commands work outside the
+  setup: `db-roles.js` reads `DATABASE_MIGRATION_URL` from the environment ("the roles are created as the database owner") and Prisma reads
+  `DATABASE_URL` from it, and `native-stack.ps1` has always imported the file itself before calling this. The update apply runs these commands from a
+  scheduled task, whose environment is the machine's and carries neither - the first run of the `migrating` phase in the lane failed exactly there:
+  `roles failed with exit 1: DATABASE_MIGRATION_URL (or --url) is required`. Importing here means the file that runs the commands is the file that
+  guarantees their environment, rather than each caller remembering to.
 #>
 Set-StrictMode -Version Latest
 
@@ -31,8 +39,21 @@ function Invoke-ClinicSchema {
   param(
     [Parameter(Mandatory = $true)][string]$NodeExe,
     [Parameter(Mandatory = $true)][string]$AppDir,
-    [scriptblock]$OnLine = $null
+    [scriptblock]$OnLine = $null,
+    [string]$EnvFile = ''
   )
+
+  # The installation's own settings, before anything is run. `NAME=value` per line, `#` for a comment: the same reading `native-stack.ps1` does, kept
+  # here so a caller that forgets is not a caller that fails at the first command with a message about a variable.
+  if ($EnvFile -ne '' -and (Test-Path -LiteralPath $EnvFile)) {
+    foreach ($line in [System.IO.File]::ReadAllLines($EnvFile)) {
+      $trimmed = $line.Trim()
+      if ($trimmed -eq '' -or $trimmed.StartsWith('#')) { continue }
+      $split = $trimmed.IndexOf('=')
+      if ($split -lt 1) { continue }
+      [System.Environment]::SetEnvironmentVariable($trimmed.Substring(0, $split).Trim(), $trimmed.Substring($split + 1).Trim(), 'Process')
+    }
+  }
 
   $answer = {
     param([bool]$Ok, [string]$Failed, [string]$Detail, [int]$Code, [string[]]$Warnings = @())

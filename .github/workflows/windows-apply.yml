@@ -1,0 +1,839 @@
+name: windows-apply
+
+# 079 (WP-06 slice 2, #1071): an update, applied on a real installation.
+#
+# Why this lane exists. `deploy/windows/update/apply-update.ps1` is the platform half of `kelancare-update apply`, and nothing executed it: the CLI's
+# `apply` needs `--driver`, `verify-update.ps1` was the only thing on a machine that called the CLI at all, and it only ever called `verify`. So the
+# gap this closes is not a missing test in front of a working path - there was no path. `verify-update.ps1` now takes `-Apply -Driver`, and this lane
+# is the first thing that takes it end to end: a real install, a real second installer at a higher version, a signed manifest, and an apply through
+# all six phases. Then the case that matters most, an apply killed inside `migrating`, which the next attempt must refuse and name.
+#
+# This workflow is path-filtered, so on a pull request that touches none of those paths it never reports. Whether a check is *required* lives in the
+# repository's branch protection, not in this file, and nothing here can state or change it. If this lane is ever made required, a pull request that
+# touches none of these paths will not report it and will sit unmergeable, and the repair somebody reaches for is deleting the filter. The alternative
+# shape - an always-running companion job reporting the same name and passing when the filter does not match - was not taken, because a job that passes
+# without running anything is a check that cannot fail.
+#
+# It costs about 20 minutes of Windows runner time per run, which is why the filter is narrow: the update driver, the setup scripts, the installer, and
+# the CLI that decides the phases.
+
+on:
+  pull_request:
+    paths:
+      - 'deploy/windows/update/**'
+      - 'deploy/windows/setup/**'
+      - 'desktop/installer/**'
+      - 'desktop/package.json'
+      - 'server/src/cli/update/**'
+      - '.github/workflows/windows-apply.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# #560: a new head cancels the run it replaced. This lane holds a Windows runner for twenty minutes, so a run answering about a head the branch has
+# already replaced is the most expensive thing that can sit in a queue.
+concurrency:
+  group: windows-apply-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apply:
+    name: the update, applied on a real installation
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+
+      # The decision `ready` makes about the certificate, before anything is installed (#1096). Cheap and first: it drives the driver's own function
+      # with three values and no machine, so a mistake in the arithmetic that decides what this machine trusts fails in seconds rather than after the
+      # forty minutes it takes to install, update and find out.
+      - name: the trust step adds what the gateway serves, and only that
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\update\test-apply-trust.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'test-apply-trust.ps1 failed at its case above' }
+
+      # The backup question an update never answers (#1142), decided the same way: the setup's own distinction, driven with two strings and no
+      # installation. It runs first for the same reason as the case above - the rule that revoked a clinic's backup consent should fail in seconds, not
+      # after the lane has installed, updated, and watched `backing_up` refuse.
+      - name: an update answers nothing about backups, and only an answer is written down
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\test-backup-answer.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'test-backup-answer.ps1 failed at its case above' }
+
+      # The PostgreSQL binaries the payload carries. The URL and the digest live in `archive-digest.ps1`, so this lane does not repeat them: a second
+      # copy of an archive URL is a second place for it to go stale, and the payload build verifies what it is given against the same helper.
+      - name: the PostgreSQL binaries
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Path C:\pg -Force | Out-Null
+          . .\deploy\windows\setup\archive-digest.ps1
+          $url = Get-PostgresZipUrl
+          $zip = 'C:\pg\postgresql-16.11-1-windows-x64-binaries.zip'
+          Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
+          Write-Host ('downloaded ' + $zip + ' (' + (Get-Item -LiteralPath $zip).Length + ' bytes) from ' + $url)
+
+      - name: the server, built the way the services run it
+        working-directory: server
+        run: |
+          npm ci
+          npm run build
+
+      - name: the clinic app, built the way the gateway serves it
+        env:
+          VITE_API_URL: /api/v1
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build -w client
+
+      - name: the payload
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\build-payload.ps1 -PostgresZip C:\pg\postgresql-16.11-1-windows-x64-binaries.zip -OutputDir desktop\payload
+
+      # The version this installation starts at, read rather than assumed: the installer's version is electron-builder's `VERSION` define, which comes
+      # from `desktop/package.json`, so the second package is a rebuild of the same payload at a higher version. No parameter was added to the build
+      # scripts for the sake of a test.
+      - name: the first setup, and the version it is
+        working-directory: desktop
+        env:
+          CLINIC_ADDRESS: https://clinic.local
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          npm ci --no-audit --no-fund
+          npm run dist
+          $version = (Get-Content -LiteralPath 'package.json' -Raw | ConvertFrom-Json).version
+          $exe = Get-ChildItem -LiteralPath 'dist' -Filter '*.exe' | Select-Object -First 1
+          if ($exe -eq $null) { throw 'the first build produced no setup' }
+          Write-Host ('the first setup is ' + $exe.FullName + ' at version ' + $version)
+          "KELANCARE_FIRST_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "KELANCARE_FIRST_SETUP=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      # The clinic's answers, in the two files the setup reads beside itself, in the page's own format: UTF-16 with a byte order mark, five lines in
+      # this order and the password in its own file. Same shape the installer lane uses, so this lane exercises the path a managed install takes.
+      - name: the clinic's answers, beside the setup
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Split-Path -Parent $env:KELANCARE_FIRST_SETUP
+          $answers = "Apply Lane Dental Clinic`r`n" + "عيادة النصر للأسنان" + "`r`nEG`r`nowner@applylane.clinic`r`nMona`r`n"
+          [System.IO.File]::WriteAllText((Join-Path $dir 'kelancare-clinic.txt'), $answers, [System.Text.Encoding]::Unicode)
+          [System.IO.File]::WriteAllText((Join-Path $dir 'kelancare-owner-password.txt'), 'Apply-Lane-2026', [System.Text.Encoding]::Unicode)
+          Write-Host ('answers written beside ' + $env:KELANCARE_FIRST_SETUP)
+
+      - name: the clinic, installed from the payload
+        shell: pwsh
+        env:
+          KELANCARE_BACKUP_KEY_DIR: D:\clinic-key
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Path 'D:\clinic-key' -Force | Out-Null
+          $ErrorActionPreference = 'Stop'
+          # #1119: the key media only, and no destination. The silent install takes the page's default destination when it is given a key and no
+          # destination, and refuses outright when it is given neither - so this is the shape that both installs and exercises the default. What the setup
+          # actually wrote is read below rather than assumed.
+          $setup = $env:KELANCARE_FIRST_SETUP
+          Unblock-File -LiteralPath $setup
+          $process = Start-Process -FilePath $setup -ArgumentList '/S' -PassThru
+          if (-not $process.WaitForExit(3600000)) { throw 'the setup did not finish within 60 minutes' }
+          $result = Join-Path $env:TEMP 'kelancare-setup-result.txt'
+          if (Test-Path -LiteralPath $result) {
+            Write-Host '=== what the setup said'
+            Get-Content -LiteralPath $result | ForEach-Object { Write-Host ('  ' + $_) }
+          }
+          if ($process.ExitCode -ne 0) { throw ('the setup exited ' + $process.ExitCode + ', so there is no installation to update') }
+          & powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\wait-for-ready.ps1 -Url 'https://clinic.local/health/ready' -TimeoutSeconds 300
+          if ($LASTEXITCODE -ne 0) { throw 'the clinic never answered /health/ready, so the apply would be measuring a machine that is not running' }
+          $record = 'C:\ProgramData\Kelancare\Configuration\installation.json'
+          if (-not (Test-Path -LiteralPath $record)) { throw ('the setup left no installation record at ' + $record) }
+          Write-Host ('installed: ' + (Get-Content -LiteralPath $record -Raw))
+          # #1119: read the destination the setup recorded, rather than the installer's source. A default that exists on the page and not in a silent
+          # install is the case that leaves every clinic one update away from being unable to update, and the refusal - correct as it is - would be
+          # useless at the same time.
+          $envFile = 'C:\ProgramData\Kelancare\Configuration\.env'
+          $target = @(Get-Content -LiteralPath $envFile | Where-Object { $_ -like 'BACKUP_TARGET_DIR=*' })
+          if ($target.Count -eq 0) { throw 'the setup recorded no BACKUP_TARGET_DIR, so this installation cannot take an update: a silent install applied no default backup destination' }
+          $targetValue = $target[0].Substring('BACKUP_TARGET_DIR='.Length).Trim()
+          Write-Host ('backup destination the setup recorded: ' + $targetValue)
+          if ($targetValue -ne 'C:\ProgramData\Kelancare\Backups') { throw ('the setup recorded ' + $targetValue + ' as the destination, not the default the page ships with: a silent install given the key media and no destination should apply it') }
+
+      # The packages a clinic is sent: the same payload, one, two and three patches higher. The lane sends itself all of them, because each case has to be
+      # handed a package the gate will accept over whatever the machine reports when that case runs.
+      - name: the setups one, two and three patches higher
+        working-directory: desktop
+        env:
+          CLINIC_ADDRESS: https://clinic.local
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $package = Get-Content -LiteralPath 'package.json' -Raw | ConvertFrom-Json
+          $parts = $package.version.Split('.')
+          $next = $parts[0] + '.' + $parts[1] + '.' + ([int]$parts[2] + 1)
+          $package.version = $next
+          [System.IO.File]::WriteAllText((Join-Path (Get-Location) 'package.json'), ($package | ConvertTo-Json -Depth 20), (New-Object System.Text.UTF8Encoding($false)))
+          Write-Host ('the second setup will be version ' + $next)
+          npm run dist
+          # By name, and a miss is a failure. The first version of this fell back to "the newest .exe in dist", which is a different value from the one the
+          # build was asked for: a build that produced nothing would have handed the package builder the *previous* setup, and the manifest would then name a
+          # version its installer does not install - the package that lies, arrived at by accident. One value, produced once, or the lane stops.
+          $exe = Get-ChildItem -LiteralPath 'dist' -Filter ('*' + $next + '*.exe') | Select-Object -First 1
+          if ($exe -eq $null) { throw ('the second build produced no setup named ' + $next + ', and taking whatever else is in dist would name a version the installer does not install') }
+          Write-Host ('the second setup is ' + $exe.FullName)
+          "KELANCARE_SECOND_VERSION=$next" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "KELANCARE_SECOND_SETUP=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          # #1096: and a third, one patch above the second, and a fourth, one patch above that. Both are for the interruption case, which runs last and
+          # whose two attempts both have to get past the gate: the attempt that is interrupted applies the third, the machine lands that version before the
+          # kill, and the attempt that must be refused is given the fourth - a package above what landed, so the gate accepts it and the journal is what
+          # refuses. Built here rather than in their own steps because they are the same build one and two patches up.
+          $third = $parts[0] + '.' + $parts[1] + '.' + ([int]$parts[2] + 2)
+          $package.version = $third
+          [System.IO.File]::WriteAllText((Join-Path (Get-Location) 'package.json'), ($package | ConvertTo-Json -Depth 20), (New-Object System.Text.UTF8Encoding($false)))
+          Write-Host ('the third setup will be version ' + $third)
+          npm run dist
+          $exe3 = Get-ChildItem -LiteralPath 'dist' -Filter ('*' + $third + '*.exe') | Select-Object -First 1
+          if ($exe3 -eq $null) { throw ('the third build produced no setup named ' + $third + ', and taking whatever else is in dist would name a version the installer does not install') }
+          Write-Host ('the third setup is ' + $exe3.FullName)
+          "KELANCARE_THIRD_VERSION=$third" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "KELANCARE_THIRD_SETUP=$($exe3.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          $fourth = $parts[0] + '.' + $parts[1] + '.' + ([int]$parts[2] + 3)
+          $package.version = $fourth
+          [System.IO.File]::WriteAllText((Join-Path (Get-Location) 'package.json'), ($package | ConvertTo-Json -Depth 20), (New-Object System.Text.UTF8Encoding($false)))
+          Write-Host ('the fourth setup will be version ' + $fourth)
+          npm run dist
+          $exe4 = Get-ChildItem -LiteralPath 'dist' -Filter ('*' + $fourth + '*.exe') | Select-Object -First 1
+          if ($exe4 -eq $null) { throw ('the fourth build produced no setup named ' + $fourth + ', and taking whatever else is in dist would name a version the installer does not install') }
+          Write-Host ('the fourth setup is ' + $exe4.FullName)
+          "KELANCARE_FOURTH_VERSION=$fourth" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "KELANCARE_FOURTH_SETUP=$($exe4.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      # What this step actually does: reads the migrations this installation has applied out of its own database, then builds the second package from
+      # that list and signs it. It was named for the package and the trust file, which read like a certificate problem - the first failure here was a
+      # database URL, and anyone triaging by the step name would have gone the wrong way.
+      - name: the applied migrations from the clinic's own database, then the package built from them
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $data = 'C:\ProgramData\Kelancare'
+          $psql = Join-Path $data 'Host\pgsql\bin\psql.exe'
+          if (-not (Test-Path -LiteralPath $psql)) { throw ('the bundled psql is not there: ' + $psql) }
+          $envFile = Join-Path $data 'Configuration\.env'
+          if (-not (Test-Path -LiteralPath $envFile)) { throw ('the installation has no .env at ' + $envFile) }
+          $url = ''
+          foreach ($line in [System.IO.File]::ReadAllLines($envFile)) {
+            if ($line -match '^DATABASE_URL=(.*)$') { $url = $Matches[1].Trim() }
+          }
+          if ($url -eq '') { throw 'the installation''s .env carries no DATABASE_URL, so the applied migrations cannot be read' }
+          # The invocation and the connection-string door come from `psql-query.ps1`, the one file that writes them. This step used to write its own, with the
+          # connection string first: Windows' psql does not permute, so the query never ran, `-t -A -c` were reported as extra arguments, psql exited 0, and
+          # the three warning lines went into the membership rule below - which is what redded this lane. Nothing was read from the database in that run.
+          . (Join-Path $PWD 'deploy\windows\update\psql-query.ps1')
+          $history = Invoke-PsqlQuery -Psql $psql -DatabaseUrl (Get-LibpqUrl $url) -Query 'select migration_name from _prisma_migrations where finished_at is not null order by finished_at'
+          $capture = @($history.Lines)
+          $joined = (@($capture) | ForEach-Object { [string]$_ }) -join ' | '
+          if ($history.Code -ne 0) { throw ('psql could not read the applied migrations (exit ' + $history.Code + ')') }
+          # And what the list must satisfy, not what it must look like. A pattern was tried first and it refused `0_init`, which is a migration this
+          # repository ships and which `prisma migrate deploy` applies - so the rule is derived from the tree instead: every name the database reports
+          # has to be a migration this build carries, and no name the repository contains can be rejected by that.
+          $shipped = @(Get-ChildItem -LiteralPath 'server\prisma\migrations' -Directory | Select-Object -ExpandProperty Name)
+          $applied = @()
+          foreach ($line in @($capture)) {
+            $text = ([string]$line).Trim()
+            if ($text -eq '') { continue }
+            if ($shipped -notcontains $text) { throw ('psql returned a migration name this build does not ship, so this is not the list it was asked for: ' + $text + ' (full output: ' + $joined + ')') }
+            $applied += $text
+          }
+          if ($applied.Count -eq 0) { throw 'the database reports no applied migrations, so the manifest would claim nothing to start from' }
+          # This lane installs and updates from one tree, so the installation has applied everything that tree ships. If that ever stops being true the
+          # lane should say so rather than build a manifest from a partial list that the gate would then compare against a history it does not match.
+          if ($applied.Count -ne $shipped.Count) { throw ('the database reports ' + $applied.Count + ' applied migrations and this build ships ' + $shipped.Count + ', so the two are not the same tree') }
+          Write-Host ('the installation has applied ' + $applied.Count + ' migrations, last ' + $applied[-1])
+          # Written to a file rather than passed as an array: a native call splats an array into the following arguments, which is how the first version
+          # of this step handed `-TrustEpoch` a psql warning line.
+          $migrationsFile = 'C:\pkg\applied-migrations.txt'
+          New-Item -ItemType Directory -Path 'C:\pkg' -Force | Out-Null
+          [System.IO.File]::WriteAllLines($migrationsFile, [string[]]$applied)
+          $to = (Get-ChildItem -LiteralPath 'server\prisma\migrations' -Directory | Sort-Object Name | Select-Object -Last 1).Name
+          Write-Host ('the second build''s last migration is ' + $to)
+          # One certificate for both packages, made here and passed to both. The builder mints its own when it is not given one, and it writes the trust file
+          # with whatever it used - so two calls meant two certificates, the second call's thumbprint replaced the first's in the trust file, and the package
+          # the lane actually applies became "signed, but not by a certificate this machine trusts" (exit 4, 14.6s, no journal). That is what the run on
+          # `1b8322b6` did. `-CertificateThumbprint` is how the second build signs with the same one: a thumbprint, not the object, because the builder runs
+          # as its own process and an object handed across that boundary arrives as its display text (which is exactly how this head failed first).
+          $certificate = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=KelanCare update package (test)' `
+            -CertStoreLocation 'Cert:\CurrentUser\My' -NotAfter (Get-Date).AddDays(2)
+          Write-Host ('one certificate for both packages: ' + $certificate.Thumbprint)
+          & powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\update\new-update-package.ps1 `
+            -CertificateThumbprint $certificate.Thumbprint `
+            -Installer $env:KELANCARE_SECOND_SETUP `
+            -Version $env:KELANCARE_SECOND_VERSION `
+            -OutputDir 'C:\pkg\v2' `
+            -AppliedMigrationsFile $migrationsFile `
+            -SchemaTo $to `
+            -TrustFile (Join-Path $data 'Configuration\update-trust.json') `
+            -SignInstaller
+          if ($LASTEXITCODE -ne 0) { throw ('the package builder exited ' + $LASTEXITCODE) }
+          # The third package, from the same applied migrations and the same last migration: the one the interruption case's first attempt applies. Its
+          # version is the property that matters - an upgrade over the second version, which is what the applied case above landed.
+          & powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\update\new-update-package.ps1 `
+            -CertificateThumbprint $certificate.Thumbprint `
+            -Installer $env:KELANCARE_THIRD_SETUP `
+            -Version $env:KELANCARE_THIRD_VERSION `
+            -OutputDir 'C:\pkg\v3' `
+            -AppliedMigrationsFile $migrationsFile `
+            -SchemaTo $to `
+            -SignInstaller
+          if ($LASTEXITCODE -ne 0) { throw ('the third package builder exited ' + $LASTEXITCODE) }
+          # The fourth package, for the interruption case's second attempt only, which must be refused by the journal and not by the gate. It has to be an
+          # upgrade over the third version, because the interrupted attempt ran `replacing` before it was killed and the machine reports that version by
+          # then. A package that lied about its version would do the same job and prove nothing, so it is built from a real fourth setup.
+          & powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\update\new-update-package.ps1 `
+            -CertificateThumbprint $certificate.Thumbprint `
+            -Installer $env:KELANCARE_FOURTH_SETUP `
+            -Version $env:KELANCARE_FOURTH_VERSION `
+            -OutputDir 'C:\pkg\v4' `
+            -AppliedMigrationsFile $migrationsFile `
+            -SchemaTo $to `
+            -SignInstaller
+          if ($LASTEXITCODE -ne 0) { throw ('the fourth package builder exited ' + $LASTEXITCODE) }
+
+      # The case the journal exists for, run **last**, after the successful apply. Order matters for a reason that is not style, and the reason is the
+      # gate's arithmetic: an apply is only accepted as an upgrade, so a case that runs after another one has to be handed a package above the version
+      # that landed, or the gate answers "nothing to do" (exit 3) before the driver ever starts, no journal is written, and the poll below times out - a
+      # case that proves only that something stopped. So this case runs on a machine the applied case has already taken to the second version, and it is
+      # given the third package for the attempt that is interrupted and the fourth for the attempt that must be refused.
+      #
+      # It runs last for the other reason too: it is the case that wrecks the machine. It leaves a journal saying the state is unknown, a program one
+      # version ahead of its schema, and a stopped clinic. A case that started from that would be measuring a state no clinic is meant to be in, and the
+      # lane would have to pretend a deleted journal is a recovery. Running it last means every case before it starts from a state the product can be
+      # held to, and the reader at the end prints the wreckage instead of a case working around it.
+      #
+      # The apply is started with a driver that holds before `migrating`, the process tree is killed inside that phase, and the next attempt must refuse
+      # before any phase runs, name the phase, and leave the journal exactly as the kill left it.
+      #
+      # What is asserted is a state the product writes on purpose: `apply.ts` writes the journal with `state: started` **before** it runs a phase, and
+      # writes it through a temporary file and a rename, so a process killed inside a phase leaves that phase recorded as started and nothing half
+      # written. A lane that asserted "the journal says migrating" against a journal only written on success would be proving a state that never exists.
+      # #1096: the apply's CLI is terminated during `replacing` - exit -1, and no Application Error, Windows Error Reporting or Application Hang record
+      # for `node.exe` - so something holding terminate rights ends it, and the elevated installer is the only candidate that window offers. *Which*
+      # process it ends is what this step is for. Three probes write a heartbeat every second and differ only in what they are:
+      #
+      #   installed-node  `node.exe` from the installation's own runtime, inside the folder the installer replaces
+      #   temp-node       the same image copied to %TEMP%, outside that folder - which is what the apply's CLI is now
+      #   cmd             `cmd.exe`, a control: a teardown that ends everything it started takes this too, and one that names `node` does not
+      #
+      # The reader in the last step prints the last moment each was alive, to compare with the moment the apply died. A probe that stops at that second
+      # was ended by the same thing; one still writing was not, and the pair that differs is the answer.
+      #
+      # A fourth probe - `beside-cli` - is started by `verify-update.ps1` itself, in the applied step, from the variable it reads there. It is a plain node
+      # started by the same script that starts the CLI, with no role in the apply, so a run can tell "the kill reaches this script's children" apart from
+      # "the kill reaches the apply". It is a lane instrument and nothing in the product depends on it: with the variable unset the entry point behaves
+      # exactly as it did before the instrument existed.
+      - name: three processes that write a heartbeat, so a failure names what the teardown ends
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = 'C:\pkg\probes'
+          New-Item -ItemType Directory -Path $dir -Force | Out-Null
+          $beat = Join-Path $dir 'beat.js'
+          # A newline a second: the file's own timestamp is the clock, so nothing inside the file has to be parsed.
+          [System.IO.File]::WriteAllText($beat, "const fs = require('fs'); setInterval(() => fs.appendFileSync(process.argv[2], '.'), 1000);")
+          $installedNode = 'C:\Program Files\KelanCare\Host\node\node.exe'
+          if (-not (Test-Path -LiteralPath $installedNode)) { throw ('the installation has no node to probe with: ' + $installedNode) }
+          $tempNode = Join-Path $dir 'node.exe'
+          Copy-Item -LiteralPath $installedNode -Destination $tempNode -Force
+          $ids = @()
+          foreach ($probe in @(@{ name = 'installed-node'; exe = $installedNode }, @{ name = 'temp-node'; exe = $tempNode })) {
+            $process = Start-Process -FilePath $probe.exe -ArgumentList @($beat, (Join-Path $dir ('beat-' + $probe.name + '.txt'))) -WindowStyle Hidden -PassThru
+            $ids += $process.Id
+          }
+          # The control writes from a `.cmd` file rather than from a command line: the first version passed the loop as one argument to `cmd /c`, and
+          # Start-Process does not quote arguments - the loop never ran once and the control silently reported nothing. `ping` is the sleep because
+          # `timeout` refuses to run without a console.
+          $cmdFile = Join-Path $dir 'beat-cmd.txt'
+          $cmdScript = Join-Path $dir 'beat.cmd'
+          [System.IO.File]::WriteAllText($cmdScript, "@echo off`r`n:beat`r`necho . >> `"$cmdFile`"`r`nping -n 2 127.0.0.1 >nul`r`ngoto beat`r`n")
+          $cmd = Start-Process -FilePath 'cmd.exe' -ArgumentList @('/c', $cmdScript) -WindowStyle Hidden -PassThru
+          $ids += $cmd.Id
+          [System.IO.File]::WriteAllLines((Join-Path $dir 'pids.txt'), [string[]]$ids)
+          Start-Sleep -Seconds 4
+          foreach ($name in @('installed-node', 'temp-node', 'cmd', 'beside-cli')) {
+            $file = Join-Path $dir ('beat-' + $name + '.txt')
+            Write-Host ('  ' + $name + ': ' + $(if (Test-Path -LiteralPath $file) { 'writing' } else { 'NOT WRITING - the probe itself is broken, not the teardown' }))
+          }
+
+      # #1096: before the scheduled task is asked to install anything, prove that a scheduled task on this machine runs at all. The previous head failed
+      # in `backing_up` with `Starting the CLR failed with HRESULT 80004005` and exit 0xFFFF0000 - a runtime that never started - and a run in that state
+      # cannot tell an experiment from a broken instrument. One line written by a task is the whole proof.
+      - name: a scheduled task can write a line, before one is asked to run an installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = 'C:\pkg\probes'
+          New-Item -ItemType Directory -Path $dir -Force | Out-Null
+          $proof = Join-Path $dir 'task-proof.txt'
+          $wrapper = Join-Path $dir 'task-proof.cmd'
+          Remove-Item -LiteralPath $proof -Force -ErrorAction SilentlyContinue
+          [System.IO.File]::WriteAllText($wrapper, "@echo off`r`necho the task ran > `"$proof`"`r`n")
+          $taskName = 'KelancareTaskProof'
+          & schtasks /create /tn $taskName /tr "`"$wrapper`"" /sc once /st 00:00 /f /rl highest | ForEach-Object { Write-Host ([string]$_) }
+          if ($LASTEXITCODE -ne 0) { throw 'a scheduled task cannot be created on this machine, so replacing cannot be run from one' }
+          try {
+            & schtasks /run /tn $taskName | ForEach-Object { Write-Host ([string]$_) }
+            if ($LASTEXITCODE -ne 0) { throw 'the scheduled task could not be started' }
+            $started = Get-Date
+            while (-not (Test-Path -LiteralPath $proof) -and ((Get-Date) - $started).TotalSeconds -lt 120) { Start-Sleep -Milliseconds 500 }
+            if (-not (Test-Path -LiteralPath $proof)) {
+              throw ('a scheduled task did not write one line within 120s, so it cannot run the installer either: ' + (Get-Content -LiteralPath $wrapper -Raw))
+            }
+            Write-Host ('the task wrote: ' + (Get-Content -LiteralPath $proof -Raw).Trim())
+          } finally {
+            & schtasks /delete /tn $taskName /f | Out-Null
+          }
+
+      # The apply itself, through the entry point that did not exist before this change: `verify-update.ps1 -Apply` takes the gate's verdict and then
+      # runs the update through the driver, one phase per invocation. What this asserts is the whole thing: six phases recorded and done, the new version in
+      # the installation record, and the clinic answering afterwards.
+      #
+      # #1096: it does not assert an exit code for the first half, and that is the change this head makes. The apply is two halves - the phases up to and
+      # including `replacing`, and the phases after it - and the second half runs in a process `replacing` starts, because the process that replaced the
+      # program is terminated at the moment the installer's run ends. So the first half is expected to hand over (6) or to be terminated (-1) with the
+      # continuation finishing the update, and the journal is what decides whether the update applied. A lane that still required exit 0 here would fail a
+      # run that worked, and one that accepted any exit would pass a run that did not.
+      #
+      # It runs **first**, on the machine the first setup installed and nothing else has applied to: the older version, the schema that came with it, and
+      # no journal. That ordering is what makes its assertions mean what they say - six phases from a known state to a known state. The interruption case
+      # runs after it and wrecks that machine on purpose, which is why it cannot run before: the earlier arrangement had this case reading the wreckage,
+      # and the run on `b83f2e9` showed what that costs. The gate refused its package ("the update package is for kelancare 0.1.1, and this installation
+      # is kelancare 0.1.1") because the interrupted attempt had already run `replacing` and landed the second version - a comment above it said the
+      # interrupted attempt "never ran a phase", which was false, and the case had been written against the comment rather than against the machine.
+      #
+      # It still clears the journal before it starts. On a fresh runner there is none, and the clear is there so a rerun on a machine somebody has
+      # already updated cannot inherit a finished journal and call it this run's work.
+      - name: the update, applied
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $journal = 'C:\ProgramData\Kelancare\apply-journal.json'
+          if (Test-Path -LiteralPath $journal) { Remove-Item -LiteralPath $journal -Force }
+          # The name and the certificate, BEFORE the update touches anything (#1096). The applied case failed at `ready` with the socket up and the name
+          # answering nothing, and the two candidates - a hosts entry the update rewrote, and a handshake the new version does not complete - are told
+          # apart by comparing this record with the one the driver prints on failure. Read here rather than inferred afterwards, because after the fact
+          # there is no "before" to compare with.
+          Write-Host '=== before the apply: the name and the certificate'
+          try {
+            $before = @([System.Net.Dns]::GetHostAddresses('clinic.local') | ForEach-Object { $_.IPAddressToString })
+            Write-Host ('  clinic.local -> ' + ($before -join ', '))
+          } catch { Write-Host ('  clinic.local does not resolve: ' + $_.Exception.Message) }
+          $hosts = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
+          foreach ($line in @(Get-Content -LiteralPath $hosts -ErrorAction SilentlyContinue | Where-Object { [string]$_ -match 'clinic\.local' })) {
+            Write-Host ('  hosts: ' + ([string]$line).Trim())
+          }
+          foreach ($store in @('Root', 'My')) {
+            foreach ($cert in @(Get-ChildItem -LiteralPath ('Cert:\LocalMachine\' + $store) -ErrorAction SilentlyContinue | Where-Object { $_.Subject -match 'KelanCare|clinic\.local' })) {
+              Write-Host ('  ' + $store + ': ' + $cert.Subject + ' ' + $cert.Thumbprint + ' until ' + $cert.NotAfter.ToString('yyyy-MM-dd'))
+            }
+          }
+          # The root the gateway serves BEFORE the update, and whether this machine trusts it (#1096, #1141). This is the reading that decides whether an
+          # update re-creates the authority or only empties the store: compared with the same line after the phases, it answers a question three thumbprints
+          # from three different machines could not. Read from the gateway's own storage file, which is what Caddy serves at /local-ca.crt.
+          $beforeRoot = 'C:\ProgramData\Kelancare\Secrets\caddy\pki\authorities\local\root.crt'
+          $beforeThumb = ''
+          if (Test-Path -LiteralPath $beforeRoot) {
+            $beforeThumb = (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($beforeRoot)).Thumbprint
+            $beforeTrusted = @(Get-ChildItem -LiteralPath 'Cert:\LocalMachine\Root' -ErrorAction SilentlyContinue | Where-Object { $_.Thumbprint -eq $beforeThumb })
+            Write-Host ('  the gateway storage root before the update: ' + $beforeThumb + ', ' + $(if ($beforeTrusted.Count -eq 0) { 'NOT in LocalMachine\Root' } else { 'in LocalMachine\Root' }))
+          } else { Write-Host ('  there is no gateway storage root before the update at ' + $beforeRoot) }
+          if (Test-Path -LiteralPath 'C:\ProgramData\Kelancare\trusted-root.json') {
+            Write-Host ('  trusted-root.json records ' + [string](Get-Content -LiteralPath 'C:\ProgramData\Kelancare\trusted-root.json' -Raw | ConvertFrom-Json).thumbprint)
+          } else { Write-Host '  there is no trusted-root.json before the update' }
+          # The backup consent this installation recorded, BEFORE the update (#1142). An update gives the installer no backup answers, so the value it
+          # starts with is the value it must still have afterwards: `backing_up` is what stops an apply when the backup fails, and a consent an update
+          # silently revoked leaves a clinic that cannot take another update at all.
+          $envPath = 'C:\ProgramData\Kelancare\Configuration\.env'
+          $beforeTarget = ''
+          $beforeConsent = ''
+          if (Test-Path -LiteralPath $envPath) {
+            foreach ($line in [System.IO.File]::ReadAllLines($envPath)) {
+              if ($line -match '^BACKUP_TARGET_DIR=(.*)$') { $beforeTarget = $Matches[1].Trim() }
+              if ($line -match '^BACKUP_TARGET_SAME_DEVICE=(.*)$') { $beforeConsent = $Matches[1].Trim() }
+            }
+          }
+          Write-Host ('  the backup consent before the update: BACKUP_TARGET_DIR=' + $beforeTarget + ' BACKUP_TARGET_SAME_DEVICE=' + $beforeConsent)
+          # Both streams kept, for the same reason the interruption case keeps them: an apply that dies says nothing of its own, and a run whose only
+          # evidence is an exit code cannot tell a refused package from a process that was taken down under it. A native command's stderr is an error
+          # record under `Stop`, so it goes to a file rather than to the console.
+          $applyLog = 'C:\pkg\apply.log'
+          $applyErr = 'C:\pkg\apply.err.log'
+          Remove-Item -LiteralPath $applyLog, $applyErr -Force -ErrorAction SilentlyContinue
+          # The fourth probe (#1096): a plain node started by the entry point itself, beside the CLI and with no role in the apply, so the reader can say
+          # whether whatever ends the apply reaches this script's children or only the apply. Set here because a step's environment does not outlive it.
+          $env:KELANCARE_PROBE_BESIDE_CLI = 'C:\pkg\probes\beat.js'
+          $env:KELANCARE_PROBE_BESIDE_CLI_BEAT = 'C:\pkg\probes\beat-beside-cli.txt'
+          Remove-Item -LiteralPath $env:KELANCARE_PROBE_BESIDE_CLI_BEAT -Force -ErrorAction SilentlyContinue
+          $apply = Start-Process -FilePath 'powershell' -ArgumentList @(
+            '-NoProfile', '-ExecutionPolicy', 'Bypass',
+            '-File', 'deploy\windows\update\verify-update.ps1',
+            '-Package', 'C:\pkg\v2',
+            '-Apply',
+            '-Driver', (Join-Path (Get-Location) 'deploy\windows\update\apply-update.ps1')
+          ) -PassThru -WindowStyle Hidden -RedirectStandardOutput $applyLog -RedirectStandardError $applyErr
+          # The journal, not the process, is what this waits on: the first half exits at the handover and the continuation writes the rest, so waiting for a
+          # process to exit would stop at `replacing/done` on every run that worked.
+          $budget = 1200
+          $pollStarted = Get-Date
+          $lastSeen = 'no journal'
+          $finished = $false
+          while (((Get-Date) - $pollStarted).TotalSeconds -lt $budget) {
+            Start-Sleep -Milliseconds 500
+            if (Test-Path -LiteralPath $journal) {
+              try { $state = Get-Content -LiteralPath $journal -Raw | ConvertFrom-Json } catch { $state = $null }
+              if ($null -ne $state -and $null -ne $state.entries -and $state.entries.Count -gt 0) {
+                $last = $state.entries[$state.entries.Count - 1]
+                $lastSeen = [string]$last.phase + '/' + [string]$last.state
+                if ($lastSeen -eq 'ready/done') { $finished = $true; break }
+                if ([string]$last.state -eq 'failed') { break }
+              }
+            }
+            # The first half is expected to be gone: it hands over and exits. It is not expected to be gone before it wrote anything at all.
+            if ($apply.HasExited -and $lastSeen -eq 'no journal') { break }
+          }
+          $waited = [math]::Round(((Get-Date) - $pollStarted).TotalSeconds, 1)
+          Write-Host ('the journal poll waited ' + $waited + 's of its ' + $budget + 's budget; the last entry it saw was ' + $lastSeen)
+          foreach ($file in @($applyLog, $applyErr)) {
+            if (Test-Path -LiteralPath $file) { Get-Content -LiteralPath $file | ForEach-Object { Write-Host ([string]$_) } }
+          }
+          if (-not $apply.HasExited) { $null = $apply.WaitForExit(60000) }
+          $code = if ($apply.HasExited) { $apply.ExitCode } else { 'still running' }
+          Write-Host ('the first half exited ' + $code)
+          # The continuation's own words, and its exit code: the journal says which phases ran, and this says what they printed.
+          foreach ($file in @('C:\ProgramData\Kelancare\apply-continue.log', 'C:\ProgramData\Kelancare\apply-continue.exit')) {
+            if (Test-Path -LiteralPath $file) {
+              Write-Host ('=== ' + $file)
+              Get-Content -LiteralPath $file | ForEach-Object { Write-Host ('  ' + [string]$_) }
+            } else { Write-Host ('(nothing at ' + $file + ')') }
+          }
+          if (-not $finished) {
+            # The machine's own record, before the verdict, and for the same reason the interruption case prints it: a process that is taken down leaves
+            # nothing in its own output, and the two ways of dying - a crash and a kill - are told apart by what Windows wrote about it. Without this the run
+            # on `64494567` could name the phase (`replacing/started`) and not what ended the CLI, which cost a diagnosis it should not have cost.
+            Write-Host '=== what the machine recorded about the apply'
+            $since = (Get-Date).AddSeconds(-1 * ($waited + 60))
+            try {
+              $events = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $since } -MaxEvents 60 -ErrorAction Stop |
+                Where-Object { $_.ProviderName -match 'Application Error|Windows Error Reporting|Application Hang' })
+              if ($events.Count -eq 0) { Write-Host '  (no Application Error, Windows Error Reporting or Application Hang event in this window)' }
+              foreach ($event in $events) { Write-Host ('  ' + $event.TimeCreated.ToString('HH:mm:ss') + ' ' + $event.ProviderName + ': ' + (($event.Message -replace "`r?`n", ' '))) }
+            } catch { Write-Host ('  (the Application log could not be read: ' + $_.Exception.Message + ')') }
+            # The installer's own account of what it did, when it wrote one: the upgrade path runs the previous uninstaller, which records what it stopped
+            # and what it removed, and a termination it performed would be named there.
+            foreach ($record in @("$env:TEMP\kelancare-uninstall-result.txt", 'C:\Windows\Temp\kelancare-uninstall-result.txt')) {
+              if (Test-Path -LiteralPath $record) {
+                Write-Host ('--- ' + $record)
+                Get-Content -LiteralPath $record | ForEach-Object { Write-Host ('  ' + [string]$_) }
+              }
+            }
+            Write-Host '=== the journal, as it was left'
+            if (Test-Path -LiteralPath $journal) { Get-Content -LiteralPath $journal | ForEach-Object { Write-Host $_ } } else { Write-Host '(no journal)' }
+            throw ('the apply never reached ready/done in ' + $waited + 's (budget ' + $budget + 's); the last entry seen was ' + $lastSeen + ', the first half exited ' + $code + ', and the journal, both halves'' words and the machine record are above')
+          }
+          if ($code -notin @(0, 6, -1)) {
+            throw ('the first half exited ' + $code + ', which is neither a handover (6) nor the termination #1096 records (-1), so this run is not the case the lane is about; the journal is above')
+          }
+          # Same rule as the interruption case: the assertions above are this step's verdict, and the last native command's answer is not. Printed before
+          # it is cleared, so a red names the value.
+          if ($LASTEXITCODE -ne 0) { Write-Host ('the last native command exited ' + $LASTEXITCODE + ', which this case does not read as a verdict') }
+          $global:LASTEXITCODE = 0
+          if (-not (Test-Path -LiteralPath $journal)) { throw ('the apply left no journal at ' + $journal) }
+          $record = Get-Content -LiteralPath $journal -Raw | ConvertFrom-Json
+          $phases = @($record.entries | ForEach-Object { $_.phase + '/' + $_.state })
+          Write-Host ('journal: ' + ($phases -join ', '))
+          # `replacing/started` is the handover's own entry: the successor records that it took the phase over, and `apply --continue` reads it to know a
+          # handover is pending. It is expected exactly there and nowhere else. This assertion was written before that entry existed and never ran until
+          # `94508bc8` - every earlier head died at `ready` first - so it was asserting a shape it had never seen. A `started` anywhere else is still a
+          # phase that began and never finished, and is refused below.
+          $expected = @('backing_up/done', 'stopping/done', 'replacing/started', 'replacing/done', 'migrating/done', 'starting/done', 'ready/done')
+          if (($phases -join ',') -ne ($expected -join ',')) { throw ('the journal is ' + ($phases -join ',') + ', not the six phases in order and done with the handover''s replacing/started before replacing/done') }
+          $startedEntries = @($phases | Where-Object { $_ -like '*/started' })
+          if ($startedEntries.Count -ne 1 -or $startedEntries[0] -ne 'replacing/started') { throw ('the journal has ' + $startedEntries.Count + ' started entr(ies) (' + ($startedEntries -join ',') + ') and the only one a finished apply may have is replacing/started, the handover''s') }
+          if ($record.package_version -ne $env:KELANCARE_SECOND_VERSION) { throw ('the journal names ' + $record.package_version + ', not ' + $env:KELANCARE_SECOND_VERSION) }
+          $installed = Get-Content -LiteralPath 'C:\ProgramData\Kelancare\Configuration\installation.json' -Raw | ConvertFrom-Json
+          Write-Host ('the installation now records ' + $installed.version)
+          if ($installed.version -ne $env:KELANCARE_SECOND_VERSION) { throw ('the installation records ' + $installed.version + ', not ' + $env:KELANCARE_SECOND_VERSION + ': the files were replaced but the record was not') }
+          # The certificate this machine trusts is the one the gateway now serves (#1096). The update's uninstaller strips the root this product
+          # installed and deletes the record, and the installer's trust step could not put it back while the fence held the clinic down, so a run ended
+          # trusting nothing while the gateway served a new authority. Asserted here, after the phases, because that is the fact the fix exists for: the
+          # served root's thumbprint is in the store, and it is the one the record names.
+          $marker = 'C:\ProgramData\Kelancare\trusted-root.json'
+          if (-not (Test-Path -LiteralPath $marker)) { throw ('the update left no record of a trusted root at ' + $marker + ', so the trust step did not run or could not write') }
+          $trustRecord = Get-Content -LiteralPath $marker -Raw | ConvertFrom-Json
+          $servedRoot = 'C:\ProgramData\Kelancare\Secrets\caddy\pki\authorities\local\root.crt'
+          if (-not (Test-Path -LiteralPath $servedRoot)) { throw ('the gateway holds no root at ' + $servedRoot + ', so what this machine was asked to trust cannot be established') }
+          $servedThumbprint = (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($servedRoot)).Thumbprint
+          Write-Host ('the gateway serves ' + $servedThumbprint + ' and the record names ' + [string]$trustRecord.thumbprint)
+          if ([string]$trustRecord.thumbprint -ne $servedThumbprint) { throw ('the record names ' + [string]$trustRecord.thumbprint + ' and the gateway serves ' + $servedThumbprint) }
+          if (@(Get-ChildItem -LiteralPath 'Cert:\LocalMachine\Root' | Where-Object { $_.Thumbprint -eq $servedThumbprint }).Count -eq 0) {
+            throw ('the gateway serves ' + $servedThumbprint + ' and this machine does not trust it: the update ended with a clinic it cannot reach')
+          }
+          # Before against after, on one machine (#1141). Same thumbprint means the update emptied the store and did not re-create the authority, which is
+          # what every other reading is consistent with; different means it really did mint a new one, and a paired second computer would have been broken
+          # by this update.
+          if ($beforeThumb -ne '') {
+            if ($beforeThumb -eq $servedThumbprint) { Write-Host ('the authority is the same before and after the update: ' + $servedThumbprint + ' (#1141: the update empties the store, it does not re-create the authority)') }
+            else { Write-Host ('the authority CHANGED across the update: ' + $beforeThumb + ' before, ' + $servedThumbprint + ' after (#1141)') }
+          } else { Write-Host 'there was no before-thumbprint to compare, so this run does not answer #1141' }
+          # And the same two backup values, after the phases (#1142). An update is not asked about backups, so it must not answer.
+          $afterTarget = ''
+          $afterConsent = ''
+          foreach ($line in [System.IO.File]::ReadAllLines($envPath)) {
+            if ($line -match '^BACKUP_TARGET_DIR=(.*)$') { $afterTarget = $Matches[1].Trim() }
+            if ($line -match '^BACKUP_TARGET_SAME_DEVICE=(.*)$') { $afterConsent = $Matches[1].Trim() }
+          }
+          Write-Host ('  the backup consent after the update: BACKUP_TARGET_DIR=' + $afterTarget + ' BACKUP_TARGET_SAME_DEVICE=' + $afterConsent)
+          if ($beforeConsent -ne $afterConsent) { throw ('the update changed the backup consent from "' + $beforeConsent + '" to "' + $afterConsent + '": an update is not asked about backups, so it must not answer') }
+          if ($beforeTarget -ne $afterTarget) { throw ('the update changed the backup destination from "' + $beforeTarget + '" to "' + $afterTarget + '"') }
+          & powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\wait-for-ready.ps1 -Url 'https://clinic.local/health/ready' -TimeoutSeconds 300
+          if ($LASTEXITCODE -ne 0) { throw 'the clinic never answered /health/ready after the update, so the update stopped the clinic' }
+          # Kept, because the case after this one deletes the journal to start its own attempt and the reader at the end would then have nothing to measure
+          # the applied run's phases from. The copy is the applied case's own record; the live journal belongs to whatever ran last.
+          Copy-Item -LiteralPath $journal -Destination 'C:\pkg\applied-journal.json' -Force
+          Write-Host ('the applied journal is kept at C:\pkg\applied-journal.json')
+
+      - name: an apply killed inside migrating is refused, and the phase is named
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $journal = 'C:\ProgramData\Kelancare\apply-journal.json'
+          Remove-Item -LiteralPath $journal -Force -ErrorAction SilentlyContinue
+          # The marker the test driver writes if it survives the kill and reaches the phase. Absent is the evidence; present is the failure.
+          $marker = 'C:\pkg\survived-the-kill.txt'
+          Remove-Item -LiteralPath $marker -Force -ErrorAction SilentlyContinue
+          $env:KELANCARE_INTERRUPT_MARKER = $marker
+          # The delay the test driver holds in `migrating`, and the only place it is set. Twenty seconds is far longer than the poll interval and than a
+          # fast `migrating`, so the kill still lands inside the phase - and the wait below is derived from this number rather than written as a literal,
+          # because the first version of this case asserted the marker was absent three seconds after the kill while a survivor would not write it until
+          # two minutes had passed. That assertion was true of the code and false of the run, and it went green.
+          $delay = 20
+          $env:KELANCARE_INTERRUPT_DELAY = [string]$delay
+          $interrupting = Join-Path (Get-Location) 'deploy\windows\update\test-apply-interrupted.ps1'
+          # #1096: nothing here rearranges `replacing` any more. The experiment that did - an installer run from a scheduled task, so the CLI was not its
+          # ancestor - answered its question: the apply's CLI still died at the end of the installer's run, so the relationship was not the cause. The
+          # architecture replaced the question instead: the phases after `replacing` run in a process `replacing` starts. What this case kills is that
+          # process, which is the process in `migrating`.
+          # The apply's own words, kept. It runs hidden, and the first version of this step threw them away: when it never wrote a journal, the lane could
+          # only say "no journal" - not which refusal it printed, and not even that the process had already exited. A gate that refuses a package answers in
+          # its first second, and that answer is a sentence with a reason in it.
+          $applyLog = 'C:\pkg\interrupt-apply.log'
+          $applyErr = 'C:\pkg\interrupt-apply.err.log'
+          Remove-Item -LiteralPath $applyLog, $applyErr -Force -ErrorAction SilentlyContinue
+          # The applied case above handed over, and its continuation wrote these two files and left its task behind. Both are this case's evidence only
+          # once its own continuation writes them, and a reader that printed them without clearing them would be showing the previous case's words as this
+          # one's - which is exactly what the run on `b83f2e9` did: the applied case's failure was reported next to a `HOLDING migrating` line that
+          # belonged to this case.
+          #
+          # The task goes too, and for a second reason: it is a scheduled task made for one attempt, and if it were left to fire it would start a second
+          # continuation while this case is asserting that exactly one exists.
+          $previousRecord = 'C:\ProgramData\Kelancare\apply-continue.json'
+          if (Test-Path -LiteralPath $previousRecord) {
+            $previousTask = [string](Get-Content -LiteralPath $previousRecord -Raw | ConvertFrom-Json).task
+            if ($previousTask -ne '') {
+              Write-Host ('removing the continuation task the applied case left: ' + $previousTask)
+              & schtasks /delete /tn $previousTask /f 2>&1 | ForEach-Object { Write-Host ([string]$_) }
+            }
+          }
+          foreach ($stale in @('C:\ProgramData\Kelancare\apply-continue.log', 'C:\ProgramData\Kelancare\apply-continue.exit', 'C:\ProgramData\Kelancare\apply-continue.json')) {
+            Remove-Item -LiteralPath $stale -Force -ErrorAction SilentlyContinue
+          }
+          $apply = Start-Process -FilePath 'powershell' -ArgumentList @(
+            '-NoProfile', '-ExecutionPolicy', 'Bypass',
+            '-File', 'deploy\windows\update\verify-update.ps1',
+            '-Package', 'C:\pkg\v3',
+            '-Apply',
+            '-Driver', $interrupting
+          ) -PassThru -WindowStyle Hidden -RedirectStandardOutput $applyLog -RedirectStandardError $applyErr
+          $stopped = $false
+          $exitedEarly = $false
+          # The budget, named, and reported when it runs out. It is an upper bound rather than a measurement, and it says so: the three phases before
+          # `migrating` include `replacing`, which runs the NSIS installer for real, and this lane's own runs are where that gets measured. A red here
+          # prints how long it waited and the last entry it saw, which tells the two failures apart - a budget too small, or an apply that never got there -
+          # and the last step prints each phase's duration from the journal, which is the measurement this number should be replaced with.
+          $pollBudgetSeconds = 600
+          $pollStarted = Get-Date
+          $lastSeen = 'no journal'
+          while (((Get-Date) - $pollStarted).TotalSeconds -lt $pollBudgetSeconds) {
+            Start-Sleep -Milliseconds 200
+            if (Test-Path -LiteralPath $journal) {
+              try { $state = Get-Content -LiteralPath $journal -Raw | ConvertFrom-Json } catch { $state = $null }
+              if ($null -ne $state -and $null -ne $state.entries -and $state.entries.Count -gt 0) {
+                $last = $state.entries[$state.entries.Count - 1]
+                $lastSeen = $last.phase + '/' + $last.state
+                if ($last.phase -eq 'migrating' -and $last.state -eq 'started') { $stopped = $true; break }
+                if ($state.entries.Count -ge 6) { break }
+              }
+            }
+            # A process that has exited will not write again, whatever the journal says - but since #1096 the process that started the apply is no longer the
+            # one that runs `migrating`: the first half hands over at `replacing` and exits, and the continuation writes the entry this case waits for. So an
+            # exit ends the wait only when the journal never reached the handover, which is the case where the first half died before it handed anything on.
+            # The first version of this loop looked only at the clock, and the second only ended the wait when the process had exited with no journal at all:
+            # a run whose apply failed in `backing_up` at 11:14:02 sat until 11:23:45 with a dead process and a journal saying so.
+            if ($apply.HasExited -and $lastSeen -ne 'replacing/done') { $exitedEarly = $true; break }
+          }
+          $waited = [math]::Round(((Get-Date) - $pollStarted).TotalSeconds, 1)
+          Write-Host ('the poll waited ' + $waited + 's of its ' + $pollBudgetSeconds + 's budget; the last entry it saw was ' + $lastSeen)
+          if (-not $stopped) {
+            # Whatever the apply said, before the verdict. Without this the only evidence was the absence of a file, which names neither the reason nor
+            # the step that refused.
+            $said = @()
+            foreach ($file in @($applyLog, $applyErr)) {
+              if (Test-Path -LiteralPath $file) { $said += (Get-Content -LiteralPath $file -Raw) }
+            }
+            $said = (@($said) -join "`n").Trim()
+            if ($said -eq '') { $said = '(the apply wrote nothing to stdout or stderr)' }
+            Write-Host '=== what the apply said'
+            foreach ($line in @($said -split "`n")) { Write-Host ('  ' + $line) }
+            # The machine's own record, before the verdict: a process that is taken down leaves nothing in its own output, and the two ways of dying -
+            # a crash and a kill - are told apart by what Windows wrote about it, not by what the apply did not print.
+            # The successor's own words, when it ran and refused or failed. Without them a handover that recorded nothing is a phase that timed out, and
+            # the reason it recorded nothing is in a file nobody printed - which is what the first run of this head cost.
+            foreach ($file in @('C:\ProgramData\Kelancare\apply-continue.log', 'C:\ProgramData\Kelancare\apply-continue.exit')) {
+              if (Test-Path -LiteralPath $file) {
+                Write-Host ('=== ' + $file)
+                Get-Content -LiteralPath $file | ForEach-Object { Write-Host ('  ' + [string]$_) }
+              } else { Write-Host ('(nothing at ' + $file + ')') }
+            }
+            Write-Host '=== what the machine recorded about the apply'
+            $since = (Get-Date).AddSeconds(-1 * ($waited + 60))
+            try {
+              $events = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $since } -MaxEvents 60 -ErrorAction Stop |
+                Where-Object { $_.ProviderName -match 'Application Error|Windows Error Reporting|Application Hang' })
+              if ($events.Count -eq 0) { Write-Host '  (no Application Error, Windows Error Reporting or Application Hang event in this window)' }
+              foreach ($event in $events) { Write-Host ('  ' + $event.TimeCreated.ToString('HH:mm:ss') + ' ' + $event.ProviderName + ': ' + (($event.Message -replace "`r?`n", ' '))) }
+            } catch { Write-Host ('  (the Application log could not be read: ' + $_.Exception.Message + ')') }
+            # The installer's own account of what it did, when it wrote one: the upgrade path runs the previous uninstaller, which records what it stopped
+            # and what it removed, and a termination it performed would be named there.
+            foreach ($record in @("$env:TEMP\kelancare-uninstall-result.txt", 'C:\Windows\Temp\kelancare-uninstall-result.txt')) {
+              if (Test-Path -LiteralPath $record) {
+                Write-Host ('--- ' + $record)
+                Get-Content -LiteralPath $record | ForEach-Object { Write-Host ('  ' + [string]$_) }
+              }
+            }
+            # Which entry is missing is the whole diagnosis here, and the two cases are different investigations: no journal at all means the apply died
+            # before its first phase; a journal that stops one phase short means it died between two. Saying "before it wrote a journal" when three phases
+            # are recorded sends the next reader to the wrong file.
+            if (-not (Test-Path -LiteralPath $journal)) {
+              throw ('the apply exited ' + $apply.ExitCode + ' without writing a journal at all, ' + $waited + 's after it started; its output is above')
+            }
+            throw ('the apply exited ' + $apply.ExitCode + ' after recording ' + $lastSeen + ', ' + $waited + 's after it started: the entry after it was never written, so the apply died between that phase and the next; its output is above')
+            throw ('the apply never reached a journal entry saying migrating/started in ' + $waited + 's (budget ' + $pollBudgetSeconds + 's); the last entry seen was ' + $lastSeen + ' - either the budget is too small for the phases before it or the apply never got there, and that entry is what tells them apart')
+          }
+          # #1096: the process in `migrating` is the continuation, not the apply. It is found by what it is running - the one node process whose command line
+          # is `apply --continue` - rather than by a name or a task, and its tree is ended, which is the case this step exists for: a machine that dies inside
+          # a phase. Exactly one, because a second one would mean two processes were finishing one update.
+          Write-Host 'the journal says migrating/started; ending the continuation there'
+          $continuing = @(Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -match 'apply --continue' })
+          if ($continuing.Count -ne 1) {
+            throw ('expected exactly one process running the continuation in migrating, and found ' + $continuing.Count + ': ' + (($continuing | ForEach-Object { [string]$_.ProcessId }) -join ', '))
+          }
+          Write-Host ('the continuation is pid ' + $continuing[0].ProcessId + ': ' + $continuing[0].CommandLine)
+          & taskkill /T /F /PID $continuing[0].ProcessId | ForEach-Object { Write-Host $_ }
+          # Long enough that a driver which survived the kill has finished its delay and written the marker. Derived from the same constant the driver
+          # holds on, so the two cannot drift apart.
+          Start-Sleep -Seconds ($delay + 10)
+          if (@(Get-Process -Id $continuing[0].ProcessId -ErrorAction SilentlyContinue).Count -ne 0) {
+            throw 'the continuation survived the kill, so the interruption is not one'
+          }
+          # The child is the one that would finish the phase. The parent exiting says nothing about it, so the marker decides: if it is there, the driver
+          # survived the kill and was about to run `migrating`, and a journal that still says started would be stale rather than interrupted.
+          if (Test-Path -LiteralPath $marker) {
+            throw ('the driver survived the kill and reached the phase: ' + (Get-Content -LiteralPath $marker -Raw))
+          }
+          Write-Host 'the driver never reached the phase: no marker was written'
+          # And the task that started the continuation is removed, so a task created for one attempt cannot run the phases at the hour it was created for. Its
+          # name comes from the record the CLI wrote when it prepared the continuation, not from a second copy of the name in this file.
+          $continuationRecord = 'C:\ProgramData\Kelancare\apply-continue.json'
+          if (Test-Path -LiteralPath $continuationRecord) {
+            $taskName = [string](Get-Content -LiteralPath $continuationRecord -Raw | ConvertFrom-Json).task
+            Write-Host ('removing the continuation task ' + $taskName)
+            & schtasks /delete /tn $taskName /f | ForEach-Object { Write-Host $_ }
+          }
+          $before = (Get-FileHash -LiteralPath $journal -Algorithm SHA256).Hash
+          $beforeEntries = @((Get-Content -LiteralPath $journal -Raw | ConvertFrom-Json).entries).Count
+          Write-Host ('journal after the kill: ' + $beforeEntries + ' entries, sha256 ' + $before)
+
+          # The next attempt, with the real driver. It must refuse before any phase runs and name the phase it stopped in.
+          #
+          # #1096: it is given the *fourth* package, not the one that was interrupted, and that is not a convenience. The first attempt replaced the program
+          # before `migrating` was killed, so the machine now reports the third version: handing the gate the same package again makes the gate refuse it as
+          # "not newer" (exit 3) before the journal is read, which would prove the gate's arithmetic and nothing about the journal. A package one patch above
+          # what landed passes the gate, and then the journal is what answers.
+          $out = & powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\update\verify-update.ps1 `
+            -Package 'C:\pkg\v4' `
+            -Apply `
+            -Driver (Join-Path (Get-Location) 'deploy\windows\update\apply-update.ps1') 2>&1
+          $code = $LASTEXITCODE
+          foreach ($line in @($out)) { Write-Host ([string]$line) }
+          if ($code -ne 5) { throw ('the second attempt exited ' + $code + ', not 5: an interrupted apply was not refused') }
+          if ((@($out) -join "`n") -notmatch [regex]::Escape('the previous apply stopped in migrating')) {
+            throw 'the refusal did not name the phase it stopped in'
+          }
+          Write-Host 'the refusal named migrating'
+          $after = (Get-FileHash -LiteralPath $journal -Algorithm SHA256).Hash
+          $afterEntries = @((Get-Content -LiteralPath $journal -Raw | ConvertFrom-Json).entries).Count
+          if ($after -ne $before) { throw ('the journal changed during a refused attempt: ' + $beforeEntries + ' entries before, ' + $afterEntries + ' after') }
+          Write-Host 'the journal is byte-identical after the refusal, so no phase ran'
+          # And the driver that was killed never ran the phase, so the marker is still absent at the end of the case as well as the start.
+          if (Test-Path -LiteralPath $marker) { throw 'the marker appeared after the refusal, so a killed driver finished the phase after all' }
+          # Every assertion above passed, and the step must end the way they say. `$LASTEXITCODE` still holds the second attempt's 5 - the answer this case
+          # asserts - and a `pwsh` step that ends holding it exits with it, which reads as a red lane on a case that passed. The run on `9783cdd` ended
+          # exactly there: every line printed, then "Process completed with exit code 1" and nothing else. Printed before it is cleared, so the next red
+          # names the value instead of leaving it to be guessed.
+          if ($LASTEXITCODE -ne 0) { Write-Host ('the last native command exited ' + $LASTEXITCODE + ', which is this case''s expected answer and not its verdict') }
+          $global:LASTEXITCODE = 0
+
+      - name: what the run proved, and what it did not
+        if: always()
+        shell: pwsh
+        run: |
+          $journal = 'C:\ProgramData\Kelancare\apply-journal.json'
+          $applied = 'C:\pkg\applied-journal.json'
+          Write-Host '=== the journal the last case left'
+          if (Test-Path -LiteralPath $journal) { Get-Content -LiteralPath $journal | ForEach-Object { Write-Host $_ } } else { Write-Host '(no journal)' }
+          # The durations are the applied case's, from the copy it kept: the interruption case runs after it and deletes the live journal to start its own
+          # attempt, so measuring the live one here would measure the wreckage and label it "how long each phase took".
+          Write-Host '=== how long each phase took, from the applied case''s journal'
+          $measured = if (Test-Path -LiteralPath $applied) { $applied } elseif (Test-Path -LiteralPath $journal) { $journal } else { $null }
+          if ($null -ne $measured) {
+            $parsed = Get-Content -LiteralPath $measured -Raw | ConvertFrom-Json
+            $previous = $null
+            foreach ($entry in $parsed.entries) {
+              $at = [datetime]$entry.at
+              $since = ''
+              if ($null -ne $previous) { $since = ' (' + [math]::Round(($at - $previous).TotalSeconds, 1) + 's after the previous entry)' }
+              Write-Host ('  ' + $entry.phase + '/' + $entry.state + ' at ' + $at.ToString('HH:mm:ss') + $since)
+              $previous = $at
+            }
+          } else { Write-Host '  (no journal to measure)' }
+          Write-Host '=== the probes: the last moment each was alive'
+          foreach ($name in @('installed-node', 'temp-node', 'cmd', 'beside-cli')) {
+            $file = 'C:\pkg\probes\beat-' + $name + '.txt'
+            if (Test-Path -LiteralPath $file) {
+              Write-Host ('  ' + $name + ': last beat ' + (Get-Item -LiteralPath $file).LastWriteTime.ToString('HH:mm:ss'))
+            } else { Write-Host ('  ' + $name + ': never wrote') }
+          }
+          Write-Host '=== the handover, as the CLI prepared it'
+          if (Test-Path -LiteralPath 'C:\ProgramData\Kelancare\apply-continue.json') {
+            Get-Content -LiteralPath 'C:\ProgramData\Kelancare\apply-continue.json' | ForEach-Object { Write-Host ('  ' + [string]$_) }
+          } else { Write-Host '  (no continuation was prepared)' }
+          foreach ($probeId in @(Get-Content 'C:\pkg\probes\pids.txt' -ErrorAction SilentlyContinue)) {
+            Stop-Process -Id $probeId -Force -ErrorAction SilentlyContinue
+          }
+          Write-Host '=== what this lane does not prove'
+          Write-Host '  the certificate is one this run minted: it proves the gate reads a signature and compares a thumbprint, not that a clinic holds a real one'
+          Write-Host '  the second package is built from the same commit one patch higher: it proves the phases, not a release'

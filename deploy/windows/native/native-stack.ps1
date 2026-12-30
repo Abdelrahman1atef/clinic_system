@@ -1152,7 +1152,9 @@ if ($NoSchema) {
   Say '    schema: not run here (-NoSchema): the update apply runs it as its own phase, and records it before it runs'
 }
 else {
-  $schema = Invoke-ClinicSchema -NodeExe $nodeExePath -AppDir $serverDir -OnLine { param($line) Say ('    ' + $line) }
+  # `-EnvFile` as well as the import above: the schema step now guarantees its own environment, and passing the file is what keeps this call and the
+  # update's call the same call.
+  $schema = Invoke-ClinicSchema -NodeExe $nodeExePath -AppDir $serverDir -EnvFile $envFile -OnLine { param($line) Say ('    ' + $line) }
   if (-not $schema.Ok) {
     if ($schema.Failed -eq 'prisma') { Fail 7 'the Prisma CLI to be installed' $schema.Detail 'Run npm ci in server\ first: the migrations are applied by the CLI that is in its node_modules.' }
     if ($schema.Failed -eq 'roles') { Fail 7 'the roles to be created' ('db-roles exited ' + $schema.Code) 'The message above is db-roles'' own; it names the role and the statement.' }
