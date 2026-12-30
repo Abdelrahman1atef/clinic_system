@@ -56,10 +56,18 @@ try {
   # it - the same account the repair would grant to. Grading that file would grade the account's own creation ACE, and `icacls /grant <account>:R` merges
   # read into it rather than replacing it. A standard local user has no rule on the file at all, so every case below is about the grant and nothing else.
   $userName = 'clinic-acl-' + [Guid]::NewGuid().ToString('N').Substring(0, 8)
+  # The password exists only in this process: it is never written to a file, printed, or passed to anything that logs, because this runs on a shared
+  # runner whose output is published on the pull request. `New-LocalUser` refuses a password the policy rejects; the value is upper, lower, digit and
+  # symbol by construction so the default policy accepts it.
   $password = ConvertTo-SecureString ('Acl!' + [Guid]::NewGuid().ToString('N') + 'aZ9') -AsPlainText -Force
   New-LocalUser -Name $userName -Password $password -PasswordNeverExpires -AccountNeverExpires -Description 'created by test-instance-acl.ps1, deleted by it' | Out-Null
   $created = Get-LocalUser -Name $userName -ErrorAction SilentlyContinue
   if ($null -eq $created) { throw ('the fixture could not create the account ' + $userName) }
+  # The point of the account is that it has no inherited privilege, so that is asserted rather than assumed: `New-LocalUser` puts the account in Users,
+  # and if that ever changes the cases below would grade an administrator's own access again. The group is named by SID (S-1-5-32-544) because the
+  # group's name is localised on a clinic's Windows and the runner's is not.
+  $admins = @(Get-LocalGroupMember -SID 'S-1-5-32-544' -ErrorAction SilentlyContinue | Where-Object { $_.SID.Value -eq $created.SID.Value })
+  Check 'the account under test is not an administrator' ($admins.Count -eq 0) ('it is in Administrators ' + $admins.Count + ' times')
 
   # The file is cut off its directory as well, so no inherited rule can appear for the account later.
   $cut = & icacls.exe $key /inheritance:r /grant:r '*S-1-5-18:(F)' 2>&1
@@ -98,8 +106,12 @@ try {
   Check 'an account that cannot be resolved throws instead of reporting success' $threw 'the call returned without throwing'
 }
 finally {
-  if ($null -ne $userName -and $null -ne (Get-LocalUser -Name $userName -ErrorAction SilentlyContinue)) {
-    Remove-LocalUser -Name $userName -ErrorAction SilentlyContinue
+  # A leaked local account on a shared runner breaks an unrelated job later, so a cleanup that does not clean up is a failed case, not a warning.
+  if ($null -ne $userName) {
+    $removed = $true
+    try { Remove-LocalUser -Name $userName -ErrorAction Stop } catch { $removed = $false }
+    $left = Get-LocalUser -Name $userName -ErrorAction SilentlyContinue
+    Check 'the account the fixture made is gone' ($removed -and ($null -eq $left)) ('Remove-LocalUser failed=' + (-not $removed) + ', the account still exists=' + ($null -ne $left))
   }
   Remove-Item -LiteralPath $WorkRoot -Recurse -Force -ErrorAction SilentlyContinue
 }
