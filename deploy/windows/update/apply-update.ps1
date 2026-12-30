@@ -397,6 +397,15 @@ switch ($Phase) {
       }
       else { Say ('    ' + $name + ': running') }
     }
+    # One check at the end, and it is not a wait and not a substitute for `ready`: a service that has already stopped by the time this phase finishes is
+    # a contradiction between what this phase is about to report and what is true, and `OK  starting` for a service that died in the same second is the
+    # same defect as a lane that reports success for a case it never ran. `ready` is still the phase that proves they serve - this only refuses to say
+    # "started" about something that is not.
+    foreach ($name in $services) {
+      $after = Get-Service -Name $name -ErrorAction SilentlyContinue
+      if ($null -eq $after) { Stop-Phase ('the service ' + $name + ' is gone at the end of the phase, so this machine does not have the clinic this phase was about to report as started') }
+      if ($after.Status -ne 'Running') { Stop-Phase ('the service ' + $name + ' is ' + [string]$after.Status + ' at the end of the phase, so this machine does not have the clinic this phase was about to report as started') }
+    }
     Say 'OK  starting: the database and the clinic''s three writer services are running, each as the account its definition names'
   }
 
@@ -418,7 +427,36 @@ switch ($Phase) {
     if (-not (Test-Path -LiteralPath $wait)) { Stop-Phase ('the readiness check is not beside this driver: ' + $wait) }
     & powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $wait -Url $url -TimeoutSeconds $TimeoutSeconds
     $code = $LASTEXITCODE
-    if ($code -ne 0) { Stop-Phase ('the clinic did not answer ' + $url + ' within ' + $TimeoutSeconds + ' seconds (the statuses it saw are above)') }
+    if ($code -ne 0) {
+      # What the machine says about itself, before the verdict. The probe can only say that nothing answered, and "nothing answered" is the same sentence
+      # for a gateway that never started, a gateway listening somewhere else, and a gateway up in front of an API that is down. Each of those is answered
+      # by a different line below, and the run on `67b748f5` cost a diagnosis it should not have cost by printing none of them.
+      Say '=== the services, as the machine reports them'
+      foreach ($name in @('kelancare-postgres', 'clinic-api', 'clinic-worker', 'clinic-gateway')) {
+        $service = Get-Service -Name $name -ErrorAction SilentlyContinue
+        if ($null -eq $service) { Say ('  ' + $name + ': not installed'); continue }
+        $startMode = 'unknown'
+        try { $startMode = [string](Get-CimInstance Win32_Service -Filter ("Name='" + $name + "'")).StartMode } catch { $startMode = 'unreadable' }
+        Say ('  ' + $name + ': ' + [string]$service.Status + ' (' + $startMode + ')')
+      }
+      Say '=== what is listening on 443'
+      $listening = @()
+      try { $listening = @(& netstat.exe -ano | Where-Object { [string]$_ -match ':443\s' }) } catch { $listening = @() }
+      if ($listening.Count -eq 0) { Say '  (nothing is listening on 443)' }
+      else { foreach ($line in $listening) { Say ('  ' + ([string]$line).Trim()) } }
+      # The two logs that say why: the gateway's own, and the API's. Last 40 lines each, and the file name, so a reader can open the rest.
+      $logsDir = Join-Path $DataRoot 'Logs'
+      foreach ($pair in @(@('clinic-gateway', 'the gateway'), @('clinic-api', 'the API'))) {
+        $found = @(Get-ChildItem -LiteralPath $logsDir -Filter ($pair[0] + '*') -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending)
+        Say ('=== ' + $pair[1] + ' log, last 40 lines')
+        if ($found.Count -eq 0) { Say ('  (no ' + $pair[0] + ' log in ' + $logsDir + ')') }
+        else {
+          Say ('  ' + $found[0].FullName)
+          foreach ($line in @(Get-Content -LiteralPath $found[0].FullName -Tail 40)) { Say ('  ' + [string]$line) }
+        }
+      }
+      Stop-Phase ('the clinic did not answer ' + $url + ' within ' + $TimeoutSeconds + ' seconds (the statuses it saw are above)')
+    }
     Say ('OK  ready: the clinic answers ' + $url + ' and reports version ' + $installed)
   }
 
