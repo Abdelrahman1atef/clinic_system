@@ -3,7 +3,7 @@ import os from 'os';
 import path from 'path';
 import {
   APPLY_PHASES, applyPackage, completed, HANDOVER_AFTER, HANDOVER_NOTE_PREFIX, handoverPending, handoverRecorded, handoverStalled, interruptedAt, journalPathFor,
-  PHASES_AFTER_HANDOVER, readJournal, refusalFor, writeJournal, type ApplyPhase, type Journal,
+  PHASES_AFTER_HANDOVER, readJournal, refusalFor, resumeAt, writeJournal, type ApplyPhase, type Journal,
 } from '../../src/cli/update/apply';
 
 /**
@@ -145,6 +145,52 @@ it('does not record a phase twice when the driver recorded its own done before i
   const journal = readJournal(file) as Journal;
   // One line per phase, not two: a journal with two `done` entries for one phase is a record nobody can read, and the lane asserts exactly six.
   expect(journal.entries.map((entry) => `${entry.phase}:${entry.state}`)).toEqual(APPLY_PHASES.map((phase) => `${phase}:done`));
+});
+
+it('resumes at ready when the interruption is there, and still refuses the phases whose writes it cannot prove', () => {
+  // The state an interruption inside `ready` leaves: every writing phase recorded `done`, and `ready` started and never finished. The journal is what
+  // proves the install, the replacement and the migrations finished - which is why this one interruption may be resumed rather than refused (#1096 review).
+  const finished = (phase: ApplyPhase): { phase: ApplyPhase; state: 'done'; at: string; exit_code: number } => ({ phase, state: 'done', at: '2026-01-01T00:00:00.000Z', exit_code: 0 });
+  const insideReady: Journal = {
+    package_version: '0.2.0',
+    entries: [
+      finished('backing_up'), finished('stopping'),
+      // The handover's own two lines: the successor records that it took `replacing` over, then that it finished.
+      { phase: 'replacing', state: 'started', at: '2026-01-01T00:00:00.000Z' }, finished('replacing'),
+      finished('migrating'), finished('starting'),
+      { phase: 'ready', state: 'started', at: '2026-01-01T00:00:00.000Z' },
+    ],
+  };
+  const file = journalAt(directory());
+  writeJournal(file, insideReady);
+
+  expect(interruptedAt(readJournal(file))).toBe('ready');
+  expect(resumeAt(readJournal(file))).toBe('ready');
+  // No refusal: the destructive answer - restore the machine - is wrong for a machine that finished every phase before this one.
+  expect(refusalFor(readJournal(file), '0.2.0')).toBeNull();
+
+  const called: ApplyPhase[] = [];
+  const outcome = applyPackage({ packageVersion: '0.2.0', journalFile: file, run: (phase) => (called.push(phase), 0) });
+  expect(outcome.code).toBe(0);
+  // `ready` and nothing else: re-running the installer or the migrations to reach a read-only check would be the answer this rule exists to avoid.
+  expect(called).toEqual(['ready']);
+  const entries = (readJournal(file) as Journal).entries;
+  expect(entries[entries.length - 1]).toMatchObject({ phase: 'ready', state: 'done' });
+  // The interruption stays in the record - the `started` line the first attempt wrote is not erased - and the attempt that resumed appended its own
+  // `ready/done` after it. A journal that quietly rewrote the interruption away would be a record that cannot say the machine was ever interrupted.
+  expect(entries.filter((entry) => entry.phase === 'ready' && entry.state === 'started')).toHaveLength(1);
+  expect(entries.slice(-2).map((entry) => `${entry.phase}:${entry.state}`)).toEqual(['ready:started', 'ready:done']);
+
+  // And the phases whose writes cannot be proved still refuse, before anything runs.
+  const insideMigrating: Journal = { package_version: '0.2.0', entries: [finished('backing_up'), finished('stopping'), finished('replacing'), { phase: 'migrating', state: 'started', at: '2026-01-01T00:00:00.000Z' }] };
+  const other = journalAt(directory());
+  writeJournal(other, insideMigrating);
+  expect(resumeAt(readJournal(other))).toBeNull();
+  const refused: ApplyPhase[] = [];
+  const stopped = applyPackage({ packageVersion: '0.2.0', journalFile: other, run: (phase) => (refused.push(phase), 0) });
+  expect(stopped.code).toBe(5);
+  expect(stopped.line).toMatch(/stopped in migrating, so this machine's state is unknown/);
+  expect(refused).toEqual([]);
 });
 
 it('a phase the driver finished and recorded is not an interruption, so the next attempt is not refused', () => {

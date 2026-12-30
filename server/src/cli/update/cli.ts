@@ -31,7 +31,7 @@ import { evaluateTrustEpoch, readTrust } from './trust';
 import { evaluateFreeSpace, evaluateSchema, evaluateVersion, PRODUCT_INSTALLED, readFreeBytes, readInstalledVersion } from './machine';
 import {
   applyPackage, HANDOVER_AFTER, HANDOVER_NOTE_PREFIX, handoverPending, handoverRecorded, handoverStalled, journalPathFor, journalUnreadable,
-  PHASES_AFTER_HANDOVER, readJournal, refusalFor, writeJournal, type ApplyPhase, type Journal,
+  PHASES_AFTER_HANDOVER, readJournal, refusalFor, resumeAt, writeJournal, type ApplyPhase, type Journal,
 } from './apply';
 import { CONTINUATION_TASK, createContinuation, continuationPlan, removeContinuation, type Continuation } from './handover';
 import { fenceCommand, type FenceOutcome } from './fence';
@@ -437,7 +437,8 @@ export const main = async (argv: readonly string[], deps: CommandDeps = { fence:
       return 5;
     }
     // Windows only: the phases exist only there, and on a developer's Linux box a fixture replaces nothing, so there is no second half to hand to.
-    if (process.platform === 'win32') {
+    // A run resumed at `ready` prepares no successor: there is nothing left to hand over, and the phase it is about to run is the last one (#1096 review).
+    if (process.platform === 'win32' && resumeAt(readJournal(journalFile)) === null) {
       const successor = prepareSuccessor({
         journalFile, installationDir, configurationDir, packageDir: flags.packageDir, driver: flags.driver, version: packageVersion,
       });

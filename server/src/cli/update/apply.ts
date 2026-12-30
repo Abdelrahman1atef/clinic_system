@@ -99,6 +99,20 @@ export const interruptedAt = (journal: Journal | null): ApplyPhase | null => {
   return last.state === 'started' ? last.phase : null;
 };
 
+/**
+ * The phase a new run may resume at, or null when it must start from the beginning.
+ *
+ * `ready` is the one interruption whose earlier phases are proved finished by the journal itself: the phase is written before it runs and each phase
+ * records `done` as it finishes, so `ready/started` can only be the last entry when every writing phase - the install, the replacement, the migrations,
+ * the starts - has already said it finished. What `ready` then does is read the installation record, run the trust step and poll: the poll is a GET, and
+ * the trust step adds what the store lacks and writes the record it would write anyway, so running it twice is running it once.
+ *
+ * Refusing here instead sends an operator to the restore path - a destructive step - for a machine that is, by everything on disk, correctly installed
+ * and answering. So the refusal stays for `stopping`, `replacing` and `migrating`, where the journal genuinely cannot prove a write finished, and
+ * `ready` re-runs (#1096 review).
+ */
+export const resumeAt = (journal: Journal | null): ApplyPhase | null => (interruptedAt(journal) === 'ready' ? 'ready' : null);
+
 /** The last phase that finished, which is what a person is told when an apply stopped. */
 export const lastDone = (journal: Journal | null): ApplyPhase | null => {
   if (!journal) return null;
@@ -119,10 +133,12 @@ export const refusalFor = (journal: Journal | null, packageVersion: string): str
     return `${packageVersion} was already applied on this machine at ${finished}; nothing was touched`;
   }
   const interrupted = interruptedAt(journal);
-  if (interrupted !== null) {
+  if (interrupted !== null && interrupted !== 'ready') {
     // Refused, not resumed, and refused before any phase runs: the machine's state is unknown, and the next step is a restore rather than a guess.
     return `the previous apply stopped in ${interrupted}, so this machine's state is unknown: recover it with the restore path, then apply again`;
   }
+  // A `ready` that started and never finished does not refuse: every writing phase before it recorded `done`, and the phase itself is read-only plus an
+  // idempotent trust step. `resumeAt` says where the next run starts.
   return null;
 };
 
@@ -223,7 +239,15 @@ export const applyPackage = (input: {
 
   const journal: Journal = { package_version: input.packageVersion, entries: existing?.entries.slice() ?? [] };
 
-  for (const phase of phases) {
+  // A run resumed at `ready` runs `ready` and nothing before it: those phases recorded `done`, and re-running the installer or the migrations to reach a
+  // read-only check would be the destructive answer this rule exists to avoid.
+  const resume = resumeAt(existing);
+  const first = resume === null ? 0 : phases.indexOf(resume);
+  if (resume !== null && first < 0) {
+    return { code: 5, line: `STOPPED  the previous apply stopped in ${resume}, which is not a phase this run has: the journal at ${input.journalFile} is from another version`, journal };
+  }
+
+  for (const phase of phases.slice(first)) {
     // Before the step, never after: a machine that loses power during the phase must still be able to say which one it was in.
     journal.entries.push({ phase, state: 'started', at: stamp() });
     writeJournal(input.journalFile, journal);
