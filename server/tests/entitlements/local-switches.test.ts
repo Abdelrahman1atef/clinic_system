@@ -77,4 +77,33 @@ describe('T139: the local profile reads the Owner\'s switches', () => {
     expect(ent.modules).not.toContain('dental.perio');
     expect(ent.modules).not.toContain('derm.chart');
   });
+
+  it('stops running a specialty that was switched off, and keeps the records it holds', () => {
+    const ent = localEntitlements([{ slug: 'dentistry', module_keys: ['dental.chart', 'dental.perio'], enabled: false, is_primary: false }]);
+    expect(ent.modules).not.toContain('dental.chart');
+    // Both are records modules: what the clinic already holds stays readable (P33), and nothing else in them is allowed.
+    expect(ent.readOnlyModules).toContain('dental.chart');
+    expect(ent.readOnlyModules).toContain('dental.perio');
+    expect(ent.modules).toContain('core.patients');
+  });
+
+  it('never switches off the primary specialty', () => {
+    const ent = localEntitlements([{ slug: 'dentistry', module_keys: ['dental.chart'], enabled: false, is_primary: true }]);
+    expect(ent.modules).toContain('dental.chart');
+  });
+
+  it('keeps the meaning of "no specialty recorded" - an install runs everything', () => {
+    expect(localEntitlements([]).modules).toContain('dental.chart');
+    expect(localEntitlements([]).modules).toContain('derm.chart');
+  });
+
+  it('leaves one specialty running when the other is switched off', () => {
+    const ent = localEntitlements([
+      { slug: 'dentistry', module_keys: ['dental.chart'], enabled: true, is_primary: true },
+      { slug: 'dermatology', module_keys: ['derm.chart'], enabled: false, is_primary: false },
+    ]);
+    expect(ent.modules).toContain('dental.chart');
+    expect(ent.modules).not.toContain('derm.chart');
+    expect(ent.readOnlyModules).toContain('derm.chart');
+  });
 });

@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { authenticate } from '../../middleware/auth.middleware';
 import { requireRoles } from '../../middleware/role.middleware';
 import { validateRequestWith } from '../../middleware/validate.middleware';
-import { getModules, postModule } from './entitlement.controller';
+import { getModules, postModule, postSpecialty } from './entitlement.controller';
 import { getAccessRevision, getTransitionPreview, postTransition } from './transition.controller';
 import { validateApplyTransition, validateTransitionPreview } from './transition.validator';
 
@@ -19,6 +19,7 @@ router.get('/revision', requireRoles(['owner']), getAccessRevision);
 // is the clinic deciding what it does, and a support session is refused in the controller.
 router.get('/modules', requireRoles(['owner']), getModules);
 router.post('/modules/:key', requireRoles(['owner']), postModule);
+router.post('/specialties/:slug', requireRoles(['owner']), postSpecialty);
 router.get('/preview', requireRoles(['owner']), validateTransitionPreview, validateRequestWith(422), getTransitionPreview);
 router.post('/transitions', requireRoles(['owner']), validateApplyTransition, validateRequestWith(422), postTransition);
 

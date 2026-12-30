@@ -1,5 +1,6 @@
 import redis from '../../config/redis';
 import { logger } from '../../config/logger';
+import { badRequest } from '../../shared/errors';
 import { cacheConfigured, cacheKey } from '../../shared/cache';
 import { env, type DeploymentProfile } from '../../config/env';
 import { FEATURE_KEYS, MODULES, SUB_FEATURES, TOGGLEABLE_MODULE_KEYS, moduleByKey, requiresOf } from '../../config/modules';
@@ -76,11 +77,14 @@ const keyOf = (organizationId: string) => cacheKey(organizationId, 'entitlements
  * would be a lie a reader could not tell from a hosted clinic that really bought the module. The console that renders those chips is not served here anyway.
  */
 export const localEntitlements = (
-  specialties: readonly { slug: string; module_keys: string[] }[] = [],
+  specialties: readonly { slug: string; module_keys: string[]; enabled?: boolean; is_primary?: boolean }[] = [],
   overrides: readonly { key: string; enabled: boolean }[] = []
 ): Entitlements => {
-  const held = new Set(specialties.map((s) => s.slug));
-  const heldKeys = new Set(specialties.flatMap((s) => s.module_keys));
+  // A specialty the clinic switched off stops running. `specialties.length === 0` keeps its own meaning - a clinic that recorded no specialty at all
+  // runs everything, because an install must never lose a chart it is already using - so the switch is read per row and never by emptying the list.
+  const running = specialties.filter((s) => s.enabled !== false || s.is_primary === true);
+  const held = new Set(running.map((s) => s.slug));
+  const heldKeys = new Set(running.flatMap((s) => s.module_keys));
   const runs = (m: (typeof MODULES)[number]) =>
     specialties.length === 0 || m.specialty === 'core' || held.has(m.specialty) || heldKeys.has(m.key);
   // T139: the clinic's Owner can switch a module off on this machine, and that switch is an override row like any other. A local installation has no
@@ -106,6 +110,7 @@ export const localEntitlements = (
  */
 export type ResolveInputs = Omit<Awaited<ReturnType<typeof entitlementRepository.findInputs>>, 'overrides'> & {
   overrides: { key: string; enabled: boolean; ends_at: Date | null; actor?: 'customer' | 'platform' }[];
+  specialties: { slug: string; module_keys: string[]; enabled?: boolean; is_primary?: boolean }[];
 };
 
 /** Pure resolution of MVP §25 P32, with §9.8's stage recorded per key — exported for the table test. */
@@ -124,9 +129,15 @@ export const compute = (
   // type - a script, a REPL, a future untyped path - and it must not become the place the contract actually lives. A caller that omits grants is saying
   // there are none, and the type makes it say so.
   const granted = new Set((inputs.grants ?? []).map((g) => g.key));
-  const overrides = new Map(inputs.overrides.filter((o) => o.ends_at > now).map((o) => [o.key, o]));
-  const specialtySlugs = new Set(inputs.specialties.map((s) => s.slug));
-  const specialtyKeys = new Set(inputs.specialties.flatMap((s) => s.module_keys));
+  // T139: an override with no end date holds until it is changed, so it is live. `null > now` is false, so the null case has to be named rather than
+  // relied on to fall out of the comparison.
+  const overrides = new Map(inputs.overrides.filter((o) => o.ends_at === null || o.ends_at > now).map((o) => [o.key, o]));
+  // T139: a specialty the clinic switched off stops running, so its modules stop being entitled - and the records modules among them stay readable
+  // (P33) because that rule is about the module's kind, not about why it was withheld. The primary specialty cannot be switched off, so it counts as
+  // held even if a row says otherwise: a clinic with no specialty has no catalogue to work from.
+  const running = inputs.specialties.filter((s) => s.enabled !== false || s.is_primary === true);
+  const specialtySlugs = new Set(running.map((s) => s.slug));
+  const specialtyKeys = new Set(running.flatMap((s) => s.module_keys));
   const flags = new Map(inputs.flags.map((f) => [f.key, f]));
 
   const sources: Record<string, EntitlementSource> = {};
@@ -154,7 +165,7 @@ export const compute = (
       essential,
       plan: plan.has(key),
       override: override ? (override.enabled ? 'on' : 'off') : null,
-      override_ends_at: override ? override.ends_at.toISOString() : null,
+      override_ends_at: override && override.ends_at ? override.ends_at.toISOString() : null,
       override_actor: override ? (override.actor ?? null) : null,
       specialty: specialtyOk,
       flag: flagOn,
@@ -402,4 +413,64 @@ export const setModuleEnabled = async (input: {
     set_by: input.actorId,
   });
   await bust(input.organizationId);
+};
+
+/**
+ * T139: the specialties this clinic holds, with the state the screen shows. A specialty is a kind of clinic, not a purchase, so it is never withheld by
+ * a plan - but a clinic that runs two of them can stop running one, and its modules stop with it while the records it already holds stay readable.
+ * The primary one is never switchable: a clinic with no specialty has no catalogue to work from.
+ */
+export const specialtyStates = async (
+  organizationId: string
+): Promise<
+  Array<{
+    slug: string;
+    name: string;
+    name_ar: string;
+    enabled: boolean;
+    is_primary: boolean;
+    switchable: boolean;
+    set_by: string | null;
+    set_at: string;
+    module_keys: string[];
+  }>
+> => {
+  const rows = await entitlementRepository.findSpecialtyRows(organizationId);
+  const specialties = await entitlementRepository.findSpecialties(organizationId);
+  return rows.map((row) => ({
+    slug: row.slug,
+    name: row.name,
+    name_ar: row.name_ar,
+    enabled: row.enabled,
+    is_primary: row.is_primary,
+    switchable: !row.is_primary,
+    set_by: row.disabled_by,
+    set_at: row.updated_at.toISOString(),
+    module_keys: specialties.find((s) => s.slug === row.slug)?.module_keys ?? [],
+  }));
+};
+
+/**
+ * T139: switch one specialty of this clinic off, or back on. Off stops new work and keeps every record the clinic already holds - the assignment row
+ * stays, and only the modules it carries stop being entitled. The primary specialty is refused here as well as in the screen, because a route is where
+ * a rule is enforced and a screen is only where it is explained.
+ */
+export const setSpecialtyEnabled = async (input: {
+  organizationId: string;
+  slug: string;
+  enabled: boolean;
+  actorId: string;
+}): Promise<number> => {
+  const rows = await entitlementRepository.findSpecialtyRows(input.organizationId);
+  const row = rows.find((r) => r.slug === input.slug);
+  if (!row) throw badRequest('errors.specialty_not_held');
+  if (row.is_primary && !input.enabled) throw badRequest('errors.primary_specialty_cannot_be_switched_off');
+  const changed = await entitlementRepository.setSpecialtyEnabled({
+    organization_id: input.organizationId,
+    slug: input.slug,
+    enabled: input.enabled,
+    actorId: input.actorId,
+  });
+  await bust(input.organizationId);
+  return changed;
 };

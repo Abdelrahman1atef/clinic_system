@@ -3,7 +3,7 @@ import { currentUser, type AuthRequest } from '../../middleware/auth.middleware'
 import { badRequest, forbidden } from '../../shared/errors';
 import { successResponse } from '../../utils/response';
 import { TOGGLEABLE_MODULE_KEYS } from '../../config/modules';
-import { moduleStates, setModuleEnabled } from './entitlement.service';
+import { moduleStates, setModuleEnabled, setSpecialtyEnabled, specialtyStates } from './entitlement.service';
 
 /**
  * 028: the entitlement resolver has no HTTP surface of its own - a session carries what the clinic can do. T139 adds the one thing a resolver cannot
@@ -15,12 +15,12 @@ const rejectSupport = (req: AuthRequest) => {
   if (req.supportSession) throw forbidden();
 };
 
-/** T139: every module the Owner can switch, with its state, who set it and when. */
+/** T139: every module the Owner can switch, and every specialty the clinic holds, in one list with its state, who set it and when. */
 export async function getModules(req: AuthRequest, res: Response) {
   rejectSupport(req);
   const { organization_id: organizationId } = currentUser(req);
-  const modules = await moduleStates(organizationId);
-  return successResponse(res, { modules });
+  const [modules, specialties] = await Promise.all([moduleStates(organizationId), specialtyStates(organizationId)]);
+  return successResponse(res, { modules, specialties });
 }
 
 /**
@@ -36,6 +36,21 @@ export async function postModule(req: AuthRequest, res: Response) {
   if (!body || typeof body.enabled !== 'boolean') throw badRequest('errors.module_switch_needs_enabled');
   await setModuleEnabled({ organizationId, key, enabled: body.enabled, actorId });
   // The answer is the new state of every switch, so the screen does not have to guess what changed or re-read to find out.
-  const modules = await moduleStates(organizationId);
-  return successResponse(res, { modules });
+  const [modules, specialties] = await Promise.all([moduleStates(organizationId), specialtyStates(organizationId)]);
+  return successResponse(res, { modules, specialties });
+}
+
+/**
+ * T139: switch a specialty off, or back on. Off stops new work in it and keeps the records the clinic already holds; the primary specialty is refused
+ * in the service, because a clinic with no specialty has no catalogue to work from.
+ */
+export async function postSpecialty(req: AuthRequest, res: Response) {
+  rejectSupport(req);
+  const { id: actorId, organization_id: organizationId } = currentUser(req);
+  const slug = String(req.params.slug ?? '');
+  const body = req.body as { enabled?: unknown } | undefined;
+  if (!body || typeof body.enabled !== 'boolean') throw badRequest('errors.module_switch_needs_enabled');
+  await setSpecialtyEnabled({ organizationId, slug, enabled: body.enabled, actorId });
+  const [modules, specialties] = await Promise.all([moduleStates(organizationId), specialtyStates(organizationId)]);
+  return successResponse(res, { modules, specialties });
 }
