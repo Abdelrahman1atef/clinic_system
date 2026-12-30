@@ -198,14 +198,16 @@ describe('OPS-05: the install command itself mints, registers and refuses (T031-
     expect((await prisma.installationIdentity.findFirstOrThrow()).organization_id).toBe(organizationId);
   });
 
-  it('refuses a second run of the command, and a run whose key cannot be written, without touching the identity it has', async () => {
+  it('reports the identity it already has on a second run, and refuses a run whose key cannot be written, without touching the identity it has', async () => {
     const keyFile = keyFileIn(dir);
     expect(runMint([keyFile]).status).toBe(0);
     const first = await prisma.installationIdentity.findFirstOrThrow();
 
+    // 3 is "this installation already has an identity, and its key is at the path given" - the installer's own sentence comes from that code, so the
+    // second run reports rather than refuses. A refusal would leave the install unable to tell a finished machine from a broken one.
     const again = runMint([keyFile]);
-    expect(again.status).toBe(1);
-    expect(again.stderr).toContain('installation-mint:');
+    expect(again.status).toBe(3);
+    expect(again.stdout).toContain('identity present');
     expect(await prisma.installationIdentity.count()).toBe(1);
     expect((await prisma.installationIdentity.findFirstOrThrow()).identifier).toBe(first.identifier);
 
@@ -230,8 +232,8 @@ describe('OPS-05: the install command itself mints, registers and refuses (T031-
     const keyBefore = readFileSync(keyFile);
 
     const refused = runMint([keyFile]);
-    expect(refused.status).toBe(1);
-    expect(refused.stderr).toContain('installation-mint:');
+    expect(refused.status).toBe(3);
+    expect(refused.stdout).toContain('identity present');
 
     const after = await prisma.installationIdentity.findFirstOrThrow();
     expect(after.identifier).toBe(before.identifier);
