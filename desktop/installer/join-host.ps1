@@ -104,7 +104,7 @@ try {
   # --- 1. the exchange ---------------------------------------------------------------------------------------------------------------
   $body = ConvertTo-Json @{ code = $Code; name = $MachineName } -Compress
   try {
-    $answer = Invoke-RestMethod -Uri ($address + '/api/v1/device/join') -Method Post -Body $body -ContentType 'application/json' -UseBasicParsing -TimeoutSec 15
+    $answer = Invoke-RestMethod -Uri ($address + '/api/v1/devices/join') -Method Post -Body $body -ContentType 'application/json' -UseBasicParsing -TimeoutSec 15
   } catch {
     # A refusal and an unreachable server are different problems and read differently: the code's own refusal is a 409 with the product's message
     # in it, and anything else is the machine not reaching the address it was given.

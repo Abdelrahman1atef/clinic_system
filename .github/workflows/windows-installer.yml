@@ -183,7 +183,7 @@ jobs:
   # two things a joining machine does - the exchange, and the check that the root it is served is the root the pairing code named - cannot be proved
   # by reading the script.
   #
-  # The host on the other end is a stand-in (`desktop/installer/test-stand-in-host.mjs`): it answers `POST /api/v1/device/join`, serves `/local-ca.crt`
+  # The host on the other end is a stand-in (`desktop/installer/test-stand-in-host.mjs`): it answers `POST /api/v1/devices/join`, serves `/local-ca.crt`
   # and answers `GET /` with a stub page, which are the three things the real host has to do for this to be provable. **It computes the fingerprint
   # with Node's `X509Certificate.fingerprint256`** - the call the real host makes in `device.fingerprint.ts` - so a passing run is two implementations
   # agreeing rather than one agreeing with itself.

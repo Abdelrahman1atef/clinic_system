@@ -65,7 +65,7 @@ const server = createServer({ pfx: readFileSync(pfxPath), passphrase: pfxPasswor
     return;
   }
 
-  if (req.method === 'POST' && req.url === '/api/v1/device/join') {
+  if (req.method === 'POST' && req.url === '/api/v1/devices/join') {
     let body = '';
     req.on('data', (chunk) => {
       body += chunk;
