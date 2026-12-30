@@ -108,7 +108,7 @@ export const localEntitlements = (
  * The inputs, with the override's actor optional: the repository always says who set it, and a hand-built input (a table case) may not, in which case the
  * trace reports `override_actor: null` rather than assuming an administrator.
  */
-export type ResolveInputs = Omit<Awaited<ReturnType<typeof entitlementRepository.findInputs>>, 'overrides'> & {
+export type ResolveInputs = Omit<Awaited<ReturnType<typeof entitlementRepository.findInputs>>, 'overrides' | 'specialties'> & {
   overrides: { key: string; enabled: boolean; ends_at: Date | null; actor?: 'customer' | 'platform' }[];
   specialties: { slug: string; module_keys: string[]; enabled?: boolean; is_primary?: boolean }[];
 };
