@@ -520,8 +520,14 @@ jobs:
           $record = Get-Content -LiteralPath $journal -Raw | ConvertFrom-Json
           $phases = @($record.entries | ForEach-Object { $_.phase + '/' + $_.state })
           Write-Host ('journal: ' + ($phases -join ', '))
-          $expected = @('backing_up/done', 'stopping/done', 'replacing/done', 'migrating/done', 'starting/done', 'ready/done')
-          if (($phases -join ',') -ne ($expected -join ',')) { throw ('the journal is ' + ($phases -join ',') + ', not the six phases in order and done') }
+          # `replacing/started` is the handover's own entry: the successor records that it took the phase over, and `apply --continue` reads it to know a
+          # handover is pending. It is expected exactly there and nowhere else. This assertion was written before that entry existed and never ran until
+          # `94508bc8` - every earlier head died at `ready` first - so it was asserting a shape it had never seen. A `started` anywhere else is still a
+          # phase that began and never finished, and is refused below.
+          $expected = @('backing_up/done', 'stopping/done', 'replacing/started', 'replacing/done', 'migrating/done', 'starting/done', 'ready/done')
+          if (($phases -join ',') -ne ($expected -join ',')) { throw ('the journal is ' + ($phases -join ',') + ', not the six phases in order and done with the handover''s replacing/started before replacing/done') }
+          $startedEntries = @($phases | Where-Object { $_ -like '*/started' })
+          if ($startedEntries.Count -ne 1 -or $startedEntries[0] -ne 'replacing/started') { throw ('the journal has ' + $startedEntries.Count + ' started entr(ies) (' + ($startedEntries -join ',') + ') and the only one a finished apply may have is replacing/started, the handover''s') }
           if ($record.package_version -ne $env:KELANCARE_SECOND_VERSION) { throw ('the journal names ' + $record.package_version + ', not ' + $env:KELANCARE_SECOND_VERSION) }
           $installed = Get-Content -LiteralPath 'C:\ProgramData\Kelancare\Configuration\installation.json' -Raw | ConvertFrom-Json
           Write-Host ('the installation now records ' + $installed.version)
