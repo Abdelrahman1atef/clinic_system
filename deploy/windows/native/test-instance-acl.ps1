@@ -19,7 +19,9 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-if (-not $IsWindows -and $env:OS -ne 'Windows_NT') {
+# `$env:OS`, not `$IsWindows`: the lane runs this with Windows PowerShell 5.1, which has no `$IsWindows` at all, and under `Set-StrictMode` reading it
+# is an error rather than `$null` - which is how this file failed its first run on the machine it exists for.
+if ($env:OS -ne 'Windows_NT') {
   Write-Output 'the key file grant: skipped - this is not Windows, where the ACL exists'
   exit 0
 }
