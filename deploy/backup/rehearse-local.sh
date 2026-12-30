@@ -252,9 +252,13 @@ if in_image -e "DATABASE_URL=$SRC_APP" "$IMAGE" node dist/cli/rls-check.js >/dev
 # its identifier. Without this the restored copy has no identity at all, the verdict is `no-identity`, and the drill cannot see what `verify-restore`
 # does to a machine that holds an identity and was given no key - which is exactly the state a clinic restores into. The key file goes into the keys
 # volume the restore container mounts read-only, so the restore below can hand it over.
-# The mint's exit codes are a contract (#1138): 0 minted, 3 the identity and its key are both there, 4 a key without a row, 5 a row without a key. This
-# step expects 0 because the container it runs in is fresh; a drill pointed at a database that already has an identity would answer 3, which is not a
-# failure and is worth knowing before it is read as one.
+# The mint's exit codes are a contract (#1138): 0 minted, 3 the identity and its key are both there, 4 a key without a row, 5 a row without a key.
+#
+# This step tests for non-zero, which means it reads 3 as a failure. That is a limitation rather than a decision: the container this runs in is fresh, so
+# it answers 0 today, and a drill ever pointed at a database that already has an identity would report a red step for a source that is correct - a false
+# red, not a false green, because the `pass` line above greps the identifier out of the output and a 3 would never reach it. Teaching this step the table
+# (pass on 0, pass with its own sentence on 3, fail on anything else) is its own change; until then, read a 3 here as "the source already had an identity"
+# and not as a broken mint.
 step "3a. the installation identity, before the recovery point (T031-04)"
 if OUT=$(in_image -v "$NAME-keys:/keys" -e "DATABASE_URL=$SRC_BYPASS" -e "INSTALLATION_ID=rehearsal-installation" "$IMAGE" \
   node dist/cli/installation-mint.js /keys/identity.key 2>&1); then

@@ -36,7 +36,7 @@ const main = async (): Promise<void> => {
   }
   const url = process.env.DATABASE_BYPASS_URL ?? process.env.DATABASE_URL;
   // `datasourceUrl`, as `db-roles.ts` and `db-snapshot.ts` do it: naming the datasource instead would break quietly the day the block is renamed.
-  const client = new PrismaClient(url === undefined ? {} : { datasourceUrl: url });
+  const client = url === undefined ? new PrismaClient() : new PrismaClient({ datasourceUrl: url });
   try {
     const existing = { identity: await identity.exists(client), keyFile: identity.keyFileExists(keyFile) };
     const state = identityState(existing);
