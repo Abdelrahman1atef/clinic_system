@@ -45,8 +45,10 @@ that identity then the data came from here.
   to either path: nothing in the data says which computer the clinic came from. Restore a backup that carries the identity, or mint one and
   record a transfer.
 
-Activation finds this machine's key file itself: the installer writes it to `<installation root>\keys\identity.key`, and `recovery-activate`
-derives that path from where it is installed. `--identity-key` or `IDENTITY_KEY_FILE` overrides it for a machine that keeps the key elsewhere.
+Activation finds this machine's key file itself, in this order: `--identity-key`, then `IDENTITY_KEY_FILE`, then
+`%ProgramData%\Kelancare\keys\identity.key` - where the installer mints the key, with the clinic's data rather than beside the program that an
+update replaces - and last `<installation root>\Host\app\keys\identity.key`, the derivation from where the command is installed, which is where
+an installation minted before #1138 keeps its key. A machine whose data root is not the default is what the two settings are for.
 
 **Citing a transfer on a same-host restore is ignored, not obeyed.** The path is decided by the data and the disk, once; if the key matches the
 data's identity, nothing moved, so a `--transfer` given out of habit or by a script is not used - its record is not written and no downtime is
