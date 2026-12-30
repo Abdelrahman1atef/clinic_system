@@ -1,4 +1,4 @@
-import { assertKeyFileAclClosed, assertKeyFileReadableByRecovery, grantKeyFileReader, hardenKeyFile, keyFileAclGrants, KeyFileAclUnprotected } from '../../src/shared/installation-identity/installation-identity.acl';
+import { assertKeyFileAclClosed, assertKeyFileReadableByRecovery, hardenKeyFile, keyFileAclGrants, KeyFileAclUnprotected } from '../../src/shared/installation-identity/installation-identity.acl';
 
 /**
  * T031-03, #805: the private key's ACL on Windows. A Linux CI run cannot observe this gap - `mode: 0o600` works here - so the Windows path is
@@ -10,6 +10,8 @@ describe('the installation identity key file ACL (#805)', () => {
     const applied = hardenKeyFile('C:\\Clinic\\Secrets\\identity.key', {
       platform: 'win32',
       env: { USERDOMAIN: 'CLINIC', USERNAME: 'installer' },
+      // The service is registered on this machine, which is what decides the set - not the text of any message.
+      recoveryRegistered: () => true,
       run: (command, args) => {
         calls.push({ command, args });
         // The write says what `icacls` says; the read-back is the ACL itself, and since #1138 that read-back also has to name the recovery service.
@@ -69,43 +71,10 @@ describe('the installation identity key file ACL (#805)', () => {
       hardenKeyFile('C:\\Clinic\\Secrets\\identity.key', {
         platform: 'win32',
         env: {},
+        recoveryRegistered: () => true,
         run: (command, args) => (args.includes('/inheritance:r') ? '' : 'identity.key BUILTIN\\Administrators:(F)'),
       })
-    ).toThrow(/clinic-recovery/);
-  });
-
-  it('still mints on a machine where the recovery service does not exist yet', () => {
-    const calls: string[][] = [];
-    let first = true;
-    const applied = hardenKeyFile('C:\\Clinic\\Secrets\\identity.key', {
-      platform: 'win32',
-      env: { USERDOMAIN: 'CLINIC', USERNAME: 'installer' },
-      run: (command, args) => {
-        calls.push(args);
-        if (args.includes('/inheritance:r') && first) {
-          first = false;
-          throw new Error('No mapping between account names and security IDs was done.');
-        }
-        return 'identity.key BUILTIN\\Administrators:(F)';
-      },
-    });
-    expect(applied).toBe(true);
-    // The retry is the same command without the one entry that could not be resolved, and the read-back does not demand it.
-    expect(calls[1]).toEqual(['C:\\Clinic\\Secrets\\identity.key', '/inheritance:r', '/grant:r', '*S-1-5-32-544:F', '*S-1-5-18:F', 'CLINIC\\installer:F']);
-  });
-
-  it('does not swallow a refusal that is not about the account', () => {
-    // A real failure of the command that protects the key has to stop the mint: retrying without an entry would write a file nobody checked.
-    expect(() =>
-      hardenKeyFile('C:\\Clinic\\Secrets\\identity.key', {
-        platform: 'win32',
-        env: {},
-        run: (command, args) => {
-          if (args.includes('/inheritance:r')) throw new Error('Access is denied.');
-          return '';
-        },
-      })
-    ).toThrow(/Access is denied/);
+    ).toThrow(/does not grant/);
   });
 
   it('names the recovery service read only, never write', () => {
@@ -114,16 +83,51 @@ describe('the installation identity key file ACL (#805)', () => {
     expect(grants.some((g) => g.startsWith('NT SERVICE\\clinic-recovery') && /:(F|M|W)/.test(g))).toBe(false);
   });
 
-  it('grants the entry on the file after the service exists, additively', () => {
+
+  it('decides from whether the service exists, not from what icacls says (#1138)', () => {
+    // The refusal text here is deliberately unreadable and in another language: the decision must come from `recoveryRegistered`, so this case passes
+    // whatever the operating system would have printed. A clinic runs Arabic Windows; an installer that reads English messages is not shippable.
     const calls: string[][] = [];
-    grantKeyFileReader('C:\\Clinic\\Secrets\\identity.key', {
+    const applied = hardenKeyFile('C:\\Clinic\\Secrets\\identity.key', {
       platform: 'win32',
+      env: { USERDOMAIN: 'CLINIC', USERNAME: 'installer' },
+      recoveryRegistered: () => false,
       run: (command, args) => {
         calls.push(args);
-        return 'Successfully processed 1 files.';
+        return args.includes('/inheritance:r') ? '' : 'identity.key BUILTIN\\Administrators:(F)';
       },
     });
-    expect(calls[0]).toEqual(['C:\\Clinic\\Secrets\\identity.key', '/grant', 'NT SERVICE\\clinic-recovery:R']);
+    expect(applied).toBe(true);
+    expect(calls[0]).toEqual([
+      'C:\\Clinic\\Secrets\\identity.key',
+      '/inheritance:r',
+      '/grant:r',
+      '*S-1-5-32-544:F',
+      '*S-1-5-18:F',
+      'CLINIC\\installer:F',
+    ]);
+    expect(calls).toHaveLength(2);
+  });
+
+  it('throws when the service exists and icacls refuses, rather than guessing', () => {
+    expect(() =>
+      hardenKeyFile('C:\\Clinic\\Secrets\\identity.key', {
+        platform: 'win32',
+        env: {},
+        recoveryRegistered: () => true,
+        run: (command, args) => {
+          if (args.includes('/inheritance:r')) throw new Error('Zugriff verweigert.');
+          return '';
+        },
+      })
+    ).toThrow(/Zugriff verweigert/);
+  });
+
+  it('accepts the service SID in the read-back, because a localized Windows renders the name in its own language', () => {
+    // German Windows renders the service name in German: the English name is not in the output at all, and only the SID can match.
+    expect(() => assertKeyFileReadableByRecovery('NT DIENST\\Klinik-Wiederherstellung:(R)', 'k')).toThrow(/does not grant/);
+    expect(() => assertKeyFileReadableByRecovery('*S-1-5-80-1234-5678:(R)', 'k', ['S-1-5-80-1234-5678'])).not.toThrow();
+    expect(() => assertKeyFileReadableByRecovery('NT SERVICE\\clinic-recovery:(R)', 'k')).not.toThrow();
   });
 
   it('refuses BUILTIN\\Users in the read-back', () => {

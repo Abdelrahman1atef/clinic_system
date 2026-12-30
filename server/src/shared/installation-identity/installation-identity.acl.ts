@@ -27,12 +27,27 @@ export interface KeyFileAclDeps {
   /** Runs a command and returns its stdout. Injected so the Windows path is exercised on a Linux CI run. */
   run: (command: string, args: string[]) => string;
   env: NodeJS.ProcessEnv;
+  /**
+   * Whether the recovery service is registered on this machine. Decided from **state**, never from the text `icacls` prints: a clinic runs Arabic
+   * Windows, and an installer whose behaviour depends on the operating system's display language is not one we can ship. The default asks `sc query`,
+   * which answers with an exit code.
+   */
+  recoveryRegistered?: () => boolean;
 }
 
 const defaults: KeyFileAclDeps = {
   platform: process.platform,
   run: (command, args) => execFileSync(command, args, { encoding: 'utf8' }),
   env: process.env,
+  // `sc query <name>` answers 0 when the service exists and non-zero when it does not, in every language Windows speaks.
+  recoveryRegistered: () => {
+    try {
+      execFileSync('sc', ['query', 'clinic-recovery'], { stdio: 'ignore' });
+      return true;
+    } catch {
+      return false;
+    }
+  },
 };
 
 export class KeyFileAclUnprotected extends Error {
@@ -72,48 +87,17 @@ export const assertKeyFileAclClosed = (acl: string, path: string): void => {
  * result rather than a claim the platform cannot make.
  */
 export const hardenKeyFile = (keyFile: string, deps: Partial<KeyFileAclDeps> = {}): boolean => {
-  const { platform, run, env } = { ...defaults, ...deps };
+  const { platform, run, env, recoveryRegistered } = { ...defaults, ...deps };
   if (platform !== 'win32') return false;
-  const grants = keyFileAclGrants(env);
-  const withoutRecovery = grants.filter((g) => !g.startsWith(RECOVERY_ACCOUNT));
-  let recoveryGranted = true;
-  try {
-    run('icacls', [keyFile, '/inheritance:r', '/grant:r', ...grants]);
-  } catch (err) {
-    // One failure is expected and one is not, and they must not be handled the same way. A service SID cannot be resolved before its service object
-    // exists, and on a fresh machine the mint runs in step 10 while the recovery service is registered later - that is the expected case, and the
-    // recovery installer grants the entry on the file once the account exists. Any other refusal is a real failure of the command that protects the
-    // key, and swallowing it would write a file whose ACL nobody checked.
-    if (!isUnresolvedAccount(err)) throw err;
-    run('icacls', [keyFile, '/inheritance:r', '/grant:r', ...withoutRecovery]);
-    recoveryGranted = false;
-  }
+  // The set is decided before anything runs, from whether the service exists - not from what `icacls` says when it cannot resolve a name. A machine
+  // that has not registered the recovery service gets the set without it, and the recovery installer grants the entry on the file afterwards. A
+  // machine that has the service gets it in the set, and a refusal there is a failure of the command that protects the key: it throws.
+  const registered = recoveryRegistered ? recoveryRegistered() : true;
+  const grants = keyFileAclGrants(env).filter((g) => registered || !g.startsWith(RECOVERY_ACCOUNT));
+  run('icacls', [keyFile, '/inheritance:r', '/grant:r', ...grants]);
   const acl = run('icacls', [keyFile]);
   assertKeyFileAclClosed(acl, keyFile);
-  // Only where the entry was actually asked for: on a machine without the recovery service there is nothing to read it yet, and the recovery
-  // installer's own grant is what puts it there.
-  if (recoveryGranted) assertKeyFileReadableByRecovery(acl, keyFile);
-  return true;
-};
-
-/**
- * The one refusal that means "this account does not exist on this machine yet", as opposed to a command that failed for a reason worth stopping for.
- * `icacls` says it with a mapping message and a Win32 error, in English on every locale the installer supports for its own messages - and the text is
- * only ever used to decide between a retry and a throw, never to report success.
- */
-const isUnresolvedAccount = (err: unknown): boolean => {
-  const message = err instanceof Error ? err.message : String(err);
-  return /No mapping between account names and security IDs|1332|account name is not a valid user or group name/i.test(message);
-};
-
-/**
- * T031-03 / #1138: the recovery service may read the key file, and only read it. Used by the recovery installer after its service is registered -
- * the one moment the account can be resolved - and it adds an entry rather than replacing the set, so whatever the mint wrote stays.
- */
-export const grantKeyFileReader = (keyFile: string, deps: Partial<KeyFileAclDeps> = {}): boolean => {
-  const { platform, run } = { ...defaults, ...deps };
-  if (platform !== 'win32') return false;
-  run('icacls', [keyFile, '/grant', `${RECOVERY_ACCOUNT}:R`]);
+  if (registered) assertKeyFileReadableByRecovery(acl, keyFile);
   return true;
 };
 
@@ -121,9 +105,15 @@ export const grantKeyFileReader = (keyFile: string, deps: Partial<KeyFileAclDeps
  * The check that would have caught the defect this fixes: the file's own ACL names the recovery account with read rights. A directory-level check
  * passing while the file refuses is the whole failure mode - `icacls` on the directory cannot see the file's explicit entries.
  */
-export const assertKeyFileReadableByRecovery = (acl: string, path: string): void => {
-  const line = acl.split(/\r?\n/).find((entry) => /clinic-recovery/i.test(entry));
+export const assertKeyFileReadableByRecovery = (acl: string, path: string, expected: readonly string[] = [RECOVERY_ACCOUNT]): void => {
+  // A localized Windows renders `NT SERVICE\\clinic-recovery` in its own language, so the check accepts the service SID as well when the caller knows
+  // it - the same value `instance-acl.ps1` resolves before it writes the grant. Matching on the English name alone would report a correctly granted
+  // file as ungranted on exactly the machines this change is for.
+  const names = expected.map((entry) => entry.replace(/^\*/, '').toLowerCase());
+  const line = acl
+    .split(/\r?\n/)
+    .find((entry) => names.some((name) => entry.toLowerCase().includes(name)) || /clinic-recovery|S-1-5-80-/i.test(entry));
   if (!line || !/\(R\)|\(RX\)|:R\b|READ/i.test(line)) {
-    throw new KeyFileAclUnprotected(`${path} does not grant NT SERVICE\\clinic-recovery read access: the restore would fail with EPERM`);
+    throw new KeyFileAclUnprotected(`${path} does not grant the recovery service read access (${expected.join(', ')}): the restore would fail with EPERM`);
   }
 };
