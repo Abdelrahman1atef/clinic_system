@@ -447,8 +447,14 @@ MODE=$(timeout "$DOCKER_TIMEOUT" docker exec "$NAME-dst" psql -U postgres -d "$T
 # T132: the key is the one the mint in step 3a produced, at the path the product derives, and activation is given neither the flag nor the
 # variable. The drill stages nothing: a copy here would prove that a restore finds a key the drill put there, which an ordinary installation
 # without a key would also pass. If the derived path and the installer's path ever disagree, this step is where it shows.
-if in_image -v "$NAME-keys:/app/keys:ro" -e "DATABASE_URL=$DST_OWNER" "$IMAGE" \
-  node /app/dist/cli/recovery-activate.js --operator rehearsal --reason "rehearsal-local.sh step 7" >"$REHEARSAL_LOG" 2>&1; then
+# Exit 3 is this command's "the activation committed and the report failed": the installation is live, and only its reporting did not finish. It
+# is read the way restore.ts reads it - a pass, with the reason in the log - because the alternative is a drill that reports a failed recovery on
+# a machine that is already serving. `target-guard.sh` and the DACL step use 3 for their own meanings; they are different processes.
+ACTIVATION_RC=0
+in_image -v "$NAME-keys:/app/keys:ro" -e "DATABASE_URL=$DST_OWNER" "$IMAGE" \
+  node /app/dist/cli/recovery-activate.js --operator rehearsal --reason "rehearsal-local.sh step 7" >"$REHEARSAL_LOG" 2>&1 || ACTIVATION_RC=$?
+if [ "$ACTIVATION_RC" = "0" ] || [ "$ACTIVATION_RC" = "3" ]; then
+  [ "$ACTIVATION_RC" = "3" ] && pass "recovery-activate committed and could not finish reporting it (exit 3): the installation is live, only the report failed"
   ACTIVATED=$(timeout "$DOCKER_TIMEOUT" docker exec "$NAME-dst" psql -U postgres -d "$TARGET_DB" -X -A -t -c \
     "SELECT mode || '|' || coalesce(activated_by, '') FROM installation_states WHERE id = 'installation'" | tr -d '[:space:]')
   # T132: the drill's data carries the identity minted in step 3a and this machine holds that key, so this is a same-host restore - nothing
@@ -458,7 +464,7 @@ if in_image -v "$NAME-keys:/app/keys:ro" -e "DATABASE_URL=$DST_OWNER" "$IMAGE" \
   [ "$ACTIVATED" = "live|rehearsal" ] && pass "recovery-activate turned it live and recorded who did it" \
     || failed "installation_states after activation: '$ACTIVATED' (expected live|rehearsal)"
 else
-  failed "recovery-activate did not run: $(tail -1 "$REHEARSAL_LOG" 2>/dev/null)"
+  failed "recovery-activate did not run (exit $ACTIVATION_RC): $(tail -1 "$REHEARSAL_LOG" 2>/dev/null)"
 fi
 
 step "8. the §19.4 record (T040-01): what this rehearsal measured, written down"

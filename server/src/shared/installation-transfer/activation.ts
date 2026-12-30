@@ -2,35 +2,35 @@
  * T132 (079 WP-04), slice 3: the activation cites the transfer, and the two promises stay apart.
  *
  * The promotion makes a replacement the clinic's authority. Activation is the step after it: the operator declares the replacement live, and
- * the record has to say **under what authority** - a completed transfer that names this installation. Without that, a machine that was restored
- * from a backup and armed is a copy that promoted itself, and the session epoch it moves proves nothing about which computer is the clinic.
+ * the record has to say **under what authority**. Two things both legitimately make a machine live - a restore onto the computer the clinic came
+ * from, where nothing moved, and a move to a replacement - and the fact that tells them apart is whether this machine holds the key for the
+ * identity the restored data carries. Not a flag: a flag can be left out, and a gate a caller skips by omission is not a gate.
  *
- * Two rules, both pure so the negative cases need no database:
+ * **The path is decided once, here, and everything downstream uses that decision.** `activationEvidence` returns a `mode` - `same-host`, `move`,
+ * or one of the refusals - and the repository validates, writes and reports from it. The earlier version decided the path twice: the refusal read
+ * the data, and the write read the presence of `--transfer`, so a same-host restore that cited a transfer was written as a move and recorded a
+ * downtime for a move that did not happen. One decision, one place.
  *
- *  1. **Activation requires evidence, and which evidence is a fact about the data.** The restored data carries `installation_identities`. If
- *     this machine holds the key for that identity, the data came from here: this is a same-host restore, nothing moved, no transfer exists and
- *     no downtime is recorded. If the identity is another machine's, the clinic moved and a completed transfer of that move is required. If the
- *     data carries no identity - a backup taken before identities existed - activation refuses with its own sentence rather than falling through
- *     to either path. A caller that omits `--transfer` on another installation's data is refused, and the refusal says the data belongs to a
- *     different installation and a transfer is needed. The parameter is not optional-and-therefore-unchecked: the flag is optional because the
- *     fact decides, not because the check can be skipped. On the move path the refusal names the state it found - `requested`, `approved` or
- *     `abandoned` - because "not completed" leaves an operator with nothing to check, and the three need three different actions.
- *  **Completion is not isolation.** A row that says `completed` records that the clinic changed hands in the database and nothing about
- * whether the old machine stopped writing. So a record with no observed isolation - no fence instant, and no operator attestation - cannot be
- * activated, and the refusal says the isolation evidence is missing rather than that something is wrong with the record. An operator who states
- * that they isolated the old machine is recorded as an **attestation**: a named person, when they said it, and what they did. The downtime
- * figure stays unknown for that record, because nobody observed the moment the old host stopped - an absent figure is honest where one inferred
- * from `completed_at` would look measured and be assumed. Who may attest is OD-33's question, which is open: the code records an attester, and
- * the operator document says the policy of who may be one is not settled.
- *
- *  2. **The two numbers are two promises.** Downtime runs from the fence closing to the replacement serving; backup age is how old the recovery
+ *  1. **The evidence is three facts, and they are not interchangeable.** No key offered, a key named that cannot be read, and a key that was read
+ *     and does not match are three different answers. The first two say nothing about whose data this is, so they get their own sentences; only a
+ *     key that was read and does not match means another computer.
+ *  2. **A move needs a completed transfer of that move.** The refusal names the state it found - `requested`, `approved` or `abandoned` - because
+ *     "not completed" leaves an operator with nothing to check, and the three need three different actions.
+ *  3. **Completion is not isolation.** A row that says `completed` records that the clinic changed hands in the database and nothing about whether
+ *     the old machine stopped writing. A record with no observed isolation - no fence instant, and no operator attestation - cannot be activated.
+ *     An operator who states that they isolated the old machine is recorded as an **attestation**: a named person, when they said it, and what
+ *     they did. The downtime stays unknown for that record, because nobody observed the moment the old host stopped - an absent figure is honest
+ *     where one inferred from `completed_at` would look measured and be assumed. Who may attest is OD-33's question, which is open.
+ *  4. **The two numbers are two promises.** Downtime runs from the fence closing to the replacement serving; backup age is how old the recovery
  *     point was when the transfer started. They are computed and stored separately, and a case asserts their magnitudes rather than that the
- *     fields differ, because two fields written from the same instant pass the weaker assertion.
+ *     fields differ.
  *
  * **What this does not do.** It does not check that the old host is stopped - nothing here can, and §19.5 (`master-plan-r3.md:1866`) forbids
  * claiming it. It does not authenticate the operator: the row records a name it cannot verify, which is the decision recorded in
- * `recovery-activate` since 2026-12-17. And it does not prevent a copy of the clinic being activated under a transfer that named it: what it
- * prevents is a copy being activated with no transfer at all.
+ * `recovery-activate` since 2026-12-17. And it cannot verify that the transfer's destination is this computer: the restore replaced this
+ * machine's identity row with the source's, so the restored data has no name for the machine it is running on. What it can check is that the
+ * destination is not the computer the data is already from, which is the one contradiction the data itself exposes; the destination proper is
+ * established by the promotion, which compares the record against the machine performing it (`promotion.ts:114`).
  */
 
 import type { TransferState } from './installation-transfer';
@@ -55,101 +55,170 @@ export interface ActivationTransfer {
 }
 
 /**
- * Why this activation may not proceed, or null. The refusal is a sentence a person at the clinic reads: it names the transfer, the state it
- * found and this installation, and it says what restores the situation rather than only that something is wrong.
+ * What the disk and the data said about this machine, in the five states that exist. `not-offered`, `missing` and `unreadable` are not answers
+ * about whose data this is, and none of them may be reported as "another computer".
  */
-export interface ActivationEvidence {
+export type IdentityKeyState = 'not-offered' | 'missing' | 'unreadable' | 'mismatch' | 'match';
+
+export interface ActivationEvidenceInput {
   /** The identifier the restored data carries, or null when it carries none. */
   identity: string | null;
-  /**
-   * Whether this machine holds the key for that identity: true when the key file on this machine matches the public key the restored row
-   * carries, false when it does not, null when no key was offered and the question could not be asked.
-   */
-  sameHost: boolean | null;
+  keyState: IdentityKeyState;
+  /** The key file the caller named, for the sentence when it could not be read. */
+  keyFile?: string;
+  /** Why the key file could not be read, when `keyState` is `unreadable`. */
+  keyError?: string;
   /** The transfer the caller cited, when it cited one. */
   transfer: ActivationTransfer | null;
   transferId: string | null;
 }
 
-export const activationRefusal = ({ identity, sameHost, transfer, transferId }: ActivationEvidence): string | null => {
+export type ActivationMode = 'same-host' | 'move';
+
+export type ActivationDecision =
+  | { kind: 'refused'; sentence: string }
+  | { kind: 'decided'; mode: ActivationMode; /** A transfer the caller cited that this path does not use. */ ignoredTransferId: string | null };
+
+/**
+ * The one place the path is decided. The refusal is a sentence a person at the clinic reads: it names what was found and what restores the
+ * situation rather than only that something is wrong.
+ */
+export const activationEvidence = (input: ActivationEvidenceInput): ActivationDecision => {
+  const { identity, keyState, transfer, transferId } = input;
+
   if (identity === null || identity.trim() === '') {
-    return (
-      'the restored data carries no installation identity, so nothing here says which computer the clinic came from and neither path - ' +
-      'a restore onto this machine, or a move to it - can be established: restore a backup that carries the identity, or mint one and ' +
-      'record a transfer'
-    );
+    return {
+      kind: 'refused',
+      sentence:
+        'the restored data carries no installation identity, so nothing here says which computer the clinic came from and neither path - ' +
+        'a restore onto this machine, or a move to it - can be established: restore a backup that carries the identity, or mint one and ' +
+        'record a transfer',
+    };
   }
-  if (sameHost === true) {
+
+  if (keyState === 'not-offered') {
+    return {
+      kind: 'refused',
+      sentence:
+        `the restored data belongs to installation ${identity}, and this machine was not given the key that would prove the data is its own, ` +
+        'so it cannot tell a restore from a move. Pass the installation key file if this is the computer the clinic came from; otherwise ' +
+        'cite the transfer that moved the clinic here',
+    };
+  }
+
+  if (keyState === 'missing') {
+    // A path that does not exist is not evidence about whose data this is. Saying "another computer" here sends an operator to record a
+    // transfer for a move that never happened, and the transfer they record is worse than the typo they made.
+    return {
+      kind: 'refused',
+      sentence:
+        `the installation key file ${input.keyFile ?? '(unnamed)'} does not exist, so this machine cannot show whether the restored data is ` +
+        `its own: check the path, or pass the key file this installation was minted with. Nothing here says the data belongs to another ` +
+        'computer, and no transfer is needed until it does',
+    };
+  }
+
+  if (keyState === 'unreadable') {
+    return {
+      kind: 'refused',
+      sentence:
+        `the installation key file ${input.keyFile ?? '(unnamed)'} could not be read as a key ` +
+        `(${input.keyError ?? 'the reason was not recorded'}), so this machine cannot show whether the restored data is its own: check that ` +
+        'the file is this installation\'s private key and that this account can read it. Nothing here says the data belongs to another ' +
+        'computer, and no transfer is needed until it does',
+    };
+  }
+
+  if (keyState === 'match') {
     // The machine holds the key for the identity in its own data: the clinic was restored onto the computer it came from. Nothing moved, so
-    // there is no transfer to cite and no downtime to record.
-    return null;
+    // there is no transfer to cite and no downtime to record - and a transfer the caller cited anyway is not used, because using it would
+    // record a move that did not happen on a row that authorised a different one.
+    return { kind: 'decided', mode: 'same-host', ignoredTransferId: transferId };
   }
-  if (sameHost === null) {
-    return (
-      `the restored data belongs to installation ${identity}, and this machine was not given the key that would prove the data is its own, ` +
-      'so it cannot tell a restore from a move. Pass the installation key file if this is the computer the clinic came from; otherwise ' +
-      'cite the transfer that moved the clinic here'
-    );
-  }
+
   if (transfer === null) {
-    return (
-      `the restored data belongs to installation ${identity}, which is another computer, so this is a move and it needs a transfer record ` +
-      'naming this installation: a restore from another machine cannot be activated as though it were a restore of this one'
-    );
+    return {
+      kind: 'refused',
+      sentence:
+        `the restored data belongs to installation ${identity}, which is another computer, so this is a move and it needs a transfer record ` +
+        'naming this installation: a restore from another machine cannot be activated as though it were a restore of this one',
+    };
   }
+
   // The move before the state. The restored data is the computer the clinic came from, so the transfer has to be the move of *that* computer's
   // clinic. If it is not, the record's state is not the operator's problem yet, and a refusal that led with "not approved" would send them to
-  // approve a transfer for a different move. What this does not check is that the transfer's destination is this machine: the restore replaced
-  // this machine's identity row with the source's, so the destination is not something the restored data can be compared against. The row is
-  // local and its promotion ran here, and the activation runs under this machine's key - that is what makes the destination this machine, and
-  // it is stated here rather than implied.
+  // approve a transfer for a different move.
   if (transfer.fromInstallation !== identity) {
-    return (
-      `transfer ${transfer.id} moves the clinic from ${transfer.fromInstallation}, and the data restored on this computer belongs to ` +
-      `${identity}, so this transfer does not describe this move`
-    );
+    return {
+      kind: 'refused',
+      sentence:
+        `transfer ${transfer.id} moves the clinic from ${transfer.fromInstallation}, and the data restored on this computer belongs to ` +
+        `${identity}, so this transfer does not describe this move`,
+    };
   }
+
+  // A transfer that moves the clinic to the computer the data is already from is not a move: it is the same-host restore, with the key that
+  // would have proved it missing or wrong. This is the only part of the destination the restored data can check, and it is worth checking
+  // because the alternative reading - "a completed transfer, so activate" - would put a second name on the clinic's own machine.
+  if (transfer.toInstallation === identity) {
+    return {
+      kind: 'refused',
+      sentence:
+        `transfer ${transfer.id} moves the clinic to ${transfer.toInstallation}, and the data restored on this computer already belongs to ` +
+        `${transfer.toInstallation}, so this record describes a move back to the computer the clinic is on: if this is that computer, ` +
+        'restore again and pass its identity key file instead of a transfer',
+    };
+  }
+
   if (transfer.state === 'requested') {
-    return (
-      `transfer ${transfer.id} is still requested: it has been recorded but nobody has approved it, so the clinic has not been moved. ` +
-      'Approve the transfer, promote this computer, and activate again'
-    );
+    return {
+      kind: 'refused',
+      sentence:
+        `transfer ${transfer.id} is still requested: it has been recorded but nobody has approved it, so the clinic has not been moved. ` +
+        'Approve the transfer, promote this computer, and activate again',
+    };
   }
+
   if (transfer.state === 'approved') {
-    return (
-      `transfer ${transfer.id} is approved but this computer has not been promoted under it, so it is not yet the clinic's authority. ` +
-      'Run the promotion, then activate'
-    );
+    return {
+      kind: 'refused',
+      sentence:
+        `transfer ${transfer.id} is approved but this computer has not been promoted under it, so it is not yet the clinic's authority. ` +
+        'Run the promotion, then activate',
+    };
   }
+
   if (transfer.state === 'abandoned') {
-    return (
-      `transfer ${transfer.id} was abandoned, so it moves nothing: the clinic is still on the computer it was on. ` +
-      'Record a new transfer for this computer if the clinic is to move to it'
-    );
+    return {
+      kind: 'refused',
+      sentence:
+        `transfer ${transfer.id} was abandoned, so it moves nothing: the clinic is still on the computer it was on. ` +
+        'Record a new transfer for this computer if the clinic is to move to it',
+    };
   }
+
   // Blank is not evidence: an attestation whose person or sentence is empty names nobody and says nothing.
-  const attested =
-    (transfer.isolationAttestedAt ?? null) !== null && (transfer.isolationAttestedBy ?? '').trim() !== '';
+  const attested = (transfer.isolationAttestedAt ?? null) !== null && (transfer.isolationAttestedBy ?? '').trim() !== '';
   if (transfer.fenceClosedAt === null && !attested) {
     // Completion is not isolation. A row that says `completed` records that the clinic changed hands in the database; it says nothing about
     // whether the old machine stopped writing. So the refusal is about the missing evidence, not about the record being wrong - and it names
     // the two ways to supply it, because "the record is bad" would leave an operator with nothing to do.
-    return (
-      `transfer ${transfer.id} records no moment at which the old computer was isolated, so nothing here says the old host stopped writing. ` +
-      'If an operator has isolated it, record that attestation and activate again; the downtime figure will stay unknown, because nobody ' +
-      'observed the moment it stopped. If nobody has isolated it, isolate it first - this record cannot be activated on the strength of its ' +
-      'completion alone'
-    );
+    return {
+      kind: 'refused',
+      sentence:
+        `transfer ${transfer.id} records no moment at which the old computer was isolated, so nothing here says the old host stopped writing. ` +
+        'If an operator has isolated it, record that attestation and activate again; the downtime figure will stay unknown, because nobody ' +
+        'observed the moment it stopped. If nobody has isolated it, isolate it first - this record cannot be activated on the strength of its ' +
+        'completion alone',
+    };
   }
-  return null;
+
+  return { kind: 'decided', mode: 'move', ignoredTransferId: null };
 };
 
 /**
- * The downtime, in whole seconds, between the fence closing and the activation.
- *
- * Rounded down and never negative: a clock that moved backwards is a record of nothing, and a negative downtime would be a promise kept
- * before it was made. The case that matters asserts the magnitude - four hours of backup age against a minute of downtime - because a
- * computation that used one instant for both would satisfy "two fields, different values" and fail this.
+ * The outage, as one number: from the fence closing to the activation. Both instants are written by the database, and the arithmetic is kept here
+ * so a case can hold it to its meaning - a negative duration is a clock that moved, and it is reported as zero rather than as a negative outage.
  */
 export const downtimeSeconds = (fenceClosedAt: Date, activatedAt: Date): number =>
   Math.max(0, Math.floor((activatedAt.getTime() - fenceClosedAt.getTime()) / 1000));

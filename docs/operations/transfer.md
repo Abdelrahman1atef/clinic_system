@@ -37,15 +37,26 @@ that identity then the data came from here.
 
 - **The data is this machine's** (same-host restore - a failure, a disk, a restore onto the computer the clinic was already on). Nothing moved,
   so no transfer exists and none is cited, and **no downtime is recorded**: there was no outage to measure, and a number would be invented.
-- **The data belongs to another installation.** The clinic moved. Activation refuses unless it is given a transfer that is `completed` and names
-  this computer, and the downtime is measured from the transfer's fence or recorded as unknown under an attestation (below).
+- **The data belongs to another installation.** The clinic moved. Activation refuses unless it is given a transfer that is `completed`, describes
+  the move the data came from, and does not move the clinic to the computer the data is already from. The downtime is measured from the transfer's
+  fence or recorded as unknown under an attestation (below). What this does **not** check is that the transfer's destination is this computer -
+  see "How the move path knows which computer it is on" below for why the restored data cannot say, and where that check lives instead.
 - **The data carries no identity** - a backup taken before identities existed. Activation refuses with its own sentence rather than falling through
   to either path: nothing in the data says which computer the clinic came from. Restore a backup that carries the identity, or mint one and
   record a transfer.
 
 Activation finds this machine's key file itself: the installer writes it to `<installation root>\keys\identity.key`, and `recovery-activate`
 derives that path from where it is installed. `--identity-key` or `IDENTITY_KEY_FILE` overrides it for a machine that keeps the key elsewhere.
-Without a key it cannot tell a restore from a move and says so instead of guessing.
+
+**Citing a transfer on a same-host restore is ignored, not obeyed.** The path is decided by the data and the disk, once; if the key matches the
+data's identity, nothing moved, so a `--transfer` given out of habit or by a script is not used - its record is not written and no downtime is
+recorded on it - and the command says so. The alternative, refusing, would break every script that always passes the flag; the alternative that
+matters is the one this replaces, where the flag decided and a same-host restore was written as a move.
+
+**A key that is named but cannot be used is not "another computer".** Three states have three answers: no key offered, a key file that does not
+exist or cannot be read, and a key that was read and does not match. Only the last means the data belongs to another installation. The middle one
+names the path and says nothing about whose data this is, because an operator told "another computer" on the strength of a typo records a
+transfer for a move that never happened.
 
 **How the move path knows which computer it is on.** The restored data says which computer the clinic *came from*; it does not say which
 computer it is now, because the restore replaced this machine's identity row with the source's. So the move path checks the source: the
@@ -68,15 +79,18 @@ sentences as stronger evidence than they are.
 | "the restored data carries no installation identity …" | The backup predates installation identities, so nothing says which computer the clinic came from. | Restore a backup that carries the identity, or mint one and record a transfer. |
 | "this machine was not given the key that would prove the data is its own …" | Activation was run without the identity key file, so it cannot tell a restore from a move. | Run it again with `--identity-key` pointing at this machine's key file. |
 | "belongs to installation … which is another computer … needs a transfer record" | The data is another installation's and no transfer was cited. | Record and approve a transfer, promote under it, then activate with `--transfer`. |
-| "there is no transfer record …" | The id given does not exist on this computer. | Check the id against the transfer you recorded. |
+| "the installation key file … does not exist, so this machine cannot show whether the restored data is its own" | The path is wrong or the key is not on this machine. Nothing here says the data belongs to another computer. | Check the path, or pass the key file this installation was minted with. No transfer is needed until the data actually is another computer's. |
+| "the installation key file … could not be read as a key (…)" | The file is there and is not a readable key, or this account cannot read it. | Check the file is this installation's private key and that the account running the command can read it. |
 | "… is still requested" | The move was recorded and never approved. | Get it approved, promote, activate again. |
 | "… is approved but this computer has not been promoted" | Approval is not promotion. | Run the promotion under that transfer, then activate. |
 | "… was abandoned" | The move was called off. The clinic is still where it was. | Record a new transfer if the clinic is to move. |
-| "moves the clinic to X, and this computer is Y" | You are activating the wrong machine. | Check which computer you are on. |
+| "moves the clinic from A, and the data restored on this computer belongs to B, so this transfer does not describe this move" | The transfer is not the move this data came from. | Find the transfer that moved this clinic, or check which backup you restored. |
+| "moves the clinic to X, and the data restored on this computer already belongs to X, so this record describes a move back to the computer the clinic is on" | The data is that computer's already: this is a same-host restore with a key that did not prove it. | Restore again and pass that machine's identity key file instead of a transfer. |
 | "records no moment at which the old computer was isolated" | Nothing on the record says the old host stopped writing. | If you have isolated it, record the attestation (below) and activate again. If not, isolate it first - completion is not isolation. |
-| "this installation has no identity" | The machine was never given one. | Mint the installation identity first. |
 
-Every refusal is a sentence naming what was found, not an error code, and each one says what restores the situation. Quote the sentence when
+Every refusal is a sentence naming what was found, not an error code, and each one says what restores the situation. A transfer id that does not
+exist produces the "belongs to installation … which is another computer … needs a transfer record" sentence rather than one naming the id: the
+activation reads the transfer it was given, finds nothing, and reports that no transfer was cited. Quote the sentence when
 you call for help; it contains the transfer id and the two identifiers.
 
 ## Isolating the old computer, and the attestation

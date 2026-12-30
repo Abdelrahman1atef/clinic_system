@@ -35,6 +35,7 @@ describe('an activation cites a completed transfer, and records the two promises
   // A real key file, so the question "does this machine hold the key for the identity in its data" is asked the way production asks it:
   // `createPublicKey` over the file, compared with the row. The row carries a different public key for the cross-host cases, so the answer
   // is false and the move path is the one taken.
+  let keyDir: string;
   let keyFile: string;
   let matchingPublicKey: string;
   let savedState: { mode: string; armed_at: Date | null; session_epoch: Date | null; activated_at: Date | null } | null = null;
@@ -66,7 +67,8 @@ describe('an activation cites a completed transfer, and records the two promises
     owner = new PrismaClient({ datasourceUrl: TEST_DATABASE_URL });
     const pair = generateKeyPairSync('ed25519');
     matchingPublicKey = pair.publicKey.export({ type: 'spki', format: 'pem' }).toString();
-    keyFile = path.join(mkdtempSync(path.join(tmpdir(), 'kelancare-activation-')), 'installation-key.pem');
+    keyDir = mkdtempSync(path.join(tmpdir(), 'kelancare-activation-'));
+    keyFile = path.join(keyDir, 'installation-key.pem');
     writeFileSync(keyFile, pair.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(), 'utf8');
 
     const state = await client.query(`SELECT mode, armed_at, session_epoch, activated_at FROM installation_states WHERE id = 'installation'`);
@@ -167,6 +169,58 @@ describe('an activation cites a completed transfer, and records the two promises
     expect(activationExitCode(failed)).toBe(3);
     // And the commit stands: the clinic is live, which is why the message says so rather than the code pretending nothing happened.
     expect((await stateRow()).mode).toBe('live');
+  });
+
+  it('writes nothing to a transfer cited on a same-host restore', async () => {
+    // The reviewer's case: the path is decided by the data, so an operator who passes --transfer out of habit must not turn a same-host restore
+    // into a move. The cited row keeps its state and its null downtime, and the result says the transfer was ignored.
+    await client.query(`UPDATE installation_identities SET public_key = $1 WHERE id = 'installation'`, [matchingPublicKey]);
+    await transfer('completed', 60);
+    const before = await client.query(`SELECT state, downtime_seconds, fence_closed_at FROM installation_transfers WHERE id = $1`, [TRANSFER]);
+
+    const activated = await activate(
+      { operator: 'operator@activation.test', reason: 'restored after a disk failure', transferId: TRANSFER, identityKeyFile: keyFile },
+      owner
+    );
+
+    expect(activated.path).toBe('same-host');
+    if (activated.path !== 'same-host') throw new Error('unreachable');
+    expect(activated.ignoredTransferId).toBe(TRANSFER);
+    expect('downtimeSeconds' in activated).toBe(false);
+
+    const after = await client.query(`SELECT state, downtime_seconds, fence_closed_at FROM installation_transfers WHERE id = $1`, [TRANSFER]);
+    expect(after.rows[0].state).toBe(before.rows[0].state);
+    expect(after.rows[0].downtime_seconds).toBeNull();
+    expect(after.rows[0].fence_closed_at).toEqual(before.rows[0].fence_closed_at);
+  });
+
+  it('does not call a missing key file another computer', async () => {
+    const refused = activate(
+      { operator: 'operator@activation.test', reason: 'restored after a disk failure', identityKeyFile: path.join(keyDir, 'not-here.pem') },
+      owner
+    ).catch((err: Error) => err);
+
+    const message = ((await refused) as Error).message;
+    expect(message).toContain('does not exist');
+    expect(message).not.toContain('which is another computer');
+    expect((await stateRow()).mode).toBe('recovered');
+  });
+
+  it('refuses a transfer that moves the clinic to the computer the data is already from', async () => {
+    await client.query('DELETE FROM installation_transfers WHERE id = $1', [TRANSFER]);
+    await client.query(
+      `INSERT INTO installation_transfers (id, from_installation, to_installation, certificate_thumbprint, state, backup_age_seconds, fence_closed_at, approved_at, approved_by)
+       VALUES ($1, $2, $2, $3, 'completed', 600, now() - interval '1 minute', now(), 'owner@activation.test')`,
+      [TRANSFER, IDENTITY, 'D'.repeat(64)]
+    );
+
+    const refused = activate(
+      { operator: 'operator@activation.test', reason: 'moved to a new host', transferId: TRANSFER, identityKeyFile: keyFile },
+      owner
+    ).catch((err: Error) => err);
+
+    expect(((await refused) as Error).message).toContain(`already belongs to ${IDENTITY}`);
+    expect((await stateRow()).mode).toBe('recovered');
   });
 
   it('refuses a restore from another computer with no transfer, and says so', async () => {

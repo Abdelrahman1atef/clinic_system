@@ -12,7 +12,9 @@
  *   node dist/cli/recovery-activate.js --operator "<name>" --reason "<why this installation may take writes again>"
  *
  * Exit codes: 0 activated and reported; 1 refused or failed before the commit, the clinic is still read-only; 3 **the activation committed and
- * the command could not finish reporting it** - the clinic is live, do not restore again.
+ * the command could not finish reporting it** - the clinic is live, do not restore again. Exit 3 is this command's meaning and not the family's:
+ * `target-guard.sh` uses 3 for "the destination is on the same disk", and the DACL step inside `restore.ts` uses it for a grant that did not
+ * land. Those are different processes and nothing collides today, but do not carry "3 means activated" to either of them.
  */
 import fs from 'fs';
 import path from 'path';
@@ -107,7 +109,11 @@ const main = async () => {
       'recovery-activate: retire the previous host before this installation is used — nothing here can check that it is gone.\n' +
       (activated.path === 'same-host'
         ? 'recovery-activate: this was a restore onto the computer the clinic came from - the data carried this installation\'s identity and ' +
-          'the key matched it - so no transfer was cited and no downtime is recorded.\n'
+          'the key matched it - so no transfer was cited and no downtime is recorded.\n' +
+          (activated.ignoredTransferId === null
+            ? ''
+            : `recovery-activate: the transfer ${activated.ignoredTransferId} was not used: nothing moved, so there is no move for it to ` +
+              'authorise and its record is unchanged.\n')
         : `recovery-activate: recorded under transfer ${activated.transferId}: the clinic was down for ` +
           `${activated.downtimeSeconds === null ? 'an unrecorded time' : `${activated.downtimeSeconds}s`}, and the ` +
           `backup it was restored from was ${activated.backupAgeSeconds === null ? 'of unrecorded age' : `${activated.backupAgeSeconds}s old`} ` +

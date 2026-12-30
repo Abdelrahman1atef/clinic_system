@@ -2,7 +2,7 @@ import { createPublicKey } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 
 import prisma from '../../config/db';
-import { activationRefusal } from '../installation-transfer/activation';
+import { activationEvidence, type IdentityKeyState } from '../installation-transfer/activation';
 import type { TransferState } from '../installation-transfer/installation-transfer';
 import redis, { redisConfigured } from '../../config/redis';
 import { env } from '../../config/env';
@@ -163,6 +163,8 @@ export const arm = async (input: { operator: string; reason: string }): Promise<
 export interface SameHostActivation {
   state: InstallationState;
   path: 'same-host';
+  /** A transfer the caller cited on a same-host restore. Not used, and reported so the operator knows it was not. */
+  ignoredTransferId: string | null;
 }
 
 export interface MoveActivation {
@@ -241,18 +243,26 @@ export const activate = async (
   // The evidence that decides which path this is: does this machine hold the key for the identity the restored data carries? A restore onto
   // the computer the clinic came from holds it; a replacement does not, because the key never left the old machine. The answer is a fact
   // about the disk, not a flag the caller asserts - which is why the two paths cannot be chosen by leaving an argument out.
-  const sameHost = ((): boolean | null => {
-    if (identityRows.length === 0) return null;
+  //
+  // Three of the five states are not answers about whose data this is: no key offered, a key file that does not exist, and a key file that
+  // cannot be read. Only a key that was read and did not match means another computer, and the sentences say so, because an operator told
+  // "another computer" on the strength of a typo records a transfer for a move that never happened.
+  let keyError: string | undefined;
+  const keyState: IdentityKeyState = ((): IdentityKeyState => {
+    if (identityRows.length === 0) return 'not-offered';
     const keyFile = input.identityKeyFile;
-    if (keyFile === undefined) return null;
+    if (keyFile === undefined) return 'not-offered';
+    if (!existsSync(keyFile)) return 'missing';
+    let publicKey: string;
     try {
-      if (!existsSync(keyFile)) return false;
-      const publicKey = createPublicKey(readFileSync(keyFile, 'utf8')).export({ type: 'spki', format: 'pem' }).toString();
-      return publicKey.trim() === identityRows[0].public_key.trim();
-    } catch {
-      return false;
+      publicKey = createPublicKey(readFileSync(keyFile, 'utf8')).export({ type: 'spki', format: 'pem' }).toString();
+    } catch (err) {
+      keyError = (err as Error).message;
+      return 'unreadable';
     }
+    return publicKey.trim() === identityRows[0].public_key.trim() ? 'match' : 'mismatch';
   })();
+  // Read the cited transfer first: the decision needs it, and on the same-host path it is not used at all.
   const transfers = input.transferId === undefined ? [] : await db.$queryRaw<Array<{
     id: string; from_installation: string; to_installation: string; state: string; fence_closed_at: Date | null; backup_age_seconds: number | null;
     isolation_attested_at: Date | null; isolation_attested_by: string | null;
@@ -274,11 +284,23 @@ export const activate = async (
     isolationAttestedAt: row.isolation_attested_at ?? (attesting ? now : null),
     isolationAttestedBy: row.isolation_attested_by ?? (attesting ? input.attestedBy : null),
   };
-  const refusal = activationRefusal({ identity, sameHost, transfer, transferId: input.transferId ?? null });
-  if (refusal !== null) throw new Error(refusal);
+  const decision = activationEvidence({
+    identity,
+    keyState,
+    keyFile: input.identityKeyFile,
+    keyError,
+    transfer,
+    transferId: input.transferId ?? null,
+  });
+  if (decision.kind === 'refused') throw new Error(decision.sentence);
+  // The one decision, used by everything below: validation has already run, the writes and the result both read `mode`. A same-host restore
+  // that cited a transfer therefore writes nothing to that transfer and reports no downtime, because nothing moved and the row authorised a
+  // different move.
+  const mode = decision.mode;
+  const ignoredTransferId = decision.ignoredTransferId;
 
   // A record with no observed isolation has no downtime, and its attestation does not become one: nobody observed the moment the old host
-  // stopped, so the figure stays unknown rather than being inferred from when the record was completed. The rule is in `activationRefusal`,
+  // stopped, so the figure stays unknown rather than being inferred from when the record was completed. The rule is in `activationEvidence`,
   // and the number itself is computed by the database below, from the clock that wrote the fence.
   await db.$transaction(async (tx) => {
     await tx.$executeRaw`
@@ -289,7 +311,7 @@ export const activate = async (
     `;
     // The downtime is written beside the activation, in the same transaction: a record that says the clinic is live but not how long it was
     // down is a promise with a number missing, and the two must not be able to disagree about when the clinic came back.
-    if (attesting && input.transferId !== undefined && row !== undefined && row.isolation_attested_at === null) {
+    if (mode === 'move' && attesting && row !== undefined && row.isolation_attested_at === null) {
       // Recorded as what it is: a named person, the moment they said it, and what they did. `downtime_seconds` is not derived from it.
       const attested = await tx.$executeRaw`
         UPDATE "installation_transfers"
@@ -304,8 +326,8 @@ export const activate = async (
       }
     }
     // A same-host restore cites no transfer and records no downtime: nothing moved, so there is no outage to measure and no record to put it
-    // on. That is the path the data decided, not one the caller skipped a flag to reach.
-    if (input.transferId === undefined) return;
+    // on. That is the path the data decided, not one the caller skipped a flag to reach - and a transfer the caller cited anyway is not used.
+    if (mode === 'same-host') return;
     // The downtime is computed here, by the database, from the same clock that wrote `fence_closed_at` and `activated_at`. Null when there is
     // no fence to measure from - an attested isolation has no observed moment, and an absent figure is honest where an inferred one is not.
     const written = await tx.$executeRaw`
@@ -343,9 +365,9 @@ export const activate = async (
       mode: 'live', armed_at: current.armed_at, session_epoch: after?.session_epoch ?? now, operator: current.operator, reason: current.reason,
       activated_at: after?.activated_at ?? now, activated_by: input.operator, activation_reason: input.reason,
     } as InstallationState;
-    if (input.transferId === undefined) {
+    if (mode === 'same-host') {
       // The data decided this path: nothing moved, so there is no transfer to read and none to report.
-      return { state, path: 'same-host' };
+      return { state, path: 'same-host', ignoredTransferId };
     }
     // The two promises, returned as two numbers so the operator sees what was recorded rather than having to read the row back. They are
     // never added together and never reported as one figure: they are an outage and a data-loss window.

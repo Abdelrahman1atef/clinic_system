@@ -186,6 +186,11 @@ Remove-Item Env:\DATABASE_URL
 
 If the arming in step 5 failed, `restore.sh` already refused and said the data is restored but not armed. Start nothing until that is fixed.
 
+**Exit code 3 is not a failed activation.** `recovery-activate` exits 3 when the activation **committed** and the command could not finish
+reporting it - the installation is live, and only the report failed. Do not restore again: read `installation_states` to see who activated it and
+when. Exit 1 is the refusal, and the clinic is still read-only.
+
+
 ## 9. Cut the documents over
 
 The restored documents are in `$Data\Uploads.restored-<stamp>`; the clinic reads `$Data\Uploads`. Swap the two names, so the old documents are still
