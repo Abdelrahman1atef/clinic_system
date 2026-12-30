@@ -4,6 +4,7 @@ import { SlidersHorizontal } from 'lucide-react';
 import { PageHeader, Table, TableBody, TableCard, TableCell, TableHead, TableHeaderCell, TableRow, Toggle } from '../components/ui';
 import * as entitlements from '../api/entitlements';
 import { isApiError } from '../api/client';
+import { dateLocale } from '../utils/date';
 
 /**
  * T139: the clinic's own control surface - what it runs, switched by the Owner, in one list.
@@ -75,7 +76,7 @@ export default function AdminModules() {
                       {row.is_primary && <span className="ms-ds-2 text-xs text-text-secondary">({t('control.primary')})</span>}
                     </TableCell>
                     <TableCell>{row.enabled ? t('control.on') : t('control.off')}</TableCell>
-                    <TableCell>{row.set_by ? new Date(row.set_at).toLocaleDateString() : t('control.not_switched')}</TableCell>
+                    <TableCell>{row.set_by ? new Date(row.set_at).toLocaleDateString(dateLocale(i18n.language)) : t('control.not_switched')}</TableCell>
                     <TableCell>
                       {row.switchable ? (
                         <Toggle
@@ -108,7 +109,7 @@ export default function AdminModules() {
                   <TableRow key={row.key}>
                     <TableCell>{t(row.name_key)}</TableCell>
                     <TableCell>{row.enabled ? t('control.on') : t('control.off')}</TableCell>
-                    <TableCell>{row.set_at ? new Date(row.set_at).toLocaleDateString() : t('control.not_switched')}</TableCell>
+                    <TableCell>{row.set_at ? new Date(row.set_at).toLocaleDateString(dateLocale(i18n.language)) : t('control.not_switched')}</TableCell>
                     <TableCell>
                       <Toggle
                         checked={row.enabled}
