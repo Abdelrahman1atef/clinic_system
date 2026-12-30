@@ -1631,7 +1631,11 @@ Head 10 "this installation''s identity"
 $identityDir = Join-Path $DataRoot 'keys'
 $identityKey = Join-Path $identityDir 'identity.key'
 if (-not (Test-Path -LiteralPath $identityDir)) { New-Item -ItemType Directory -Path $identityDir -Force | Out-Null }
-Set-DirectoryAcl -Path $identityDir -Grant @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'), ('*' + $apiSid + ':(OI)(CI)R'))
+# Who may read it is `instance-acl.ps1`'s answer, not this step's: one place that says who can read instance files, and the same set the recovery
+# installer applies once its own service exists. Here the recovery account may not exist yet - a service SID cannot be resolved before the service
+# object does, which is why `install-recovery-service.ps1` repairs this directory after it registers - so the set is written for the accounts that are
+# real now, and the repair adds the last one. No grant for `clinic-api`: nothing that runs under it reads this file (see the `Keys` case).
+$null = Set-InstanceDirectoryAcl -Path $identityDir -Directory 'Keys' -InstallerAccount $installerAccount
 # The mint decides its own connection - the bypass role, from the environment it already loads - so this step names no connection key: a script that names
 # them by hand is how one of them gets missed (#302), and `Update-DatabaseUrls` above is the one place they are rewritten.
 #
