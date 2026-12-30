@@ -52,21 +52,25 @@ try {
 
   # --- the fingerprint -----------------------------------------------------------------------------------------------------------
   # A certificate this test mints for itself, so the expected value comes from the platform rather than from the function under test.
-  $certificate = New-SelfSignedCertificate -DnsName 'clinic.local' -CertStoreLocation 'Cert:\CurrentUser\My' -KeyExportPolicy Exportable -NotAfter (Get-Date).AddDays(1)
+  # `CertificateRequest` rather than `New-SelfSignedCertificate`: the latter exists only on Windows, and these cases are about the fingerprint, not
+  # about Windows - so the harness runs wherever PowerShell runs, and the Windows job still runs it as well.
+  $rsa = [System.Security.Cryptography.RSA]::Create(2048)
   try {
-    $der = $certificate.GetRawCertData()
-    $ours = Get-Fingerprint256 -Der $der
-    $platform = ([System.Security.Cryptography.X509Certificates.X509Certificate2]::new($der)).GetCertHashString('SHA256')
-    $platformColons = (($platform -split '(.{2})' | Where-Object { $_ -ne '' }) -join ':')
-    Check 'the fingerprint is the platform''s own SHA-256, written with colons' ($ours -eq $platformColons) ('ours ' + $ours + ', the platform ' + $platformColons)
-    Check 'it is upper-case, colon-separated pairs' (($ours -match '^[0-9A-F]{2}(:[0-9A-F]{2}){31}$')) ('it is ' + $ours)
-    Check 'the same value with the colons removed is the same value' (Test-FingerprintMatch -Served $ours -Expected ($ours -replace ':', '')) 'the comparison refuses a value it should accept'
-    Check 'and the same value in lower case is the same value' (Test-FingerprintMatch -Served $ours.ToLowerInvariant() -Expected $ours) 'the comparison is case-sensitive'
-    Check 'a different certificate is not' (-not (Test-FingerprintMatch -Served $ours -Expected ($ours.Substring(0, $ours.Length - 2) + '00'))) 'a changed byte was accepted'
-    Check 'a missing value is a refusal, not a pass' ((-not (Test-FingerprintMatch -Served '' -Expected $ours)) -and (-not (Test-FingerprintMatch -Served $ours -Expected ''))) 'an empty side was accepted'
+    $request = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new(
+      'CN=clinic.local', $rsa, [System.Security.Cryptography.HashAlgorithmName]::SHA256, [System.Security.Cryptography.RSASignaturePadding]::Pkcs1)
+    $der = $request.CreateSelfSigned([DateTimeOffset]::UtcNow.AddDays(-1), [DateTimeOffset]::UtcNow.AddDays(1)).GetRawCertData()
   } finally {
-    Remove-Item -LiteralPath ('Cert:\CurrentUser\My\' + $certificate.Thumbprint) -Force -ErrorAction SilentlyContinue
+    $rsa.Dispose()
   }
+  $ours = Get-Fingerprint256 -Der $der
+  $platform = ([System.Security.Cryptography.X509Certificates.X509Certificate2]::new($der)).GetCertHashString('SHA256')
+  $platformColons = (($platform -split '(.{2})' | Where-Object { $_ -ne '' }) -join ':')
+  Check 'the fingerprint is the platform''s own SHA-256, written with colons' ($ours -eq $platformColons) ('ours ' + $ours + ', the platform ' + $platformColons)
+  Check 'it is upper-case, colon-separated pairs' (($ours -match '^[0-9A-F]{2}(:[0-9A-F]{2}){31}$')) ('it is ' + $ours)
+  Check 'the same value with the colons removed is the same value' (Test-FingerprintMatch -Served $ours -Expected ($ours -replace ':', '')) 'the comparison refuses a value it should accept'
+  Check 'and the same value in lower case is the same value' (Test-FingerprintMatch -Served $ours.ToLowerInvariant() -Expected $ours) 'the comparison is case-sensitive'
+  Check 'a different certificate is not' (-not (Test-FingerprintMatch -Served $ours -Expected ($ours.Substring(0, $ours.Length - 2) + '00'))) 'a changed byte was accepted'
+  Check 'a missing value is a refusal, not a pass' ((-not (Test-FingerprintMatch -Served '' -Expected $ours)) -and (-not (Test-FingerprintMatch -Served $ours -Expected ''))) 'an empty side was accepted'
 
   # --- the record ----------------------------------------------------------------------------------------------------------------
   $recordPath = Join-Path (Join-Path $work 'KelanCare') 'clinic-address.json'
@@ -77,8 +81,39 @@ try {
   $record = Read-AddressRecord -Path $recordPath
   Check 'it holds the address the join accepted' ($record.address -eq 'https://host.clinic.local') ('it holds ' + $record.address)
   Check 'it holds the fingerprint it was accepted at' ($record.fingerprint -eq 'AA:BB:CC') ('it holds ' + $record.fingerprint)
-  Check 'it holds when the machine joined' ($record.joined_at -match '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$') ('it holds ' + $record.joined_at)
+  # The record is written in one fixed format; what it reads back as depends on the reader - `ConvertFrom-Json` turns it into a DateTime on
+  # PowerShell 7 and leaves it a string on 5.1 - so the case accepts both shapes of the same fact.
+  $joinedIsTheWrittenShape = ($record.joined_at -is [datetime]) -or ($record.joined_at -match '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$')
+  Check 'it holds when the machine joined' $joinedIsTheWrittenShape ('it holds ' + $record.joined_at)
   Check 'an absent record reads as none, not as an error' ($null -eq (Read-AddressRecord -Path (Join-Path $work 'nothing.json'))) 'reading a file that is not there threw'
+  # --- the hosts decision, and the line it writes ---------------------------------------------------------------
+  $none = Resolve-JoinHosts -Typed 'https://clinic.local' -Clinic 'https://clinic.local' -HostsText ''
+  Check 'a typed name needs no hosts entry' ($none.Action -eq 'none') ('it answered ' + $none.Action)
+  $append = Resolve-JoinHosts -Typed 'https://192.168.1.50' -Clinic 'https://clinic.local' -HostsText "127.0.0.1 localhost`r`n"
+  Check 'a typed address appends one line' ($append.Action -eq 'append' -and $append.Line -eq '192.168.1.50 clinic.local') ('it answered ' + ($append | ConvertTo-Json -Compress))
+  $present = Resolve-JoinHosts -Typed 'https://192.168.1.50' -Clinic 'https://clinic.local' -HostsText "192.168.1.50 clinic.local # written by something else`r`n"
+  Check 'a mapping that already points there is left alone' ($present.Action -eq 'present') ('it answered ' + $present.Action)
+  $conflict = Resolve-JoinHosts -Typed 'https://192.168.1.50' -Clinic 'https://clinic.local' -HostsText "192.168.1.99 clinic.local`r`n"
+  Check 'a mapping that points elsewhere is refused, not overwritten' ($conflict.Action -eq 'conflict' -and $conflict.Reason -match '192\.168\.1\.99') ('it answered ' + ($conflict | ConvertTo-Json -Compress))
+  $commented = Resolve-JoinHosts -Typed 'https://192.168.1.50' -Clinic 'https://clinic.local' -HostsText "# 192.168.1.50 clinic.local`r`n"
+  Check 'a commented-out line does not count as a mapping' ($commented.Action -eq 'append') ('it answered ' + $commented.Action)
+  $caseFolded = Resolve-JoinHosts -Typed 'https://192.168.1.50' -Clinic 'https://CLINIC.local' -HostsText ''
+  Check 'the name is compared without regard to case' ($caseFolded.Action -eq 'append') ('it answered ' + $caseFolded.Action)
+
+  $hostsFile = Join-Path $work 'hosts'
+  [System.IO.File]::WriteAllText($hostsFile, "127.0.0.1 localhost`r`n10.0.0.5 something-else`r`n")
+  $hostsRecord = Join-Path $work 'hosts-entry.json'
+  $written = Add-JoinHostsLine -HostsPath $hostsFile -Line $append.Line -RecordPath $hostsRecord -At ([datetime]'2026-12-30T18:00:00Z')
+  $afterWrite = [System.IO.File]::ReadAllText($hostsFile)
+  Check 'the line is appended, with the record of when it was added' ($afterWrite.Contains($written) -and $written -match '# KelanCare workstation join 2026-12-30T18:00:00Z') ('the file holds ' + $afterWrite)
+  Check 'every other line is still there' ($afterWrite.Contains('127.0.0.1 localhost') -and $afterWrite.Contains('10.0.0.5 something-else')) 'a line that was there before was lost'
+  Check 'the exact line is recorded for the uninstaller' (((Get-Content -LiteralPath $hostsRecord -Raw | ConvertFrom-Json).line) -eq $written) 'the record does not name the line it wrote'
+  $removal = Remove-JoinHostsLine -RecordPath $hostsRecord
+  $afterRemoval = [System.IO.File]::ReadAllText($hostsFile)
+  Check 'removing takes that line and nothing else' ((-not $afterRemoval.Contains($written)) -and $afterRemoval.Contains('10.0.0.5 something-else')) ('the file holds ' + $afterRemoval)
+  Check 'the record goes with it' (-not (Test-Path -LiteralPath $hostsRecord)) 'the record survived the removal'
+  Check 'a second removal says so instead of touching the file' ((Remove-JoinHostsLine -RecordPath $hostsRecord) -match 'no hosts entry') 'it did not report that nothing was recorded'
+
 } finally {
   Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 }

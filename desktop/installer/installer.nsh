@@ -1604,6 +1604,15 @@ FunctionEnd
   ; must not keep either. A host has no such file, so a host's uninstall reads this line and does nothing.
   ${If} ${FileExists} "C:\ProgramData\KelanCare\clinic-address.json"
     DetailPrint "Removing the record of the clinic this computer joined..."
+    ; The join wrote one line into this machine's hosts file beside that record, so the two go as one unit: the line is named by its own record
+    ; (`hosts-entry.json`), which is why only the line this product wrote is removed and every other line in the file is left as it was. A machine
+    ; that joined by the clinic's own name wrote no line at all, and the script says so instead of guessing.
+    nsExec::ExecToStack 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\unjoin-host.ps1" -DataRoot "C:\ProgramData\KelanCare"'
+    Pop $0
+    Pop $2
+    DetailPrint "unjoin-host.ps1 exited $0: $2"
+    FileWrite $9 "hosts entry for the joined clinic: exit $0 - $2$\r$\n"
+    FileSeek $9 0 END
     Delete "C:\ProgramData\KelanCare\clinic-address.json"
     FileWrite $9 "join record: removed$\r$\n"
     FileSeek $9 0 END
