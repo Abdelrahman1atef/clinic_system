@@ -45,36 +45,39 @@ function SidOf { param($Rule)
 if ($WorkRoot -eq '') { $WorkRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('instance-acl-' + [Guid]::NewGuid().ToString('N')) }
 New-Item -ItemType Directory -Path $WorkRoot -Force | Out-Null
 
+$userName = $null
 try {
   $key = Join-Path $WorkRoot 'identity.key'
   Set-Content -LiteralPath $key -Value 'not a real key' -Encoding ASCII
-  # The account under test is this process's own: a temp file cannot be granted to a service account that a runner may not have, and the mechanism -
-  # `icacls /grant <account>:R`, additive, read back from the file - is the same for either.
-  $me = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 
-  # 1. The file the repair is responsible for: cut off its directory, with no rule for the account on it yet.
+  # 1. The principal under test is an account made for this file, not the runner's own.
   #
-  # What this file can and cannot prove, said once: it grades the ACL the repair writes, not the access that ACL produces. The account a runner has is an
-  # administrator, and an administrator can read a file whatever its ACL says - the two earlier runs of this case proved that the hard way, first by
-  # grading an inherited `FullControl` as if it were the grant, then by showing that removing a deny restored a read the grant had nothing to do with.
-  # Access is proven where it actually matters: the restore on #1137, by the service account that has to do it. Here the claim is narrower and checkable:
-  # the file carries an explicit, non-inherited allow rule for the account, with read rights and not write, and no rule at all before the grant.
+  # The runner's account is an administrator, and Windows stamps a `CREATOR OWNER` rule onto a new file as an explicit `FullControl` ACE for whoever created
+  # it - the same account the repair would grant to. Grading that file would grade the account's own creation ACE, and `icacls /grant <account>:R` merges
+  # read into it rather than replacing it. A standard local user has no rule on the file at all, so every case below is about the grant and nothing else.
+  $userName = 'clinic-acl-' + [Guid]::NewGuid().ToString('N').Substring(0, 8)
+  $password = ConvertTo-SecureString ('Acl!' + [Guid]::NewGuid().ToString('N') + 'aZ9') -AsPlainText -Force
+  New-LocalUser -Name $userName -Password $password -PasswordNeverExpires -AccountNeverExpires -Description 'created by test-instance-acl.ps1, deleted by it' | Out-Null
+  $created = Get-LocalUser -Name $userName -ErrorAction SilentlyContinue
+  if ($null -eq $created) { throw ('the fixture could not create the account ' + $userName) }
+
+  # The file is cut off its directory as well, so no inherited rule can appear for the account later.
   $cut = & icacls.exe $key /inheritance:r /grant:r '*S-1-5-18:(F)' 2>&1
   if ($LASTEXITCODE -ne 0) { throw ('the fixture could not cut the file off its directory: ' + (($cut | Out-String).Trim())) }
   $cutAcl = Get-Acl -LiteralPath $key
   $inherited = @($cutAcl.Access | Where-Object { $_.IsInherited })
   Check 'the fixture file inherits nothing, so what it allows is only what is written on it' (($cutAcl.AreAccessRulesProtected) -and ($inherited.Count -eq 0)) ('protected=' + $cutAcl.AreAccessRulesProtected + ', inherited rules=' + $inherited.Count)
 
-  $meSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-  $explicitFor = @((Get-Acl -LiteralPath $key).Access | Where-Object { $_.AccessControlType -eq 'Allow' -and (-not $_.IsInherited) -and (SidOf $_) -eq $meSid })
+  $testSid = $created.SID.Value
+  $explicitFor = @((Get-Acl -LiteralPath $key).Access | Where-Object { $_.AccessControlType -eq 'Allow' -and (-not $_.IsInherited) -and (SidOf $_) -eq $testSid })
   Check 'before the grant the file has no allow rule for the account' ($explicitFor.Count -eq 0) ('the file already allows it ' + $explicitFor.Count + ' times')
 
   # 2. The grant the repair makes.
-  Grant-KeyFileReader -Path $key -Accounts @($me)
-  $rules = @((Get-Acl -LiteralPath $key).Access | Where-Object { $_.AccessControlType -eq 'Allow' -and (-not $_.IsInherited) -and (SidOf $_) -eq $meSid })
+  Grant-KeyFileReader -Path $key -Accounts @($userName)
+  $rules = @((Get-Acl -LiteralPath $key).Access | Where-Object { $_.AccessControlType -eq 'Allow' -and (-not $_.IsInherited) -and (SidOf $_) -eq $testSid })
   $rights = ($rules | ForEach-Object { $_.IdentityReference.Value + ':' + $_.FileSystemRights }) -join '; '
-  # Read as a structure, not as `icacls` text: the first run of this file parsed the text, and the file's own path contains the account name, so it graded
-  # the ACE printed beside the path instead of the account's.
+  # Read as a structure, not as `icacls` text: an earlier version of this file parsed the text, and the file's own path contains the account name, so it
+  # graded the ACE printed beside the path instead of the account's.
   Check 'the grant puts one explicit allow rule for the account on the file itself' ($rules.Count -eq 1) ('the account has ' + $rules.Count + ' explicit allow rules, rights: ' + $rights)
   $read = [System.Security.AccessControl.FileSystemRights]::ReadData
   $write = [System.Security.AccessControl.FileSystemRights]::WriteData
@@ -85,8 +88,8 @@ try {
   Check 'and it is read, not write' $allRead ('the rights are ' + $rights)
 
   # 3. Idempotent: the repair runs on every install and every update.
-  Grant-KeyFileReader -Path $key -Accounts @($me)
-  $again = @((Get-Acl -LiteralPath $key).Access | Where-Object { $_.AccessControlType -eq 'Allow' -and (-not $_.IsInherited) -and (SidOf $_) -eq $meSid })
+  Grant-KeyFileReader -Path $key -Accounts @($userName)
+  $again = @((Get-Acl -LiteralPath $key).Access | Where-Object { $_.AccessControlType -eq 'Allow' -and (-not $_.IsInherited) -and (SidOf $_) -eq $testSid })
   Check 'running it twice leaves one rule, not two' ($again.Count -eq 1) ('the ACL has ' + $again.Count + ' explicit allow rules for the account')
 
   # 4. A name that cannot be resolved is a failure, not a silent no-op.
@@ -95,6 +98,9 @@ try {
   Check 'an account that cannot be resolved throws instead of reporting success' $threw 'the call returned without throwing'
 }
 finally {
+  if ($null -ne $userName -and $null -ne (Get-LocalUser -Name $userName -ErrorAction SilentlyContinue)) {
+    Remove-LocalUser -Name $userName -ErrorAction SilentlyContinue
+  }
   Remove-Item -LiteralPath $WorkRoot -Recurse -Force -ErrorAction SilentlyContinue
 }
 
