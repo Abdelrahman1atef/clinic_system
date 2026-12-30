@@ -650,7 +650,9 @@ function Repair-ServicePermissions {
     @{ Path = (Join-Path $DataRoot 'Configuration'); Directory = 'Configuration' }
   )
   # The identity key's directory, when this machine has one: an installation that has not minted yet has no directory to give, and creating one here
-  # would be this function inventing an installation state rather than repairing one.
+  # would be this function inventing an installation state rather than repairing one. It is its own condition and not the caller's: the keys grant is
+  # what makes a restore possible on a machine that has been running for months, and it must not be skipped because a directory this function does not
+  # need happens to be missing.
   $keysDir = Join-Path $DataRoot 'keys'
   if (Test-Path -LiteralPath $keysDir) { $targets += @{ Path = $keysDir; Directory = 'Keys' } }
   foreach ($target in $targets) {
