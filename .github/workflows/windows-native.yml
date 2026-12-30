@@ -121,6 +121,14 @@ jobs:
           powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\native\test-firewall-rule.ps1 -ProveItBites -Mutant silent
           if ($LASTEXITCODE -ne 0) { throw 'test-firewall-rule.ps1 does not bite: a removal that reports nothing passes its cases' }
 
+      - name: the identity key file's read grant, on a real file
+        shell: pwsh
+        run: |
+          # 079 (#1138): everything else about this grant is tested one layer away - the TypeScript that writes the mint's ACL, and a parser check on the
+          # script. This runs the function the repair calls against a real file and reads the file's own ACL back, which is the layer the proof failed in.
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\native\test-instance-acl.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'the key file grant fails its cases on a real file' }
+
       - name: the readiness wait survives a failure it does not recognise
         shell: powershell
         run: |
