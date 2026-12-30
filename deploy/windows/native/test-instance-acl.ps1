@@ -63,15 +63,26 @@ try {
   $readable = $false
   try { $null = Get-Content -LiteralPath $key -Raw -ErrorAction Stop; $readable = $true } catch { $readable = $false }
   Check 'after the grant the account can read the file it could not read before' $readable 'the file is still refused after the grant'
-  $after = (& icacls.exe $key | Out-String)
-  Check 'the grant puts a read entry for the account on the file itself' ($after.Contains($me)) ('the ACL is ' + $after)
-  Check 'and it is read, not write' (($after -split "`r?`n" | Where-Object { $_.Contains($me) } | Select-Object -First 1) -match '\(R\)|\(RX\)') ('the entry reads ' + (($after -split "`r?`n" | Where-Object { $_.Contains($me) } | Select-Object -First 1)))
+  # Read the file's ACL as a structure, not as `icacls` text.
+  #
+  # The first run of this file read the text and picked the wrong line: `icacls` prints the file's path, and this file lives under `C:\Users\<account>\`,
+  # so the path line contained the account name and the case graded the ACE that happened to sit beside it - `NT AUTHORITY\SYSTEM:(F)`. The grant was
+  # correct and the check called it a failure. Parsing the printed text is the same mistake this whole change exists to remove.
+  $rules = @((Get-Acl -LiteralPath $key).Access | Where-Object { $_.AccessControlType -eq 'Allow' -and $_.IdentityReference.Value -eq $me })
+  $rights = ($rules | ForEach-Object { $_.IdentityReference.Value + ':' + $_.FileSystemRights }) -join '; '
+  Check 'the grant puts a read entry for the account on the file itself' ($rules.Count -ge 1) ('the account has no allow entry, rules: ' + $rights)
+  $read = [System.Security.AccessControl.FileSystemRights]::ReadData
+  $write = [System.Security.AccessControl.FileSystemRights]::WriteData
+  $allRead = ($rules.Count -ge 1)
+  foreach ($rule in $rules) {
+    if ((($rule.FileSystemRights -band $read) -eq 0) -or (($rule.FileSystemRights -band $write) -ne 0)) { $allRead = $false }
+  }
+  Check 'and it is read, not write' $allRead ('the rights are ' + $rights)
 
   # 3. Idempotent: the repair runs on every install and every update.
   Grant-KeyFileReader -Path $key -Accounts @($me)
-  $again = (& icacls.exe $key | Out-String)
-  $entries = @($again -split "`r?`n" | Where-Object { $_.Contains($me) })
-  Check 'running it twice leaves one entry, not two' ($entries.Count -eq 1) ('the ACL has ' + $entries.Count + ' entries for the account')
+  $again = @((Get-Acl -LiteralPath $key).Access | Where-Object { $_.AccessControlType -eq 'Allow' -and $_.IdentityReference.Value -eq $me })
+  Check 'running it twice leaves one entry, not two' ($again.Count -eq 1) ('the ACL has ' + $again.Count + ' entries for the account')
 
   # 4. A name that cannot be resolved is a failure, not a silent no-op.
   $threw = $false
