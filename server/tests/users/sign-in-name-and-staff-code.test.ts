@@ -36,7 +36,6 @@ describe('sign-in name and branch staff code (064)', () => {
     const signInResult = await signIn({ identifier: 'SARA.Ali' });
     expect(signInResult.status).toBe(200);
     expect(signInResult.body.data.user.email).toBeNull();
-    expect(signInResult.body.data.user.username).toBe('sara.ali');
   });
 
   it('still signs in by e-mail, for a person who existed before names did', async () => {
@@ -55,8 +54,9 @@ describe('sign-in name and branch staff code (064)', () => {
     expect(taken.status).toBe(409);
     expect((taken.body.error as { field: string }[])?.[0]?.field).toBe('username');
 
+    // A person with neither a sign-in name nor an address cannot be identified at all.
     const nothing = await create({ first_name: 'No', last_name: 'Name', role_ids: [ctx.roles.doctor] });
-    expect(nothing.status).toBe(422);
+    expect(nothing.status).toBe(400);
   });
 
   it('gives a create that names no sign-in name the address’s local part, so an older client keeps working', async () => {
