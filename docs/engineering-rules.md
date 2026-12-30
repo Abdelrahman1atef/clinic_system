@@ -28,7 +28,7 @@ Persist instants in UTC using existing conventions; compute business dates and d
 Use a pull request for every integration. The body must state the problem in two lines, actual red/green evidence (test output, run ID or relevant frames), what changed and why, and every remaining failure or unrun check by name and reason. Include sanitized UI images in the PR body itself when UI changes require evidence; a local test-results path is insufficient. Include exact base/head, scope, risks, rollback and verification counts. Never invent evidence.
 
 ### 8. Review and merge
-Never merge before required CI is green and applicable independent review of the exact head SHA is complete. A changed head invalidates the review verdict; a changed base requires scope, compatibility and CI revalidation and a fresh review verdict where affected. Use `gh pr merge --match-head-commit <reviewed-sha>` or an equivalent SHA-conditional PR merge. Do not bypass checks, auto-merge or directly push master. Delete the merged feature branch after successful integration only when no dependent work needs it. Merge authority is not deployment authority; identify automatic deployment effects before integration.
+Never merge before required CI is green and applicable independent review by the non-authoring side of the exact head SHA is complete. A changed head invalidates the review verdict; a changed base requires scope, compatibility and CI revalidation and a fresh review verdict where affected. Use `gh pr merge --match-head-commit <reviewed-sha>` or an equivalent SHA-conditional PR merge. Do not bypass checks, auto-merge or directly push master. Delete the merged feature branch after successful integration only when no dependent work needs it. Merge authority is not deployment authority; identify automatic deployment effects before integration. The verdict's own syntax, the three verdicts, and how the verdict line and its link are cited in the merge comment are in `docs/process/review-verdicts.md`.
 
 **Verifying the merge itself.** The merge is a gate too (rule 3), so the merge is checked rather than trusted. Read the pull request's state and head SHA in the same operation that merges, pass that SHA as the condition, then verify the result against the merge commit:
 
@@ -129,7 +129,7 @@ A **fail-closed** test has the same shape one level up, and it is easy to get ba
 
 ### 31. Merging is the builder's work, never the reviewer's
 
-The reviewer approves or rejects with a verdict naming the commit; it does not merge, and it cannot - merging is not in its tool surface. So "approved, awaiting merge" is never a state something sits in: it is a work item for the builder, and the builder merges on green with the gate the PR carries.
+The reviewer approves or rejects with a verdict naming the commit; it does not merge, and it cannot - merging is not in its tool surface. So "approved, awaiting merge" is never a state something sits in: it is a work item for the builder, and the builder merges on green with the gate the PR carries. The gate is explicit: the creator side merges only after the other side publishes an APPROVE naming the exact full SHA being merged, and required CI is green on that same SHA.
 
 This is on the record because a queue of approved-but-unmerged pull requests looks like progress from every angle except the one that matters, and the cost of the mistake is paid in a master that is missing work everyone believes is in it.
 
