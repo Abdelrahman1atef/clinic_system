@@ -66,6 +66,15 @@ because it signs with this machine's own key. The alternative, restoring this ma
 could be compared directly, would mean the restore decided which computer it is running on, and that is the decision this design deliberately
 leaves to the key.
 
+**What activation does not verify, and what follows from it.** Activation does not verify that the transfer's recorded destination
+(`installation_transfers.to_installation`) is the machine it is running on. **A completed transfer can therefore be accepted on a machine that is
+not the recorded destination**, and that machine becomes live as the clinic. The binding that would make the check possible does not exist yet:
+`to_installation` is a separate identifier, not a public key and not bound to one (`server/prisma/schema.prisma:5154`), and after a restore the
+transfer row and the identity row both come from the archive, so there is nothing local to compare it against. The promotion does compare the
+record's destination with the machine performing the promotion (`promotion.ts:114`) - that is where the destination is established - but a
+restore performed afterwards on a different machine is not something activation can see. Restore onto the computer you intend: nothing in this
+path proves it is the right one.
+
 **Two things this does not prove.** Matching the key proves possession of the identity key, not that this is the same physical machine - a
 copied key file is a copy, and a machine that has a copy of the clinic's key will be treated as the clinic's machine. And the transfer path does
 not verify the target's identity independently of the restored data: it checks that the transfer describes the move the data came from, and takes
