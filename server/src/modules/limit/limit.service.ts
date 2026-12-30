@@ -368,7 +368,11 @@ export const ending = async (days: number, now: Date = new Date()) => {
   return [
     ...limits.map((o) => ({ kind: 'limit' as const, organization_id: o.organization_id, organization_name: o.organization.name, key: o.limit_key, value: o.value === null ? null : Number(o.value), enabled: null, reason: o.reason, ends_at: o.ends_at })),
     ...features.map((o) => ({ kind: 'feature' as const, organization_id: o.organization_id, organization_name: o.organization.name, key: o.key, value: null, enabled: o.enabled, reason: o.reason, ends_at: o.ends_at })),
-  ].sort((a, b) => a.ends_at.getTime() - b.ends_at.getTime());
+  ]
+    // `findEnding` selects the rows whose end falls inside the window, so a row with no end date cannot reach this list - but the column is nullable
+    // now (T139: a switch with no end date holds until it is changed), and the type says so. A row without an end sorts last rather than throwing:
+    // it is not "ending soon", it is not ending at all.
+    .sort((a, b) => (a.ends_at?.getTime() ?? Number.POSITIVE_INFINITY) - (b.ends_at?.getTime() ?? Number.POSITIVE_INFINITY));
 };
 
 export const endingCount = (days: number, now: Date = new Date()): Promise<number> => repo.countEndingSoon(now, new Date(now.getTime() + days * 86_400_000));
