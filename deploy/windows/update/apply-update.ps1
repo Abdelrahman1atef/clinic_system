@@ -337,7 +337,16 @@ switch ($Phase) {
     }
     if (-not (Test-Path -LiteralPath $schema)) { Stop-Phase ('there is no schema step to run: neither the installation nor ' + $PSScriptRoot + ' carries schema.ps1') }
     . $schema
-    $result = Invoke-ClinicSchema -NodeExe $nodeExe -AppDir $appDir -OnLine { param($line) Say $line }
+    # The callback writes to the host and not to the pipeline. `Invoke-ClinicSchema` answers with an object, so a callback that used `Say` (which is
+    # `Write-Output`, because `verify-update.ps1` captures this file's stdout) put its own lines into `$result`: the answer then arrived as an array and the
+    # failure branch read a `Code` the first element does not have - "The property 'Code' cannot be found on this object", which is what this phase did the
+    # first time it ever ran, in the lane. The installer's caller uses `Write-Host` for the same reason, and the lines still reach this file's stdout.
+    $result = Invoke-ClinicSchema -NodeExe $nodeExe -AppDir $appDir -OnLine { param($line) Write-Host $line }
+    # And the answer is read as an answer: a shape this phase cannot read is named here, rather than surfacing as a missing property inside the failure path
+    # of the thing that was supposed to report the failure.
+    if (-not ($result -is [System.Management.Automation.PSCustomObject])) {
+      Stop-Phase ('the schema step answered with something that is not an answer (' + (@($result) -join ' | ') + '), so this phase cannot say what it did')
+    }
     if (-not $result.Ok) {
       Stop-Phase ($result.Failed + ' failed with exit ' + $result.Code + ': ' + $result.Detail)
     }
