@@ -1614,6 +1614,48 @@ if (Test-Path -LiteralPath $markerFile) {
 else {
   Say ('    no trust record at ' + $markerFile + ': the certificate was not installed, and the shell''s page offers the button')
 }
+# 10 - this installation's identity (T031-02, #1138)
+# The row in `installation_identities` is what tells a restore which computer the clinic came from, and until now nothing on Windows ever wrote it:
+# `installation-mint` was called from the backup drill and from nowhere else, so every clinic carried an empty table into its backups and activation
+# refused the restored copy for a reason that was true.
+#
+# It is minted here, once, after the database and its roles exist and after the services are registered, so the key's directory can be granted to the
+# account that will read it. Two properties decide the shape:
+#   - the key lives with the clinic's DATA, not with the program: an update replaces the program and must not mint a second identity, and an uninstall
+#     that keeps the data keeps the key (the uninstall rule is recorded on the issue);
+#   - the mint is idempotent by the DATA, not by the file: an installation that already has a row is left alone, so an upgrade never mints a second
+#     identity and a restore of a backup that carries one keeps the identity it was taken under.
+Head 10 "this installation''s identity"
+$identityDir = Join-Path $DataRoot 'keys'
+$identityKey = Join-Path $identityDir 'identity.key'
+if (-not (Test-Path -LiteralPath $identityDir)) { New-Item -ItemType Directory -Path $identityDir -Force | Out-Null }
+Set-DirectoryAcl -Path $identityDir -Grant @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'), ('*' + $apiSid + ':(OI)(CI)R'))
+$identityBypass = [string](Get-DotEnvValue -Path $envFile -Key 'DATABASE_BYPASS_URL')
+if ($identityBypass -eq '') { Fail 10 "the installation''s identity" 'DATABASE_BYPASS_URL is empty in the .env' ('The identity row is written through the bypass role, because installation_identities is not the application role''s to write. The file is ' + $envFile + '.') }
+$identityPsql = Join-Path $pgBin 'psql.exe'
+# The connection string is the LAST argument: Windows psql does not permute its arguments, so a URL in front of the query runs nothing and exits 0.
+$identityCount = Invoke-Native -Exe $identityPsql -ArgList @('-tAc', 'SELECT count(*) FROM installation_identities', $identityBypass) -Quiet
+if ($identityCount.Code -ne 0) { Fail 10 "the installation''s identity to be read" ($identityCount.Output) 'The row lives in installation_identities and this query is what says whether this installation has one.' }
+$identityExisting = 0
+if (-not [int]::TryParse(([string]$identityCount.Output).Trim(), [ref]$identityExisting)) {
+  # A check that reads "nothing" as zero would mint a second identity, which is the one thing this step must never do.
+  Fail 10 "the installation''s identity to be read" ('psql answered "' + ([string]$identityCount.Output).Trim() + '", not a count') 'A row count that is not a number means the query did not run.'
+}
+if ($identityExisting -ge 1) {
+  Say ('    this installation already has an identity: nothing was minted, and ' + $identityKey + ' is left as it is')
+}
+else {
+  $identityPreviousUrl = $env:DATABASE_URL
+  $env:DATABASE_URL = $identityBypass
+  try { $identityMint = Invoke-Native -Exe $nodeExePath -ArgList @((Join-Path $serverDir 'dist\cli\installation-mint.js'), $identityKey) }
+  finally {
+    if ($null -eq $identityPreviousUrl) { Remove-Item Env:\DATABASE_URL -ErrorAction SilentlyContinue } else { $env:DATABASE_URL = $identityPreviousUrl }
+  }
+  if ($identityMint.Code -ne 0) { Fail 10 "this installation''s identity" ($identityMint.Output) ('installation-mint writes the key at ' + $identityKey + ' and the row in the database the installer just created. A clinic with no identity cannot have its restores told apart from a move.') }
+  Say ('    ' + ([string]$identityMint.Output).Trim())
+  Say ('    the key: ' + $identityKey + ' - with the clinic''s data, not with the program it can be replaced under')
+}
+
 Say ''
 if ($NoStart) {
   # The same sentence, without the claim it cannot make: nothing here started, so nothing here answers.
