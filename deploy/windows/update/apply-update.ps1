@@ -575,12 +575,17 @@ switch ($Phase) {
         if ($inStore.Count -eq 0) { Say '  that root is NOT in LocalMachine\Root' } else { Say ('  that root is in LocalMachine\Root as ' + $inStore[0].Subject) }
       } else { Say ('  the gateway storage holds no root at ' + $servedRoot) }
       Say '=== the certificate the gateway serves'
+      # A native command's stderr is an error record under `$ErrorActionPreference = 'Stop'`, and this file sets it. Piping curl's stderr into a variable
+      # therefore threw on the first line curl wrote, and the block printed `curl could not be run` on two runs - a check that reported nothing and looked
+      # like it ran. The output goes to a file and is read back, which is the same rule the apply's own log follows.
+      $verboseFile = Join-Path ([System.IO.Path]::GetTempPath()) ('apply-cert-' + [guid]::NewGuid().ToString('N') + '.txt')
       try {
-        $verbose = @(& curl.exe -v --max-time 20 --resolve 'clinic.local:443:127.0.0.1' ('https://clinic.local' + '/health/ready') 2>&1 | ForEach-Object { [string]$_ })
-        foreach ($line in $verbose) {
-          if ($line -match 'subject:|issuer:|expire date|SSL certificate|curl: \(|CN=') { Say ('  ' + $line.Trim()) }
+        $null = & curl.exe -v --max-time 20 --resolve 'clinic.local:443:127.0.0.1' ('https://clinic.local' + '/health/ready') 2> $verboseFile
+        foreach ($line in @(Get-Content -LiteralPath $verboseFile -ErrorAction SilentlyContinue)) {
+          if ([string]$line -match 'subject:|issuer:|expire date|SSL certificate|curl: \(|CN=') { Say ('  ' + ([string]$line).Trim()) }
         }
-      } catch { Say ('  curl could not be run for the verbose read: ' + $_.Exception.Message) }
+      } catch { Say ('  the verbose read of the certificate failed: ' + $_.Exception.Message) }
+      finally { Remove-Item -LiteralPath $verboseFile -Force -ErrorAction SilentlyContinue }
       $tcp = $null
       try {
         $tcp = New-Object System.Net.Sockets.TcpClient('127.0.0.1', 443)

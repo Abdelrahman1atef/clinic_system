@@ -432,6 +432,19 @@ jobs:
               Write-Host ('  ' + $store + ': ' + $cert.Subject + ' ' + $cert.Thumbprint + ' until ' + $cert.NotAfter.ToString('yyyy-MM-dd'))
             }
           }
+          # The root the gateway serves BEFORE the update, and whether this machine trusts it (#1096, #1141). This is the reading that decides whether an
+          # update re-creates the authority or only empties the store: compared with the same line after the phases, it answers a question three thumbprints
+          # from three different machines could not. Read from the gateway's own storage file, which is what Caddy serves at /local-ca.crt.
+          $beforeRoot = 'C:\ProgramData\Kelancare\Secrets\caddy\pki\authorities\local\root.crt'
+          $beforeThumb = ''
+          if (Test-Path -LiteralPath $beforeRoot) {
+            $beforeThumb = (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($beforeRoot)).Thumbprint
+            $beforeTrusted = @(Get-ChildItem -LiteralPath 'Cert:\LocalMachine\Root' -ErrorAction SilentlyContinue | Where-Object { $_.Thumbprint -eq $beforeThumb })
+            Write-Host ('  the gateway storage root before the update: ' + $beforeThumb + ', ' + $(if ($beforeTrusted.Count -eq 0) { 'NOT in LocalMachine\Root' } else { 'in LocalMachine\Root' }))
+          } else { Write-Host ('  there is no gateway storage root before the update at ' + $beforeRoot) }
+          if (Test-Path -LiteralPath 'C:\ProgramData\Kelancare\trusted-root.json') {
+            Write-Host ('  trusted-root.json records ' + [string](Get-Content -LiteralPath 'C:\ProgramData\Kelancare\trusted-root.json' -Raw | ConvertFrom-Json).thumbprint)
+          } else { Write-Host '  there is no trusted-root.json before the update' }
           # Both streams kept, for the same reason the interruption case keeps them: an apply that dies says nothing of its own, and a run whose only
           # evidence is an exit code cannot tell a refused package from a process that was taken down under it. A native command's stderr is an error
           # record under `Stop`, so it goes to a file rather than to the console.
@@ -547,6 +560,13 @@ jobs:
           if (@(Get-ChildItem -LiteralPath 'Cert:\LocalMachine\Root' | Where-Object { $_.Thumbprint -eq $servedThumbprint }).Count -eq 0) {
             throw ('the gateway serves ' + $servedThumbprint + ' and this machine does not trust it: the update ended with a clinic it cannot reach')
           }
+          # Before against after, on one machine (#1141). Same thumbprint means the update emptied the store and did not re-create the authority, which is
+          # what every other reading is consistent with; different means it really did mint a new one, and a paired second computer would have been broken
+          # by this update.
+          if ($beforeThumb -ne '') {
+            if ($beforeThumb -eq $servedThumbprint) { Write-Host ('the authority is the same before and after the update: ' + $servedThumbprint + ' (#1141: the update empties the store, it does not re-create the authority)') }
+            else { Write-Host ('the authority CHANGED across the update: ' + $beforeThumb + ' before, ' + $servedThumbprint + ' after (#1141)') }
+          } else { Write-Host 'there was no before-thumbprint to compare, so this run does not answer #1141' }
           & powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\wait-for-ready.ps1 -Url 'https://clinic.local/health/ready' -TimeoutSeconds 300
           if ($LASTEXITCODE -ne 0) { throw 'the clinic never answered /health/ready after the update, so the update stopped the clinic' }
           # Kept, because the case after this one deletes the journal to start its own attempt and the reader at the end would then have nothing to measure
