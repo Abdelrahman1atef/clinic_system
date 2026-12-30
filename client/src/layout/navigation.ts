@@ -136,6 +136,8 @@ export const NAV_SECTIONS: NavSection[] = [
       { to: '/admin/users', labelKey: 'common.users_management', icon: UserCog, permissions: ['users:read'], tier: 'occasional' },
       { to: '/admin/roles', labelKey: 'common.roles_management', icon: ShieldCheck, permissions: ['roles:read'], tier: 'occasional' },
       { to: '/admin/org', labelKey: 'common.settings', icon: Settings, permissions: ['organization:read'], tier: 'occasional' },
+      // T139: the clinic's own switches, beside the settings hub an owner already opens.
+      { to: '/admin/modules', labelKey: 'nav.modules', icon: Settings, permissions: ['organization:read'], tier: 'occasional' },
       { to: '/admin/staff-chat', labelKey: 'staffChat.settings', icon: MessagesSquare, permissions: ['staff_chat:manage'], tier: 'occasional' },
       { to: '/admin/branch', labelKey: 'common.branch_settings', icon: Building2, permissions: ['branches:write'], tier: 'occasional' },
       // 021 US19 (MVP v1.16 §20): the list is maintained by Owner, Admin and Accountant; everyone else only picks from it.

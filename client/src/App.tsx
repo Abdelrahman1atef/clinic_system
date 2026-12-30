@@ -110,6 +110,7 @@ const Appointments = lazy(() => import('./pages/Appointments'));
 const AdminUsers = lazy(() => import('./pages/AdminUsers'));
 const AdminOrg = lazy(() => import('./pages/AdminOrg'));
 const AdminRoles = lazy(() => import('./pages/AdminRoles'));
+const AdminModules = lazy(() => import('./pages/AdminModules'));
 const AdminAuditLog = lazy(() => import('./pages/AdminAuditLog'));
 const AdminClinicalContent = lazy(() => import('./pages/AdminClinicalContent'));
 // 040 (MVP v1.36 §3 S7): the clinic-wide text suggestions — Text Suggestions Write (Owner, Admin).
@@ -226,6 +227,8 @@ export function AppRoutes() {
         <Route path="treatment-plans/:id" element={<RequirePermission permission="treatment_plans:read"><LazyPage><TreatmentPlan /></LazyPage></RequirePermission>} />
         <Route path="admin/users" element={<RequirePermission permission="users:read"><LazyPage><AdminUsers /></LazyPage></RequirePermission>} />
         <Route path="admin/roles" element={<RequirePermission permission="roles:read"><LazyPage><AdminRoles /></LazyPage></RequirePermission>} />
+        {/* T139: what the clinic runs - the Owner's own switches. Owner-only on the server; organization:read is what the settings hub already requires. */}
+        <Route path="admin/modules" element={<RequirePermission permission="organization:read"><LazyPage><AdminModules /></LazyPage></RequirePermission>} />
         <Route path="admin/staff-chat" element={<RequirePermission permission="staff_chat:manage"><LazyPage><AdminStaffChat /></LazyPage></RequirePermission>} />
         <Route path="staff-chat" element={<RequirePermission permission="staff_chat:read"><LazyPage><StaffChat /></LazyPage></RequirePermission>} />
         <Route path="admin/org" element={<RequirePermission permission="organization:read"><LazyPage><AdminOrg /></LazyPage></RequirePermission>} />
