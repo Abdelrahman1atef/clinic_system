@@ -24,14 +24,20 @@ test.describe.serial('the clinic control screen', () => {
     await expect(reports).toContainText('On');
     await page.screenshot({ path: testInfo.outputPath('control-screen-before.png'), fullPage: true });
 
+    // Pressed the way an Owner presses it: the switch is a native checkbox with a visible thumb, and the checkbox itself is `sr-only`, so
+    // `uncheck()` waits forever for a hidden input to become clickable. The visible control is the label around it - that is the thing a person
+    // presses - and the checkbox state is still asserted directly, so this drives the real switch rather than a stand-in.
     const toggle = reports.getByRole('checkbox');
-    await toggle.uncheck();
+    await expect(toggle).toBeChecked();
+    await toggle.locator('xpath=..').click();
+    await expect(toggle).not.toBeChecked();
     await expect(reports).toContainText('Off');
     await page.screenshot({ path: testInfo.outputPath('control-screen-module-off.png'), fullPage: true });
 
     // Back on, so the lane leaves the clinic exactly as it found it - a test that changes a clinic's capabilities and walks away is a test that
     // breaks the next one.
-    await toggle.check();
+    await toggle.locator('xpath=..').click();
+    await expect(toggle).toBeChecked();
     await expect(reports).toContainText('On');
   });
 
@@ -43,7 +49,9 @@ test.describe.serial('the clinic control screen', () => {
     const inventory = page.getByRole('row').filter({ hasText: 'Inventory' }).first();
     await expect(inventory).toBeVisible();
     const toggle = inventory.getByRole('checkbox');
-    await toggle.uncheck();
+    await expect(toggle).toBeChecked();
+    await toggle.locator('xpath=..').click();
+    await expect(toggle).not.toBeChecked();
     await expect(inventory).toContainText('Off');
 
     // Typed, not followed: the route answers with one sentence rather than a page of refused requests.
@@ -54,7 +62,9 @@ test.describe.serial('the clinic control screen', () => {
     // Back on, so the lane leaves the clinic as it found it.
     await page.goto('/admin/modules');
     const again = page.getByRole('row').filter({ hasText: 'Inventory' }).first();
-    await again.getByRole('checkbox').check();
+    const againToggle = again.getByRole('checkbox');
+    await againToggle.locator('xpath=..').click();
+    await expect(againToggle).toBeChecked();
     await expect(again).toContainText('On');
   });
 });
