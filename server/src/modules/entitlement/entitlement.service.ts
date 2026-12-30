@@ -1,6 +1,7 @@
 import redis from '../../config/redis';
 import { logger } from '../../config/logger';
 import { badRequest } from '../../shared/errors';
+import * as audit from '../audit/audit.service';
 import { cacheConfigured, cacheKey } from '../../shared/cache';
 import { env, type DeploymentProfile } from '../../config/env';
 import { FEATURE_KEYS, MODULES, SUB_FEATURES, TOGGLEABLE_MODULE_KEYS, moduleByKey, requiresOf } from '../../config/modules';
@@ -405,6 +406,9 @@ export const setModuleEnabled = async (input: {
   enabled: boolean;
   actorId: string;
 }): Promise<void> => {
+  // What the module was before the switch, read from the resolver rather than from the row: a module can be off because a specialty does not run it,
+  // and an entry that reported the row's previous value would call that "on" and record a change that did not happen.
+  const before = (await resolve(input.organizationId)).modules.includes(input.key);
   await entitlementRepository.upsertOverride({
     organization_id: input.organizationId,
     key: input.key,
@@ -413,6 +417,18 @@ export const setModuleEnabled = async (input: {
     set_by: input.actorId,
   });
   await bust(input.organizationId);
+  // T139: a switch changes what the clinic can do, so it is recorded like any other change to the clinic's configuration - who, which key, and the
+  // state either side of it. `record` is the non-blocking path the other self-audited services use; the route is named in
+  // `tests/audit/unresolved-routes.json` with this reason rather than left looking unrecorded.
+  await audit.record({
+    organization_id: input.organizationId,
+    user_id: input.actorId,
+    action: 'update',
+    entity_type: 'feature_override',
+    entity_id: input.key,
+    description: `feature_override ${input.key} switched ${input.enabled ? 'on' : 'off'}`,
+    changes: { enabled: { before, after: input.enabled } },
+  });
 };
 
 /**
@@ -472,5 +488,14 @@ export const setSpecialtyEnabled = async (input: {
     actorId: input.actorId,
   });
   await bust(input.organizationId);
+  await audit.record({
+    organization_id: input.organizationId,
+    user_id: input.actorId,
+    action: 'update',
+    entity_type: 'organization_specialty',
+    entity_id: row.slug,
+    description: `organization_specialty ${row.slug} switched ${input.enabled ? 'on' : 'off'}`,
+    changes: { enabled: { before: row.enabled, after: input.enabled } },
+  });
   return changed;
 };
