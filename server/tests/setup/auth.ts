@@ -117,7 +117,10 @@ export const createUserWithRoles = async (app: Express, ctx: SeededContext, slug
 };
 
 /** Logs in through the real endpoint and returns the bearer token. */
-export const loginAs = async (app: Express, email = ADMIN_EMAIL, password = ADMIN_PASSWORD): Promise<string> => {
+export const loginAs = async (app: Express, email: string | null = ADMIN_EMAIL, password = ADMIN_PASSWORD): Promise<string> => {
+  // 064: a member's address is optional now, so a fixture that means to sign in as one must name one. A missing address
+  // fails here, loudly, instead of quietly signing in as the Owner.
+  if (!email) throw new Error('loginAs: the fixture has no e-mail to sign in with');
   const res = await request(app).post('/api/v1/auth/login').send({ email, password });
   if (res.status !== 200) {
     throw new Error(`loginAs failed (${res.status}): ${JSON.stringify(res.body)}`);
