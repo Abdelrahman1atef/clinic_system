@@ -75,17 +75,35 @@ export const hardenKeyFile = (keyFile: string, deps: Partial<KeyFileAclDeps> = {
   const { platform, run, env } = { ...defaults, ...deps };
   if (platform !== 'win32') return false;
   const grants = keyFileAclGrants(env);
+  const withoutRecovery = grants.filter((g) => !g.startsWith(RECOVERY_ACCOUNT));
+  let recoveryGranted = true;
   try {
     run('icacls', [keyFile, '/inheritance:r', '/grant:r', ...grants]);
   } catch (err) {
-    // A service SID cannot be resolved before its service object exists: on a fresh machine the mint runs in step 10 and the recovery service is
-    // registered later, so naming it would make `icacls` refuse the whole command and take the mint down for a grant it does not need. Retry without
-    // it - the recovery installer grants it on the file afterwards, and the next re-mint adds it again because it is in the set above.
-    run('icacls', [keyFile, '/inheritance:r', '/grant:r', ...grants.filter((g) => !g.startsWith(RECOVERY_ACCOUNT))]);
-    void err;
+    // One failure is expected and one is not, and they must not be handled the same way. A service SID cannot be resolved before its service object
+    // exists, and on a fresh machine the mint runs in step 10 while the recovery service is registered later - that is the expected case, and the
+    // recovery installer grants the entry on the file once the account exists. Any other refusal is a real failure of the command that protects the
+    // key, and swallowing it would write a file whose ACL nobody checked.
+    if (!isUnresolvedAccount(err)) throw err;
+    run('icacls', [keyFile, '/inheritance:r', '/grant:r', ...withoutRecovery]);
+    recoveryGranted = false;
   }
-  assertKeyFileAclClosed(run('icacls', [keyFile]), keyFile);
+  const acl = run('icacls', [keyFile]);
+  assertKeyFileAclClosed(acl, keyFile);
+  // Only where the entry was actually asked for: on a machine without the recovery service there is nothing to read it yet, and the recovery
+  // installer's own grant is what puts it there.
+  if (recoveryGranted) assertKeyFileReadableByRecovery(acl, keyFile);
   return true;
+};
+
+/**
+ * The one refusal that means "this account does not exist on this machine yet", as opposed to a command that failed for a reason worth stopping for.
+ * `icacls` says it with a mapping message and a Win32 error, in English on every locale the installer supports for its own messages - and the text is
+ * only ever used to decide between a retry and a throw, never to report success.
+ */
+const isUnresolvedAccount = (err: unknown): boolean => {
+  const message = err instanceof Error ? err.message : String(err);
+  return /No mapping between account names and security IDs|1332|account name is not a valid user or group name/i.test(message);
 };
 
 /**

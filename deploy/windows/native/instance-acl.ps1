@@ -654,14 +654,23 @@ function Repair-ServicePermissions {
   # replaced - the mint's own set stays - and it is read only. The account is named here because this is the one place that runs after the recovery
   # service exists, which is the earliest moment `icacls` can resolve it.
   $identityKey = Join-Path (Join-Path $DataRoot 'keys') 'identity.key'
-  if ((Test-Path -LiteralPath $identityKey) -and $recovery.Count -gt 0) {
+  # Two states that used to share one branch and mean opposite things: a machine that has not minted yet has no file to grant, and a machine whose
+  # recovery service is not registered has no account to grant it to. Reporting the second as "not there" is how a missing grant reads as a machine
+  # that never had a key.
+  if (-not (Test-Path -LiteralPath $identityKey)) {
+    & $report ('    ' + $identityKey + ': this machine has not minted an identity, so there is no file to grant')
+  }
+  elseif ($recovery.Count -eq 0) {
+    & $report ('    ' + $identityKey + ': the recovery service is not registered on this machine, so no entry was written for it - it is written when the service is')
+  }
+  else {
     foreach ($account in $recovery) {
       $granted = & icacls.exe $identityKey /grant ($account + ':R') 2>&1
+      # Post-registration, this is the grant that makes a restore possible: a failure here stops the repair rather than being reported as done.
       if ($LASTEXITCODE -ne 0) { throw ('the recovery account could not be granted read on ' + $identityKey + ': ' + (($granted | Out-String).Trim())) }
     }
     & $report ('    ' + $identityKey + ': read for ' + ($recovery -join ', ') + ' on the file itself, not only its directory')
   }
-  else { & $report ('    ' + $identityKey + ': not there, so no entry was written for it') }
 
   # The identity key's directory, when this machine has one: an installation that has not minted yet has no directory to give, and creating one here
   # would be this function inventing an installation state rather than repairing one. It is its own condition and not the caller's: the keys grant is
