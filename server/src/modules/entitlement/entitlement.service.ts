@@ -2,6 +2,7 @@ import redis from '../../config/redis';
 import { logger } from '../../config/logger';
 import { badRequest } from '../../shared/errors';
 import * as audit from '../audit/audit.service';
+import { bypassDb as bypassPrisma } from '../../config/db-bypass';
 import { cacheConfigured, cacheKey } from '../../shared/cache';
 import { env, type DeploymentProfile } from '../../config/env';
 import { FEATURE_KEYS, MODULES, SUB_FEATURES, TOGGLEABLE_MODULE_KEYS, moduleByKey, requiresOf } from '../../config/modules';
@@ -94,8 +95,22 @@ export const localEntitlements = (
   const switchedOff = new Set(
     overrides.filter((o) => !o.enabled && TOGGLEABLE_MODULE_KEYS.includes(o.key)).map((o) => o.key)
   );
-  const entitled = MODULES.filter((m) => runs(m) && !switchedOff.has(m.key));
-  const entitledKeys = new Set(entitled.map((m) => m.key));
+  const switched = MODULES.filter((m) => runs(m) && !switchedOff.has(m.key));
+  // T139: the dependency graph is the last word here as well as on the hosted path. Without this pass the machine a clinic actually runs would show
+  // pairs the hosted resolver calls impossible - `core.procurement` still entitled with `core.inventory` switched off, `dental.perio` with the dental
+  // chart off, both automation tiers with manual messaging off - and `errors.module_requires_prerequisite` could never fire locally. Same fixpoint, same
+  // reason: withholding one module can withhold the one that needed it.
+  const entitledKeys = new Set(switched.map((m) => m.key));
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const key of [...entitledKeys]) {
+      const missing = requiresOf(key).find((need) => !entitledKeys.has(need));
+      if (!missing) continue;
+      entitledKeys.delete(key);
+      changed = true;
+    }
+  }
+  const entitled = MODULES.filter((m) => entitledKeys.has(m.key));
   return {
     modules: entitled.map((m) => m.key),
     // A record module the clinic does not run: its existing records stay readable, and every other action is refused (P33).
@@ -408,27 +423,38 @@ export const setModuleEnabled = async (input: {
 }): Promise<void> => {
   // What the module was before the switch, read from the resolver rather than from the row: a module can be off because a specialty does not run it,
   // and an entry that reported the row's previous value would call that "on" and record a change that did not happen.
+  // T139: a switch may narrow what the clinic has and may not widen it. On a hosted clinic the plan is what was sold, so enabling a module the plan or a
+  // grant does not carry is refused here, at the only place a customer writes an override - the resolver keeps the meaning it has always had, where an
+  // override (the platform's pilot row included) can turn a feature on for one clinic. A local installation has no plan, so nothing is withheld there and
+  // the switch is the only thing that withholds a module.
+  if (input.enabled && env.DEPLOYMENT_PROFILE !== 'local') {
+    const inputs = await entitlementRepository.findInputs(input.organizationId, new Date());
+    const purchased = inputs.planKeys.includes(input.key) || (inputs.grants ?? []).some((g) => g.key === input.key);
+    if (!purchased) throw badRequest('errors.module_not_purchased');
+  }
   const before = (await resolve(input.organizationId)).modules.includes(input.key);
-  await entitlementRepository.upsertOverride({
-    organization_id: input.organizationId,
-    key: input.key,
-    enabled: input.enabled,
-    reason: input.enabled ? 'switched on by the clinic' : 'switched off by the clinic',
-    set_by: input.actorId,
+  // T139: the switch and its audit row are one transaction, and the entry names the override row's own id - `entity_id` is a uuid column, so the module
+  // key the first version wrote there was refused by the database while the fire-and-forget path swallowed the error: the switch took effect and the
+  // trail was empty. Writing both together is what makes "if the trail cannot be written, the switch did not happen" true rather than a hope.
+  await bypassPrisma.$transaction(async (tx) => {
+    const row = await entitlementRepository.upsertOverrideWithin(tx, {
+      organization_id: input.organizationId,
+      key: input.key,
+      enabled: input.enabled,
+      reason: input.enabled ? 'switched on by the clinic' : 'switched off by the clinic',
+      set_by: input.actorId,
+    });
+    await audit.recordWithin(tx, {
+      organization_id: input.organizationId,
+      user_id: input.actorId,
+      action: 'update',
+      entity_type: 'feature_override',
+      entity_id: row.id,
+      description: `feature_override ${input.key} switched ${input.enabled ? 'on' : 'off'}`,
+      changes: { enabled: { before, after: input.enabled } },
+    });
   });
   await bust(input.organizationId);
-  // T139: a switch changes what the clinic can do, so it is recorded like any other change to the clinic's configuration - who, which key, and the
-  // state either side of it. `record` is the non-blocking path the other self-audited services use; the route is named in
-  // `tests/audit/unresolved-routes.json` with this reason rather than left looking unrecorded.
-  await audit.record({
-    organization_id: input.organizationId,
-    user_id: input.actorId,
-    action: 'update',
-    entity_type: 'feature_override',
-    entity_id: input.key,
-    description: `feature_override ${input.key} switched ${input.enabled ? 'on' : 'off'}`,
-    changes: { enabled: { before, after: input.enabled } },
-  });
 };
 
 /**
@@ -481,21 +507,27 @@ export const setSpecialtyEnabled = async (input: {
   const row = rows.find((r) => r.slug === input.slug);
   if (!row) throw badRequest('errors.specialty_not_held');
   if (row.is_primary && !input.enabled) throw badRequest('errors.primary_specialty_cannot_be_switched_off');
-  const changed = await entitlementRepository.setSpecialtyEnabled({
-    organization_id: input.organizationId,
-    slug: input.slug,
-    enabled: input.enabled,
-    actorId: input.actorId,
+  const changed = await bypassPrisma.$transaction(async (tx) => {
+    const assignment = await entitlementRepository.setSpecialtyEnabledWithin(tx, {
+      organization_id: input.organizationId,
+      slug: input.slug,
+      enabled: input.enabled,
+      actorId: input.actorId,
+    });
+    if (!assignment) return 0;
+    // T139: the entry names the assignment row's id, for the same reason the module switch does - a slug is not a uuid - and it is written in the
+    // transaction that made the change.
+    await audit.recordWithin(tx, {
+      organization_id: input.organizationId,
+      user_id: input.actorId,
+      action: 'update',
+      entity_type: 'organization_specialty',
+      entity_id: assignment.id,
+      description: `organization_specialty ${row.slug} switched ${input.enabled ? 'on' : 'off'}`,
+      changes: { enabled: { before: row.enabled, after: input.enabled } },
+    });
+    return 1;
   });
   await bust(input.organizationId);
-  await audit.record({
-    organization_id: input.organizationId,
-    user_id: input.actorId,
-    action: 'update',
-    entity_type: 'organization_specialty',
-    entity_id: row.slug,
-    description: `organization_specialty ${row.slug} switched ${input.enabled ? 'on' : 'off'}`,
-    changes: { enabled: { before: row.enabled, after: input.enabled } },
-  });
   return changed;
 };

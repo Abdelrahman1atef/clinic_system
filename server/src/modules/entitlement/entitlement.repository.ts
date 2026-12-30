@@ -1,5 +1,6 @@
 // 028: cross-organisation by design — plan, override, specialty and flag rows of one organisation (no patient data).
 // The audited bypass client: its queries are NOT filtered by the row-level policies, which is why it is not named `prisma` here.
+import type { Prisma } from '@prisma/client';
 import { bypassDb as bypassPrisma } from '../../config/db-bypass';
 
 /** The specialties a clinic holds — the one input the local profile reads (there is no plan there). */
@@ -162,6 +163,48 @@ export const upsertOverride = async (input: {
     },
     update: { enabled: input.enabled, reason: input.reason, set_by: input.set_by, ends_at: null },
   });
+};
+
+/**
+ * T139: the switch and its audit row, in one transaction.
+ *
+ * The audit entry's `entity_id` is a uuid column, and a module key (`core.reports`) is not one - the first version of this wrote the key and the database
+ * refused the insert, which the fire-and-forget audit path swallowed: the switch took effect and the trail said nothing. So the row's own id is the entity
+ * and the entry is written by the same transaction, which means a trail that cannot be written leaves the clinic's switches exactly as they were.
+ */
+export const upsertOverrideWithin = async (
+  tx: Prisma.TransactionClient,
+  input: { organization_id: string; key: string; enabled: boolean; reason: string; set_by: string }
+): Promise<{ id: string }> =>
+  tx.tenantFeatureOverride.upsert({
+    where: { organization_id_key: { organization_id: input.organization_id, key: input.key } },
+    create: {
+      organization_id: input.organization_id,
+      key: input.key,
+      enabled: input.enabled,
+      reason: input.reason,
+      set_by: input.set_by,
+      ends_at: null,
+    },
+    update: { enabled: input.enabled, reason: input.reason, set_by: input.set_by, ends_at: null },
+    select: { id: true },
+  });
+
+/** T139: the same, for a specialty's assignment row - its id is what the audit entry names, and `null` means this clinic does not hold the slug. */
+export const setSpecialtyEnabledWithin = async (
+  tx: Prisma.TransactionClient,
+  input: { organization_id: string; slug: string; enabled: boolean; actorId: string }
+): Promise<{ id: string } | null> => {
+  const row = await tx.organizationSpecialty.findFirst({
+    where: { organization_id: input.organization_id, specialty: { slug: input.slug } },
+    select: { id: true },
+  });
+  if (!row) return null;
+  await tx.organizationSpecialty.update({
+    where: { id: row.id },
+    data: { enabled: input.enabled, disabled_by: input.enabled ? null : input.actorId },
+  });
+  return row;
 };
 
 /** T139: the specialties this clinic holds, as the screen shows them - running or switched off, primary or not, and who switched it off. */
