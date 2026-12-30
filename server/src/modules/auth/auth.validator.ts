@@ -5,8 +5,14 @@ export const validateLogin = [
   // 064 (owner 2026-12-30): the sign-in name is the identifier now. `email` is still accepted, so a client that has not
   // been updated — and every person who has no name yet — signs in exactly as before; one of the two must be there.
   body('identifier')
-    .custom((_value, { req }) => Boolean(String(req.body?.identifier ?? req.body?.email ?? '').trim()))
-    .withMessage(msg('validation.required', 'identifier'))
+    .custom((value, { req }) => Boolean(String(value ?? req.body?.email ?? '').trim()))
+    .withMessage(msg('validation.required', 'identifier')),
+  // Only when a name was actually sent: a client that still sends `email` has no `identifier` at all, and validating its
+  // length would refuse the request for a field it never used (the recovery proof signs in that way).
+  body('identifier')
+    .optional({ values: 'null' })
+    .isString()
+    .withMessage(msg('validation.invalid_value', 'identifier'))
     .bail()
     .isLength({ min: 3, max: 255 })
     .withMessage(msg('validation.invalid_value', 'identifier')),
