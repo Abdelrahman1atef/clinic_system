@@ -468,12 +468,15 @@ export const main = async (argv: readonly string[], deps: CommandDeps = { fence:
         break;
       }
       case 'clear': {
-        // One writer per transition, and this is the one place it did not hold (#1096 review): a machine that died inside `ready` can still have the
-        // previous attempt's continuation registered, and an operator running the resume by hand would then append to the same journal as the timer. The
-        // task is removed before the phase runs, so this run is the only writer. Best effort, and said out loud either way: schtasks answers non-zero for
-        // a task that is not there, which is the ordinary case and not a reason to refuse a read-only phase.
+        // A machine that died inside `ready` can still have the previous attempt's continuation registered, and an operator running the resume by hand
+        // would then append to the same journal as the timer - the one place where the single-writer property this design rests on did not hold (#1096
+        // review). The task is removed before the phase runs, and the line says what `schtasks` answered.
+        //
+        // What the removal does not do: it cannot stop a continuation that is already inside the gate, which keeps appending to the journal until it
+        // finishes, and nothing in this file serialises two writers. The delete narrows the window and is all it does - `writeJournal` makes each append
+        // atomic and does not make two appenders safe. A lock or a single-owner claim would be the property itself; it is tracked, not claimed here.
         const removed = removeContinuation(CONTINUATION_TASK);
-        process.stdout.write(`RESUMING  at ready: the previous attempt's continuation is removed first (schtasks answered ${String(removed.status)}), so this run is the only writer to ${journalFile}\n`);
+        process.stdout.write(`RESUMING  at ready: the previous attempt's continuation is removed first (schtasks answered ${String(removed.status)}); a continuation already inside the gate is not stopped by it, so this run does not prove it is the only writer to ${journalFile}\n`);
         break;
       }
       case 'none':
