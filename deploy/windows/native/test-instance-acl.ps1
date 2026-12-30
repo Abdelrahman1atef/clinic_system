@@ -45,32 +45,42 @@ try {
 
   # 1. Start from a file this account genuinely cannot read, and prove it by reading it.
   #
-  # Removing a grant is not enough on a runner: the account running the job is an administrator, and an administrator can read a file whose ACL never
-  # mentioned it - so "the entry is absent" would be true while the file was still readable, and the case would prove nothing about access. An explicit
-  # deny is the one thing that stops the read, so the fixture starts there and the first assertion is that the read FAILS.
-  & icacls.exe $key /inheritance:r /grant:r '*S-1-5-18:(F)' | Out-Null
-  & icacls.exe $key /deny ($me + ':(R)') | Out-Null
+  # Removing a grant is not enough on a runner: the account running the job is an administrator, and a file under its own temp directory inherits an ACE
+  # that lets it read whatever the file says. So the fixture cuts the file off its directory first, and checks that the cut landed - the first run of
+  # this case graded an inherited FullControl as if it were the grant, which is exactly the trap this fixture exists to avoid. Every setup step is
+  # checked for its exit code, so a fixture that silently failed to cut inheritance shows up as a failed case rather than as a passing one.
+  $cut = & icacls.exe $key /inheritance:r /grant:r '*S-1-5-18:(F)' 2>&1
+  if ($LASTEXITCODE -ne 0) { throw ('the fixture could not cut the file off its directory: ' + (($cut | Out-String).Trim())) }
+  $cutAcl = Get-Acl -LiteralPath $key
+  $inherited = @($cutAcl.Access | Where-Object { $_.IsInherited })
+  Check 'the fixture file inherits nothing, so what it allows is only what is written on it' (($cutAcl.AreAccessRulesProtected) -and ($inherited.Count -eq 0)) ('protected=' + $cutAcl.AreAccessRulesProtected + ', inherited rules=' + $inherited.Count)
+
+  # An explicit deny is the one thing that stops the read even for an administrator, so the fixture starts there and the first assertion is that the read
+  # FAILS. Without this, "the entry is absent" would be true while the file was still readable, and the case would prove nothing about access.
+  $denied = & icacls.exe $key /deny ($me + ':(R)') 2>&1
+  if ($LASTEXITCODE -ne 0) { throw ('the fixture could not deny the account on the file: ' + (($denied | Out-String).Trim())) }
+  $denyRules = @((Get-Acl -LiteralPath $key).Access | Where-Object { $_.AccessControlType -eq 'Deny' -and $_.IdentityReference.Value -eq $me })
+  Check 'the fixture puts a deny for the account on the file' ($denyRules.Count -eq 1) ('deny rules for the account: ' + $denyRules.Count)
   $blocked = $false
   try { $null = Get-Content -LiteralPath $key -Raw -ErrorAction Stop } catch { $blocked = $true }
   Check 'the fixture starts from a file this account cannot read' $blocked 'the read succeeded, so the case would prove nothing about access'
 
   # The deny goes before the grant, or the grant would be there and the read would still fail - a deny beats an allow, which is why it cannot be left in
   # place while the grant is tested.
-  & icacls.exe $key /remove:d $me | Out-Null
+  $lifted = & icacls.exe $key /remove:d $me 2>&1
+  if ($LASTEXITCODE -ne 0) { throw ('the fixture could not lift the deny: ' + (($lifted | Out-String).Trim())) }
 
   # 2. The grant the repair makes, and the read it exists for.
   Grant-KeyFileReader -Path $key -Accounts @($me)
   $readable = $false
   try { $null = Get-Content -LiteralPath $key -Raw -ErrorAction Stop; $readable = $true } catch { $readable = $false }
   Check 'after the grant the account can read the file it could not read before' $readable 'the file is still refused after the grant'
-  # Read the file's ACL as a structure, not as `icacls` text.
-  #
-  # The first run of this file read the text and picked the wrong line: `icacls` prints the file's path, and this file lives under `C:\Users\<account>\`,
-  # so the path line contained the account name and the case graded the ACE that happened to sit beside it - `NT AUTHORITY\SYSTEM:(F)`. The grant was
-  # correct and the check called it a failure. Parsing the printed text is the same mistake this whole change exists to remove.
-  $rules = @((Get-Acl -LiteralPath $key).Access | Where-Object { $_.AccessControlType -eq 'Allow' -and $_.IdentityReference.Value -eq $me })
+
+  # Read the file's ACL as a structure, not as `icacls` text. The first run read the text and picked the path line - this file lives under
+  # `C:\Users\<account>\`, so the path contained the account name and the case graded the ACE beside it.
+  $rules = @((Get-Acl -LiteralPath $key).Access | Where-Object { $_.AccessControlType -eq 'Allow' -and (-not $_.IsInherited) -and $_.IdentityReference.Value -eq $me })
   $rights = ($rules | ForEach-Object { $_.IdentityReference.Value + ':' + $_.FileSystemRights }) -join '; '
-  Check 'the grant puts a read entry for the account on the file itself' ($rules.Count -ge 1) ('the account has no allow entry, rules: ' + $rights)
+  Check 'the grant puts a read entry for the account on the file itself' ($rules.Count -eq 1) ('the account has ' + $rules.Count + ' explicit allow entries, rights: ' + $rights)
   $read = [System.Security.AccessControl.FileSystemRights]::ReadData
   $write = [System.Security.AccessControl.FileSystemRights]::WriteData
   $allRead = ($rules.Count -ge 1)
@@ -81,7 +91,7 @@ try {
 
   # 3. Idempotent: the repair runs on every install and every update.
   Grant-KeyFileReader -Path $key -Accounts @($me)
-  $again = @((Get-Acl -LiteralPath $key).Access | Where-Object { $_.AccessControlType -eq 'Allow' -and $_.IdentityReference.Value -eq $me })
+  $again = @((Get-Acl -LiteralPath $key).Access | Where-Object { $_.AccessControlType -eq 'Allow' -and (-not $_.IsInherited) -and $_.IdentityReference.Value -eq $me })
   Check 'running it twice leaves one entry, not two' ($again.Count -eq 1) ('the ACL has ' + $again.Count + ' entries for the account')
 
   # 4. A name that cannot be resolved is a failure, not a silent no-op.
