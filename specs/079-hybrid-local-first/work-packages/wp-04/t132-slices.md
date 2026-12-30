@@ -1,8 +1,8 @@
 # WP-04 | T132 work in slices
 
-T132 (hardware recovery and transfer) is WP-04's other task. It has no task register of its own, so the work is cut into slices here, each one mergeable and each one stating what it does not do.
+T132 (hardware recovery and transfer) is WP-04's other task. It has no task register of its own, so the work is cut into slices here, each one stating what it does not do and each one merging when its own blockers clear rather than when it is written.
 
-**Only slices 1 and 2 are on master.** Slice 3 is in review (#1137) and slice 4 is proposed and not built; each slice below says which it is. Corrected on 30 December 2026 after the review of #1139: the first version described the transfer record as carrying both numbers and slice 4 as if it worked.
+**Only slices 1 and 2 are on master.** Slice 3 is implemented and approved (#1137) and cannot merge until the installer identity work in #1138 lands; slice 4 is proposed and not built. Each slice below says which it is. Corrected on 30 December 2026 after the review of #1139: the first version described the transfer record as carrying both numbers and slice 4 as if it worked.
 
 ## Where the slice numbering comes from
 
@@ -16,7 +16,7 @@ What the repository does record is a split between two halves of the same questi
 
 1. **The transfer record and the downtime it promises** (`#1103`, on master as `05b0b777`). One row per move, its states, its approval, and one of the two numbers: `backup_age_seconds`, how old the recovery point was when the move started. **The second number is not on master.** `fence_closed_at` and `downtime_seconds` are added by slice 3's migration `20261229190000_installation_transfer_downtime` in #1137, which is unmerged, so a transfer recorded on master carries a backup age and no outage at all.
 2. **The promotion** (`#1132`, on master as `0db4ea6f`). The replacement becomes the clinic's authority under an approved transfer: one transaction marks the record `completed` with `completed_at` and the thumbprint of the machine it demoted, makes the certificate the record names current and retires the one before it, and writes that thumbprint into the replacement's own state row. The fence instant the outage is measured from is not here either; it arrives with slice 3.
-3. **Activation requires evidence** (`#1137`, in review, not on master). Which evidence is a fact about the restored data, not a flag: if this machine holds the key for the identity the data carries, it is a same-host restore and no transfer or downtime is recorded; if the data is another installation's, a completed transfer of that move is required; if the data carries no identity, activation refuses with its own sentence. A failure after the commit says the commit happened, because the clinic is live and a command that says otherwise sends an operator to restore again.
+3. **Activation requires evidence** (`#1137`, implemented and approved, not on master, waiting on #1138 before it can merge). Which evidence is a fact about the restored data, not a flag: if this machine holds the key for the identity the data carries, it is a same-host restore and no transfer or downtime is recorded; if the data is another installation's, a completed transfer of that move is required; if the data carries no identity, activation refuses with its own sentence. A failure after the commit says the commit happened, because the clinic is live and a command that says otherwise sends an operator to restore again.
 4. **A workstation is not the clinic** (proposed in this file, not implemented). The authority half of the same question.
 
 ## Slice 4 - a workstation is not the clinic
