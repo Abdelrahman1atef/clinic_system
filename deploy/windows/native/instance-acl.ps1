@@ -649,6 +649,20 @@ function Repair-ServicePermissions {
     @{ Path = (Join-Path $DataRoot 'Logs'); Directory = 'Logs' },
     @{ Path = (Join-Path $DataRoot 'Configuration'); Directory = 'Configuration' }
   )
+  # The key file itself (#1138). `hardenKeyFile` runs `icacls /inheritance:r` on it when it is minted, so every entry the directory granted is cut
+  # from the file: the directory check passed at step 4 of the proof and the restore still failed with EPERM at step 7. The grant is added, never
+  # replaced - the mint's own set stays - and it is read only. The account is named here because this is the one place that runs after the recovery
+  # service exists, which is the earliest moment `icacls` can resolve it.
+  $identityKey = Join-Path (Join-Path $DataRoot 'keys') 'identity.key'
+  if ((Test-Path -LiteralPath $identityKey) -and $recovery.Count -gt 0) {
+    foreach ($account in $recovery) {
+      $granted = & icacls.exe $identityKey /grant ($account + ':R') 2>&1
+      if ($LASTEXITCODE -ne 0) { throw ('the recovery account could not be granted read on ' + $identityKey + ': ' + (($granted | Out-String).Trim())) }
+    }
+    & $report ('    ' + $identityKey + ': read for ' + ($recovery -join ', ') + ' on the file itself, not only its directory')
+  }
+  else { & $report ('    ' + $identityKey + ': not there, so no entry was written for it') }
+
   # The identity key's directory, when this machine has one: an installation that has not minted yet has no directory to give, and creating one here
   # would be this function inventing an installation state rather than repairing one. It is its own condition and not the caller's: the keys grant is
   # what makes a restore possible on a machine that has been running for months, and it must not be skipped because a directory this function does not

@@ -15,6 +15,13 @@ import { execFileSync } from 'child_process';
 const ADMINISTRATORS = '*S-1-5-32-544';
 const SYSTEM = '*S-1-5-18';
 
+/**
+ * T031-03 / #1138: the account the restore runs as. It is the one reader this file has besides the installer, and it is named here rather than
+ * passed in because it is a fact about the installation, not about the caller: `install-recovery-service.ps1` registers the service under exactly
+ * this name.
+ */
+export const RECOVERY_ACCOUNT = 'NT SERVICE\\clinic-recovery';
+
 export interface KeyFileAclDeps {
   platform: NodeJS.Platform;
   /** Runs a command and returns its stdout. Injected so the Windows path is exercised on a Linux CI run. */
@@ -42,6 +49,10 @@ export const keyFileAclGrants = (env: NodeJS.ProcessEnv = process.env): string[]
     `${ADMINISTRATORS}:F`,
     `${SYSTEM}:F`,
     ...(mintingAccount === '' ? [] : [`${mintingAccount}:F`]),
+    // Read, never write: the restore has to open this file to prove the data is this machine's, and nothing but the mint writes it. It is in the
+    // same set as the rest because `icacls /inheritance:r` on the file cuts every entry the directory granted - which is exactly how a directory
+    // grant to the recovery service passed the proof at step 4 and the file still refused with EPERM at step 7.
+    `${RECOVERY_ACCOUNT}:R`,
   ];
 };
 
@@ -63,7 +74,38 @@ export const assertKeyFileAclClosed = (acl: string, path: string): void => {
 export const hardenKeyFile = (keyFile: string, deps: Partial<KeyFileAclDeps> = {}): boolean => {
   const { platform, run, env } = { ...defaults, ...deps };
   if (platform !== 'win32') return false;
-  run('icacls', [keyFile, '/inheritance:r', '/grant:r', ...keyFileAclGrants(env)]);
+  const grants = keyFileAclGrants(env);
+  try {
+    run('icacls', [keyFile, '/inheritance:r', '/grant:r', ...grants]);
+  } catch (err) {
+    // A service SID cannot be resolved before its service object exists: on a fresh machine the mint runs in step 10 and the recovery service is
+    // registered later, so naming it would make `icacls` refuse the whole command and take the mint down for a grant it does not need. Retry without
+    // it - the recovery installer grants it on the file afterwards, and the next re-mint adds it again because it is in the set above.
+    run('icacls', [keyFile, '/inheritance:r', '/grant:r', ...grants.filter((g) => !g.startsWith(RECOVERY_ACCOUNT))]);
+    void err;
+  }
   assertKeyFileAclClosed(run('icacls', [keyFile]), keyFile);
   return true;
+};
+
+/**
+ * T031-03 / #1138: the recovery service may read the key file, and only read it. Used by the recovery installer after its service is registered -
+ * the one moment the account can be resolved - and it adds an entry rather than replacing the set, so whatever the mint wrote stays.
+ */
+export const grantKeyFileReader = (keyFile: string, deps: Partial<KeyFileAclDeps> = {}): boolean => {
+  const { platform, run } = { ...defaults, ...deps };
+  if (platform !== 'win32') return false;
+  run('icacls', [keyFile, '/grant', `${RECOVERY_ACCOUNT}:R`]);
+  return true;
+};
+
+/**
+ * The check that would have caught the defect this fixes: the file's own ACL names the recovery account with read rights. A directory-level check
+ * passing while the file refuses is the whole failure mode - `icacls` on the directory cannot see the file's explicit entries.
+ */
+export const assertKeyFileReadableByRecovery = (acl: string, path: string): void => {
+  const line = acl.split(/\r?\n/).find((entry) => /clinic-recovery/i.test(entry));
+  if (!line || !/\(R\)|\(RX\)|:R\b|READ/i.test(line)) {
+    throw new KeyFileAclUnprotected(`${path} does not grant NT SERVICE\\clinic-recovery read access: the restore would fail with EPERM`);
+  }
 };
