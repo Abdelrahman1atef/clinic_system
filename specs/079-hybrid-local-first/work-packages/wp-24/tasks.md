@@ -57,6 +57,18 @@ Children of T138-T141. Each has one accountable lead, its own order, tests and e
 - **Acceptance:** LIFE-02 passes; nothing the store shows contradicts what the resolver would grant
 - **Rollback:** hide the store; the portal's existing screens are unchanged
 
+## WP-24-T142-01 · A second machine is added from inside the clinic
+
+- **Master task:** T142 · **Suite:** LIFE-03 · **Evidence:** `EV-T142-01-LIFE-03`
+- **Lead:** installation and pairing
+- **Order:** 6 · **Depends on:** T031-02, T139-01
+- **Affected paths:** `server/src/modules/device/` (pairing codes, the device list), `client/src/pages/` (a Devices screen beside *What the clinic runs*), `desktop/installer/join-page.nsh` and `join-host.ps1`, `deploy/windows/native/native-stack.ps1` (the host's own address in the pairing answer)
+- **Work:** the clinic starts on one machine and grows. The Owner opens **Devices**, sees the machines on the clinic's network, which of them are already joined, and adds one: the server mints a single-use code that lasts ten minutes, and the screen shows it together with the clinic's address and a download link, so the person at the new machine carries both in one step. The new machine still runs the setup once - a Windows machine cannot be added without installing the program - but the installer's join page is pre-filled from that link, and the person types neither the address nor the code. What the new machine ends up with: the clinic's address, the root it trusts (by fingerprint, compared against the certificate actually served), the hosts line that makes the clinic's name resolve on that machine, and **its own user**, never the Owner's.
+- **Tests:** a code used twice is refused the second time; a code older than ten minutes is refused; a root that does not match the fingerprint aborts before anything is written; a device removed from the list can no longer open the clinic; the screen shows a joined machine as joined without asking the machine
+- **Acceptance:** LIFE-03 passes - a machine that has never seen the clinic installs, joins and signs in with its own user, driven from the clinic's own screen
+- **Rollback:** the Devices screen is hidden and the installer's join page falls back to the two fields it has today; the pairing API is unchanged
+- **Open, and deliberately not decided here:** what a device that is removed keeps (the record it was given, the root in its trust store), and what the host's address change does to an already-joined machine. The second is #1160: this feature makes the recovery a re-join from the screen with a fresh code, which is easier but not automatic - closing #1160 needs the address to stop being something the clinic has to remember, and that is a separate decision.
+
 ## WP-24-T141-01 · Two sales paths, one fulfilment
 
 - **Master task:** T141 · **Suite:** LIFE-02, LIFE-03 · **Evidence:** `EV-T141-01-LIFE-03`
