@@ -341,7 +341,11 @@ switch ($Phase) {
     # `Write-Output`, because `verify-update.ps1` captures this file's stdout) put its own lines into `$result`: the answer then arrived as an array and the
     # failure branch read a `Code` the first element does not have - "The property 'Code' cannot be found on this object", which is what this phase did the
     # first time it ever ran, in the lane. The installer's caller uses `Write-Host` for the same reason, and the lines still reach this file's stdout.
-    $result = Invoke-ClinicSchema -NodeExe $nodeExe -AppDir $appDir -OnLine { param($line) Write-Host $line }
+    # The installation's `.env`, because these five commands read the environment and not a file: the roles are created as the database owner from
+    # `DATABASE_MIGRATION_URL`, and Prisma connects with `DATABASE_URL`. The first half inherits nothing from a setup and the second half runs from a
+    # scheduled task, whose environment is the machine's - the lane's first `migrating` run failed there, with `roles failed with exit 1:
+    # DATABASE_MIGRATION_URL (or --url) is required`.
+    $result = Invoke-ClinicSchema -NodeExe $nodeExe -AppDir $appDir -EnvFile (Join-Path $configurationDir '.env') -OnLine { param($line) Write-Host $line }
     # And the answer is read as an answer: a shape this phase cannot read is named here, rather than surfacing as a missing property inside the failure path
     # of the thing that was supposed to report the failure.
     if (-not ($result -is [System.Management.Automation.PSCustomObject])) {
