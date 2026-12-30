@@ -313,6 +313,10 @@ export const ENTITY_TYPES = [
     'audit_log',
     // 079 WP-16 (G57, FR-058, FR-059): the item catalogue - the item, its category, its barcodes and its units, all recorded by `catalog.service`.
     'catalog_category', 'catalog_item', 'catalog_item_barcode', 'catalog_item_unit',
+    // 079 T139: the two switches an Owner makes on "What the clinic runs" - a module or specialty switched on or off for this clinic, written by
+    // `entitlement.service` inside the write's transaction (`feature_override`) and by the specialty service (`organization_specialty`). Named here
+    // for the reason above: a row that exists in the log and cannot be filtered for is the state this list exists to prevent.
+    'feature_override', 'organization_specialty',
     // Written by their own services: the commercial access transition, the dental chart's tooth readings, a returned procedure and the
     // treatment-plan allocation the accounting controller records.
     'organization_access', 'perio_tooth_reading', 'procedure_return_request',
