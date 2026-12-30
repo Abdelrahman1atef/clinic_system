@@ -894,7 +894,10 @@ test('a check that reads through the application role reads only what that role 
   //
   // What is looked at: a script, or one step of a workflow, that names `DATABASE_URL` as a setting and runs psql. Every table it selects from has to be on
   // the list below, which holds the ones that belong to no clinic, or PostgreSQL's own catalogue. A table with a clinic's rows does not go on it.
-  const NO_CLINICS_ROWS = new Set(['_prisma_migrations', 'pg_catalog']);
+  // `pg_database` is PostgreSQL's own catalogue and `installation_identities` is a fact about the installation rather than about a clinic: no organisation
+  // column, no RLS policy, one row for the whole database, and it exists before any clinic does. The installer reads both as the `postgres` superuser and
+  // through `DATABASE_BYPASS_URL`, which is why they are here rather than in the list this check exists to keep short.
+  const NO_CLINICS_ROWS = new Set(['_prisma_migrations', 'pg_catalog', 'pg_database', 'installation_identities']);
   const repo = path.join(root, '..');
   const scripts = (folder) =>
     fs.readdirSync(path.join(repo, folder), { recursive: true }).filter((name) => /\.(ps1|sh|ya?ml)$/.test(name)).map((name) => path.join(folder, name));
@@ -915,6 +918,8 @@ test('a check that reads through the application role reads only what that role 
   // And the scan found the ones there are, so a renamed variable or a moved script does not turn it into a check of nothing.
   assert.deepEqual([...new Set(read)].sort(), [
     'deploy/backup/restore.sh: pg_catalog',
+    'deploy/windows/native/native-stack.ps1: installation_identities',
+    'deploy/windows/native/native-stack.ps1: pg_database',
     'deploy/windows/update/prove-update-gate.ps1: _prisma_migrations',
     'deploy/windows/update/verify-update.ps1: _prisma_migrations',
   ]);
