@@ -445,6 +445,19 @@ jobs:
           if (Test-Path -LiteralPath 'C:\ProgramData\Kelancare\trusted-root.json') {
             Write-Host ('  trusted-root.json records ' + [string](Get-Content -LiteralPath 'C:\ProgramData\Kelancare\trusted-root.json' -Raw | ConvertFrom-Json).thumbprint)
           } else { Write-Host '  there is no trusted-root.json before the update' }
+          # The backup consent this installation recorded, BEFORE the update (#1142). An update gives the installer no backup answers, so the value it
+          # starts with is the value it must still have afterwards: `backing_up` is what stops an apply when the backup fails, and a consent an update
+          # silently revoked leaves a clinic that cannot take another update at all.
+          $envPath = 'C:\ProgramData\Kelancare\Configuration\.env'
+          $beforeTarget = ''
+          $beforeConsent = ''
+          if (Test-Path -LiteralPath $envPath) {
+            foreach ($line in [System.IO.File]::ReadAllLines($envPath)) {
+              if ($line -match '^BACKUP_TARGET_DIR=(.*)$') { $beforeTarget = $Matches[1].Trim() }
+              if ($line -match '^BACKUP_TARGET_SAME_DEVICE=(.*)$') { $beforeConsent = $Matches[1].Trim() }
+            }
+          }
+          Write-Host ('  the backup consent before the update: BACKUP_TARGET_DIR=' + $beforeTarget + ' BACKUP_TARGET_SAME_DEVICE=' + $beforeConsent)
           # Both streams kept, for the same reason the interruption case keeps them: an apply that dies says nothing of its own, and a run whose only
           # evidence is an exit code cannot tell a refused package from a process that was taken down under it. A native command's stderr is an error
           # record under `Stop`, so it goes to a file rather than to the console.
@@ -567,6 +580,16 @@ jobs:
             if ($beforeThumb -eq $servedThumbprint) { Write-Host ('the authority is the same before and after the update: ' + $servedThumbprint + ' (#1141: the update empties the store, it does not re-create the authority)') }
             else { Write-Host ('the authority CHANGED across the update: ' + $beforeThumb + ' before, ' + $servedThumbprint + ' after (#1141)') }
           } else { Write-Host 'there was no before-thumbprint to compare, so this run does not answer #1141' }
+          # And the same two backup values, after the phases (#1142). An update is not asked about backups, so it must not answer.
+          $afterTarget = ''
+          $afterConsent = ''
+          foreach ($line in [System.IO.File]::ReadAllLines($envPath)) {
+            if ($line -match '^BACKUP_TARGET_DIR=(.*)$') { $afterTarget = $Matches[1].Trim() }
+            if ($line -match '^BACKUP_TARGET_SAME_DEVICE=(.*)$') { $afterConsent = $Matches[1].Trim() }
+          }
+          Write-Host ('  the backup consent after the update: BACKUP_TARGET_DIR=' + $afterTarget + ' BACKUP_TARGET_SAME_DEVICE=' + $afterConsent)
+          if ($beforeConsent -ne $afterConsent) { throw ('the update changed the backup consent from "' + $beforeConsent + '" to "' + $afterConsent + '": an update is not asked about backups, so it must not answer') }
+          if ($beforeTarget -ne $afterTarget) { throw ('the update changed the backup destination from "' + $beforeTarget + '" to "' + $afterTarget + '"') }
           & powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\wait-for-ready.ps1 -Url 'https://clinic.local/health/ready' -TimeoutSeconds 300
           if ($LASTEXITCODE -ne 0) { throw 'the clinic never answered /health/ready after the update, so the update stopped the clinic' }
           # Kept, because the case after this one deletes the journal to start its own attempt and the reader at the end would then have nothing to measure
