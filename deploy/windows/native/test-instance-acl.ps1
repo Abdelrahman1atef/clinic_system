@@ -43,13 +43,26 @@ try {
   # `icacls /grant <account>:R`, additive, read back from the file - is the same for either.
   $me = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 
-  # 1. Start from a file that does not name it: the state the mint leaves, because `/inheritance:r` cut the directory's entry.
-  $removed = & icacls.exe $key /remove:g $me 2>&1
-  $before = (& icacls.exe $key | Out-String)
-  Check 'the file starts without the entry, which is the state that failed the proof' (-not $before.Contains($me)) ('the ACL is ' + $before)
+  # 1. Start from a file this account genuinely cannot read, and prove it by reading it.
+  #
+  # Removing a grant is not enough on a runner: the account running the job is an administrator, and an administrator can read a file whose ACL never
+  # mentioned it - so "the entry is absent" would be true while the file was still readable, and the case would prove nothing about access. An explicit
+  # deny is the one thing that stops the read, so the fixture starts there and the first assertion is that the read FAILS.
+  & icacls.exe $key /inheritance:r /grant:r '*S-1-5-18:(F)' | Out-Null
+  & icacls.exe $key /deny ($me + ':(R)') | Out-Null
+  $blocked = $false
+  try { $null = Get-Content -LiteralPath $key -Raw -ErrorAction Stop } catch { $blocked = $true }
+  Check 'the fixture starts from a file this account cannot read' $blocked 'the read succeeded, so the case would prove nothing about access'
 
-  # 2. The grant the repair makes.
+  # The deny goes before the grant, or the grant would be there and the read would still fail - a deny beats an allow, which is why it cannot be left in
+  # place while the grant is tested.
+  & icacls.exe $key /remove:d $me | Out-Null
+
+  # 2. The grant the repair makes, and the read it exists for.
   Grant-KeyFileReader -Path $key -Accounts @($me)
+  $readable = $false
+  try { $null = Get-Content -LiteralPath $key -Raw -ErrorAction Stop; $readable = $true } catch { $readable = $false }
+  Check 'after the grant the account can read the file it could not read before' $readable 'the file is still refused after the grant'
   $after = (& icacls.exe $key | Out-String)
   Check 'the grant puts a read entry for the account on the file itself' ($after.Contains($me)) ('the ACL is ' + $after)
   Check 'and it is read, not write' (($after -split "`r?`n" | Where-Object { $_.Contains($me) } | Select-Object -First 1) -match '\(R\)|\(RX\)') ('the entry reads ' + (($after -split "`r?`n" | Where-Object { $_.Contains($me) } | Select-Object -First 1)))
