@@ -118,8 +118,8 @@ const CLINIC_SERVICE = 'Night guard';
   });
 
   await test.step('2. create a Doctor and a Receptionist', async () => {
-    await createUser(page, { firstName: 'Dana', lastName: 'Khan', email: doctor.email, password: doctor.password, role: 'Doctor' });
-    await createUser(page, { firstName: 'Reem', lastName: 'Nasser', email: receptionist.email, password: receptionist.password, role: 'Receptionist' });
+    await createUser(page, { firstName: 'Dana', lastName: 'Khan', username: 'dana.khan', email: doctor.email, password: doctor.password, role: 'Doctor' });
+    await createUser(page, { firstName: 'Reem', lastName: 'Nasser', username: 'reem.nasser', email: receptionist.email, password: receptionist.password, role: 'Receptionist' });
   });
 
   // 527 (owner report 2026-12-23): `bootstrap` now seeds a new installation's price list, so this story no longer
@@ -567,7 +567,7 @@ async function createService(page: import('@playwright/test').Page, opts: { name
 
 async function createUser(
   page: import('@playwright/test').Page,
-  opts: { firstName: string; lastName: string; email: string; password: string; role: string },
+  opts: { firstName: string; lastName: string; username: string; email: string; password: string; role: string },
 ) {
   // Ask before writing. A retry finds the user the failed attempt created; @@unique([organization_id, email]) would
   // refuse a second one, and the "is the email visible" assertion after it would pass on the first attempt's row — a
@@ -577,8 +577,11 @@ async function createUser(
   await page.getByRole('button', { name: 'Add User' }).click();
   await page.locator('input[name="first_name"]').fill(opts.firstName);
   await page.locator('input[name="last_name"]').fill(opts.lastName);
-  await page.locator('input[name="identifier"]').fill(opts.email);
+  // 064: the sign-in name is required, the e-mail is optional, and the password is typed twice.
+  await page.locator('input[name="username"]').fill(opts.username);
+  await page.locator('input[name="email"]').fill(opts.email);
   await page.locator('input[name="password"]').fill(opts.password);
+  await page.locator('input[name="confirm_password"]').fill(opts.password);
   await page.getByRole('group', { name: 'Roles' }).getByRole('checkbox', { name: new RegExp(`^${opts.role}\\b`) }).check();
   const created = page.waitForResponse((r) => /\/api\/v1\/users$/.test(new URL(r.url()).pathname) && r.request().method() === 'POST');
   await page.locator('button[type="submit"][form="add-user-form"]').click();

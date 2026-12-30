@@ -144,7 +144,8 @@ describe('<Login> — context carried (014)', () => {
     await userEvent.type(screen.getByLabelText(/^Username/), 'sara@clinic.com');
     await userEvent.click(screen.getByRole('link', { name: /Forgot your password/ }));
     expect(await screen.findByRole('heading', { name: t('auth.forgot_title') })).toBeInTheDocument();
-    expect(screen.getByLabelText(/^Username/)).toHaveValue('sara@clinic.com');
+    // 064: the sign-in field is the name, but the reset link still goes to the account's e-mail — the page asks for that.
+    expect(screen.getByLabelText(/^Email/)).toHaveValue('sara@clinic.com');
   });
 
   it('returns to the page where the session expired, with the email already filled in', async () => {

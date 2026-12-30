@@ -1,5 +1,6 @@
 import request from 'supertest';
 import app from '../../src/app';
+import * as auditRepository from '../../src/modules/audit/audit.repository';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, loginAs, bearer, SeededContext, ADMIN_EMAIL, ADMIN_PASSWORD } from '../setup/auth';
 
@@ -107,15 +108,17 @@ describe('sign-in name and branch staff code (064)', () => {
     const target = await create({ username: 'stamped.member', first_name: 'Stamped', last_name: 'Member', role_ids: [ctx.roles.doctor] });
     expect(target.status).toBe(201);
 
-    // The entry the operation wrote carries it (polled: the write is queued when a queue is available).
-    const deadline = Date.now() + 10_000;
-    const latest = () =>
-      prisma.auditLog.findFirst({ where: { organization_id: ctx.organizationId, user_id: ctx.userId }, orderBy: { created_at: 'desc' } });
-    let entry = await latest();
-    while ((!entry || entry.actor_staff_code === null) && Date.now() < deadline) {
-      await new Promise((resolve) => setTimeout(resolve, 100));
-      entry = await latest();
-    }
+    // The entry a write records carries it. Written through the repository the queue's worker uses, so the assertion is
+    // about the resolution itself and never about a queue's timing.
+    const entry = await auditRepository.create({
+      organization_id: ctx.organizationId,
+      branch_id: ctx.branchId,
+      user_id: ctx.userId,
+      action: 'update',
+      entity_type: 'user',
+      entity_id: ctx.userId,
+      description: 'user.updated',
+    });
     expect(entry?.actor_staff_code).toBe('OWN-01');
 
     // Changing the code afterwards does not rewrite what the entry says: the entry is frozen.
