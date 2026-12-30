@@ -47,6 +47,8 @@ export const notifyEInvoice = async (organization_id: string, notice: EInvoiceNo
   const options = { ...params, interpolation: { escapeValue: false } };
   const link = `${await appUrlFor(organization_id)}${PAGE}`;
   for (const recipient of recipients) {
+    // 064: a member the clinic holds without an address cannot be told by mail; the notice is still recorded.
+    if (!recipient.email) continue;
     try {
       await sendMail({ to: recipient.email, subject: t(`${key}.title`, options), text: [t(`${key}.body`, options), '', link].join('\n'), kind: `einvoice_${notice}` });
     } catch (err) {

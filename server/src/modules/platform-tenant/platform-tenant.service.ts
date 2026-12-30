@@ -511,7 +511,7 @@ export const provisionTenant = async (input: ProvisionInput, actor: { id: string
   }
 };
 
-const sendOwnerLink = async (owner: { id: string; email: string; first_name: string; last_name: string }, locale: string) => {
+const sendOwnerLink = async (owner: { id: string; email: string | null; first_name: string; last_name: string }, locale: string) => {
   const t = i18next.getFixedT(locale === 'en' ? 'en' : 'ar') as unknown as (key: string, options?: Record<string, unknown>) => string;
   await authService.sendSetPasswordLink(owner, t);
 };

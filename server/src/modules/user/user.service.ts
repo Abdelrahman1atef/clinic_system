@@ -242,7 +242,7 @@ const inviteAudit = (actor: InviteActor, meta: InviteMeta, action: 'create' | 'u
     ...meta,
   });
 
-const mailInvitation = async (user: { id: string; email: string; first_name: string; last_name: string }, organization_id: string) => {
+const mailInvitation = async (user: { id: string; email: string | null; first_name: string; last_name: string }, organization_id: string) => {
   const clinic = await userRepository.findOrganizationBrief(organization_id);
   if (!clinic) throw notFound('errors.not_found');
   // 035 (§6 rule 32): a person who already has an account is asked to sign in to accept, not to choose a password.

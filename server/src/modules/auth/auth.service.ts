@@ -832,7 +832,7 @@ export const userForInvitation = async (id: string) => {
 
 /** FR-005a: the signed-in user changes their own password — keeps the caller's session, ends every other one. */
 export const changePassword = async (
-  actor: { id: string; email: string; branch_id: string; organization_id: string },
+  actor: { id: string; email: string | null; branch_id: string; organization_id: string },
   currentPassword: string,
   newPassword: string,
   ctx: SessionContext,
