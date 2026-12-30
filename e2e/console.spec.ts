@@ -47,7 +47,7 @@ test.describe.serial('operator console', () => {
     // link in a real run; the e2e stack logs mail, so this step reads the link from the api log.)
     const clinic = await (await browser.newContext()).newPage();
     await clinic.goto('/login');
-    await expect(clinic.locator('input[name="email"]')).toBeVisible();
+    await expect(clinic.locator('input[name="identifier"]')).toBeVisible();
     await signIn(clinic, OWNER_EMAIL, 'unused-until-set-password-link').catch(() => undefined);
 
     await page.getByRole('button', { name: 'Reactivate' }).click();

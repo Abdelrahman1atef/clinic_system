@@ -55,7 +55,8 @@ describe('auth module — envelope, credentials and token handling (FR-006..FR-0
     expect(res.body.status).toBe('error');
     expect(res.body.message).toBe(msg('errors.validation_error'));
     const fields = (res.body.error as { field: string; message: string }[]).map((e) => e.field).sort();
-    expect(fields).toEqual(['email', 'password']);
+    // 064: the sign-in form names the identifier now (a name, or an address for a person who has none).
+    expect(fields).toEqual(['identifier', 'password']);
     const password = (res.body.error as { field: string; message: string }[]).find((e) => e.field === 'password')!;
     expect(password.message).toBe(msgWith('validation.required', { field: field('password') }));
   });

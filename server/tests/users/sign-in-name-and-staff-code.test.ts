@@ -53,7 +53,7 @@ describe('sign-in name and branch staff code (064)', () => {
   it('refuses a sign-in name another person already has, and keeps a person with neither name nor address out', async () => {
     const taken = await create({ username: 'sara.ali', first_name: 'Other', last_name: 'Sara', role_ids: [ctx.roles.doctor] });
     expect(taken.status).toBe(409);
-    expect(taken.body.errors?.[0]?.field ?? taken.body.error?.field).toBe('username');
+    expect((taken.body.error as { field: string }[])?.[0]?.field).toBe('username');
 
     const nothing = await create({ first_name: 'No', last_name: 'Name', role_ids: [ctx.roles.doctor] });
     expect(nothing.status).toBe(422);
@@ -91,7 +91,7 @@ describe('sign-in name and branch staff code (064)', () => {
       last_name: 'Four',
       role_ids: [ctx.roles.receptionist],
     });
-    expect(res.status).toBe(422);
+    expect(res.status).toBe(400);
   });
 
   it('writes the actor’s staff code of that branch into the audit entry, and keeps it after the code changes', async () => {

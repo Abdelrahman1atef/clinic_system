@@ -70,6 +70,16 @@ BEGIN
 END
 $$;
 
+-- Every function a migration creates is granted in the same migration (tests/architecture/function-grants.test.ts):
+-- `users_identity_fill` is called by the trigger, and the application role inserts the rows that fire it.
+DO $$
+BEGIN
+  IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'clinic_app') THEN
+    EXECUTE 'GRANT EXECUTE ON FUNCTION "users_identity_fill"() TO clinic_app';
+  END IF;
+END
+$$;
+
 -- ---- 2. the staff code of a branch -----------------------------------------------------------------------------------
 
 ALTER TABLE "user_branches" ADD COLUMN "staff_code" VARCHAR(30);

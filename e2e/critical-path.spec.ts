@@ -577,7 +577,7 @@ async function createUser(
   await page.getByRole('button', { name: 'Add User' }).click();
   await page.locator('input[name="first_name"]').fill(opts.firstName);
   await page.locator('input[name="last_name"]').fill(opts.lastName);
-  await page.locator('input[name="email"]').fill(opts.email);
+  await page.locator('input[name="identifier"]').fill(opts.email);
   await page.locator('input[name="password"]').fill(opts.password);
   await page.getByRole('group', { name: 'Roles' }).getByRole('checkbox', { name: new RegExp(`^${opts.role}\\b`) }).check();
   const created = page.waitForResponse((r) => /\/api\/v1\/users$/.test(new URL(r.url()).pathname) && r.request().method() === 'POST');

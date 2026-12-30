@@ -81,13 +81,13 @@ describe('<Login>', () => {
   it('shows the server message in the banner and field errors inline (Arabic)', async () => {
     await switchLanguage('ar');
     vi.mocked(authApi.login).mockRejectedValue(
-      makeApiError(400, 'فشل التحقق من البيانات', { email: 'يجب إدخال البريد الإلكتروني' })
+      makeApiError(400, 'فشل التحقق من البيانات', { identifier: 'يجب إدخال اسم المستخدم' })
     );
     renderAnonymous(<Login />, '/login');
     expect(screen.getByRole('heading', { name: 'تسجيل الدخول إلى عيادتك' })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'تسجيل الدخول' }));
     const alerts = await screen.findAllByRole('alert');
-    expect(alerts.map((a) => a.textContent)).toEqual(expect.arrayContaining(['فشل التحقق من البيانات', 'يجب إدخال البريد الإلكتروني']));
+    expect(alerts.map((a) => a.textContent)).toEqual(expect.arrayContaining(['فشل التحقق من البيانات', 'يجب إدخال اسم المستخدم']));
   });
 
   it('shows invalid credentials as a banner only', async () => {

@@ -71949,10 +71949,7 @@
                   "staff_code": {
                     "type": "string"
                   },
-                  "staff_codes": {
-                    "type": "array",
-                    "items": {}
-                  },
+                  "staff_codes": {},
                   "status": {
                     "type": "string"
                   },
@@ -73067,10 +73064,7 @@
                   "staff_code": {
                     "type": "string"
                   },
-                  "staff_codes": {
-                    "type": "array",
-                    "items": {}
-                  },
+                  "staff_codes": {},
                   "status": {
                     "type": "string"
                   }
