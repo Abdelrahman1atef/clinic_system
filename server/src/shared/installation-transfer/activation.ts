@@ -95,7 +95,13 @@ export const keyStateFor = (input: {
     const publicKey = input.readPublicKey(input.keyFile);
     return { state: publicKey.trim() === input.identityPublicKey.trim() ? 'match' : 'mismatch' };
   } catch (err) {
-    return { state: 'unreadable', keyError: (err as Error).message, keyProblem: 'content' };
+    // A read that was refused is the permission problem, not a content problem, and which one it is has to come from the error rather than from which
+    // call raised it: `stat` can succeed on a path whose file the account may not open - the Windows proof of 2026-12-30 hit exactly that, because the
+    // keys directory granted the recovery account read and the key file's own ACL, written by the mint with inheritance removed, did not name it. Sent
+    // down the content branch, that failure told the operator to check they had the right file when the fix was a grant on the file.
+    const code = (err as NodeJS.ErrnoException).code;
+    const keyProblem = code === 'EACCES' || code === 'EPERM' ? 'permission' : 'content';
+    return { state: 'unreadable', keyError: (err as Error).message, keyProblem };
   }
 };
 

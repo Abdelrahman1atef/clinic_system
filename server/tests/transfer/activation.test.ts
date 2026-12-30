@@ -222,10 +222,30 @@ describe('the key file is there, absent, or there and unreadable', () => {
     expect(state.state).not.toBe('missing');
   });
 
-  it('is unreadable when the probe says present and the read still throws', () => {
-    const state = key({ readPublicKey: () => { throw new Error('EACCES: permission denied'); } });
+  it('is unreadable and a permission problem when the probe found the file and the open was refused', () => {
+    // The 2026-12-30 Windows proof: `stat` answered because the directory granted the account traverse, and `open` answered EPERM because the key file's
+    // own ACL did not name it. The state and the problem kind both come from the error, so the operator is sent to a grant and not to a different file.
+    const refused = Object.assign(new Error("EPERM: operation not permitted, open 'C:\\keys\\identity.key'"), { code: 'EPERM' });
+    const state = key({ readPublicKey: () => { throw refused; } });
     expect(state.state).toBe('unreadable');
-    expect(state.keyError).toBe('EACCES: permission denied');
+    expect(state.keyProblem).toBe('permission');
+    expect(state.keyError).toContain('EPERM');
+    const sentence = sentenceOf(evidence({
+      keyState: state.state,
+      keyProblem: state.keyProblem,
+      keyError: state.keyError,
+      runningAs: 'clinic-recovery',
+    }));
+    expect(sentence).toContain('is there and this process could not read it');
+    expect(sentence).toContain('clinic-recovery');
+    expect(sentence).not.toContain('could not be read as a key');
+  });
+
+  it('is unreadable and a content problem when the file was read and is not a key', () => {
+    const decoder = Object.assign(new Error('error:1E08010C:DECODER routines::unsupported'), { code: 'ERR_OSSL_ASN1_HEADER_TOO_LONG' });
+    const state = key({ readPublicKey: () => { throw decoder; } });
+    expect(state.state).toBe('unreadable');
+    expect(state.keyProblem).toBe('content');
   });
 
   it('is match or mismatch from the key it read', () => {
