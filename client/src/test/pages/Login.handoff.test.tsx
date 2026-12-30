@@ -52,7 +52,7 @@ describe('sign-in on a clinic address', () => {
     const handoff = { handoff: { url: 'https://smile.example.com/auth/handoff#code=abc', expires_in: 60 } };
     vi.mocked(authApi.login).mockResolvedValue(handoff);
     renderAnonymous(<Login />, '/login');
-    await userEvent.type(screen.getByLabelText(/Email address/), 'doc@clinic.com');
+    await userEvent.type(screen.getByLabelText(/^Username/), 'doc@clinic.com');
     await userEvent.type(screen.getByLabelText(/^Password/), 'Password123');
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     await waitFor(() => expect(authApi.followHandoff).toHaveBeenCalledWith(handoff));

@@ -2,7 +2,14 @@ import { body } from 'express-validator';
 import { msg, optionalBoolean, requiredUserEmail, strongPassword, uuidBody } from '../../shared/validation';
 
 export const validateLogin = [
-  requiredUserEmail('email'),
+  // 064 (owner 2026-12-30): the sign-in name is the identifier now. `email` is still accepted, so a client that has not
+  // been updated — and every person who has no name yet — signs in exactly as before; one of the two must be there.
+  body('identifier')
+    .custom((_value, { req }) => Boolean(String(req.body?.identifier ?? req.body?.email ?? '').trim()))
+    .withMessage(msg('validation.required', 'identifier'))
+    .bail()
+    .isLength({ min: 3, max: 255 })
+    .withMessage(msg('validation.invalid_value', 'identifier')),
   // A string, like the platform sign-in's (a JSON object here once reached bcrypt and answered 500).
   body('password').isString().withMessage(msg('validation.required', 'password')).bail().notEmpty().withMessage(msg('validation.required', 'password')),
   // *Keep me signed in*: a preference for this device's session length, never a step of the sign-in. Absent means not ticked,

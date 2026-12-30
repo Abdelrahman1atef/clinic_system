@@ -116,7 +116,7 @@ const signAccessToken = (payload: AuthUser, issuedAtMs: number, sid: string) =>
   });
 
 /** Issues the §6 pair: 15-minute JWT + 7-day opaque refresh token persisted (hashed) in Redis. */
-const issuePair = async (user: { id: string; email: string; branch_id: string; organization_id: string }, roles: string[], ctx: SessionContext) => {
+const issuePair = async (user: { id: string; email: string | null; branch_id: string; organization_id: string }, roles: string[], ctx: SessionContext) => {
   const payload: AuthUser = { id: user.id, email: user.email, branch_id: user.branch_id, organization_id: user.organization_id, roles };
   // SEC-05: a sign-in starts a session (id + start time); a refresh carries both over.
   const sid = ctx.sid ?? crypto.randomUUID();
@@ -334,8 +334,12 @@ export const provePassword = async (identity: identityService.IdentityRecord | n
   return identity;
 };
 
-export const loginUser = async (email: string, password: string, ctx: SessionContext) => {
-  const identity = await provePassword(await identityService.findByEmail(email), password, ctx, email);
+/**
+ * 064 (owner 2026-12-30): the identifier is the person's sign-in name, or their e-mail — `findByIdentifier` accepts both,
+ * so every person who signed in with an address before names existed still signs in exactly as they did.
+ */
+export const loginUser = async (identifier: string, password: string, ctx: SessionContext) => {
+  const identity = await provePassword(await identityService.findByIdentifier(identifier), password, ctx, identifier);
   if (identity.must_change_password) return passwordChangeFor(identity, ctx);
   return openForIdentity(identity, ctx);
 };
@@ -713,6 +717,8 @@ const forgotPasswordWork = async (email: string, t: Translate) => {
   const membership = openable.find((m) => m.id === identity.last_membership_id) ?? openable[0];
   const user = membership ? await authRepository.findUserById(membership.id) : null;
   if (!user || user.status !== 'active') return;
+  // 064: a person the clinic holds without an e-mail has no address to send a link to — their clinic's Owner sets the password.
+  if (!user.email) return;
   // 027: a link is sent only to someone who could sign in (a cancelled clinic's non-Owners get the same neutral answer).
   if (!(await maySignIn(user))) return;
   const token = opaqueToken();
@@ -728,7 +734,9 @@ const forgotPasswordWork = async (email: string, t: Translate) => {
 };
 
 /** 027 (P28): a reset link sent on a support administrator's request. No per-address limit; it goes only to the user's own e-mail. */
-export const sendResetLink = async (user: { id: string; email: string; first_name: string; last_name: string; organization_id?: string }, t: Translate) => {
+export const sendResetLink = async (user: { id: string; email: string | null; first_name: string; last_name: string; organization_id?: string }, t: Translate) => {
+  // 064: nothing to send it to without an address.
+  if (!user.email) return;
   const token = opaqueToken();
   await authRepository.saveResetToken(token, user.id);
   const link = `${await appUrlFor(user.organization_id)}/reset-password?token=${token}`;
@@ -746,7 +754,9 @@ export const unlock = async (userId: string): Promise<unknown> => {
  * 027 (MVP v1.22 §25 P15): the welcome mail of a clinic created from the console — a single-use set-password link in the
  * clinic's language. No password travels anywhere; the same reset-token flow signs the Owner in afterwards.
  */
-export const sendSetPasswordLink = async (user: { id: string; email: string; first_name: string; last_name: string; organization_id?: string }, t: Translate) => {
+export const sendSetPasswordLink = async (user: { id: string; email: string | null; first_name: string; last_name: string; organization_id?: string }, t: Translate) => {
+  // 064: nothing to send it to without an address.
+  if (!user.email) return;
   const token = opaqueToken();
   await authRepository.saveResetToken(token, user.id);
   const link = `${await appUrlFor(user.organization_id)}/reset-password?token=${token}`;

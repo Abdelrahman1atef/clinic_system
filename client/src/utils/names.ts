@@ -43,7 +43,8 @@ export const personNames = (p: PersonNames, language: string): NamePair =>
  * What a screen calls a member of staff: their name, else the e-mail they sign in with. A person with no name is an ordinary state - the desktop setup
  * creates its Owner without one when nobody types it (#451).
  */
-export const personLabel = (p: PersonNames & { email: string }, language: string): string => personNames(p, language).primary || p.email;
+export const personLabel = (p: PersonNames & { email: string | null; username?: string | null }, language: string): string =>
+  personNames(p, language).primary || p.username || p.email || '';
 
 /**
  * A clinic's name for display: its own language's name when it has one, the other language's when it does not. A clinic named in only one language - the common

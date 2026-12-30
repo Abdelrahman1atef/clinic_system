@@ -21,9 +21,23 @@ export interface UserRole {
   slug: string;
 }
 
+/**
+ * 064 (owner 2026-12-30): the staff code a member carries *in one branch* — the clinic's own short code, unique inside the
+ * branch, and deliberately not `employee_number` (the institution's job number).
+ */
+export interface StaffCode {
+  branch_id: string;
+  code: string | null;
+}
+
 export interface User {
   id: string;
-  email: string;
+  /** 064: the sign-in name — the identifier the person types. */
+  username?: string | null;
+  /** 064: the e-mail is optional now (verification and invitations only); `null` when the clinic holds none. */
+  email: string | null;
+  /** 064: the code the member carries in each branch they work in. */
+  staff_codes?: StaffCode[];
   first_name: string;
   last_name: string;
   first_name_ar?: string | null;
@@ -55,7 +69,9 @@ export interface CreateUserInput {
   branch_id: string;
   /** 047 (MVP v1.45 §6 rule 35): the branches the member works in (the default alone when absent). */
   branch_ids?: string[];
-  email: string;
+  /** 064: the sign-in name (required) and the optional e-mail. */
+  username: string;
+  email?: string | null;
   password: string;
   first_name: string;
   last_name: string;
@@ -64,6 +80,10 @@ export interface CreateUserInput {
   role_ids: string[];
   /** 021 US18: optional staff details (409 when the number is taken, 422 for a room of another branch). */
   employee_number?: string | null;
+  /** 064: the staff code in the branch being added to (409 when that branch already carries it). */
+  staff_code?: string | null;
+  /** 064: one code per branch, when more than one branch is set at once. */
+  staff_codes?: StaffCode[];
   default_room_id?: string | null;
   /** 053 (MVP v1.51 §6): a provider's specialty and licence number, printed on prescriptions. */
   specialty?: string | null;
@@ -80,6 +100,8 @@ export const create = async (input: CreateUserInput): Promise<User> => (await ap
 export interface InviteInput {
   first_name: string;
   last_name: string;
+  /** 064: the sign-in name the invited person will use. */
+  username: string;
   email: string;
   role_ids: string[];
   is_provider?: boolean;

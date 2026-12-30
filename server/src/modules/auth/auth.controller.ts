@@ -42,10 +42,12 @@ const setSession = (res: Response, session: { refreshToken: string; refresh_expi
   setSessionCookie(res, session.refreshToken, { maxAgeSeconds: cookieLifetimeOf(session) });
 
 export const login = async (req: Request, res: Response) => {
-  const { email, password, remember_me } = req.body as { email: string; password: string; remember_me?: boolean };
+  const { identifier, email, password, remember_me } = req.body as { identifier?: string; email?: string; password: string; remember_me?: boolean };
+  // 064: the sign-in name (or, for a client that still sends one, the address).
+  const who = String(identifier ?? email ?? '');
   // *Keep me signed in* picks the session's limits (12 h idle / 30 days against 1 h / 12 h). It is a preference and nothing
   // more: the second factor, when the account has one, is asked for exactly as it is when the box is unticked.
-  const result = await authService.loginUser(email, password, { ...sessionContext(req), ip_address: clientIp(req), origin: requestOrigin(req), remembered: remember_me === true });
+  const result = await authService.loginUser(who, password, { ...sessionContext(req), ip_address: clientIp(req), origin: requestOrigin(req), remembered: remember_me === true });
   // 028: a correct password may only earn a second step — no session and no cookie until it is taken.
   if (authService.isChallenge(result)) return successResponse(res, result, 'messages.factor_required');
   // 034: on another clinic's address — no session here, the user is handed over to their own.

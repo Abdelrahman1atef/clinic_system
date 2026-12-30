@@ -15,7 +15,9 @@ export interface PlanBrief {
 
 export interface AuthUser {
   id: string;
-  email: string;
+  /** 064 (owner 2026-12-30): the sign-in name, and the e-mail when the clinic holds one (`null` without it). */
+  username?: string | null;
+  email: string | null;
   first_name: string;
   last_name: string;
   organization_id: string;
@@ -145,8 +147,12 @@ const answerOf = (data: SessionPayload | FactorChallenge | Handoff): SignInAnswe
  * `remember` is the *keep me signed in* box: a preference for how long this device's session lives (12 h idle / 30 days
  * against 1 h / 12 h). It never stands in for the second factor — an account with one is asked for its code either way.
  */
-export const login = async (email: string, password: string, remember = false): Promise<SignInAnswer | ClinicChoice | PasswordChange> => {
-  const data = (await api.post<SessionPayload | FactorChallenge | Handoff | ClinicChoice | PasswordChange>('/auth/login', { email, password, remember_me: remember })).data;
+/**
+ * 064 (owner 2026-12-30): the identifier is the person's sign-in name (or their e-mail — the server accepts both, so nobody
+ * who signed in with an address has to change anything).
+ */
+export const login = async (identifier: string, password: string, remember = false): Promise<SignInAnswer | ClinicChoice | PasswordChange> => {
+  const data = (await api.post<SessionPayload | FactorChallenge | Handoff | ClinicChoice | PasswordChange>('/auth/login', { identifier, password, remember_me: remember })).data;
   return isChoice(data) || isPasswordChange(data) ? data : answerOf(data);
 };
 
@@ -240,7 +246,9 @@ export const changePassword = async (currentPassword: string, newPassword: strin
  */
 export interface QuickLoginUser {
   id: string;
-  email: string;
+  /** 064: the sign-in name, and the e-mail when the clinic holds one. */
+  username?: string | null;
+  email: string | null;
   first_name: string;
   last_name: string;
   first_name_ar: string | null;

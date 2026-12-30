@@ -92,14 +92,14 @@ export default function UserMenu() {
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
-        <ImageAvatar size="sm" name={fullName || user?.email} src={user?.avatar_url} />
+        <ImageAvatar size="sm" name={fullName || user?.email || ''} src={user?.avatar_url} />
         <span className="hidden max-w-[140px] truncate text-md font-medium text-text lg:inline">{shortName}</span>
         <ChevronDown className="h-4 w-4" aria-hidden="true" />
       </Button>
 
       <Popover open={open} onClose={() => setOpen(false)} anchor={anchor} label={label} placement="bottom" className="w-[280px]">
         <div className="flex items-center gap-ds-3 border-b border-border px-ds-1 pb-ds-3">
-          <ImageAvatar size="md" name={fullName || user?.email} src={user?.avatar_url} />
+          <ImageAvatar size="md" name={fullName || user?.email || ''} src={user?.avatar_url} />
           <div className="min-w-0">
             <p className="truncate text-md font-semibold text-text" title={fullName}>
               {fullName}

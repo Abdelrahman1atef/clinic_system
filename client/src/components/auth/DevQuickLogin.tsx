@@ -86,6 +86,7 @@ export default function DevQuickLogin() {
           const haystack = [
             names.primary,
             names.secondary,
+            user.username,
             user.email,
             ...user.roles.map(roleLabel),
             user.organization.name,
@@ -167,7 +168,7 @@ export default function DevQuickLogin() {
                               <span className="flex min-w-0 flex-col items-start text-start">
                                 <span className="max-w-full truncate">{personNames(user, language).primary}</span>
                                 <span className="max-w-full truncate text-[12px] font-normal text-text-secondary" dir="ltr">
-                                  {user.email}
+                                  {user.email ?? user.username}
                                 </span>
                               </span>
                               <span className="flex shrink-0 flex-wrap justify-end gap-ds-1">

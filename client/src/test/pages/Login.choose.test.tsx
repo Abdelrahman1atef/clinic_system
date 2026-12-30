@@ -30,7 +30,7 @@ const choice = {
 };
 
 const signIn = async () => {
-  await userEvent.type(screen.getByLabelText(/Email address/), 'yara@clinic.com');
+  await userEvent.type(screen.getByLabelText(/^Username/), 'yara@clinic.com');
   await userEvent.type(screen.getByLabelText(/^Password/), 'Password123');
   await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
 };

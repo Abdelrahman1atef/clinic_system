@@ -38,11 +38,25 @@ import {
   useToast,
 } from '../components/ui';
 
-const emptyForm = { first_name: '', last_name: '', email: '', password: '', is_provider: false, employee_number: '', default_room_id: '' };
+/**
+ * 064 (owner 2026-12-30): the sign-in name is the identifier now, the e-mail is optional, and the form asks for the
+ * password twice with a control that shows what was typed. `staff_code` is the code the person carries in the branch the
+ * form adds them to (the administrator's own branch) — one code per branch, so it travels with the branch, not the person.
+ */
+const emptyForm = {
+  first_name: '', last_name: '', username: '', email: '', password: '', confirm_password: '',
+  is_provider: false, employee_number: '', staff_code: '', default_room_id: '',
+};
 const COLUMNS = 6;
 
-/** #451: a person nobody named is called by their e-mail, here and in the name of every action on their row. */
-const fullName = (u: usersApi.User) => joinName([u.first_name, u.last_name]) || u.email;
+/** 064: the staff code of the branch this list is showing (the member's default branch), or `null` when none is set. */
+const staffCodeOf = (u: usersApi.User): string | null => {
+  const code = u.staff_codes?.find((c) => c.branch_id === u.branch_id)?.code ?? u.staff_codes?.[0]?.code ?? null;
+  return code ? `${code}` : null;
+};
+
+/** #451: a person nobody named is called by their sign-in name, here and in the name of every action on their row. */
+const fullName = (u: usersApi.User) => joinName([u.first_name, u.last_name]) || u.username || u.email || '';
 
 // Audit 2026-10-19 (A1-1): these refusals already have the shell's own toast (EntitlementRefusal) — never a second one.
 const SHELL_REFUSALS = ['plan_limit_reached', 'module_not_entitled', 'feature_not_entitled'];
@@ -65,6 +79,8 @@ export default function AdminUsers() {
   // 014 P3 (S003-1): ticking Doctor turns Provider on — until the user sets Provider themselves.
   const [providerTouched, setProviderTouched] = useState(false);
   const [rolesError, setRolesError] = useState<string | undefined>();
+  // 064: the two passwords are compared here (the server never sees the second one) — a mismatch is the screen's own error.
+  const [confirmError, setConfirmError] = useState<string | undefined>();
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
   const firstField = useRef<HTMLInputElement>(null);
 
@@ -119,6 +135,7 @@ export default function AdminUsers() {
   const openModal = () => {
     reset();
     setRolesError(undefined);
+    setConfirmError(undefined);
     setFormData(emptyForm);
     setSelectedRoles([]);
     setProviderTouched(false);
@@ -144,17 +161,26 @@ export default function AdminUsers() {
       return;
     }
     setRolesError(undefined);
+    // 064: the second password must match the first — checked before anything is sent, on the field itself.
+    if (formData.password !== formData.confirm_password) {
+      setConfirmError(t('users.password_mismatch'));
+      return;
+    }
+    setConfirmError(undefined);
     setSaving(true);
     try {
       await usersApi.create({
         first_name: formData.first_name,
         last_name: formData.last_name,
-        email: formData.email,
+        username: formData.username.trim(),
+        // 064: the e-mail is optional — an empty field is no address at all, never an empty string.
+        email: formData.email.trim() || null,
         password: formData.password,
         is_provider: formData.is_provider,
         branch_id: user?.branch_id ?? '',
         role_ids: selectedRoles,
         employee_number: formData.employee_number.trim() || undefined,
+        staff_code: formData.staff_code.trim() || undefined,
         default_room_id: formData.default_room_id || undefined,
       });
       setOpen(false);
@@ -283,7 +309,7 @@ export default function AdminUsers() {
           <TableHead>
             <TableRow>
               <TableHeaderCell>{t('users.name')}</TableHeaderCell>
-              <TableHeaderCell>{t('users.email')}</TableHeaderCell>
+              <TableHeaderCell>{t('users.username')}</TableHeaderCell>
               <TableHeaderCell>{t('users.roles')}</TableHeaderCell>
               <TableHeaderCell>{t('users.status')}</TableHeaderCell>
               <TableHeaderCell>{t('mfa.factor_column')}</TableHeaderCell>
@@ -312,13 +338,15 @@ export default function AdminUsers() {
                       <div className="min-w-0">
                         <div className="truncate text-md font-medium text-text">{fullName(u)}</div>
                         <div className="truncate text-[12px] text-text-secondary">
-                          {[u.is_provider ? t('common.provider') : t('common.staff'), u.employee_number].filter(Boolean).join(' · ')}
+                          {[u.is_provider ? t('common.provider') : t('common.staff'), u.employee_number, staffCodeOf(u)].filter(Boolean).join(' · ')}
                         </div>
                       </div>
                     </div>
                   </TableCell>
                   <TableCell className="text-text-secondary" dir="ltr">
-                    {u.email}
+                    {/* 064: the sign-in name, with the address beneath it when the clinic holds one. */}
+                    <div className="truncate">{u.username ?? '—'}</div>
+                    {u.email && <div className="truncate text-[12px] text-text-faint">{u.email}</div>}
                   </TableCell>
                   <TableCell>
                     {u.roles?.length ? (
@@ -418,10 +446,39 @@ export default function AdminUsers() {
           <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
             <Input ref={firstField} required name="first_name" label={t('users.first_name')} value={formData.first_name} error={fieldErrors.first_name} onChange={handleChange} />
             <Input required name="last_name" label={t('users.last_name')} value={formData.last_name} error={fieldErrors.last_name} onChange={handleChange} />
-            <Input required type="email" dir="ltr" name="email" label={t('users.email')} value={formData.email} error={fieldErrors.email} onChange={handleChange} />
-            <Input required type="password" dir="ltr" name="password" label={t('common.password')} value={formData.password} error={fieldErrors.password} onChange={handleChange} />
+            {/* 064: the sign-in name replaces the e-mail as the identifier; the e-mail stays as the optional second fact. */}
+            <div className="min-w-0">
+              <Input required dir="ltr" name="username" maxLength={40} autoComplete="off" label={t('users.username')} value={formData.username} error={fieldErrors.username} onChange={handleChange} />
+              <p className="mt-ds-1 text-sm text-text-secondary">{t('users.username_hint')}</p>
+            </div>
+            <div className="min-w-0">
+              <Input type="email" dir="ltr" name="email" label={t('users.email_optional')} value={formData.email} error={fieldErrors.email} onChange={handleChange} />
+              <p className="mt-ds-1 text-sm text-text-secondary">{t('users.email_optional_hint')}</p>
+            </div>
+            {/* 064: the password twice, each with the kit's own control to show what was typed. */}
+            <Input required type="password" revealable dir="ltr" name="password" autoComplete="new-password" label={t('common.password')} value={formData.password} error={fieldErrors.password} onChange={handleChange} />
+            <Input
+              required
+              type="password"
+              revealable
+              dir="ltr"
+              name="confirm_password"
+              autoComplete="new-password"
+              label={t('users.confirm_password')}
+              value={formData.confirm_password}
+              error={confirmError}
+              onChange={(e) => {
+                handleChange(e);
+                setConfirmError(undefined);
+              }}
+            />
             <div className="min-w-0"><Input dir="ltr" name="employee_number" maxLength={30} label={t('users.employee_number')} value={formData.employee_number} error={fieldErrors.employee_number} onChange={handleChange} />
               <p className="mt-ds-1 text-sm text-text-secondary">{t('users.employee_number_audit_hint')}</p>
+            </div>
+            {/* 064: the staff code of this branch — the clinic's own code, shown in the operations and the audit trail. */}
+            <div className="min-w-0">
+              <Input dir="ltr" name="staff_code" maxLength={30} label={t('users.staff_code')} value={formData.staff_code} error={fieldErrors.staff_codes} onChange={handleChange} />
+              <p className="mt-ds-1 text-sm text-text-secondary">{t('users.staff_code_hint')}</p>
             </div>
             <Select
               name="default_room_id"

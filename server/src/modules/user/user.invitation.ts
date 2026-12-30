@@ -64,7 +64,7 @@ export const sendSignInEmailNotice = async (oldEmail: string, newEmail: string, 
 
 /** The e-mail with the link, in the clinic's language (035: "sign in to accept" for a person who already has an account). */
 export const sendInvitation = async (
-  user: { email: string; first_name: string; last_name: string },
+  user: { email: string | null; first_name: string; last_name: string },
   clinic: { id: string; name: string; name_ar: string | null; locale: string },
   token: string,
   existingAccount = false
@@ -82,5 +82,7 @@ export const sendInvitation = async (
     '',
     t('mail.invite_ignore'),
   ].join('\n');
+  // 064: an invitation is sent to an address, so this path always has one.
+  if (!user.email) return;
   await sendMail({ to: user.email, subject: t('mail.invite_subject', { clinic: clinicName }), text, kind: existingAccount ? 'staff_invitation_existing' : 'staff_invitation' });
 };

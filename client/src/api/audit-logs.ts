@@ -22,7 +22,12 @@ export interface AuditEntry {
   ip_address: string | null;
   user_agent: string | null;
   created_at: string;
-  user: { id: string; first_name: string; last_name: string; email: string } | null;
+  user: { id: string; first_name: string; last_name: string; email: string | null; username?: string | null } | null;
+  /**
+   * 064 (owner 2026-12-30): the staff code the actor carried *in the branch of the operation*, frozen when the entry was
+   * written. `null` for an entry whose actor has no code in that branch.
+   */
+  actor_staff_code?: string | null;
   /** 027 (MVP v1.22 §17 rule 8): the platform administrator acting as support, when there is one. */
   impersonator?: { id: string; name: string } | null;
   /** 028 (P50): the support session this entry was made in, when there is one. */

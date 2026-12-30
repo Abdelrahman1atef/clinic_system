@@ -7,7 +7,7 @@ import { isStrongPassword, pick } from '../../shared/validation';
 import { isWeakPassword } from '../../shared/weak-passwords';
 import * as userRepository from './user.repository';
 import {
-  USER_CREATE_FIELDS, USER_UPDATABLE_FIELDS, cleanPreferences, isPreferenceKey, samePreferenceValue, type Preferences, type PreferenceValue,
+  STAFF_CODE_MAX, USER_CREATE_FIELDS, USER_UPDATABLE_FIELDS, cleanPreferences, isPreferenceKey, samePreferenceValue, type Preferences, type PreferenceValue,
 } from './user.constants';
 import * as permissionService from '../permission/permission.service';
 import * as auditService from '../audit/audit.service';
@@ -64,6 +64,66 @@ const refuseFreeTextAvatar = (body: Record<string, unknown>) => {
 
 const employeeNumberTaken = () => new AppError(409, 'user.employee_number_taken', [{ field: 'employee_number', key: 'user.employee_number_taken' }]);
 
+/** 064: the sign-in name is taken (in this clinic or anywhere on the platform — the sign-in form names no clinic). */
+const signInNameTaken = () => new AppError(409, 'user.username_taken', [{ field: 'username', key: 'user.username_taken' }]);
+
+/** 064: another member of the branch already carries this staff code. */
+const staffCodeTaken = () => new AppError(409, 'user.staff_code_taken', [{ field: 'staff_codes', key: 'user.staff_code_taken' }]);
+
+/**
+ * 064 (owner 2026-12-30): the sign-in name a create ends up with. The screen always sends one; a caller that names none
+ * gets the address's local part, numbered until it is free — the same rule the migration applied to the people who
+ * existed before names did, so an older client or an import keeps working instead of failing over a field it never had.
+ */
+const resolveSignInName = async (wanted: string | null, email: string | null): Promise<string> => {
+  const asked = (wanted ?? '').trim().toLowerCase();
+  if (asked) {
+    if (await identityService.usernameTaken(asked)) throw signInNameTaken();
+    return asked;
+  }
+  const local = (email ?? '').split('@')[0] ?? '';
+  const base = local.toLowerCase().replace(/[^a-z0-9._-]/g, '').replace(/^[^a-z0-9]+/, '').slice(0, 30);
+  const stem = base.length >= 3 ? base : `user-${crypto.randomUUID().slice(0, 8)}`;
+  for (let n = 1; n <= 20; n += 1) {
+    const candidate = n === 1 ? stem : `${stem}-${n}`;
+    if (!(await identityService.usernameTaken(candidate))) return candidate;
+  }
+  throw signInNameTaken();
+};
+
+/**
+ * 064 (owner 2026-12-30): the staff codes a save carries. A code belongs to the membership *in one branch* — it must name
+ * a branch this member works in, it is unique inside that branch, and it is never blank. `staff_code` on its own is the
+ * default branch's code, which is what the add-user form sends (a person added from a screen is added to that branch).
+ */
+const checkStaffCodes = async (
+  body: Record<string, unknown>,
+  branch_ids: readonly string[],
+  default_branch_id: string,
+  existingUserId?: string
+): Promise<Map<string, string | null>> => {
+  const codes = new Map<string, string | null>();
+  const listed = Array.isArray(body.staff_codes) ? (body.staff_codes as { branch_id?: unknown; code?: unknown }[]) : [];
+  const entries = [
+    ...listed,
+    ...(typeof body.staff_code === 'string' ? [{ branch_id: default_branch_id, code: body.staff_code }] : []),
+  ];
+  for (const entry of entries) {
+    const branch_id = typeof entry.branch_id === 'string' ? entry.branch_id : default_branch_id;
+    if (!branch_ids.includes(branch_id)) throw validationError([{ field: 'staff_codes', key: 'user.staff_code_other_branch' }]);
+    const code = typeof entry.code === 'string' ? entry.code.trim() : '';
+    if (!code) {
+      codes.set(branch_id, null);
+      continue;
+    }
+    if (code.length > STAFF_CODE_MAX) throw validationError([{ field: 'staff_codes', key: 'validation.invalid_value' }]);
+    const holder = await userRepository.findStaffCodeHolder(branch_id, code);
+    if (holder && holder.user_id !== existingUserId) throw staffCodeTaken();
+    codes.set(branch_id, code);
+  }
+  return codes;
+};
+
 /**
  * The staff details of a create or an update: an empty employee number is no number (never a second "" in the
  * organisation); a number held by another user of the organisation is refused (409); the default room must be a room of
@@ -99,17 +159,45 @@ const guardEmployeeNumber = async <T>(write: () => Promise<T>): Promise<T> => {
   }
 };
 
+/** 064: the same for the sign-in name (the unique index lives on the person the trigger opens) and the branch staff code. */
+const guardSignInName = async <T>(write: () => Promise<T>): Promise<T> => {
+  try {
+    return await write();
+  } catch (error) {
+    if (userRepository.isUsernameClash(error)) throw signInNameTaken();
+    throw error;
+  }
+};
+const guardStaffCode = async <T>(write: () => Promise<T>): Promise<T> => {
+  try {
+    return await write();
+  } catch (error) {
+    if (userRepository.isStaffCodeClash(error)) throw staffCodeTaken();
+    throw error;
+  }
+};
+
 export const createUser = async (body: Record<string, unknown>, actor: Actor, meta: InviteMeta = { ip_address: null, user_agent: null }) => {
   refuseFreeTextAvatar(body);
   const data = pick(body, USER_CREATE_FIELDS) as Prisma.UserUncheckedCreateInput;
   // Tenant isolation: users are always created inside the actor's organisation.
   data.organization_id = actor.organization_id;
-  if (await userRepository.findByEmail(actor.organization_id, data.email)) throw conflict('errors.email_taken');
+  // 064: the e-mail is optional. With one, the checks and the invitation below are exactly what they were; without one
+  // there is nothing to verify and nothing to invite by, so the clinic sets the password itself (as this form does).
+  const email = typeof data.email === 'string' && data.email.trim() !== '' ? data.email.trim().toLowerCase() : null;
+  data.email = email;
+  // 064 (owner 2026-12-30): the sign-in name is what identifies a person now — lower case, and unique across the platform,
+  // because the sign-in form asks for the name alone and nothing else could tell two people apart.
+  if (typeof data.username !== 'string' && !email) throw validationError([{ field: 'username', key: 'validation.required' }]);
+  const username = await resolveSignInName(typeof data.username === 'string' ? data.username : null, email);
+  data.username = username;
+  if (await userRepository.findUsernameHolder(actor.organization_id, username)) throw signInNameTaken();
+  if (email && (await userRepository.findByEmail(actor.organization_id, email))) throw conflict('errors.email_taken');
   // 035 (§6 rule 32) + finish plan D13 (account enumeration, audit C1-10 / C2-07): a person who already has an account (in another
   // clinic) is never told so - the request becomes an invitation, a pending membership of that person who accepts with their own
   // password (a clinic never sets it). The inviter gets the same 201 a new person's creation answers with.
-  if (await authService.emailInUse(data.email)) {
-    const invited = await inviteUser({ ...body, email: data.email }, { id: actor.id, organization_id: actor.organization_id, branch_id: data.branch_id as string }, meta);
+  if (email && (await authService.emailInUse(email))) {
+    const invited = await inviteUser({ ...body, email, username }, { id: actor.id, organization_id: actor.organization_id, branch_id: data.branch_id as string }, meta);
     return getUser(invited.id, actor.organization_id);
   }
   const role_ids = body.role_ids as string[];
@@ -121,8 +209,12 @@ export const createUser = async (body: Record<string, unknown>, actor: Actor, me
   // 028 (P36): an active user (and a provider) counts against the plan.
   const active = data.status === undefined || data.status === 'active';
   const needs = active ? [{ kind: 'users' as const, add: 1 }, { kind: 'providers' as const, add: data.is_provider === true ? 1 : 0 }] : [];
-  const created = await limitService.guard(actor.organization_id, needs, () => guardEmployeeNumber(() => userRepository.create({ ...data, password_hash }, [...new Set(role_ids)])));
-  await setMemberBranches(created.id, branchIds);
+  // 064: the staff code of each branch the member works in.
+  const staffCodes = await checkStaffCodes(body, branchIds, data.branch_id as string);
+  const created = await limitService.guard(actor.organization_id, needs, () =>
+    guardSignInName(() => guardStaffCode(() => guardEmployeeNumber(() => userRepository.create({ ...data, password_hash }, [...new Set(role_ids)]))))
+  );
+  await setMemberBranches(created.id, branchIds, staffCodes);
   return getUser(created.id, actor.organization_id);
 };
 
@@ -165,6 +257,9 @@ const mailInvitation = async (user: { id: string; email: string; first_name: str
  */
 export const inviteUser = async (body: Record<string, unknown>, actor: InviteActor, meta: InviteMeta) => {
   const email = String(body.email).trim().toLowerCase();
+  // 064: the invitation carries the sign-in name the person will use (an invitation is sent to an address, so it has one).
+  const username = await resolveSignInName(typeof body.username === 'string' ? body.username : null, email);
+  if (await userRepository.findUsernameHolder(actor.organization_id, username)) throw signInNameTaken();
   // Already a member of this clinic (in any state): refused. 035 (§6 rule 32): a person with an account elsewhere is
   // invited as a further membership of that person — they accept by signing in with their own password.
   if (await userRepository.findByEmail(actor.organization_id, email)) throw conflict('errors.email_taken');
@@ -174,6 +269,7 @@ export const inviteUser = async (body: Record<string, unknown>, actor: InviteAct
   const data = {
     organization_id: actor.organization_id,
     branch_id: typeof body.branch_id === 'string' ? body.branch_id : actor.branch_id,
+    username,
     email,
     first_name: String(body.first_name).trim(),
     last_name: String(body.last_name).trim(),
@@ -183,7 +279,9 @@ export const inviteUser = async (body: Record<string, unknown>, actor: InviteAct
   await checkStaffDetails(data, actor.organization_id);
   const password_hash = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), HASH_ROUNDS);
   const needs = [{ kind: 'users' as const, add: 1 }, { kind: 'providers' as const, add: data.is_provider ? 1 : 0 }];
-  const user = await limitService.guard(actor.organization_id, needs, () => userRepository.create({ ...data, password_hash, ...(person ? { identity_id: person.id } : {}) }, role_ids));
+  const user = await limitService.guard(actor.organization_id, needs, () =>
+    guardSignInName(() => userRepository.create({ ...data, password_hash, ...(person ? { identity_id: person.id } : {}) }, role_ids))
+  );
   await mailInvitation(user, actor.organization_id);
   await inviteAudit(actor, meta, 'create', user.id, 'invite', { email, first_name: data.first_name, last_name: data.last_name, is_provider: data.is_provider, status: 'invited', role_ids });
   return user;
@@ -309,9 +407,14 @@ export const updateUser = async (id: string, body: Record<string, unknown>, acto
     : [...new Set([...currentBranches.filter((b) => b !== existing.branch_id), nextDefault])];
   const branchesChange = Array.isArray(body.branch_ids) || nextDefault !== existing.branch_id;
   const checkedBranches = branchesChange ? await checkMemberBranches(actor.organization_id, nextBranches, nextDefault) : [];
-  let updated = await limitService.guard(actor.organization_id, needs, () => guardEmployeeNumber(() => userRepository.update(id, data)));
+  // 064: the staff code of each branch travels with the branch rows — a code is per branch, never a column on the person.
+  const staffCodes = await checkStaffCodes(body, branchesChange ? checkedBranches : currentBranches, nextDefault, id);
+  let updated = await limitService.guard(actor.organization_id, needs, () => guardSignInName(() => guardEmployeeNumber(() => userRepository.update(id, data))));
   if (branchesChange) {
-    await setMemberBranches(id, checkedBranches);
+    await setMemberBranches(id, checkedBranches, staffCodes);
+    updated = await getUser(id, actor.organization_id);
+  } else if (staffCodes.size > 0) {
+    await setMemberBranches(id, currentBranches, staffCodes);
     updated = await getUser(id, actor.organization_id);
   }
   if (identityId && emailChange) {
@@ -344,7 +447,8 @@ export const changeSignInEmail = async (actor: { id: string; organization_id: st
   if (holder && holder.id !== identity.id) throw conflict('errors.email_taken');
   const memberships = await identityService.membershipsOf(identity.id);
   await identityService.changeEmail(identity.id, next);
-  await invitation.sendSignInEmailNotice(identity.email, next, (await userRepository.findOrganizationBrief(actor.organization_id))?.locale);
+  // 064: the old address is told only when there was one.
+  if (identity.email) await invitation.sendSignInEmailNotice(identity.email, next, (await userRepository.findOrganizationBrief(actor.organization_id))?.locale);
   for (const m of memberships) {
     await auditService.record({
       organization_id: m.organization_id,

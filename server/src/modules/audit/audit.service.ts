@@ -215,12 +215,14 @@ export const exportCsv = async (organization_id: string, q: ListQuery, t: Transl
   const filters = { organization_id, entity_type: q.entity_type, action: q.action, user_id: q.user_id, support_session: q.support_session, from: q.from, to: q.to };
   if ((await auditRepository.count(filters)) > EXPORT_LIMIT) throw new AppError(422, 'audit_csv.too_many_rows');
   const entries = await auditRepository.findMany(filters, 0, EXPORT_LIMIT);
-  const keys = ['time', 'actor', 'action', 'entity_type', 'entity_id', 'description', 'source', 'changed_fields'] as const;
+  const keys = ['time', 'actor', 'staff_code', 'action', 'entity_type', 'entity_id', 'description', 'source', 'changed_fields'] as const;
   const headers = Object.fromEntries(keys.map((key) => [key, t(`audit_csv.${key}`)]));
   const file = toCsv(
     entries.map((entry) => ({
       time: entry.created_at.toISOString(),
       actor: entry.user ? `${entry.user.first_name} ${entry.user.last_name}`.trim() : '',
+      // 064: the code the actor carried in the branch of the operation.
+      staff_code: entry.actor_staff_code ?? '',
       action: entry.action,
       entity_type: entry.entity_type,
       entity_id: entry.entity_id,

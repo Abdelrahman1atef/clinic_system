@@ -18,7 +18,8 @@ export function InviteUserDialog({
   const { t } = useTranslation();
   const toast = useToast();
   const firstField = useRef<HTMLInputElement>(null);
-  const [values, setValues] = useState({ first_name: '', last_name: '', email: '' });
+  // 064: the invited person needs a sign-in name too — it is what they will type at the sign-in screen.
+  const [values, setValues] = useState({ first_name: '', last_name: '', username: '', email: '' });
   const [selected, setSelected] = useState<string[]>([]);
   const [provider, setProvider] = useState(false);
   const [providerTouched, setProviderTouched] = useState(false);
@@ -42,7 +43,7 @@ export function InviteUserDialog({
     setSaving(true);
     try {
       const user = await usersApi.invite({ ...values, role_ids: selected, is_provider: provider });
-      toast.show({ variant: 'success', message: t('users.invite_sent', { email: user.email }) });
+      toast.show({ variant: 'success', message: t('users.invite_sent', { email: user.email ?? user.username }) });
       onInvited(user);
     } catch (err) {
       setFromError(err);
@@ -75,6 +76,10 @@ export function InviteUserDialog({
         <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
           <Input ref={firstField} required name="first_name" label={t('users.first_name')} value={values.first_name} error={fieldErrors.first_name} onChange={(e) => set('first_name')(e.target.value)} />
           <Input required name="last_name" label={t('users.last_name')} value={values.last_name} error={fieldErrors.last_name} onChange={(e) => set('last_name')(e.target.value)} />
+          <div className="min-w-0">
+            <Input required dir="ltr" name="username" maxLength={40} autoComplete="off" label={t('users.username')} value={values.username} error={fieldErrors.username} onChange={(e) => set('username')(e.target.value)} />
+            <p className="mt-ds-1 text-sm text-text-secondary">{t('users.username_hint')}</p>
+          </div>
           <Input required type="email" dir="ltr" name="email" label={t('users.email')} value={values.email} error={fieldErrors.email} onChange={(e) => set('email')(e.target.value)} />
           <div className="flex items-end pb-ds-2">
             <Toggle

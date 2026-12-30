@@ -328,7 +328,14 @@ export default function AdminAuditLog() {
                       {entry.user ? (
                         <AvatarCell
                           name={`${entry.user.first_name} ${entry.user.last_name}`}
-                          sub={entry.impersonator ? t('audit.by_support', { name: entry.impersonator.name }) : entry.user.email}
+                          // 064: the branch's staff code sits beside the actor, so the checklist answers "who, by which code".
+                          sub={
+                            entry.impersonator
+                              ? t('audit.by_support', { name: entry.impersonator.name })
+                              : [entry.user.email ?? entry.user.username ?? '', entry.actor_staff_code ? t('audit.staff_code', { code: entry.actor_staff_code }) : '']
+                                  .filter(Boolean)
+                                  .join(' · ')
+                          }
                         />
                       ) : (
                         <AvatarCell name={entry.impersonator?.name ?? t('audit.unknown_actor')} sub={t('audit.support_role')} />

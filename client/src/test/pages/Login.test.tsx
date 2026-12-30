@@ -26,7 +26,7 @@ describe('<Login>', () => {
   it('leaves *keep me signed in* unticked, and sends the preference only when it is ticked', async () => {
     vi.mocked(authApi.login).mockResolvedValue({ user: adminUser, support: null });
     renderAnonymous(<Login />, '/login');
-    await userEvent.type(screen.getByLabelText(/Email address/), 'admin@clinic.com');
+    await userEvent.type(screen.getByLabelText(/^Username/), 'admin@clinic.com');
     await userEvent.type(screen.getByLabelText(/^Password/), 'Password123');
     const box = screen.getByRole('checkbox', { name: t('login.remember_me') });
     expect(box).not.toBeChecked();
@@ -39,7 +39,7 @@ describe('<Login>', () => {
   it('submits credentials and opens the session on success (026: no token in page storage)', async () => {
     vi.mocked(authApi.login).mockResolvedValue({ user: adminUser, support: null });
     renderAnonymous(<Login />, '/login');
-    await userEvent.type(screen.getByLabelText(/Email address/), 'admin@clinic.com');
+    await userEvent.type(screen.getByLabelText(/^Username/), 'admin@clinic.com');
     await userEvent.type(screen.getByLabelText(/^Password/), 'Password123');
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     await waitFor(() => expect(authApi.login).toHaveBeenCalledWith('admin@clinic.com', 'Password123', false));
@@ -93,7 +93,7 @@ describe('<Login>', () => {
   it('shows invalid credentials as a banner only', async () => {
     vi.mocked(authApi.login).mockRejectedValue(makeApiError(401, 'Invalid email or password'));
     renderAnonymous(<Login />, '/login');
-    await userEvent.type(screen.getByLabelText(/Email address/), 'a@b.co');
+    await userEvent.type(screen.getByLabelText(/^Username/), 'a@b.co');
     await userEvent.type(screen.getByLabelText(/^Password/), 'x');
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Invalid email or password');
@@ -129,7 +129,7 @@ describe('<Login> — context carried (014)', () => {
 
   it('lets the browser fill the sign-in fields', () => {
     renderAnonymous(<Login />, '/login');
-    expect(screen.getByLabelText(/Email address/)).toHaveAttribute('autocomplete', 'username');
+    expect(screen.getByLabelText(/^Username/)).toHaveAttribute('autocomplete', 'username');
     expect(screen.getByLabelText(/^Password/)).toHaveAttribute('autocomplete', 'current-password');
   });
 
@@ -141,10 +141,10 @@ describe('<Login> — context carried (014)', () => {
       </Routes>,
       '/login'
     );
-    await userEvent.type(screen.getByLabelText(/Email address/), 'sara@clinic.com');
+    await userEvent.type(screen.getByLabelText(/^Username/), 'sara@clinic.com');
     await userEvent.click(screen.getByRole('link', { name: /Forgot your password/ }));
     expect(await screen.findByRole('heading', { name: t('auth.forgot_title') })).toBeInTheDocument();
-    expect(screen.getByLabelText(/Email address/)).toHaveValue('sara@clinic.com');
+    expect(screen.getByLabelText(/^Username/)).toHaveValue('sara@clinic.com');
   });
 
   it('returns to the page where the session expired, with the email already filled in', async () => {
@@ -159,7 +159,7 @@ describe('<Login> — context carried (014)', () => {
     act(() => {
       window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
     });
-    const emailBox = await screen.findByLabelText(/Email address/);
+    const emailBox = await screen.findByLabelText(/^Username/);
     expect(emailBox).toHaveValue(adminUser.email);
     await userEvent.type(screen.getByLabelText(/^Password/), 'Password123');
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
@@ -196,6 +196,6 @@ describe('<Login> — context carried (014)', () => {
     await waitFor(() => expect(sessionStorage.getItem('auth.lastEmail')).toBeNull());
     cleanup();
     renderAnonymous(<Login />, '/login');
-    expect(screen.getByLabelText(/Email address/)).toHaveValue('');
+    expect(screen.getByLabelText(/^Username/)).toHaveValue('');
   });
 });

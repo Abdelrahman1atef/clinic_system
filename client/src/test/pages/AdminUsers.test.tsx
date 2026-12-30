@@ -78,12 +78,17 @@ describe('<AdminUsers>', () => {
     const dialog = await screen.findByRole('dialog');
     await userEvent.type(within(dialog).getByLabelText(/First Name/), 'New');
     await userEvent.type(within(dialog).getByLabelText(/Last Name/), 'Person');
-    await userEvent.type(within(dialog).getByLabelText(/Email/), 'new@clinic.com');
+    // 064: the sign-in name is the identifier now; the e-mail is optional and the password is typed twice.
+    await userEvent.type(within(dialog).getByLabelText(/^Username/), 'new.person');
+    await userEvent.type(within(dialog).getByLabelText(/E-mail \(optional\)/), 'new@clinic.com');
     await userEvent.type(within(dialog).getByLabelText(/^Password/), 'Strong123');
+    await userEvent.type(within(dialog).getByLabelText(/Confirm password/), 'Strong123');
     await userEvent.click(within(dialog).getByRole('checkbox', { name: /Receptionist/ }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
     await waitFor(() =>
-      expect(usersApi.create).toHaveBeenCalledWith(expect.objectContaining({ email: 'new@clinic.com', branch_id: 'br1', role_ids: ['r-reception'] }))
+      expect(usersApi.create).toHaveBeenCalledWith(
+        expect.objectContaining({ username: 'new.person', email: 'new@clinic.com', branch_id: 'br1', role_ids: ['r-reception'] })
+      )
     );
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(await screen.findByText('User created successfully')).toBeInTheDocument();

@@ -9,6 +9,7 @@ import { bypassDb } from '../../config/db-bypass';
 
 const SIGN_IN_SELECT = {
   id: true,
+  username: true,
   email: true,
   password_hash: true,
   totp_secret: true,
@@ -26,6 +27,13 @@ export type IdentityRecord = Prisma.IdentityGetPayload<{ select: typeof SIGN_IN_
 
 /** E-mails are stored lower case (MVP v1.29 §6 rule 26); the unique index is on lower(email). */
 export const findByEmail = (email: string) => bypassDb.identity.findFirst({ where: { email: email.trim().toLowerCase() }, select: SIGN_IN_SELECT });
+
+/** 064: the sign-in name is stored lower case too; the unique index is on lower(username) and ignores the NULLs. */
+export const findByUsername = (username: string) => bypassDb.identity.findFirst({ where: { username: username.trim().toLowerCase() }, select: SIGN_IN_SELECT });
+
+/** 064: whether a sign-in name is free anywhere on the platform (a name identifies a person on its own). */
+export const usernameTaken = async (username: string, exceptIdentityId?: string): Promise<boolean> =>
+  Boolean(await bypassDb.identity.findFirst({ where: { username: username.trim().toLowerCase(), ...(exceptIdentityId ? { id: { not: exceptIdentityId } } : {}) }, select: { id: true } }));
 
 export const findById = (id: string) => bypassDb.identity.findUnique({ where: { id }, select: SIGN_IN_SELECT });
 

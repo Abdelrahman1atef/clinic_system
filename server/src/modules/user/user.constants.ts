@@ -11,7 +11,7 @@ export const SETTABLE_USER_STATUSES = USER_STATUSES.filter((status) => status !=
  * the staff details (unique in the organisation / a room of the user's branch, checked by the service).
  */
 export const USER_CREATE_FIELDS = [
-  'organization_id', 'branch_id', 'email', 'first_name', 'last_name', 'first_name_ar', 'last_name_ar',
+  'organization_id', 'branch_id', 'username', 'email', 'first_name', 'last_name', 'first_name_ar', 'last_name_ar',
   'phone', 'is_provider', 'specialty', 'license_number', 'status', 'employee_number', 'default_room_id',
 ] as const;
 export const USER_UPDATABLE_FIELDS = USER_CREATE_FIELDS.filter((f) => f !== 'organization_id');
@@ -19,15 +19,24 @@ export const USER_UPDATABLE_FIELDS = USER_CREATE_FIELDS.filter((f) => f !== 'org
 /** MVP v1.16 §6: the employee number's length (the column is VARCHAR(30)). */
 export const EMPLOYEE_NUMBER_MAX = 30;
 
+/** 064 (owner 2026-12-30): the sign-in name's length (the column is VARCHAR(40)); the pattern is the validator's. */
+export const SIGN_IN_NAME_MAX = 40;
+
+/** 064: the staff code's length (the column is VARCHAR(30)) — the clinic's own short code, per branch. */
+export const STAFF_CODE_MAX = 30;
+
 /** Columns safe to return to clients (never password_hash). */
 export const USER_PUBLIC_SELECT = {
   id: true, organization_id: true, branch_id: true, email: true, first_name: true, last_name: true,
   first_name_ar: true, last_name_ar: true, phone: true, avatar: true, is_provider: true, specialty: true,
   license_number: true, status: true, last_login_at: true, created_at: true, updated_at: true,
   employee_number: true, default_room_id: true, mfa_enrolled_at: true, identity_id: true, default_room: { select: { id: true, name: true } },
+  // 064 (owner 2026-12-30): the sign-in name — the identifier the person types, and the e-mail is now optional.
+  username: true,
   user_roles: { select: { role: { select: { id: true, name: true, slug: true } } } },
   // 047 (MVP v1.45 §6 rule 35): the branches the member works in (`branch_id` is their default).
-  branches: { select: { branch_id: true } },
+  // 064: with the staff code the member carries in each of them.
+  branches: { select: { branch_id: true, staff_code: true } },
 } as const;
 
 /** 021 (MVP v1.16): the eight probing segments — quadrant (upper/lower, right/left) × buccal (`b`) or oral (`o`). */

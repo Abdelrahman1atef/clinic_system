@@ -846,6 +846,7 @@
     "min_length": "{{field}} must be at least {{min}} characters",
     "max_length": "{{field}} must be at most {{max}} characters",
     "invalid_value": "{{field}} has an invalid value",
+    "invalid_sign_in_name": "{{field}} must be 3 to 40 characters: letters, digits, dot, dash or underscore, starting with a letter or a digit",
     "password_weak": "{{field}} must contain upper and lower case letters and a number",
     "phone_format": "{{field}} must be a valid phone number",
     "invalid_time": "{{field}} must be a time in HH:mm format",
@@ -859,6 +860,10 @@
   },
   "fields": {
     "id": "Identifier",
+    "identifier": "Username or e-mail",
+    "username": "Username",
+    "staff_code": "Staff code",
+    "staff_codes": "Staff codes",
     "email": "Email",
     "password": "Password",
     "newPassword": "New password",
@@ -1352,6 +1357,7 @@
   "audit_csv": {
     "time": "Time",
     "actor": "Actor",
+    "staff_code": "Staff code",
     "action": "Action",
     "entity_type": "Record type",
     "entity_id": "Record",
@@ -1383,6 +1389,9 @@
   },
   "user": {
     "employee_number_taken": "This employee number is already used in the organization",
+    "username_taken": "This username is already taken — choose another one",
+    "staff_code_taken": "This staff code is already used in this branch",
+    "staff_code_other_branch": "The staff code belongs to a branch this member does not work in",
     "room_other_branch": "The default room must be a room of the user's branch",
     "default_branch_missing": "The default branch must be one of the member's branches",
     "avatar_upload_only": "The photo is uploaded as an image file — it cannot be set as text",

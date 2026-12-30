@@ -1732,7 +1732,11 @@ model Branch {
 /// lower(email) is hand-written in the migration.
 model Identity {
   id                   String         @id @db.Uuid
-  email                String
+  /// 064 (owner 2026-12-30): the sign-in name a person types, lower case, unique across the platform — it is what
+  /// identifies them at sign-in now; the e-mail became the optional second fact (verification, password resets).
+  username             String?        @db.VarChar(40)
+  /// 064: optional — a clinic may hold a person with no e-mail at all (hand-written unique index on lower(email)).
+  email                String?
   password_hash        String?
   totp_secret          Json?
   totp_last_step       BigInt?
@@ -1813,7 +1817,10 @@ model User {
   /// `users_identity_fill` creates the person from the row (same id); set â†’ a further membership of that person.
   identity_id                         String                    @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   /// 035: a copy of the identity's sign-in e-mail, unique within the organisation.
-  email                               String
+  /// 064: the sign-in name of this membership's person (a copy of `identities.username`, like the e-mail below).
+  username                            String?                   @db.VarChar(40)
+  /// 064: a copy of the person's e-mail; NULL when the person has none (the sign-in name is the identifier).
+  email                               String?
   /// 035: moved to the identity â€” kept, no longer read (removed by a later clean-up).
   password_hash                       String
   first_name                          String
@@ -2639,6 +2646,9 @@ model AuditLog {
   impersonator_id    String?     @db.Uuid
   /// 028 (Â§17 rule 9): the support session this entry was recorded under.
   support_session_id String?     @db.Uuid
+  /// 064: the acting member's staff code *in the branch the operation happened in*, frozen when the entry was written
+  /// (a later change of code never rewrites history). NULL when the actor has no code in that branch.
+  actor_staff_code   String?     @db.VarChar(30)
   system_actor       Boolean     @default(false)
   action             AuditAction
   entity_type        String
@@ -6623,6 +6633,10 @@ model UserBranch {
   organization_id String   @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   user_id         String   @db.Uuid
   branch_id       String   @db.Uuid
+  /// 064 (owner 2026-12-30): the staff code this member carries *in this branch* — the clinic's own short code for the
+  /// person, unique inside the branch and different from `users.employee_number` (the institution's job number). It is
+  /// what the operations and the audit trail stamp, so a person who works in two branches has one code in each.
+  staff_code      String?  @db.VarChar(30)
   created_at      DateTime @default(now())
 
   organization Organization @relation(fields: [organization_id], references: [id])

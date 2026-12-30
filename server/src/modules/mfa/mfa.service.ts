@@ -99,6 +99,8 @@ export const assertNotLocked = async (identityId: string): Promise<void> => {
 };
 
 const mail = async (user: User, kind: 'recovery_used' | 'regenerated' | 'disabled' | 'reset' | 'failed', left?: number): Promise<void> => {
+  // 064: a person without an e-mail cannot be told by mail; the screen that asked still answers.
+  if (!user.email) return;
   const t = translatorFor(user);
   await sendMail({ to: user.email, subject: t(`mail.factor_${kind}_subject`), text: t(`mail.factor_${kind}_body`, { left }), kind: `factor_${kind}` }).catch((err: unknown) =>
     logger.warn('Could not send a second-factor e-mail', { kind, error: (err as Error).message })
@@ -194,7 +196,8 @@ export const beginEnrolment = async (userId: string) => {
   await assertNotLocked(user.identity_id);
   // #98: one secret per set-up, however many calls arrive together - the endpoint is where the duplicate was possible.
   const secret = await repo.pendingSecretFor(user.id, totp.generateSecret);
-  return { secret, otpauth_uri: totp.otpauthUri(user.email, secret, 'Clinic') };
+  // 064: the label the authenticator shows is the address when there is one, else the sign-in name.
+  return { secret, otpauth_uri: totp.otpauthUri(user.email ?? user.username ?? 'clinic', secret, 'Clinic') };
 };
 
 /** The first valid code activates the factor and returns the ten recovery codes (shown once). */

@@ -11,6 +11,20 @@ import type { IdentityRecord, MembershipRecord } from './identity.repository';
 export type { IdentityRecord, MembershipRecord };
 
 export const findByEmail = (email: string) => repo.findByEmail(email);
+export const findByUsername = (username: string) => repo.findByUsername(username);
+export const usernameTaken = (username: string, exceptIdentityId?: string) => repo.usernameTaken(username, exceptIdentityId);
+
+/**
+ * 064 (owner 2026-12-30): the one identifier a sign-in carries — the person's sign-in name, or their e-mail. A name never
+ * contains `@` (the validator allows letters, digits, dot, dash and underscore), so the two cannot be confused, and every
+ * person who existed before names did still signs in with their address.
+ */
+export const findByIdentifier = async (identifier: string): Promise<IdentityRecord | null> => {
+  const value = identifier.trim();
+  if (!value) return null;
+  const byName = value.includes('@') ? null : await repo.findByUsername(value);
+  return byName ?? repo.findByEmail(value);
+};
 export const findById = (id: string) => repo.findById(id);
 export const membershipsOf = (identityId: string) => repo.membershipsOf(identityId);
 export const identityIdOf = (userId: string) => repo.identityIdOf(userId);

@@ -78,6 +78,8 @@ export const seedOrgBranchAdmin = async ({ setup = true }: { setup?: boolean } =
   const user = await prisma.user.create({
     data: {
       organization_id: organization.id,
+      // 064: a fresh install's Owner has a sign-in name; the fixture gives the shared Owner the obvious one.
+      username: 'admin',
       branch_id: branch.id,
       email: ADMIN_EMAIL,
       password_hash: await bcrypt.hash(ADMIN_PASSWORD, 4),
