@@ -47,14 +47,14 @@ const sentenceOf = (input: ActivationEvidenceInput): string => {
 describe('the data decides which path this is', () => {
   it('lets a same-host restore through with no transfer and no downtime', () => {
     const decision = activationEvidence(evidence({ keyState: 'match', transfer: null, transferId: null }));
-    expect(decision).toEqual({ kind: 'decided', mode: 'same-host', ignoredTransferId: null });
+    expect(decision).toEqual({ kind: 'decided', mode: 'same-host', transferId: null, ignoredTransferId: null });
   });
 
   it('ignores a transfer cited on a same-host restore instead of writing a move that did not happen', () => {
     // An operator who passes --transfer out of habit, or a script that always does: the data already says nothing moved, so the cited transfer
     // is reported back as unused rather than turned into a downtime on a row that authorised a different move.
     const decision = activationEvidence(evidence({ keyState: 'match', transfer: completed(), transferId: 'transfer-1' }));
-    expect(decision).toEqual({ kind: 'decided', mode: 'same-host', ignoredTransferId: 'transfer-1' });
+    expect(decision).toEqual({ kind: 'decided', mode: 'same-host', transferId: null, ignoredTransferId: 'transfer-1' });
   });
 
   it('refuses a move with no transfer, and says the data belongs to another computer', () => {
@@ -109,7 +109,7 @@ describe('a key file that cannot be used is not a verdict about whose data this 
 
 describe('a move cites a completed transfer of that move', () => {
   it('lets a completed transfer that describes this move through', () => {
-    expect(activationEvidence(evidence())).toEqual({ kind: 'decided', mode: 'move', ignoredTransferId: null });
+    expect(activationEvidence(evidence())).toEqual({ kind: 'decided', mode: 'move', transferId: 'transfer-1', ignoredTransferId: null });
   });
 
   it('names the state it found, because the three need three different actions', () => {
@@ -144,7 +144,12 @@ describe('a move cites a completed transfer of that move', () => {
       isolationAttestedAt: new Date('2026-12-29T12:05:00Z'),
       isolationAttestedBy: 'operator@activation.test',
     });
-    expect(activationEvidence(evidence({ transfer: attested }))).toEqual({ kind: 'decided', mode: 'move', ignoredTransferId: null });
+    expect(activationEvidence(evidence({ transfer: attested }))).toEqual({
+      kind: 'decided',
+      mode: 'move',
+      transferId: 'transfer-1',
+      ignoredTransferId: null,
+    });
     expect(attested.fenceClosedAt).toBeNull();
   });
 
