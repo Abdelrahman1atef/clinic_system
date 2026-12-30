@@ -455,6 +455,38 @@ switch ($Phase) {
           foreach ($line in @(Get-Content -LiteralPath $found[0].FullName -Tail 40)) { Say ('  ' + [string]$line) }
         }
       }
+      # The name and the certificate, which is what is left once the socket is known to be up. A gateway listening on 443 that answers nothing at all is
+      # either a name that no longer resolves to it or a handshake it will not complete, and the two are told apart by asking the socket directly: the
+      # same request with the name forced onto the loopback address skips DNS, so an answer there and silence on the name is the hosts entry, and silence
+      # on both is the handshake. `-k` because this probe is asking whether the socket answers, not whether the certificate is the one this machine trusts.
+      Say '=== the name, as this machine resolves it'
+      try {
+        $addresses = @([System.Net.Dns]::GetHostAddresses('clinic.local') | ForEach-Object { $_.IPAddressToString })
+        if ($addresses.Count -eq 0) { Say '  clinic.local resolves to nothing' } else { Say ('  clinic.local -> ' + ($addresses -join ', ')) }
+      } catch { Say ('  clinic.local does not resolve: ' + $_.Exception.Message) }
+      $hostsFile = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
+      if (Test-Path -LiteralPath $hostsFile) {
+        $named = @(Get-Content -LiteralPath $hostsFile | Where-Object { [string]$_ -match 'clinic\.local' })
+        if ($named.Count -eq 0) { Say ('  the hosts file at ' + $hostsFile + ' has no clinic.local line') }
+        else { foreach ($line in $named) { Say ('  hosts: ' + ([string]$line).Trim()) } }
+      }
+      Say '=== the socket, asked directly (the name forced onto 127.0.0.1, no DNS)'
+      $direct = ''
+      try {
+        $direct = [string](& curl.exe -k -sS -o NUL -w '%{http_code}' --max-time 20 --resolve 'clinic.local:443:127.0.0.1' ('https://clinic.local' + '/health/ready') 2>&1)
+      } catch { $direct = 'curl could not be run: ' + $_.Exception.Message }
+      Say ('  https://clinic.local/health/ready resolved to 127.0.0.1 answered: ' + $direct)
+      Say '=== the certificate the gateway serves'
+      $tcp = $null
+      try {
+        $tcp = New-Object System.Net.Sockets.TcpClient('127.0.0.1', 443)
+        $ssl = New-Object System.Net.Security.SslStream($tcp.GetStream())
+        $ssl.AuthenticateAsClient('clinic.local')
+        $leaf = $ssl.RemoteCertificate
+        Say ('  the handshake completed for clinic.local; the certificate is ' + $leaf.Subject + ', issued by ' + $leaf.Issuer + ', valid to ' + $leaf.GetExpirationDateString())
+        $ssl.Dispose()
+      } catch { Say ('  the handshake for clinic.local did not complete: ' + $_.Exception.Message) }
+      finally { if ($null -ne $tcp) { $tcp.Close() } }
       Stop-Phase ('the clinic did not answer ' + $url + ' within ' + $TimeoutSeconds + ' seconds (the statuses it saw are above)')
     }
     Say ('OK  ready: the clinic answers ' + $url + ' and reports version ' + $installed)

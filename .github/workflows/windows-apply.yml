@@ -405,6 +405,24 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $journal = 'C:\ProgramData\Kelancare\apply-journal.json'
           if (Test-Path -LiteralPath $journal) { Remove-Item -LiteralPath $journal -Force }
+          # The name and the certificate, BEFORE the update touches anything (#1096). The applied case failed at `ready` with the socket up and the name
+          # answering nothing, and the two candidates - a hosts entry the update rewrote, and a handshake the new version does not complete - are told
+          # apart by comparing this record with the one the driver prints on failure. Read here rather than inferred afterwards, because after the fact
+          # there is no "before" to compare with.
+          Write-Host '=== before the apply: the name and the certificate'
+          try {
+            $before = @([System.Net.Dns]::GetHostAddresses('clinic.local') | ForEach-Object { $_.IPAddressToString })
+            Write-Host ('  clinic.local -> ' + ($before -join ', '))
+          } catch { Write-Host ('  clinic.local does not resolve: ' + $_.Exception.Message) }
+          $hosts = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
+          foreach ($line in @(Get-Content -LiteralPath $hosts -ErrorAction SilentlyContinue | Where-Object { [string]$_ -match 'clinic\.local' })) {
+            Write-Host ('  hosts: ' + ([string]$line).Trim())
+          }
+          foreach ($store in @('Root', 'My')) {
+            foreach ($cert in @(Get-ChildItem -LiteralPath ('Cert:\LocalMachine\' + $store) -ErrorAction SilentlyContinue | Where-Object { $_.Subject -match 'KelanCare|clinic\.local' })) {
+              Write-Host ('  ' + $store + ': ' + $cert.Subject + ' ' + $cert.Thumbprint + ' until ' + $cert.NotAfter.ToString('yyyy-MM-dd'))
+            }
+          }
           # Both streams kept, for the same reason the interruption case keeps them: an apply that dies says nothing of its own, and a run whose only
           # evidence is an exit code cannot tell a refused package from a process that was taken down under it. A native command's stderr is an error
           # record under `Stop`, so it goes to a file rather than to the console.
