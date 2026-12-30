@@ -159,7 +159,7 @@ $ErrorActionPreference = 'Stop'
 # registered and, before this, asked nothing about the account it started them under.
 . (Join-Path $PSScriptRoot '..\setup\service-account.ps1')
 if ($PostgresZipSha256 -eq '') { $PostgresZipSha256 = Get-PostgresZipPin }
-$script:Total = 9
+$script:Total = 10
 $script:Step = 1
 $script:LogFile = Join-Path $env:TEMP ('native-stack-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log')
 if ($RepoRoot -eq '') { $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path }
@@ -1634,7 +1634,11 @@ $identityBypass = [string](Get-DotEnvValue -Path $envFile -Key 'DATABASE_BYPASS_
 if ($identityBypass -eq '') { Fail 10 "the installation''s identity" 'DATABASE_BYPASS_URL is empty in the .env' ('The identity row is written through the bypass role, because installation_identities is not the application role''s to write. The file is ' + $envFile + '.') }
 $identityPsql = Join-Path $pgBin 'psql.exe'
 # The connection string is the LAST argument: Windows psql does not permute its arguments, so a URL in front of the query runs nothing and exits 0.
-$identityCount = Invoke-Native -Exe $identityPsql -ArgList @('-tAc', 'SELECT count(*) FROM installation_identities', $identityBypass) -Quiet
+# psql does not take Prisma's `?schema=` parameter: it answers `invalid URI query parameter: "schema"` and exits non-zero, which the first head of this
+# PR did on the lane. The count needs the connection only, so the query string is dropped for it; the mint below gets the URL as it is, because prisma
+# reads it and the schema parameter is part of what it is given.
+$identityPsqlUrl = ($identityBypass -split '\?', 2)[0]
+$identityCount = Invoke-Native -Exe $identityPsql -ArgList @('-tAc', 'SELECT count(*) FROM installation_identities', $identityPsqlUrl) -Quiet
 if ($identityCount.Code -ne 0) { Fail 10 "the installation''s identity to be read" ($identityCount.Output) 'The row lives in installation_identities and this query is what says whether this installation has one.' }
 $identityExisting = 0
 if (-not [int]::TryParse(([string]$identityCount.Output).Trim(), [ref]$identityExisting)) {
