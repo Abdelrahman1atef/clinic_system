@@ -3561,7 +3561,7 @@
     "download_refused_xlsx": "Download refused rows as Excel",
     "include_row": "Import anyway",
     "no_rows": "No rows in this group",
-    "column_row": "Row",
+    "column_row": "File row",
     "column_reason": "Reason",
     "match_column": "Match",
     "match_existing": "Matches {{number}}",
