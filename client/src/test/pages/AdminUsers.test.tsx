@@ -147,8 +147,11 @@ describe('<AdminUsers>', () => {
   const fillNewUser = async (dialog: HTMLElement) => {
     await userEvent.type(within(dialog).getByLabelText(/First Name/), 'Dina');
     await userEvent.type(within(dialog).getByLabelText(/Last Name/), 'Doc');
+    // 064: the sign-in name is the identifier now, the address is optional, and the password is typed twice.
+    await userEvent.type(within(dialog).getByLabelText(/^Username/), 'dina.doc');
     await userEvent.type(within(dialog).getByLabelText(/E-mail \(optional\)/), 'dina2@clinic.com');
     await userEvent.type(within(dialog).getByLabelText(/^Password/), 'Strong123');
+    await userEvent.type(within(dialog).getByLabelText(/Confirm password/), 'Strong123');
   };
 
   it('turns Provider on when the Doctor role is ticked', async () => {
