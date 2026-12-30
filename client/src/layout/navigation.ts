@@ -12,6 +12,12 @@ export interface NavItem {
   end?: boolean;
   /** Any of these `resource:action` grants shows the item; omitted = always visible (spec §20). */
   permissions?: string[];
+  /**
+   * T139: the module this page belongs to, when the clinic's Owner can switch it off. The sidebar hides the entry when the module is not entitled,
+   * and `RequireFeature` on the route says so plainly if someone types the address. Both read the session's resolved features - the server's own
+   * answer - so the entry and the screen cannot disagree; the API's 403 stays the enforcement either way.
+   */
+  feature?: string;
   /** 023: the grant must be held with full scope — own-records / summary holders (a doctor's Messages Read) do not see the item. */
   fullScope?: boolean;
   /**
@@ -80,8 +86,8 @@ export const NAV_SECTIONS: NavSection[] = [
     // rather than during the day - the two cash screens are the exception, and the tier order keeps them in the working day.
     labelKey: 'nav.cash',
     items: [
-      { to: '/billing/accounting/advances', labelKey: 'accounting.advances.title', icon: Wallet, permissions: ['payments:read'] },
-      { to: '/billing/accounting/payers', labelKey: 'accounting.payer_review.title', icon: FileText, permissions: ['invoices:read'], tier: 'occasional' },
+      { to: '/billing/accounting/advances', feature: 'core.accounting', labelKey: 'accounting.advances.title', icon: Wallet, permissions: ['payments:read'] },
+      { to: '/billing/accounting/payers', feature: 'core.accounting', labelKey: 'accounting.payer_review.title', icon: FileText, permissions: ['invoices:read'], tier: 'occasional' },
       // 022 US8: what the insurance companies owe — 050: Income Read (never the Receptionist).
       { to: '/billing/receivables', labelKey: 'nav.receivables', icon: Landmark, permissions: ['income:read'] },
       // 022 US9: the day's cash — Payments Read at full scope (050).
@@ -98,14 +104,14 @@ export const NAV_SECTIONS: NavSection[] = [
     // viewer who can open something in it: an accountant reads inventory and the bills, and never this.
     labelKey: 'nav.accounting',
     items: [
-      { to: '/billing/accounting', labelKey: 'accounting.title', icon: BookMarked, permissions: ['accounting:setup'], tier: 'occasional' },
-      { to: '/billing/accounting/review', labelKey: 'accounting.events.title', icon: FileCheck2, permissions: ['accounting:read'], tier: 'occasional' },
-      { to: '/billing/accounting/allocations', labelKey: 'accounting.allocations.title', icon: Scale, permissions: ['accounting:read'], tier: 'occasional' },
-      { to: '/billing/accounting/payroll', labelKey: 'accounting.payroll.title', icon: Wallet, permissions: ['accounting_payroll:read'], tier: 'occasional' },
-      { to: '/billing/accounting/operations', labelKey: 'accounting.operations.title', icon: Layers, permissions: ['accounting:read'], tier: 'occasional' },
-      { to: '/billing/accounting/reports', labelKey: 'accounting.reports_workspace.title', icon: ChartColumn, permissions: ['accounting:read'], tier: 'occasional' },
+      { to: '/billing/accounting', feature: 'core.accounting', labelKey: 'accounting.title', icon: BookMarked, permissions: ['accounting:setup'], tier: 'occasional' },
+      { to: '/billing/accounting/review', feature: 'core.accounting', labelKey: 'accounting.events.title', icon: FileCheck2, permissions: ['accounting:read'], tier: 'occasional' },
+      { to: '/billing/accounting/allocations', feature: 'core.accounting', labelKey: 'accounting.allocations.title', icon: Scale, permissions: ['accounting:read'], tier: 'occasional' },
+      { to: '/billing/accounting/payroll', feature: 'core.accounting', labelKey: 'accounting.payroll.title', icon: Wallet, permissions: ['accounting_payroll:read'], tier: 'occasional' },
+      { to: '/billing/accounting/operations', feature: 'core.accounting', labelKey: 'accounting.operations.title', icon: Layers, permissions: ['accounting:read'], tier: 'occasional' },
+      { to: '/billing/accounting/reports', feature: 'core.accounting', labelKey: 'accounting.reports_workspace.title', icon: ChartColumn, permissions: ['accounting:read'], tier: 'occasional' },
       // 079 (#136): the queue the monthly close counts - it had an API and no screen, so the count could not be cleared in the app.
-      { to: '/billing/accounting/cost-allocations', labelKey: 'accounting.cost_allocations.title', icon: Scale, permissions: ['accounting:read'], tier: 'occasional' },
+      { to: '/billing/accounting/cost-allocations', feature: 'core.accounting', labelKey: 'accounting.cost_allocations.title', icon: Scale, permissions: ['accounting:read'], tier: 'occasional' },
     ],
   },
   {
@@ -116,18 +122,18 @@ export const NAV_SECTIONS: NavSection[] = [
     items: [
       // Owner ruling of 2026-12-23: the accountant reads inventory and purchasing - either capability's read opens it, and
       // the page itself has no write on it.
-      { to: '/billing/accounting/inventory', labelKey: 'accounting.inventory.title', icon: Layers, permissions: ['inventory:read', 'procurement:read'], tier: 'occasional' },
+      { to: '/billing/accounting/inventory', feature: 'core.inventory', labelKey: 'accounting.inventory.title', icon: Layers, permissions: ['inventory:read', 'procurement:read'], tier: 'occasional' },
       // 079 WP-18: the second row the section was cut for - the requests, the quotes and the orders, which had an API since #737
       // and no way in. Purchasing Read opens it; starting a request or approving a revision asks for procurement:prepare inside.
-      { to: '/billing/purchasing', labelKey: 'procurement.title', icon: ClipboardList, permissions: ['procurement:read'], tier: 'occasional' },
+      { to: '/billing/purchasing', feature: 'core.procurement', labelKey: 'procurement.title', icon: ClipboardList, permissions: ['procurement:read'], tier: 'occasional' },
     ],
   },
   {
     // 024 (contracts/ui.md *Navigation*): patient segments and the campaigns sent from them — Segmentation Read (Owner, Admin).
     labelKey: 'nav.marketing',
     items: [
-      { to: '/marketing/segments', labelKey: 'nav.segments', icon: Filter, permissions: ['segmentation:read'], tier: 'occasional' },
-      { to: '/marketing/campaigns', labelKey: 'nav.campaigns', icon: Megaphone, permissions: ['segmentation:read'], tier: 'occasional' },
+      { to: '/marketing/segments', feature: 'core.segmentation', labelKey: 'nav.segments', icon: Filter, permissions: ['segmentation:read'], tier: 'occasional' },
+      { to: '/marketing/campaigns', feature: 'core.segmentation', labelKey: 'nav.campaigns', icon: Megaphone, permissions: ['segmentation:read'], tier: 'occasional' },
     ],
   },
   {
@@ -287,7 +293,13 @@ export interface SidebarGroups {
  * recognised by name. A section with nothing visible in a tier is left out of that tier; inside a group the items keep the
  * role order `sidebarTiers` gave them.
  */
-export const sidebarGroups = (canAny: (pairs: string[]) => boolean, canFullyAny: (pairs: string[]) => boolean = canAny): SidebarGroups => {
+export const sidebarGroups = (
+  canAny: (pairs: string[]) => boolean,
+  canFullyAny: (pairs: string[]) => boolean = canAny,
+  // T139: the modules the clinic runs, from the session. Filtered here rather than threaded through the tier and section helpers, so a page that
+  // belongs to a switched-off module leaves the menu the same way a page the viewer has no grant for already does.
+  hasFeature: (key: string) => boolean = () => true
+): SidebarGroups => {
   const tiers = sidebarTiers(canAny, canFullyAny);
   const rankOf = new Map(tiers.daily.map((item, index) => [item.to, index]));
   const groupsOf = (tier: 'daily' | 'occasional'): SidebarGroup[] =>
@@ -299,7 +311,11 @@ export const sidebarGroups = (canAny: (pairs: string[]) => boolean, canFullyAny:
           .sort((a, b) => (rankOf.get(a.to) ?? Number.MAX_SAFE_INTEGER) - (rankOf.get(b.to) ?? Number.MAX_SAFE_INTEGER)),
       }))
       .filter((section) => section.items.length > 0);
-  return { daily: groupsOf('daily'), occasional: groupsOf('occasional') };
+  const keep = (groups: SidebarGroup[]): SidebarGroup[] =>
+    groups
+      .map((group) => ({ ...group, items: group.items.filter((item) => !item.feature || hasFeature(item.feature)) }))
+      .filter((group) => group.items.length > 0);
+  return { daily: keep(groupsOf('daily')), occasional: keep(groupsOf('occasional')) };
 };
 
 /** True when `pathname` is `base` or a page below it (`/encounters/123` is under `/encounters`). */

@@ -8973,6 +8973,8 @@
     "not_switched": "Never switched",
     "loading": "Loading…",
     "load_failed": "The switches could not be read.",
-    "save_failed": "That switch could not be saved."
+    "save_failed": "That switch could not be saved.",
+    "control.not_in_clinic_title": "Your clinic does not run this",
+    "control.not_in_clinic_body": "This page belongs to a module the clinic has switched off. An owner can turn it back on from What the clinic runs."
   }
 }

@@ -111,6 +111,7 @@ const AdminUsers = lazy(() => import('./pages/AdminUsers'));
 const AdminOrg = lazy(() => import('./pages/AdminOrg'));
 const AdminRoles = lazy(() => import('./pages/AdminRoles'));
 const AdminModules = lazy(() => import('./pages/AdminModules'));
+import { RequireFeature } from './components/RequireFeature';
 const AdminAuditLog = lazy(() => import('./pages/AdminAuditLog'));
 const AdminClinicalContent = lazy(() => import('./pages/AdminClinicalContent'));
 // 040 (MVP v1.36 §3 S7): the clinic-wide text suggestions — Text Suggestions Write (Owner, Admin).
@@ -252,19 +253,19 @@ export function AppRoutes() {
         <Route path="admin/einvoicing" element={<RequirePermission permission="einvoicing:read"><LazyPage><AdminEInvoicing /></LazyPage></RequirePermission>} />
         <Route path="admin/support-access" element={<RequirePermission permission="support_access:read"><LazyPage><SupportAccess /></LazyPage></RequirePermission>} />
         <Route path="billing/invoices" element={<RequirePermission permission="invoices:read"><LazyPage><Invoices /></LazyPage></RequirePermission>} />
-        <Route path="billing/accounting" element={<RequirePermission permission="accounting:setup"><LazyPage><AccountingSetup /></LazyPage></RequirePermission>} />
-        <Route path="billing/accounting/review" element={<RequirePermission permission="accounting:read"><LazyPage><AccountingEvents /></LazyPage></RequirePermission>} />
-        <Route path="billing/accounting/allocations" element={<RequirePermission permission="accounting:read"><LazyPage><AccountingAllocations /></LazyPage></RequirePermission>} />
+        <Route path="billing/accounting" element={<RequireFeature feature="core.accounting"><RequirePermission permission="accounting:setup"><LazyPage><AccountingSetup /></LazyPage></RequirePermission></RequireFeature>} />
+        <Route path="billing/accounting/review" element={<RequireFeature feature="core.accounting"><RequirePermission permission="accounting:read"><LazyPage><AccountingEvents /></LazyPage></RequirePermission></RequireFeature>} />
+        <Route path="billing/accounting/allocations" element={<RequireFeature feature="core.accounting"><RequirePermission permission="accounting:read"><LazyPage><AccountingAllocations /></LazyPage></RequirePermission></RequireFeature>} />
         <Route path="billing/accounting/advances" element={<RequirePermission permission="payments:read"><LazyPage><AccountingAdvances /></LazyPage></RequirePermission>} />
         <Route path="billing/accounting/payers" element={<RequirePermission permission="invoices:read"><LazyPage><AccountingPayerReview /></LazyPage></RequirePermission>} />
-        <Route path="billing/accounting/payroll" element={<RequirePermission permission="accounting_payroll:read"><LazyPage><AccountingPayroll /></LazyPage></RequirePermission>} />
-        <Route path="billing/accounting/operations" element={<RequirePermission permission="accounting:read"><LazyPage><AccountingOperations /></LazyPage></RequirePermission>} />
-        <Route path="billing/accounting/inventory" element={<RequirePermission permission={['inventory:read', 'procurement:read']}><LazyPage><InventoryPurchasing /></LazyPage></RequirePermission>} />
+        <Route path="billing/accounting/payroll" element={<RequireFeature feature="core.accounting"><RequirePermission permission="accounting_payroll:read"><LazyPage><AccountingPayroll /></LazyPage></RequirePermission></RequireFeature>} />
+        <Route path="billing/accounting/operations" element={<RequireFeature feature="core.accounting"><RequirePermission permission="accounting:read"><LazyPage><AccountingOperations /></LazyPage></RequirePermission></RequireFeature>} />
+        <Route path="billing/accounting/inventory" element={<RequireFeature feature="core.inventory"><RequirePermission permission={['inventory:read', 'procurement:read']}><LazyPage><InventoryPurchasing /></LazyPage></RequirePermission></RequireFeature>} />
         {/* 079 WP-18: the purchasing lifecycle the API has had since #737 and no screen could reach. Read opens it; the
             writes inside it are gated again by `procurement:prepare`, and the server refuses either way. */}
-        <Route path="billing/purchasing" element={<RequirePermission permission="procurement:read"><LazyPage><PurchasingWorkspace /></LazyPage></RequirePermission>} />
-        <Route path="billing/accounting/reports" element={<RequirePermission permission="accounting:read"><LazyPage><AccountingReports /></LazyPage></RequirePermission>} />
-        <Route path="billing/accounting/cost-allocations" element={<RequirePermission permission="accounting:read"><LazyPage><AccountingCostAllocations /></LazyPage></RequirePermission>} />
+        <Route path="billing/purchasing" element={<RequireFeature feature="core.procurement"><RequirePermission permission="procurement:read"><LazyPage><PurchasingWorkspace /></LazyPage></RequirePermission></RequireFeature>} />
+        <Route path="billing/accounting/reports" element={<RequireFeature feature="core.accounting"><RequirePermission permission="accounting:read"><LazyPage><AccountingReports /></LazyPage></RequirePermission></RequireFeature>} />
+        <Route path="billing/accounting/cost-allocations" element={<RequireFeature feature="core.accounting"><RequirePermission permission="accounting:read"><LazyPage><AccountingCostAllocations /></LazyPage></RequirePermission></RequireFeature>} />
         <Route path="billing/invoices/:id" element={<RequirePermission permission="invoices:read"><LazyPage><Invoice /></LazyPage></RequirePermission>} />
         <Route path="billing/payments" element={<RequirePermission permission="payments:read" fullScope><LazyPage><Payments /></LazyPage></RequirePermission>} />
         <Route path="billing/receivables" element={<RequirePermission permission="income:read"><LazyPage><InsurerReceivables /></LazyPage></RequirePermission>} />
