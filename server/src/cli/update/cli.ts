@@ -37,7 +37,7 @@ import { evaluateTrustEpoch, readTrust } from './trust';
 import { evaluateFreeSpace, evaluateSchema, evaluateVersion, PRODUCT_INSTALLED, readFreeBytes, readInstalledVersion } from './machine';
 import {
   applyPackage, HANDOVER_AFTER, HANDOVER_NOTE_PREFIX, handoverPending, handoverRecorded, handoverStalled, journalPathFor, journalUnreadable,
-  PHASES_AFTER_HANDOVER, readJournal, refusalFor, resumeAt, writeJournal, type ApplyPhase, type Journal,
+  PHASES_AFTER_HANDOVER, readJournal, refusalFor, successorAction, writeJournal, type ApplyPhase, type Journal,
 } from './apply';
 import { CONTINUATION_TASK, createContinuation, continuationPlan, removeContinuation, type Continuation } from './handover';
 import { fenceCommand, type FenceOutcome } from './fence';
@@ -365,15 +365,16 @@ export const main = async (argv: readonly string[], deps: CommandDeps = { fence:
 
     // The verdict is bound to the manifest's bytes before it is used for anything: the file is an input from outside this decision, and a verdict with no
     // digest, or one for different bytes, is not a verdict about the package this gate was pointed at.
+    // Bound only when there are bytes to bind to. A package with no manifest has nothing for a verdict to describe, and the refusal a person should see is
+    // this product's own ("the update package has no manifest.json") rather than a sentence about binding: `test-gate-room.ps1` builds a manifest-less
+    // package on purpose, and a version of this check that refused first turned that instrument into a red that hid the rows it exists to prove.
     const digest = manifestDigest(flags.packageDir);
-    if (!digest.ok) {
-      process.stdout.write(`REFUSED  ${digest.refusal.message}\n`);
-      return 4;
-    }
-    const binding = bindSignatureToPackage(signature.value, digest.sha256);
-    if (binding !== null) {
-      process.stdout.write(`REFUSED  ${binding.message}\n`);
-      return 4;
+    if (digest.ok) {
+      const binding = bindSignatureToPackage(signature.value, digest.sha256);
+      if (binding !== null) {
+        process.stdout.write(`REFUSED  ${binding.message}\n`);
+        return 4;
+      }
     }
 
     if (!flags.migrationsFile) {
@@ -457,12 +458,26 @@ export const main = async (argv: readonly string[], deps: CommandDeps = { fence:
     }
     // Windows only: the phases exist only there, and on a developer's Linux box a fixture replaces nothing, so there is no second half to hand to.
     // A run resumed at `ready` prepares no successor: there is nothing left to hand over, and the phase it is about to run is the last one (#1096 review).
-    if (process.platform === 'win32' && resumeAt(readJournal(journalFile)) === null) {
-      const successor = prepareSuccessor({
-        journalFile, installationDir, configurationDir, packageDir: flags.packageDir, driver: flags.driver, version: packageVersion,
-      });
-      if (successor === null) return 5;
-      continuation = successor;
+    switch (successorAction(process.platform, readJournal(journalFile))) {
+      case 'prepare': {
+        const successor = prepareSuccessor({
+          journalFile, installationDir, configurationDir, packageDir: flags.packageDir, driver: flags.driver, version: packageVersion,
+        });
+        if (successor === null) return 5;
+        continuation = successor;
+        break;
+      }
+      case 'clear': {
+        // One writer per transition, and this is the one place it did not hold (#1096 review): a machine that died inside `ready` can still have the
+        // previous attempt's continuation registered, and an operator running the resume by hand would then append to the same journal as the timer. The
+        // task is removed before the phase runs, so this run is the only writer. Best effort, and said out loud either way: schtasks answers non-zero for
+        // a task that is not there, which is the ordinary case and not a reason to refuse a read-only phase.
+        const removed = removeContinuation(CONTINUATION_TASK);
+        process.stdout.write(`RESUMING  at ready: the previous attempt's continuation is removed first (schtasks answered ${String(removed.status)}), so this run is the only writer to ${journalFile}\n`);
+        break;
+      }
+      case 'none':
+        break;
     }
   }
 

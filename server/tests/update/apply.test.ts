@@ -3,7 +3,7 @@ import os from 'os';
 import path from 'path';
 import {
   APPLY_PHASES, applyPackage, completed, HANDOVER_AFTER, HANDOVER_NOTE_PREFIX, handoverPending, handoverRecorded, handoverStalled, interruptedAt, journalPathFor,
-  PHASES_AFTER_HANDOVER, readJournal, refusalFor, resumeAt, writeJournal, type ApplyPhase, type Journal,
+  PHASES_AFTER_HANDOVER, readJournal, refusalFor, resumeAt, successorAction, writeJournal, type ApplyPhase, type Journal,
 } from '../../src/cli/update/apply';
 
 /**
@@ -145,6 +145,20 @@ it('does not record a phase twice when the driver recorded its own done before i
   const journal = readJournal(file) as Journal;
   // One line per phase, not two: a journal with two `done` entries for one phase is a record nobody can read, and the lane asserts exactly six.
   expect(journal.entries.map((entry) => `${entry.phase}:${entry.state}`)).toEqual(APPLY_PHASES.map((phase) => `${phase}:done`));
+});
+
+it('clears the previous continuation on a resume at ready, and prepares one on every other Windows run', () => {
+  // One writer per transition. A resume prepares no successor - there is nothing left to hand over - and a machine that died inside `ready` can still have
+  // the previous attempt's continuation registered, so that run removes it before the phase starts. The decision is here rather than inside the platform
+  // call so a case can read it; the `schtasks` invocation itself is the lane's.
+  const insideReady: Journal = { package_version: '0.2.0', entries: [{ phase: 'ready', state: 'started', at: '2026-01-01T00:00:00.000Z' }] };
+  expect(successorAction('win32', insideReady)).toBe('clear');
+  expect(successorAction('win32', null)).toBe('prepare');
+  expect(successorAction('linux', insideReady)).toBe('none');
+  expect(successorAction('linux', null)).toBe('none');
+  // A journal interrupted anywhere else is refused before this decision is reached, and its answer is still the ordinary one.
+  const insideMigrating: Journal = { package_version: '0.2.0', entries: [{ phase: 'migrating', state: 'started', at: '2026-01-01T00:00:00.000Z' }] };
+  expect(successorAction('win32', insideMigrating)).toBe('prepare');
 });
 
 it('resumes at ready when the interruption is there, and still refuses the phases whose writes it cannot prove', () => {

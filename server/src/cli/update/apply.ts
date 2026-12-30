@@ -113,6 +113,20 @@ export const interruptedAt = (journal: Journal | null): ApplyPhase | null => {
  */
 export const resumeAt = (journal: Journal | null): ApplyPhase | null => (interruptedAt(journal) === 'ready' ? 'ready' : null);
 
+/**
+ * What a fresh attempt does about the successor task, decided apart from the platform call so it can be read in a case.
+ *
+ * `prepare` is the ordinary run: the successor is created before anything is stopped and started by `replacing`. `clear` is the resume at `ready`: there is
+ * nothing left to hand over, and the previous attempt's continuation may still be registered - so it is removed before the phase runs, and one writer per
+ * transition holds there too. `none` is every other machine: the phases exist only on Windows, and a developer's Linux box has no task to create or remove.
+ */
+export type SuccessorAction = 'prepare' | 'clear' | 'none';
+
+export const successorAction = (platform: string, journal: Journal | null): SuccessorAction => {
+  if (platform !== 'win32') return 'none';
+  return resumeAt(journal) === null ? 'prepare' : 'clear';
+};
+
 /** The last phase that finished, which is what a person is told when an apply stopped. */
 export const lastDone = (journal: Journal | null): ApplyPhase | null => {
   if (!journal) return null;

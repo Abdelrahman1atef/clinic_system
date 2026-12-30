@@ -221,6 +221,4 @@ export const createContinuation = (continuation: Continuation, run: Runner = run
  * Remove the successor's task. Called when the apply stops before the handover, so a task that never ran cannot fire at the hour it was created for, and by
  * the successor itself at the end of its own run. Best effort by design: a task left behind is untidy, and failing an update over one would be worse.
  */
-export const removeContinuation = (taskName: string, run: Runner = runSchtasks): void => {
-  run('schtasks.exe', ['/delete', '/tn', taskName, '/f']);
-};
+export const removeContinuation = (taskName: string, run: Runner = runSchtasks): SpawnOutcome => run('schtasks.exe', ['/delete', '/tn', taskName, '/f']);

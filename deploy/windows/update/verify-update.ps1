@@ -179,7 +179,14 @@ if ($manifestSignature -eq 'manifest-signature-mismatch') {
 # The verdict above is bound to the bytes it was computed over. The CLI recomputes this digest from the manifest in the package directory it was handed and
 # refuses when the two differ, so a verdict obtained for one package cannot be handed to the gate beside another. Hashed from the file rather than from a
 # value read earlier: the signature check and this hash have to describe the same bytes on disk.
-$state.manifestSha256 = (Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash.ToLowerInvariant()
+#
+# Only where the manifest exists, and the field is left out when it does not: a package with no manifest has nothing to bind a verdict to, and the refusal a
+# person should see for it is the CLI's own ("the update package has no manifest.json"). Hashing unconditionally put a raw PowerShell path error in front of
+# that refusal and made `test-gate-room.ps1` - which builds a manifest-less package on purpose, because the room rows do not need one - fail before it reached
+# the rows it exists to prove (#1096 review).
+if (Test-Path -LiteralPath $manifestPath) {
+  $state.manifestSha256 = (Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash.ToLowerInvariant()
+}
 
 # 3. The applied migration history, asked of the database rather than guessed from the files. It is read here and not in the CLI because it needs the
 #    installation's credentials, and `server/src/cli/update/` is not allowed a second way of talking to PostgreSQL.

@@ -199,6 +199,21 @@ describe('the command (WP-06 slice 1, task 4)', () => {
     expect(result.out).toBe("REFUSED  the signature verdict was computed over a different manifest, so it says nothing about this package's\n");
   });
 
+  it('refuses a package with no manifest by its own refusal, not by the signature binding', async () => {
+    // `test-gate-room.ps1` builds a manifest-less package on purpose, because the room rows do not need one. A binding that refused first would answer a
+    // package with no manifest with a sentence about digests, and would put the room-row instrument behind a refusal it was never testing (#1096 review).
+    // The verdict here carries no digest, which is what `verify-update.ps1` writes when there is no manifest to hash.
+    const scratch = tmpDir('no-manifest');
+    const pkg = makePackage();
+    fs.rmSync(path.join(pkg.dir, 'manifest.json'));
+    const signature = writeJson(scratch, 'signature.json', { kind: 'installer-signed-by', manifestThumbprint: THUMBPRINT, thumbprint: THUMBPRINT });
+    const migrations = writeJson(scratch, 'migrations.json', SET_ONE);
+    const result = await run(['verify', '--package', pkg.dir, '--installation', makeInstallation('0.1.0'),
+      '--configuration', makeConfiguration(TRUST_FILE_BODY, { installedVersion: '0.1.0' }), '--signature', signature, '--migrations', migrations]);
+    expect(result.code).toBe(4);
+    expect(result.out).toBe('REFUSED  the update package has no manifest.json, so there is nothing to verify\n');
+  });
+
   it('refuses rather than guessing when it was not told the applied migrations', async () => {
     const scratch = tmpDir('cli');
     const pkg = makePackage();
