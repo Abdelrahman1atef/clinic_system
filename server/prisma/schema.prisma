@@ -5027,7 +5027,7 @@ model TenantFeatureOverride {
   key             String   @db.VarChar(80)
   enabled         Boolean
   reason          String   @db.VarChar(500)
-  ends_at         DateTime
+  ends_at         DateTime?
   set_by          String   @db.Uuid
   created_at      DateTime @default(now())
   updated_at      DateTime @default(now()) @updatedAt

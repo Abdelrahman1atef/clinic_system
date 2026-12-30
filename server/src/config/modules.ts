@@ -132,6 +132,15 @@ export const MODULE_KEYS: readonly string[] = MODULES.map((m) => m.key);
 export const FEATURE_KEYS: readonly string[] = [...MODULE_KEYS, ...SUB_FEATURES];
 export const ESSENTIAL_MODULE_KEYS: readonly string[] = MODULES.filter((m) => m.kind === 'essential').map((m) => m.key);
 
+/**
+ * T139: the modules the clinic's Owner may switch on and off from inside the product. Every module except the essential ones - those are what a
+ * clinic is (its patients, its schedule, the encounter, its staff and their access), and a switch that can turn them off is a switch that can leave
+ * the product unusable while the data is still there. The list is here, beside the kinds it reads, so the route and the screen both ask this
+ * question instead of each deciding for itself, and a module added to the registry is toggleable or protected by its own kind rather than by a
+ * second list somebody has to remember to edit.
+ */
+export const TOGGLEABLE_MODULE_KEYS: readonly string[] = MODULES.filter((m) => m.kind !== 'essential').map((m) => m.key);
+
 export const moduleByKey = (key: string): ModuleDefinition | undefined => MODULES.find((m) => m.key === key);
 export const isModuleKey = (key: string): boolean => MODULE_KEYS.includes(key);
 export const isFeatureKey = (key: string): boolean => FEATURE_KEYS.includes(key);

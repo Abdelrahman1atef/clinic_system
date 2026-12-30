@@ -2,7 +2,7 @@ import redis from '../../config/redis';
 import { logger } from '../../config/logger';
 import { cacheConfigured, cacheKey } from '../../shared/cache';
 import { env, type DeploymentProfile } from '../../config/env';
-import { FEATURE_KEYS, MODULES, SUB_FEATURES, requiresOf } from '../../config/modules';
+import { FEATURE_KEYS, MODULES, SUB_FEATURES, TOGGLEABLE_MODULE_KEYS, moduleByKey, requiresOf } from '../../config/modules';
 import * as entitlementRepository from './entitlement.repository';
 
 /**
@@ -75,12 +75,21 @@ const keyOf = (organizationId: string) => cacheKey(organizationId, 'entitlements
  * `sources` is empty on purpose rather than filled with plausible values: no plan, override or flag was consulted, and a source chip claiming `plan: true`
  * would be a lie a reader could not tell from a hosted clinic that really bought the module. The console that renders those chips is not served here anyway.
  */
-export const localEntitlements = (specialties: readonly { slug: string; module_keys: string[] }[] = []): Entitlements => {
+export const localEntitlements = (
+  specialties: readonly { slug: string; module_keys: string[] }[] = [],
+  overrides: readonly { key: string; enabled: boolean }[] = []
+): Entitlements => {
   const held = new Set(specialties.map((s) => s.slug));
   const heldKeys = new Set(specialties.flatMap((s) => s.module_keys));
   const runs = (m: (typeof MODULES)[number]) =>
     specialties.length === 0 || m.specialty === 'core' || held.has(m.specialty) || heldKeys.has(m.key);
-  const entitled = MODULES.filter(runs);
+  // T139: the clinic's Owner can switch a module off on this machine, and that switch is an override row like any other. A local installation has no
+  // plan to take a module away, so this is the only place one is withheld - and it is withheld only by an explicit `enabled: false`. The list is
+  // `TOGGLEABLE_MODULE_KEYS`: an essential module is what the clinic is, so a row that tried to switch one off is ignored here rather than obeyed.
+  const switchedOff = new Set(
+    overrides.filter((o) => !o.enabled && TOGGLEABLE_MODULE_KEYS.includes(o.key)).map((o) => o.key)
+  );
+  const entitled = MODULES.filter((m) => runs(m) && !switchedOff.has(m.key));
   const entitledKeys = new Set(entitled.map((m) => m.key));
   return {
     modules: entitled.map((m) => m.key),
@@ -96,7 +105,7 @@ export const localEntitlements = (specialties: readonly { slug: string; module_k
  * trace reports `override_actor: null` rather than assuming an administrator.
  */
 export type ResolveInputs = Omit<Awaited<ReturnType<typeof entitlementRepository.findInputs>>, 'overrides'> & {
-  overrides: { key: string; enabled: boolean; ends_at: Date; actor?: 'customer' | 'platform' }[];
+  overrides: { key: string; enabled: boolean; ends_at: Date | null; actor?: 'customer' | 'platform' }[];
 };
 
 /** Pure resolution of MVP §25 P32, with §9.8's stage recorded per key — exported for the table test. */
@@ -107,7 +116,7 @@ export const compute = (
 ): Entitlements => {
   // #552: on a local installation only the specialty is consulted - no plan, override or flag is. The default keeps every existing caller and table case on
   // the hosted path.
-  if (profile === 'local') return localEntitlements(inputs.specialties);
+  if (profile === 'local') return localEntitlements(inputs.specialties, inputs.overrides);
   const plan = new Set(inputs.planKeys);
   // 079 WP-07 T067-01 (G11): a permanent grant is a purchase too, and §9.8's stage 4 is where both purchases are read - the plan and the grants the
   // clinic holds by right. `findInputs` has already excluded the superseded rows and the grants that have not started.
@@ -252,7 +261,16 @@ export const resolve = async (
   // #552: a local installation skips the stamp, the cache and the plan/override/flag inputs. There is no plan to read, so there is nothing to keep fresh -
   // and this is the path `requirePermission` takes on every request, so the bypass also takes a stamp query and a Redis probe off it. The specialty is one
   // query, uncached, because it decides the answer rather than going stale behind it.
-  if (profile === 'local') return localEntitlements(await entitlementRepository.findSpecialties(organizationId));
+  // T139: the override rows are read here as well. A local installation has no plan, but it does have the Owner's own switches, and they live in the
+  // same table the hosted path reads - so a switch set on this machine is visible on this machine, which is the whole point of the switch. Two reads,
+  // in parallel, on the path every request takes.
+  if (profile === 'local') {
+    const [specialties, overrides] = await Promise.all([
+      entitlementRepository.findSpecialties(organizationId),
+      entitlementRepository.findLiveOverrides(organizationId),
+    ]);
+    return localEntitlements(specialties, overrides);
+  }
   const key = keyOf(organizationId);
   let version = '0';
   // The stamp is what makes the cache follow a change the API never heard about. The version stamp only moves when this
@@ -322,3 +340,66 @@ export const hasModule = async (organizationId: string, key: string): Promise<bo
 
 export const hasFeature = async (organizationId: string, key: string): Promise<boolean> =>
   (await resolve(organizationId)).features.includes(key);
+
+/**
+ * T139: every module the Owner can switch, with the state the screen shows. `enabled` comes from the resolver rather than from the row, because a
+ * module can be withheld for a reason that is not a switch - a specialty the clinic does not run - and a screen that read the rows alone would
+ * offer a toggle for something the clinic never had. `set_by`/`set_at` are the row's, and are null when the state comes from the plan or the
+ * specialty instead of a decision the Owner made here.
+ */
+export const moduleStates = async (
+  organizationId: string,
+  profile: DeploymentProfile = env.DEPLOYMENT_PROFILE
+): Promise<
+  Array<{
+    key: string;
+    kind: string;
+    specialty: string;
+    name_key: string;
+    enabled: boolean;
+    set_by: string | null;
+    set_at: string | null;
+    reason: string | null;
+  }>
+> => {
+  const [entitlements, rows] = await Promise.all([
+    resolve(organizationId, profile),
+    entitlementRepository.findLiveOverrides(organizationId),
+  ]);
+  const entitled = new Set(entitlements.modules);
+  return TOGGLEABLE_MODULE_KEYS.map((key) => {
+    const definition = moduleByKey(key);
+    const row = rows.find((r) => r.key === key);
+    return {
+      key,
+      kind: definition?.kind ?? 'tool',
+      specialty: definition?.specialty ?? 'core',
+      name_key: definition?.name_key ?? `modules.${key}.name`,
+      enabled: entitled.has(key),
+      set_by: row ? row.set_by : null,
+      set_at: row ? row.updated_at.toISOString() : null,
+      reason: row ? row.reason : null,
+    };
+  });
+};
+
+/**
+ * T139: one switch, written as an override row with no end date - it holds until the Owner changes it again. The caller has already refused a key
+ * that is not toggleable and a support session; this is the write and the cache bust, in that order, so the next request on this machine resolves
+ * the new state rather than the one it cached a second ago.
+ */
+export const setModuleEnabled = async (input: {
+  organizationId: string;
+  key: string;
+  enabled: boolean;
+  actorId: string;
+}): Promise<void> => {
+  await entitlementRepository.upsertOverride({
+    organization_id: input.organizationId,
+    key: input.key,
+    enabled: input.enabled,
+    reason: input.enabled ? 'switched on by the clinic' : 'switched off by the clinic',
+    set_by: input.actorId,
+  });
+  await bust(input.organizationId);
+};

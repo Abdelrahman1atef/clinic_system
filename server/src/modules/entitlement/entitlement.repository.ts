@@ -49,7 +49,9 @@ export const findInputs = async (organization_id: string, now: Date) => {
   const [organization, overrides, specialties, flags, grants] = await Promise.all([
     bypassPrisma.organization.findUnique({ where: { id: organization_id }, select: { plan: { select: { module_keys: true } } } }),
     bypassPrisma.tenantFeatureOverride.findMany({
-      where: { organization_id, ends_at: { gt: now } },
+      // T139: an override with no `ends_at` is a switch that holds until it is changed, so it is live. Dropping the null rows here is what made a
+      // permanent switch invisible to the resolver that reads them.
+      where: { organization_id, OR: [{ ends_at: null }, { ends_at: { gt: now } }] },
       select: { key: true, enabled: true, ends_at: true, set_by: true },
     }),
     bypassPrisma.organizationSpecialty.findMany({
@@ -122,4 +124,40 @@ export const findStamp = async (organization_id: string): Promise<string> => {
          FROM feature_grants WHERE organization_id = ${organization_id}::uuid AND superseded_by IS NULL)
     ) AS stamp`;
   return rows[0]?.stamp ?? '';
+};
+
+/** T139: the live switch rows - what is set, by whom, why, and whether it has an end date. Read by the resolver's local path and by the screen. */
+export const findLiveOverrides = async (
+  organization_id: string,
+  now = new Date()
+): Promise<{ key: string; enabled: boolean; ends_at: Date | null; set_by: string; reason: string; updated_at: Date }[]> =>
+  bypassPrisma.tenantFeatureOverride.findMany({
+    where: { organization_id, OR: [{ ends_at: null }, { ends_at: { gt: now } }] },
+    select: { key: true, enabled: true, ends_at: true, set_by: true, reason: true, updated_at: true },
+  });
+
+/**
+ * T139: write one switch. The table holds at most one row per key (`@@unique([organization_id, key])`), so this replaces the last decision rather
+ * than adding a second row with a later date, and `ends_at` null is what makes it hold until the Owner changes it again. `reason` is NOT NULL, so
+ * every switch says why it was made, even the ones the product itself wrote.
+ */
+export const upsertOverride = async (input: {
+  organization_id: string;
+  key: string;
+  enabled: boolean;
+  reason: string;
+  set_by: string;
+}): Promise<void> => {
+  await bypassPrisma.tenantFeatureOverride.upsert({
+    where: { organization_id_key: { organization_id: input.organization_id, key: input.key } },
+    create: {
+      organization_id: input.organization_id,
+      key: input.key,
+      enabled: input.enabled,
+      reason: input.reason,
+      set_by: input.set_by,
+      ends_at: null,
+    },
+    update: { enabled: input.enabled, reason: input.reason, set_by: input.set_by, ends_at: null },
+  });
 };
