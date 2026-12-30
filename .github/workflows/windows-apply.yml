@@ -49,6 +49,15 @@ jobs:
         with:
           node-version-file: .nvmrc
 
+      # The decision `ready` makes about the certificate, before anything is installed (#1096). Cheap and first: it drives the driver's own function
+      # with three values and no machine, so a mistake in the arithmetic that decides what this machine trusts fails in seconds rather than after the
+      # forty minutes it takes to install, update and find out.
+      - name: the trust step adds what the gateway serves, and only that
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\update\test-apply-trust.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'test-apply-trust.ps1 failed at its case above' }
+
       # The PostgreSQL binaries the payload carries. The URL and the digest live in `archive-digest.ps1`, so this lane does not repeat them: a second
       # copy of an archive URL is a second place for it to go stale, and the payload build verifies what it is given against the same helper.
       - name: the PostgreSQL binaries
@@ -517,6 +526,21 @@ jobs:
           $installed = Get-Content -LiteralPath 'C:\ProgramData\Kelancare\Configuration\installation.json' -Raw | ConvertFrom-Json
           Write-Host ('the installation now records ' + $installed.version)
           if ($installed.version -ne $env:KELANCARE_SECOND_VERSION) { throw ('the installation records ' + $installed.version + ', not ' + $env:KELANCARE_SECOND_VERSION + ': the files were replaced but the record was not') }
+          # The certificate this machine trusts is the one the gateway now serves (#1096). The update's uninstaller strips the root this product
+          # installed and deletes the record, and the installer's trust step could not put it back while the fence held the clinic down, so a run ended
+          # trusting nothing while the gateway served a new authority. Asserted here, after the phases, because that is the fact the fix exists for: the
+          # served root's thumbprint is in the store, and it is the one the record names.
+          $marker = 'C:\ProgramData\Kelancare\trusted-root.json'
+          if (-not (Test-Path -LiteralPath $marker)) { throw ('the update left no record of a trusted root at ' + $marker + ', so the trust step did not run or could not write') }
+          $trustRecord = Get-Content -LiteralPath $marker -Raw | ConvertFrom-Json
+          $servedRoot = 'C:\ProgramData\Kelancare\Secrets\caddy\pki\authorities\local\root.crt'
+          if (-not (Test-Path -LiteralPath $servedRoot)) { throw ('the gateway holds no root at ' + $servedRoot + ', so what this machine was asked to trust cannot be established') }
+          $servedThumbprint = (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($servedRoot)).Thumbprint
+          Write-Host ('the gateway serves ' + $servedThumbprint + ' and the record names ' + [string]$trustRecord.thumbprint)
+          if ([string]$trustRecord.thumbprint -ne $servedThumbprint) { throw ('the record names ' + [string]$trustRecord.thumbprint + ' and the gateway serves ' + $servedThumbprint) }
+          if (@(Get-ChildItem -LiteralPath 'Cert:\LocalMachine\Root' | Where-Object { $_.Thumbprint -eq $servedThumbprint }).Count -eq 0) {
+            throw ('the gateway serves ' + $servedThumbprint + ' and this machine does not trust it: the update ended with a clinic it cannot reach')
+          }
           & powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\wait-for-ready.ps1 -Url 'https://clinic.local/health/ready' -TimeoutSeconds 300
           if ($LASTEXITCODE -ne 0) { throw 'the clinic never answered /health/ready after the update, so the update stopped the clinic' }
           # Kept, because the case after this one deletes the journal to start its own attempt and the reader at the end would then have nothing to measure

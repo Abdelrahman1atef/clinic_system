@@ -79,6 +79,78 @@ function Stop-Phase {
   exit 1
 }
 
+# The certificate the gateway serves, trusted by this machine (#1096). The update's own install could not do this: the uninstaller it runs removes the
+# root this product installed, and the installer's trust step fetches the root from the clinic over HTTPS - which the fence holds down for the whole of
+# `replacing`. So on `9b268af9` the machine ended up trusting nothing while the gateway served a new authority, and `ready` asked a certificate it did
+# not trust to answer 101 times. The step now runs here, in `ready`, before the poll, and it reads the root from the gateway's own storage: a trust step
+# that asks the endpoint to vouch for itself is circular, and it is the reason the installer's version cannot work while the clinic is stopped.
+#
+# The decision is a function of three values and nothing else, so it can be executed without a store: what the gateway's storage holds, what the record
+# says this product installed, and what the store already trusts.
+function Get-ClinicTrustPlan {
+  param([string]$ServedThumbprint, [string]$RecordedThumbprint, [string[]]$TrustedThumbprints = @())
+  $served = ([string]$ServedThumbprint).ToUpperInvariant()
+  $recorded = ([string]$RecordedThumbprint).ToUpperInvariant()
+  $trusted = @($TrustedThumbprints | ForEach-Object { ([string]$_).ToUpperInvariant() })
+  if ($served -eq '') {
+    return [pscustomobject]@{ ok = $false; add = $false; remove = @(); write = $false; reason = 'the gateway storage holds no root certificate' }
+  }
+  $add = -not ($trusted -contains $served)
+  # One authority, never two: the record names the one this product installed, and a record naming a different root that the store still holds is a
+  # machine that would go on trusting a clinic that no longer exists. The same rule as the installer's, applied to the root the gateway serves now.
+  $remove = @()
+  if ($recorded -ne '' -and $recorded -ne $served -and ($trusted -contains $recorded)) { $remove = @($recorded) }
+  $write = $recorded -ne $served
+  $reason = if ($add) { "the root the gateway serves was not in this machine's store" }
+    elseif ($remove.Count -gt 0) { 'the root the gateway serves is in the store, and the record named an authority it no longer serves' }
+    elseif ($write) { 'the root the gateway serves is in the store, and the record did not name it' }
+    else { 'the root the gateway serves is in the store and the record names it' }
+  return [pscustomobject]@{ ok = $true; add = $add; remove = $remove; write = $write; reason = $reason }
+}
+
+# The side of it that touches the machine: read the root, plan, then do only what the plan says, and read the store back before saying it worked.
+function Confirm-ClinicTrust {
+  param([string]$Address, [string]$RootFile, [string]$MarkerFile)
+  if (-not (Test-Path -LiteralPath $RootFile)) {
+    Stop-Phase ('the gateway holds no root certificate at ' + $RootFile + ', so this machine has nothing to trust for ' + $Address)
+  }
+  $served = ''
+  try { $served = [string](New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($RootFile)).Thumbprint }
+  catch { Stop-Phase ('the root at ' + $RootFile + ' could not be read: ' + $_.Exception.Message) }
+  $recorded = ''
+  if (Test-Path -LiteralPath $MarkerFile) {
+    try { $recorded = [string](Get-Content -LiteralPath $MarkerFile -Raw | ConvertFrom-Json).thumbprint } catch { $recorded = '' }
+  }
+  $store = New-Object System.Security.Cryptography.X509Certificates.X509Store('Root', 'LocalMachine')
+  $plan = $null
+  try {
+    $store.Open([System.Security.Cryptography.X509Certificates.OpenFlags]::ReadWrite)
+    $trusted = @($store.Certificates | ForEach-Object { [string]$_.Thumbprint })
+    $plan = Get-ClinicTrustPlan -ServedThumbprint $served -RecordedThumbprint $recorded -TrustedThumbprints $trusted
+    if (-not $plan.ok) { Stop-Phase $plan.reason }
+    foreach ($old in @($plan.remove)) {
+      foreach ($certificate in @($store.Certificates | Where-Object { [string]$_.Thumbprint -eq $old })) { $store.Remove($certificate) }
+      Say ('  removed ' + $old + ': the record named it, and the gateway does not serve it')
+    }
+    if ($plan.add) {
+      $store.Add((New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($RootFile)))
+      Say ('  added ' + $served + ' to LocalMachine\Root')
+    }
+    # Read back, because "it was added" is a claim and the store is the fact - the same rule this week has applied to every other step.
+    if (@($store.Certificates | Where-Object { [string]$_.Thumbprint -eq $served }).Count -eq 0) {
+      Stop-Phase ('the root ' + $served + ' was added to LocalMachine\Root and the store does not hold it')
+    }
+  } finally { $store.Close() }
+  if ($plan.write) {
+    $directory = Split-Path -Parent $MarkerFile
+    if (-not (Test-Path -LiteralPath $directory)) { New-Item -ItemType Directory -Path $directory -Force | Out-Null }
+    $record = [pscustomobject]@{ thumbprint = $served; address = $Address; trusted_at = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') }
+    [System.IO.File]::WriteAllText($MarkerFile, ($record | ConvertTo-Json), (New-Object System.Text.UTF8Encoding($false)))
+    Say ('  recorded ' + $served + ' for ' + $Address + ' in ' + $MarkerFile)
+  }
+  Say ('OK  the certificate the gateway serves (' + $served + ') is trusted by this machine: ' + $plan.reason)
+}
+
 # The phase this process ran, recorded as done by the process that ran it, before it exits.
 #
 # The journal's owner is `apply.ts`: it writes `started` before it invokes this file and `done` after this file answers. That is one writer with one rule,
@@ -422,6 +494,15 @@ switch ($Phase) {
         if ($line -match '^CLIENT_URL=(.+)$') { $address = $Matches[1].Trim().Trim('"'); break }
       }
     }
+    # Trust first, then poll (#1096). A clinic whose certificate this machine does not trust cannot be served, so it is not ready - and a poll against an
+    # untrusted certificate spends 300 seconds failing to say so. The root comes from the gateway's storage on this disk, never from the clinic.
+    $rootFile = Join-Path (Join-Path (Join-Path (Join-Path $DataRoot 'Secrets') 'caddy') 'pki\authorities\local') 'root.crt'
+    if (Test-Path -LiteralPath $envFile) {
+      foreach ($line in [System.IO.File]::ReadAllLines($envFile)) {
+        if ($line -match '^LOCAL_CA_ROOT=(.+)$') { $rootFile = $Matches[1].Trim().Trim('"'); break }
+      }
+    }
+    Confirm-ClinicTrust -Address $address -RootFile $rootFile -MarkerFile (Join-Path $DataRoot 'trusted-root.json')
     $url = $address.TrimEnd('/') + '/health/ready'
     $wait = Join-Path $PSScriptRoot '..\setup\wait-for-ready.ps1'
     if (-not (Test-Path -LiteralPath $wait)) { Stop-Phase ('the readiness check is not beside this driver: ' + $wait) }
