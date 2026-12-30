@@ -476,7 +476,30 @@ switch ($Phase) {
         $direct = [string](& curl.exe -k -sS -o NUL -w '%{http_code}' --max-time 20 --resolve 'clinic.local:443:127.0.0.1' ('https://clinic.local' + '/health/ready') 2>&1)
       } catch { $direct = 'curl could not be run: ' + $_.Exception.Message }
       Say ('  https://clinic.local/health/ready resolved to 127.0.0.1 answered: ' + $direct)
+      # The certificate chain, as three facts that tell the three failures apart: what this product recorded as the root it trusted, what the gateway's
+      # storage holds now, and whether that thumbprint is in the machine's store. A re-created authority, a store entry that went missing, and a name
+      # mismatch each read differently in these lines, and `curl -v` adds the served leaf's subject, issuer and the verify result without a callback
+      # (a scriptblock callback throws on the TLS thread in Windows PowerShell 5.1, which is what runs this file).
+      Say '=== the roots this machine knows about'
+      $marker = Join-Path $DataRoot 'trusted-root.json'
+      if (Test-Path -LiteralPath $marker) {
+        try { Say ('  trusted-root.json records ' + [string](Get-Content -LiteralPath $marker -Raw | ConvertFrom-Json).thumbprint) } catch { Say ('  trusted-root.json could not be read: ' + $_.Exception.Message) }
+      } else { Say ('  there is no ' + $marker) }
+      $servedRoot = Join-Path (Join-Path (Join-Path (Join-Path $DataRoot 'Secrets') 'caddy') 'pki\authorities\local') 'root.crt'
+      if (Test-Path -LiteralPath $servedRoot) {
+        $rootThumb = ''
+        try { $rootThumb = (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($servedRoot)).Thumbprint } catch { $rootThumb = 'unreadable: ' + $_.Exception.Message }
+        Say ('  the gateway storage root ' + $servedRoot + ' is ' + $rootThumb)
+        $inStore = @(Get-ChildItem -LiteralPath 'Cert:\LocalMachine\Root' -ErrorAction SilentlyContinue | Where-Object { $_.Thumbprint -eq $rootThumb })
+        if ($inStore.Count -eq 0) { Say '  that root is NOT in LocalMachine\Root' } else { Say ('  that root is in LocalMachine\Root as ' + $inStore[0].Subject) }
+      } else { Say ('  the gateway storage holds no root at ' + $servedRoot) }
       Say '=== the certificate the gateway serves'
+      try {
+        $verbose = @(& curl.exe -v --max-time 20 --resolve 'clinic.local:443:127.0.0.1' ('https://clinic.local' + '/health/ready') 2>&1 | ForEach-Object { [string]$_ })
+        foreach ($line in $verbose) {
+          if ($line -match 'subject:|issuer:|expire date|SSL certificate|curl: \(|CN=') { Say ('  ' + $line.Trim()) }
+        }
+      } catch { Say ('  curl could not be run for the verbose read: ' + $_.Exception.Message) }
       $tcp = $null
       try {
         $tcp = New-Object System.Net.Sockets.TcpClient('127.0.0.1', 443)
