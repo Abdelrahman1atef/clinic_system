@@ -75,9 +75,15 @@ export interface ActivationEvidenceInput {
 
 export type ActivationMode = 'same-host' | 'move';
 
+/**
+ * The decision, as a union the compiler can narrow on: a move carries the transfer it is authorised by, and a same-host restore carries the one
+ * it ignored, if any. The id comes from the decision rather than from the caller's argument, so nothing downstream can decide the path a second
+ * time by looking at what was passed in.
+ */
 export type ActivationDecision =
   | { kind: 'refused'; sentence: string }
-  | { kind: 'decided'; mode: ActivationMode; /** A transfer the caller cited that this path does not use. */ ignoredTransferId: string | null };
+  | { kind: 'decided'; mode: 'same-host'; transferId: null; ignoredTransferId: string | null }
+  | { kind: 'decided'; mode: 'move'; transferId: string; ignoredTransferId: null };
 
 /**
  * The one place the path is decided. The refusal is a sentence a person at the clinic reads: it names what was found and what restores the
@@ -133,7 +139,7 @@ export const activationEvidence = (input: ActivationEvidenceInput): ActivationDe
     // The machine holds the key for the identity in its own data: the clinic was restored onto the computer it came from. Nothing moved, so
     // there is no transfer to cite and no downtime to record - and a transfer the caller cited anyway is not used, because using it would
     // record a move that did not happen on a row that authorised a different one.
-    return { kind: 'decided', mode: 'same-host', ignoredTransferId: transferId };
+    return { kind: 'decided', mode: 'same-host', transferId: null, ignoredTransferId: transferId };
   }
 
   if (transfer === null) {
@@ -213,7 +219,7 @@ export const activationEvidence = (input: ActivationEvidenceInput): ActivationDe
     };
   }
 
-  return { kind: 'decided', mode: 'move', ignoredTransferId: null };
+  return { kind: 'decided', mode: 'move', transferId: transfer.id, ignoredTransferId: null };
 };
 
 /**

@@ -297,7 +297,6 @@ export const activate = async (
   // that cited a transfer therefore writes nothing to that transfer and reports no downtime, because nothing moved and the row authorised a
   // different move.
   const mode = decision.mode;
-  const ignoredTransferId = decision.ignoredTransferId;
 
   // A record with no observed isolation has no downtime, and its attestation does not become one: nobody observed the moment the old host
   // stopped, so the figure stays unknown rather than being inferred from when the record was completed. The rule is in `activationEvidence`,
@@ -367,16 +366,16 @@ export const activate = async (
     } as InstallationState;
     if (mode === 'same-host') {
       // The data decided this path: nothing moved, so there is no transfer to read and none to report.
-      return { state, path: 'same-host', ignoredTransferId };
+      return { state, path: 'same-host', ignoredTransferId: decision.ignoredTransferId };
     }
     // The two promises, returned as two numbers so the operator sees what was recorded rather than having to read the row back. They are
     // never added together and never reported as one figure: they are an outage and a data-loss window.
     const measured = await db.$queryRaw<Array<{ downtime_seconds: number | null }>>`
-      SELECT "downtime_seconds" FROM "installation_transfers" WHERE "id" = ${input.transferId}`;
+      SELECT "downtime_seconds" FROM "installation_transfers" WHERE "id" = ${decision.transferId}`;
     return {
       state,
       path: 'move',
-      transferId: input.transferId,
+      transferId: decision.transferId,
       downtimeSeconds: measured[0]?.downtime_seconds ?? null,
       backupAgeSeconds: transfer?.backupAgeSeconds ?? null,
     };
