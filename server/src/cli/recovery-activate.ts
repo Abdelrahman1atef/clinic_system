@@ -16,11 +16,13 @@
  * `target-guard.sh` uses 3 for "the destination is on the same disk", and the DACL step inside `restore.ts` uses it for a grant that did not
  * land. Those are different processes and nothing collides today, but do not carry "3 means activated" to either of them.
  */
-import fs from 'fs';
+
+
+import os from 'os';
 
 import { ActivationCommittedError, activate, activationExitCode, currentRole } from '../shared/installation-state/installation-state.repository';
 import { ownerOnlyRefusal } from '../shared/installation-state/installation-state.rules';
-import { resolveIdentityKeyFile } from '../shared/installation-identity/identity-key';
+import { identityKeyCandidates, probeKeyFile, resolveIdentityKeyFile } from '../shared/installation-identity/identity-key';
 import { logEvent } from '../shared/log/events';
 import { logger } from '../config/logger';
 import prisma from '../config/db';
@@ -70,9 +72,18 @@ const main = async () => {
     env: process.env.IDENTITY_KEY_FILE,
     platform: process.platform,
     cliDir: __dirname,
-    exists: fs.existsSync,
+    probe: probeKeyFile,
     programData: process.env.ProgramData,
   });
+  // The account this is running as, for the sentence when the key is there and cannot be read. A restore runs this inside the recovery service, so
+  // the answer is usually `NT SERVICE\clinic-recovery` - the account an operator has to grant read access to.
+  // The account comes from the process, not from the environment: `USERDOMAIN` and `USERNAME` are set for an interactive shell and can be absent,
+  // empty or stale under a service manager, and a sentence that names the wrong account sends an operator to grant the wrong one. `userInfo()` asks
+  // the operating system what this process is running as.
+  const runningAs = os.userInfo().username || undefined;
+  // Where this command looked, for the refusal that has to say it: the same list the resolver walked, so a sentence that names paths names the ones
+  // this run actually asked about.
+  const keyCandidates = identityKeyCandidates({ platform: process.platform, cliDir: __dirname, programData: process.env.ProgramData });
 
   // T132 slice 3: an operator may attest that the old host was isolated. That is recorded as an attestation - a named person, when they said
   // it, and what they did - and it is not a fence timestamp: the downtime stays unknown, because nobody observed the moment it stopped.
@@ -95,7 +106,7 @@ const main = async () => {
     process.exit(1);
   }
 
-  const activated = await activate({ operator, reason, transferId, attestedBy, attestation, identityKeyFile });
+  const activated = await activate({ operator, reason, transferId, attestedBy, attestation, identityKeyFile, runningAs, keyCandidates });
   const state = activated.state;
   logEvent('installation.activated', {
     operator,

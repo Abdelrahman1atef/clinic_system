@@ -1,3 +1,4 @@
+import { statSync } from 'fs';
 import path from 'path';
 
 /**
@@ -27,11 +28,51 @@ export interface IdentityKeyLookup {
   platform: NodeJS.Platform;
   /** `__dirname` of the command that is asking: the CLI's own directory, which is what the derivation is relative to. */
   cliDir: string;
-  /** Whether a candidate is on disk. Injected so the decision is a pure function. */
-  exists: (candidate: string) => boolean;
+  /** What the disk says about a candidate. Injected so the decision is a pure function; the default is `probeKeyFile`. */
+  probe: (candidate: string) => KeyFileProbe;
   /** `%ProgramData%` on Windows. Injected so a POSIX run can be asked about a Windows-shaped machine. */
   programData?: string | undefined;
 }
+
+/**
+ * What the disk says about one candidate path: there, not there, or there and this process may not look at it.
+ *
+ * Three answers rather than a boolean, because on Windows the third one is a state a clinic actually reaches: the installer mints the key with a
+ * grant that names the accounts that may read it, and a process running as an account it does not name gets `EACCES` on the directory. `existsSync`
+ * swallows that and answers false, so "the key was never written" and "the key is there and I am not allowed to see it" become the same answer -
+ * and the refusal then tells an operator their machine was never given a key, when the fix is a grant (#1138's Windows proof, 2026-12-30).
+ */
+export type KeyFileProbe = 'present' | 'absent' | 'unreadable';
+
+/**
+ * `statSync` rather than `existsSync`, so a permission error is a fact rather than a false. `stat` is injectable for the same reason `probe` is
+ * injected into the resolver: the classification of `EACCES` has to be readable on a machine where the test user is not refused anything, and a
+ * fixture that only works when the suite runs unprivileged would pass here and fail in a container that runs as root.
+ */
+export const probeKeyFile = (candidate: string, stat: (candidate: string) => unknown = statSync): KeyFileProbe => {
+  try {
+    stat(candidate);
+    return 'present';
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    // Not there, or a path component that is not a directory: both mean this candidate is not a file on this machine.
+    if (code === 'ENOENT' || code === 'ENOTDIR') return 'absent';
+    // EACCES and EPERM are the ones that matter. Anything else unexpected is reported as unreadable rather than as absent: a wrong answer here
+    // either hides a key that exists or blames a machine for a file it has, and both cost an operator a restore.
+    return 'unreadable';
+  }
+};
+
+/**
+ * The mint's question about the key file, answered as a probe rather than as a boolean.
+ *
+ * "May this mint write a private key here?" is answered by an absent file and by nothing else. A key that is there and this account may not stat it is
+ * there, and a mint that believes otherwise writes a new private key over the clinic's identity - after which no backup taken under the old key can be
+ * proved to belong to this machine. `existsSync` answered false for that file (#1138, 2026-12-30), so the guard the mint already had was one a
+ * permission could step around.
+ */
+export const keyFileIsPresent = (candidate: string, probe: (candidate: string) => KeyFileProbe = probeKeyFile): boolean =>
+  probe(candidate) !== 'absent';
 
 /** The default `%ProgramData%`, used when the environment does not say. */
 export const WINDOWS_PROGRAM_DATA = 'C:\\ProgramData';
@@ -51,7 +92,7 @@ export const statedIdentityKey = (lookup: Pick<IdentityKeyLookup, 'flag' | 'env'
  * Where the key is on disk, most current first. Windows-shaped on a Windows platform even when this process is not running there, so the order a clinic
  * gets is the order the tests read.
  */
-export const identityKeyCandidates = (lookup: Omit<IdentityKeyLookup, 'flag' | 'env' | 'exists'>): string[] => {
+export const identityKeyCandidates = (lookup: Omit<IdentityKeyLookup, 'flag' | 'env' | 'probe'>): string[] => {
   const join = lookup.platform === 'win32' ? path.win32.join : path.posix.join;
   const candidates: string[] = [];
   if (lookup.platform === 'win32') {
@@ -72,5 +113,8 @@ export const identityKeyCandidates = (lookup: Omit<IdentityKeyLookup, 'flag' | '
 export const resolveIdentityKeyFile = (lookup: IdentityKeyLookup): string | undefined => {
   const stated = statedIdentityKey(lookup);
   if (stated !== undefined) return stated;
-  return identityKeyCandidates(lookup).find((candidate) => lookup.exists(candidate));
+  // A candidate that is there and unreadable is returned rather than skipped: the next candidate is a different file, and falling through would
+  // answer "no key on this machine" about a machine whose key is exactly where it should be. The activation then says it cannot be read, and names
+  // the account, which is the sentence that leads to a grant.
+  return identityKeyCandidates(lookup).find((candidate) => lookup.probe(candidate) !== 'absent');
 };

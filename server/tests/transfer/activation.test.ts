@@ -1,6 +1,7 @@
 import {
   activationEvidence,
   downtimeSeconds,
+  keyStateFor,
   type ActivationEvidenceInput,
   type ActivationTransfer,
 } from '../../src/shared/installation-transfer/activation';
@@ -184,5 +185,123 @@ describe('the two promises are two numbers', () => {
 
   it('never reports a negative outage when the clock moved backwards', () => {
     expect(downtimeSeconds(new Date('2026-12-29T12:00:00Z'), new Date('2026-12-29T11:59:00Z'))).toBe(0);
+  });
+});
+
+/**
+ * #1138's Windows proof, 2026-12-30: the installer minted the key, the restore ran as an account the key's grant does not name, `existsSync` answered
+ * false on a directory it could not traverse, and the refusal told the operator their machine had never been given a key. These cases hold the
+ * distinction that failure needed: a key that is absent and a key that is there and unreadable are different states with different sentences, and the
+ * second one names the account, because the fix is a grant.
+ */
+describe('the key file is there, absent, or there and unreadable', () => {
+  const key = (overrides: Partial<Parameters<typeof keyStateFor>[0]> = {}) =>
+    keyStateFor({
+      hasIdentity: true,
+      keyFile: 'C:\\ProgramData\\Kelancare\\keys\\identity.key',
+      probe: () => 'present',
+      readPublicKey: () => 'public-key-of-this-clinic',
+      identityPublicKey: 'public-key-of-this-clinic',
+      ...overrides,
+    });
+
+  it('is not-offered when the restored data carries no identity, or no key file was named', () => {
+    expect(key({ hasIdentity: false }).state).toBe('not-offered');
+    expect(key({ keyFile: undefined }).state).toBe('not-offered');
+  });
+
+  it('is missing when the probe says the file is not there', () => {
+    expect(key({ probe: () => 'absent' }).state).toBe('missing');
+  });
+
+  it('is unreadable - not missing - when the file is there and the probe is refused', () => {
+    // The whole point: `existsSync` collapses these two, and collapsing them is what told a Windows operator their key had never been written.
+    const state = key({ probe: () => 'unreadable' });
+    expect(state.state).toBe('unreadable');
+    expect(state.keyError).toBe('permission denied');
+    expect(state.state).not.toBe('missing');
+  });
+
+  it('is unreadable when the probe says present and the read still throws', () => {
+    const state = key({ readPublicKey: () => { throw new Error('EACCES: permission denied'); } });
+    expect(state.state).toBe('unreadable');
+    expect(state.keyError).toBe('EACCES: permission denied');
+  });
+
+  it('is match or mismatch from the key it read', () => {
+    expect(key().state).toBe('match');
+    expect(key({ identityPublicKey: 'another-clinic' }).state).toBe('mismatch');
+  });
+
+  it('keeps the permission sentence off a key that was read and is not a key', () => {
+    // Two different next steps hide behind one state: a grant, or a different file. The permission sentence would send an operator to a grant for a
+    // file that is simply the wrong one, so it is only used when the probe was refused.
+    const sentence = sentenceOf(evidence({
+      keyState: 'unreadable',
+      keyFile: 'C:\\clinic\\keys\\identity.key',
+      keyError: 'error:1E08010C:DECODER routines::unsupported',
+      keyProblem: 'content',
+    }));
+    expect(sentence).toContain('could not be read as a key');
+    expect(sentence).not.toContain('give that account read access');
+  });
+
+  it('names the account the process runs as when the key cannot be read, and does not blame the machine for a file it has', () => {
+    const sentence = sentenceOf(evidence({
+      keyState: 'unreadable',
+      keyFile: 'C:\\ProgramData\\Kelancare\\keys\\identity.key',
+      keyError: 'permission denied',
+      keyProblem: 'permission',
+      runningAs: 'NT SERVICE\\clinic-recovery',
+    }));
+    expect(sentence).toContain('is there and this process could not read it');
+    expect(sentence).toContain('NT SERVICE\\clinic-recovery');
+    expect(sentence).toContain('give that account read access');
+    // The sentence an unreadable key must never produce: the machine was given the key, and it is the grant that is wrong.
+    expect(sentence).not.toContain('was not given the key');
+  });
+
+  it('says so plainly when the account cannot be named rather than leaving a blank', () => {
+    const sentence = sentenceOf(evidence({
+      keyState: 'unreadable',
+      keyFile: 'C:\\keys\\identity.key',
+      keyProblem: 'permission',
+    }));
+    expect(sentence).toContain('an account this command could not name');
+  });
+});
+
+describe('the refusal names where this command looked', () => {
+  it('names every candidate path in the not-offered sentence, in one sentence', () => {
+    const sentence = sentenceOf(evidence({
+      keyState: 'not-offered',
+      keyFile: undefined,
+      keyCandidates: [
+        'C:\\ProgramData\\Kelancare\\keys\\identity.key',
+        'C:\\Program Files\\KelanCare\\keys\\identity.key',
+      ],
+    }));
+    expect(sentence).toContain('no installation key file was found where this command looks');
+    expect(sentence).toContain('C:\\ProgramData\\Kelancare\\keys\\identity.key');
+    expect(sentence).toContain('C:\\Program Files\\KelanCare\\keys\\identity.key');
+    // Still the same instruction, and still not a paragraph: the operator's next step has to survive the longer sentence.
+    expect(sentence).toContain('Pass the installation key file if this is the computer the clinic came from');
+  });
+
+  it('says the paths are the ones it checks when the caller named none, rather than naming nothing', () => {
+    const sentence = sentenceOf(evidence({ keyState: 'not-offered', keyFile: undefined, keyCandidates: [] }));
+    expect(sentence).toContain('the paths this command checks');
+    expect(sentence).not.toContain('looks -  -');
+  });
+
+  it('does not put the candidate list on the sentence for a stated path', () => {
+    // A stated path is not a search: the operator already said where, so naming the defaults would name files nobody looked at.
+    const sentence = sentenceOf(evidence({
+      keyState: 'missing',
+      keyFile: 'D:\\typo\\identity.key',
+      keyCandidates: ['C:\\ProgramData\\Kelancare\\keys\\identity.key'],
+    }));
+    expect(sentence).toContain('D:\\typo\\identity.key');
+    expect(sentence).not.toContain('C:\\ProgramData\\Kelancare\\keys\\identity.key');
   });
 });

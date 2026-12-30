@@ -1,8 +1,6 @@
-import { createPublicKey } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
-
 import prisma from '../../config/db';
-import { activationEvidence, type IdentityKeyState } from '../installation-transfer/activation';
+import { activationEvidence } from '../installation-transfer/activation';
+import { keyStateOnDisk } from '../installation-identity/identity-key-disk';
 import type { TransferState } from '../installation-transfer/installation-transfer';
 import redis, { redisConfigured } from '../../config/redis';
 import { env } from '../../config/env';
@@ -216,6 +214,10 @@ export const activate = async (
     attestation?: string;
     /** The installation key file on this machine. Its presence and match is what makes a restore a same-host restore. */
     identityKeyFile?: string;
+    /** The account this process runs as, for the sentence when the key is there and cannot be read. */
+    runningAs?: string;
+    /** Where this command looks for the key when nobody stated a path, for the sentence when none was found. */
+    keyCandidates?: string[];
   },
   /**
    * The connection this runs on. The operator's, not the application role's: `installation_transfers` is owner-only, and the downtime is
@@ -247,21 +249,17 @@ export const activate = async (
   // Three of the five states are not answers about whose data this is: no key offered, a key file that does not exist, and a key file that
   // cannot be read. Only a key that was read and did not match means another computer, and the sentences say so, because an operator told
   // "another computer" on the strength of a typo records a transfer for a move that never happened.
-  let keyError: string | undefined;
-  const keyState: IdentityKeyState = ((): IdentityKeyState => {
-    if (identityRows.length === 0) return 'not-offered';
-    const keyFile = input.identityKeyFile;
-    if (keyFile === undefined) return 'not-offered';
-    if (!existsSync(keyFile)) return 'missing';
-    let publicKey: string;
-    try {
-      publicKey = createPublicKey(readFileSync(keyFile, 'utf8')).export({ type: 'spki', format: 'pem' }).toString();
-    } catch (err) {
-      keyError = (err as Error).message;
-      return 'unreadable';
-    }
-    return publicKey.trim() === identityRows[0].public_key.trim() ? 'match' : 'mismatch';
-  })();
+  // The state comes from what the disk says about the file, not from whether a boolean call found it: `existsSync` answers false for a key that is
+  // there in a directory this process may not traverse, which is the state a Windows clinic reaches when the grant does not name the account running
+  // the restore. `probeKeyFile` answers three things and `keyStateFor` turns them into the five states.
+  const key = keyStateOnDisk({
+    hasIdentity: identityRows.length > 0,
+    keyFile: input.identityKeyFile,
+    identityPublicKey: identityRows[0]?.public_key ?? '',
+  });
+  const keyState = key.state;
+  const keyError = key.keyError;
+  const keyProblem = key.keyProblem;
   // Read the cited transfer first: the decision needs it, and on the same-host path it is not used at all.
   const transfers = input.transferId === undefined ? [] : await db.$queryRaw<Array<{
     id: string; from_installation: string; to_installation: string; state: string; fence_closed_at: Date | null; backup_age_seconds: number | null;
@@ -289,6 +287,9 @@ export const activate = async (
     keyState,
     keyFile: input.identityKeyFile,
     keyError,
+    keyProblem,
+    runningAs: input.runningAs,
+    keyCandidates: input.keyCandidates,
     transfer,
     transferId: input.transferId ?? null,
   });

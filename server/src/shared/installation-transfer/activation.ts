@@ -60,6 +60,45 @@ export interface ActivationTransfer {
  */
 export type IdentityKeyState = 'not-offered' | 'missing' | 'unreadable' | 'mismatch' | 'match';
 
+/**
+ * Which of the five states the key file is in, from what the disk says rather than from a boolean.
+ *
+ * `present` and `absent` were the only two answers while `existsSync` was the question, and that is what hid #1138's Windows failure: the installer
+ * mints the key at `%ProgramData%\Kelancare\keys\identity.key` with a grant naming the accounts that may read it, the recovery service runs as an
+ * account that grant does not name, `existsSync` answered false on a directory it could not traverse, and the refusal told the operator their machine
+ * had no key. The probe answers a third thing - there and unreadable - and that answer is a grant, so it gets its own state and its own sentence.
+ *
+ * `readPublicKey` is injected because this decides rather than reads: the caller supplies the real `readFileSync`, and a case supplies a reader that
+ * throws, which is how the states are tested without a filesystem or a key.
+ */
+export const keyStateFor = (input: {
+  /** Whether the restored data carries an identity at all. No row means there is nothing for a key to match. */
+  hasIdentity: boolean;
+  /** The key file the caller named or the resolver found, if either did. */
+  keyFile: string | undefined;
+  probe: (path: string) => 'present' | 'absent' | 'unreadable';
+  readPublicKey: (path: string) => string;
+  identityPublicKey: string;
+}): { state: IdentityKeyState; keyError?: string; keyProblem?: 'permission' | 'content' } => {
+  if (!input.hasIdentity) return { state: 'not-offered' };
+  if (input.keyFile === undefined) return { state: 'not-offered' };
+  const probe = input.probe(input.keyFile);
+  if (probe === 'absent') return { state: 'missing' };
+  if (probe === 'unreadable') {
+    return {
+      state: 'unreadable',
+      keyError: 'permission denied',
+      keyProblem: 'permission',
+    };
+  }
+  try {
+    const publicKey = input.readPublicKey(input.keyFile);
+    return { state: publicKey.trim() === input.identityPublicKey.trim() ? 'match' : 'mismatch' };
+  } catch (err) {
+    return { state: 'unreadable', keyError: (err as Error).message, keyProblem: 'content' };
+  }
+};
+
 export interface ActivationEvidenceInput {
   /** The identifier the restored data carries, or null when it carries none. */
   identity: string | null;
@@ -68,6 +107,23 @@ export interface ActivationEvidenceInput {
   keyFile?: string;
   /** Why the key file could not be read, when `keyState` is `unreadable`. */
   keyError?: string;
+  /**
+   * The account this process is running as, for the sentence when the key is there and unreadable. On a clinic's machine that is a service
+   * account - `NT SERVICE\clinic-recovery` during a restore - and the operator's next step is a grant naming it, so the sentence has to carry it.
+   */
+  runningAs?: string;
+  /**
+   * The paths this command looks in when nobody stated one, for the sentence when no key was found. "This machine was not given the key" with no
+   * path is what made the Windows proof hard to read: the operator could not tell a missing key from a directory the command could not enter, and the
+   * answer to either starts with knowing where it looked.
+   */
+  keyCandidates?: string[];
+  /**
+   * Which kind of unreadable. `permission` is a file that is there and this account may not read: the fix is a grant, and the sentence says so.
+   * `content` is a file that was read and is not a usable key: the fix is a different file. One state, two different next steps - and a sentence that
+   * guesses between them sends an operator to the wrong one.
+   */
+  keyProblem?: 'permission' | 'content';
   /** The transfer the caller cited, when it cited one. */
   transfer: ActivationTransfer | null;
   transferId: string | null;
@@ -103,10 +159,14 @@ export const activationEvidence = (input: ActivationEvidenceInput): ActivationDe
   }
 
   if (keyState === 'not-offered') {
+    // The paths are named because the operator's next step depends on which one they expect to be there: a key that was never minted, and a key in a
+    // directory this account cannot enter, are different repairs, and only one of them is a grant.
+    const looked = (input.keyCandidates ?? []).map((candidate) => candidate.trim()).filter((candidate) => candidate !== '');
+    const where = looked.length > 0 ? looked.join(', ') : 'the paths this command checks';
     return {
       kind: 'refused',
       sentence:
-        `the restored data belongs to installation ${identity}, and this machine was not given the key that would prove the data is its own, ` +
+        `the restored data belongs to installation ${identity}, and no installation key file was found where this command looks - ${where} - ` +
         'so it cannot tell a restore from a move. Pass the installation key file if this is the computer the clinic came from; otherwise ' +
         'cite the transfer that moved the clinic here',
     };
@@ -125,6 +185,16 @@ export const activationEvidence = (input: ActivationEvidenceInput): ActivationDe
   }
 
   if (keyState === 'unreadable') {
+    if (input.keyProblem === 'permission') {
+      return {
+        kind: 'refused',
+        sentence:
+          `the installation key file ${input.keyFile ?? '(unnamed)'} is there and this process could not read it ` +
+          `(${input.keyError ?? 'the reason was not recorded'}). It is running as ${input.runningAs ?? 'an account this command could not name'}, ` +
+          'so what is missing is a permission rather than the key: give that account read access to the file, or pass --identity-key with a copy ' +
+          'it can read. Nothing here says the data belongs to another computer, and no transfer is needed until it does',
+      };
+    }
     return {
       kind: 'refused',
       sentence:
