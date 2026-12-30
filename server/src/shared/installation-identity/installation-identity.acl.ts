@@ -41,7 +41,7 @@ export interface KeyFileAclDeps {
   /** The service's own SID (`sc showsid`). One of the two forms the read-back accepts. */
   recoverySid?: () => string;
   /** The account name the service is registered under, which `icacls` may print instead of the SID. The other accepted form. */
-  recoveryName?: () => string;
+  recoveryName?: (sid: string) => string;
 }
 
 const defaults: KeyFileAclDeps = {
@@ -53,10 +53,9 @@ const defaults: KeyFileAclDeps = {
   recoveryState: () => {
     try {
       execFileSync('sc', ['query', 'clinic-recovery'], { stdio: 'ignore' });
-      return 'registered';
+      return classifyServiceQuery(0);
     } catch (err) {
-      const status = (err as { status?: number }).status;
-      return status === 1060 ? 'absent' : 'unknown';
+      return classifyServiceQuery((err as { status?: number }).status);
     }
   },
   recoverySid: () => {
@@ -65,8 +64,30 @@ const defaults: KeyFileAclDeps = {
     if (!match) throw new Error('sc showsid printed no SID for clinic-recovery');
     return match[0];
   },
-  recoveryName: () => RECOVERY_ACCOUNT,
+  // The account name the machine itself uses for that SID: a localized Windows renders `NT SERVICE\\clinic-recovery` in its own language, so the
+  // English constant is not what `icacls` would print. Resolved from the SID by the platform, and empty when it cannot be - the assertion then accepts
+  // the SID alone rather than a name nobody verified.
+  recoveryName: (sid: string) => {
+    try {
+      const output = execFileSync(
+        'powershell',
+        ['-NoProfile', '-NonInteractive', '-Command', `(New-Object System.Security.Principal.SecurityIdentifier('${sid}')).Translate([System.Security.Principal.NTAccount]).Value`],
+        { encoding: 'utf8' }
+      );
+      return output.trim();
+    } catch {
+      return '';
+    }
+  },
 };
+
+/**
+ * The classification of `sc query`, as a pure function so it can be tested where it broke: on a Windows whose messages are not English. `0` is a
+ * service that exists, `1060` is one that does not, and every other status - 5 for a refused query, anything else - is a question that could not be
+ * answered, which must stop the caller rather than pass for absence.
+ */
+export const classifyServiceQuery = (status: number | undefined): 'registered' | 'absent' | 'unknown' =>
+  status === 0 ? 'registered' : status === 1060 ? 'absent' : 'unknown';
 
 export class KeyFileAclUnprotected extends Error {
   constructor(message: string) {
@@ -116,7 +137,7 @@ export const hardenKeyFile = (keyFile: string, deps: Partial<KeyFileAclDeps> = {
   }
   const registered = state === 'registered';
   const sid = registered && recoverySid ? recoverySid() : '';
-  const name = registered && recoveryName ? recoveryName() : RECOVERY_ACCOUNT;
+  const name = registered && recoveryName ? recoveryName(sid) : '';
   const recoveryEntry = registered ? `*${sid}:R` : null;
   const grants = keyFileAclGrants(env)
     .filter((g) => !g.startsWith(RECOVERY_ACCOUNT))
@@ -127,7 +148,8 @@ export const hardenKeyFile = (keyFile: string, deps: Partial<KeyFileAclDeps> = {
   // Two forms and no others: the SID the service resolves to, and the name it is registered under. `icacls` may print either, and a localized Windows
   // prints the name in its own language - which is why the SID is accepted - while a machine that has the account mapped prints the name, which is why
   // that is accepted too. A different service's SID is neither, and a read-back that passes for it would prove nothing about the account that restores.
-  if (recoveryEntry) assertKeyFileReadableByRecovery(acl, keyFile, [sid, name]);
+  // The SID always; the name only when the machine resolved one, because a constructed English name is not what a localized `icacls` prints.
+  if (recoveryEntry) assertKeyFileReadableByRecovery(acl, keyFile, name === '' ? [sid] : [sid, name]);
   return true;
 };
 

@@ -1,4 +1,4 @@
-import { assertKeyFileAclClosed, assertKeyFileReadableByRecovery, hardenKeyFile, keyFileAclGrants, KeyFileAclUnprotected } from '../../src/shared/installation-identity/installation-identity.acl';
+import { assertKeyFileAclClosed, assertKeyFileReadableByRecovery, classifyServiceQuery, hardenKeyFile, keyFileAclGrants, KeyFileAclUnprotected } from '../../src/shared/installation-identity/installation-identity.acl';
 
 /**
  * T031-03, #805: the private key's ACL on Windows. A Linux CI run cannot observe this gap - `mode: 0o600` works here - so the Windows path is
@@ -160,6 +160,25 @@ describe('the installation identity key file ACL (#805)', () => {
     expect(() => assertKeyFileReadableByRecovery(`*${sid}:(R)`, 'k', [sid, 'NT SERVICE\\clinic-recovery'])).not.toThrow();
     // A different service's SID is neither form, and passing for it would prove nothing about the account that restores.
     expect(() => assertKeyFileReadableByRecovery('*S-1-5-80-9999-8888-7777-6666-5555:(R)', 'k', [sid, 'NT SERVICE\\clinic-recovery'])).toThrow(/does not grant/);
+  });
+
+
+  it('classifies what sc query actually returns (#1138)', () => {
+    // The layer that broke on a non-English Windows: the classification itself, not the state it produces.
+    expect(classifyServiceQuery(0)).toBe('registered');
+    expect(classifyServiceQuery(1060)).toBe('absent');
+    expect(classifyServiceQuery(5)).toBe('unknown');
+    expect(classifyServiceQuery(undefined)).toBe('unknown');
+  });
+
+  it('accepts the name the machine resolved for the SID, not a constructed English one', () => {
+    const sid = 'S-1-5-80-1111-2222-3333-4444-5555';
+    // A localized Windows renders the name in its own language; the resolved form is what the assertion is given, and it passes.
+    expect(() =>
+      assertKeyFileReadableByRecovery('NT DIENST\\Klinik-Wiederherstellung:(R)', 'k', [sid, 'NT DIENST\\Klinik-Wiederherstellung'])
+    ).not.toThrow();
+    // The English constant alone is not accepted when the machine resolved something else.
+    expect(() => assertKeyFileReadableByRecovery('NT DIENST\\Klinik-Wiederherstellung:(R)', 'k', [sid, 'NT SERVICE\\clinic-recovery'])).toThrow(/does not grant/);
   });
 
   it('refuses BUILTIN\\Users in the read-back', () => {
