@@ -3590,7 +3590,7 @@
     "download_refused_xlsx": "تنزيل الصفوف المرفوضة بصيغة Excel",
     "include_row": "استيراد مع ذلك",
     "no_rows": "لا توجد صفوف في هذه المجموعة",
-    "column_row": "الصف",
+    "column_row": "صف الملف",
     "column_reason": "السبب",
     "match_column": "التطابق",
     "match_existing": "يطابق {{number}}",
