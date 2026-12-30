@@ -38,8 +38,10 @@ export interface KeyFileAclDeps {
    * nobody checked.
    */
   recoveryState?: () => 'registered' | 'absent' | 'unknown';
-  /** The service's own SID (`sc showsid`), which is what the read-back matches: a name is localized, a SID is not. */
+  /** The service's own SID (`sc showsid`). One of the two forms the read-back accepts. */
   recoverySid?: () => string;
+  /** The account name the service is registered under, which `icacls` may print instead of the SID. The other accepted form. */
+  recoveryName?: () => string;
 }
 
 const defaults: KeyFileAclDeps = {
@@ -63,6 +65,7 @@ const defaults: KeyFileAclDeps = {
     if (!match) throw new Error('sc showsid printed no SID for clinic-recovery');
     return match[0];
   },
+  recoveryName: () => RECOVERY_ACCOUNT,
 };
 
 export class KeyFileAclUnprotected extends Error {
@@ -102,7 +105,7 @@ export const assertKeyFileAclClosed = (acl: string, path: string): void => {
  * result rather than a claim the platform cannot make.
  */
 export const hardenKeyFile = (keyFile: string, deps: Partial<KeyFileAclDeps> = {}): boolean => {
-  const { platform, run, env, recoveryState, recoverySid } = { ...defaults, ...deps };
+  const { platform, run, env, recoveryState, recoverySid, recoveryName } = { ...defaults, ...deps };
   if (platform !== 'win32') return false;
   // The set is decided before anything runs, from what the service database says - never from the text of a refusal. "Cannot tell" is a failure: a
   // query that was refused is not a service that is not installed, and the difference decides whether the file ends up with the entry the restore
@@ -112,16 +115,19 @@ export const hardenKeyFile = (keyFile: string, deps: Partial<KeyFileAclDeps> = {
     throw new KeyFileAclUnprotected(`${keyFile}: could not tell whether the recovery service is registered, so the ACL was not written`);
   }
   const registered = state === 'registered';
-  const recoveryEntry = registered ? `*${recoverySid ? recoverySid() : ''}:R` : null;
+  const sid = registered && recoverySid ? recoverySid() : '';
+  const name = registered && recoveryName ? recoveryName() : RECOVERY_ACCOUNT;
+  const recoveryEntry = registered ? `*${sid}:R` : null;
   const grants = keyFileAclGrants(env)
     .filter((g) => !g.startsWith(RECOVERY_ACCOUNT))
     .concat(recoveryEntry ? [recoveryEntry] : []);
   run('icacls', [keyFile, '/inheritance:r', '/grant:r', ...grants]);
   const acl = run('icacls', [keyFile]);
   assertKeyFileAclClosed(acl, keyFile);
-  // Matched on the resolved SID and nothing else: a read-back that passes because some other service can read the file proves nothing about the
-  // account that has to restore.
-  if (recoveryEntry) assertKeyFileReadableByRecovery(acl, keyFile, [recoveryEntry.slice(1, recoveryEntry.length - 2)]);
+  // Two forms and no others: the SID the service resolves to, and the name it is registered under. `icacls` may print either, and a localized Windows
+  // prints the name in its own language - which is why the SID is accepted - while a machine that has the account mapped prints the name, which is why
+  // that is accepted too. A different service's SID is neither, and a read-back that passes for it would prove nothing about the account that restores.
+  if (recoveryEntry) assertKeyFileReadableByRecovery(acl, keyFile, [sid, name]);
   return true;
 };
 

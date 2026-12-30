@@ -151,6 +151,17 @@ describe('the installation identity key file ACL (#805)', () => {
     ).toThrow(/could not tell/);
   });
 
+
+  it('accepts the SID form and the resolved name form, and nothing else (#1138)', () => {
+    const sid = 'S-1-5-80-1111-2222-3333-4444-5555';
+    // What `icacls` prints when the account is mapped: the name it was granted under.
+    expect(() => assertKeyFileReadableByRecovery('NT SERVICE\\clinic-recovery:(R)', 'k', [sid, 'NT SERVICE\\clinic-recovery'])).not.toThrow();
+    // What it prints when it renders the SID back: the entry itself.
+    expect(() => assertKeyFileReadableByRecovery(`*${sid}:(R)`, 'k', [sid, 'NT SERVICE\\clinic-recovery'])).not.toThrow();
+    // A different service's SID is neither form, and passing for it would prove nothing about the account that restores.
+    expect(() => assertKeyFileReadableByRecovery('*S-1-5-80-9999-8888-7777-6666-5555:(R)', 'k', [sid, 'NT SERVICE\\clinic-recovery'])).toThrow(/does not grant/);
+  });
+
   it('refuses BUILTIN\\Users in the read-back', () => {
     expect(() => assertKeyFileAclClosed('identity.key BUILTIN\\Users:(R)', 'identity.key')).toThrow(/BUILTIN\\Users/);
   });
