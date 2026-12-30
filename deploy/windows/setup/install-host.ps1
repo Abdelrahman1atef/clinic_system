@@ -68,6 +68,15 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+# Whether the person installing answered the backup question at all (#1142). An update answers nothing: it is a silent run with no backup page, no
+# `-BackupTarget` and no file naming one, and everything it appears to know about the backup it read from the installation it is replacing. That
+# distinction is the whole point - the recovery installer treats a destination as "somebody chose this", so an adopted one may not be passed to it as
+# though it were an answer. It lives in a function so a case can drive it without installing anything.
+function Test-BackupAnswerGiven {
+  param([string]$BackupTarget, [string]$BackupTargetFile)
+  return (-not [string]::IsNullOrWhiteSpace($BackupTarget)) -or (-not [string]::IsNullOrWhiteSpace($BackupTargetFile))
+}
+
 # Read a file the installer wrote, whatever encoding it used: UTF-16 when it says so with a byte order mark, UTF-8 otherwise. Nothing here needs a module.
 # The same text as the other two copies (`desktop/installer/read-values.ps1` says why there are three); `test-clinic-values.ps1` fails when they differ.
 function Read-TextFile([string]$Path) {
@@ -418,7 +427,13 @@ if (-not $NoBackupService) {
     '-WinSwPath', (Join-Path $PayloadRoot 'bin\WinSW.exe'),
     '-NodeExe', (Join-Path (Join-Path $InstallRoot 'Host') 'node\node.exe'),
     '-BashExe', (Join-Path $gitTarget 'usr\bin\bash.exe'))
-  if ($backupTargetValue -ne '') { $recoveryArguments += @('-TargetDir', $backupTargetValue) }
+  # Only an answer reaches the recovery installer as a destination (#1142). `$backupTargetValue` is also what an update adopts from the installation it
+  # replaces, and passing an adopted one made a run that answered nothing rewrite `BACKUP_TARGET_SAME_DEVICE` to empty - so the next backup refused with
+  # "mount the backup disk and run again" and `backing_up` stopped the apply. Passing it only when it was given leaves the recovery installer's guard
+  # meaning what its comment says: it is entered by a choice, never by a recollection.
+  if ((Test-BackupAnswerGiven -BackupTarget $BackupTarget -BackupTargetFile $BackupTargetFile) -and $backupTargetValue -ne '') {
+    $recoveryArguments += @('-TargetDir', $backupTargetValue)
+  }
   if ($BackupTargetSameDevice) { $recoveryArguments += @('-TargetSameDevice') }
   # Windows PowerShell treats native stderr as an error record. With Stop it can end this pipeline before the transcript
   # prints the child's output and before the wrapper reports the service-step exit. Capture both streams before checking the code.

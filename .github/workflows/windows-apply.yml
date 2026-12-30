@@ -58,6 +58,15 @@ jobs:
           powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\update\test-apply-trust.ps1
           if ($LASTEXITCODE -ne 0) { throw 'test-apply-trust.ps1 failed at its case above' }
 
+      # The backup question an update never answers (#1142), decided the same way: the setup's own distinction, driven with two strings and no
+      # installation. It runs first for the same reason as the case above - the rule that revoked a clinic's backup consent should fail in seconds, not
+      # after the lane has installed, updated, and watched `backing_up` refuse.
+      - name: an update answers nothing about backups, and only an answer is written down
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\test-backup-answer.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'test-backup-answer.ps1 failed at its case above' }
+
       # The PostgreSQL binaries the payload carries. The URL and the digest live in `archive-digest.ps1`, so this lane does not repeat them: a second
       # copy of an archive URL is a second place for it to go stale, and the payload build verifies what it is given against the same helper.
       - name: the PostgreSQL binaries
