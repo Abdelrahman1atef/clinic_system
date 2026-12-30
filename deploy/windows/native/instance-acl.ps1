@@ -605,6 +605,29 @@ function Set-InstanceDirectoryAcl {
   `Uploads\images` is created here and given the same set explicitly, rather than left to inherit: the first upload is not the place to discover that a
   directory the product needs was never made, and an inherited set is the thing that turned out to be wrong.
 #>
+<#
+  T031-03 / #1138: the identity key file, granted read to the accounts that have to prove a restore came from this machine.
+
+  Additive on purpose. `hardenKeyFile` in `server/src/shared/installation-identity/installation-identity.acl.ts` writes the file's ACL with
+  `/inheritance:r`, which cuts every entry it inherited from its directory - so the directory grant `Repair-ServicePermissions` already writes never
+  reaches the file, and a restore fails with EPERM while the directory reads back correctly. This adds one read entry per account and replaces nothing.
+
+  A refusal throws: post-registration, this is the grant that makes a restore possible, and reporting it as done is how the proof passed at step 4 and
+  failed at step 7.
+#>
+function Grant-KeyFileReader {
+  param(
+    [Parameter(Mandatory = $true)][string]$Path,
+    [Parameter(Mandatory = $true)][string[]]$Accounts
+  )
+  if (-not (Test-Path -LiteralPath $Path)) { throw ('there is no ' + $Path + ' to grant read on') }
+  if ($Accounts.Count -eq 0) { throw ('no account was named to grant read on ' + $Path) }
+  foreach ($account in $Accounts) {
+    $granted = & icacls.exe $Path /grant ($account + ':R') 2>&1
+    if ($LASTEXITCODE -ne 0) { throw ('the account ' + $account + ' could not be granted read on ' + $Path + ': ' + (($granted | Out-String).Trim())) }
+  }
+}
+
 function Repair-ServicePermissions {
   param(
     [Parameter(Mandatory = $true)][string]$DataRoot,
@@ -654,6 +677,8 @@ function Repair-ServicePermissions {
   # replaced - the mint's own set stays - and it is read only. The account is named here because this is the one place that runs after the recovery
   # service exists, which is the earliest moment `icacls` can resolve it.
   $identityKey = Join-Path (Join-Path $DataRoot 'keys') 'identity.key'
+  # The grant itself lives in one function so it can be run on its own - a temp file, a temp account - by `test-instance-acl.ps1`. Testing this through
+  # the whole repair needs a registered service and an installation; testing the function needs neither, and it is the function that has to be right.
   # Two states that used to share one branch and mean opposite things: a machine that has not minted yet has no file to grant, and a machine whose
   # recovery service is not registered has no account to grant it to. Reporting the second as "not there" is how a missing grant reads as a machine
   # that never had a key.
@@ -664,11 +689,7 @@ function Repair-ServicePermissions {
     & $report ('    ' + $identityKey + ': the recovery service is not registered on this machine, so no entry was written for it - it is written when the service is')
   }
   else {
-    foreach ($account in $recovery) {
-      $granted = & icacls.exe $identityKey /grant ($account + ':R') 2>&1
-      # Post-registration, this is the grant that makes a restore possible: a failure here stops the repair rather than being reported as done.
-      if ($LASTEXITCODE -ne 0) { throw ('the recovery account could not be granted read on ' + $identityKey + ': ' + (($granted | Out-String).Trim())) }
-    }
+    Grant-KeyFileReader -Path $identityKey -Accounts $recovery
     & $report ('    ' + $identityKey + ': read for ' + ($recovery -join ', ') + ' on the file itself, not only its directory')
   }
 

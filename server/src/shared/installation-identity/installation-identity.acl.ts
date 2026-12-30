@@ -32,21 +32,36 @@ export interface KeyFileAclDeps {
    * Windows, and an installer whose behaviour depends on the operating system's display language is not one we can ship. The default asks `sc query`,
    * which answers with an exit code.
    */
-  recoveryRegistered?: () => boolean;
+  /**
+   * Whether the recovery service exists: `registered`, `absent` (Windows answered 1060, "the service does not exist"), or `unknown` for any other
+   * refusal - a permissions failure or a damaged service database is not a service that is not installed, and treating the two alike writes an ACL
+   * nobody checked.
+   */
+  recoveryState?: () => 'registered' | 'absent' | 'unknown';
+  /** The service's own SID (`sc showsid`), which is what the read-back matches: a name is localized, a SID is not. */
+  recoverySid?: () => string;
 }
 
 const defaults: KeyFileAclDeps = {
   platform: process.platform,
   run: (command, args) => execFileSync(command, args, { encoding: 'utf8' }),
   env: process.env,
-  // `sc query <name>` answers 0 when the service exists and non-zero when it does not, in every language Windows speaks.
-  recoveryRegistered: () => {
+  // `sc query <name>` answers 0 when the service exists, 1060 when it does not, and something else when the query itself failed - in every language
+  // Windows speaks, because this is an exit code and not a message.
+  recoveryState: () => {
     try {
       execFileSync('sc', ['query', 'clinic-recovery'], { stdio: 'ignore' });
-      return true;
-    } catch {
-      return false;
+      return 'registered';
+    } catch (err) {
+      const status = (err as { status?: number }).status;
+      return status === 1060 ? 'absent' : 'unknown';
     }
+  },
+  recoverySid: () => {
+    const output = execFileSync('sc', ['showsid', 'clinic-recovery'], { encoding: 'utf8' });
+    const match = output.match(/S-1-5-80(-\d+){5}/);
+    if (!match) throw new Error('sc showsid printed no SID for clinic-recovery');
+    return match[0];
   },
 };
 
@@ -87,17 +102,26 @@ export const assertKeyFileAclClosed = (acl: string, path: string): void => {
  * result rather than a claim the platform cannot make.
  */
 export const hardenKeyFile = (keyFile: string, deps: Partial<KeyFileAclDeps> = {}): boolean => {
-  const { platform, run, env, recoveryRegistered } = { ...defaults, ...deps };
+  const { platform, run, env, recoveryState, recoverySid } = { ...defaults, ...deps };
   if (platform !== 'win32') return false;
-  // The set is decided before anything runs, from whether the service exists - not from what `icacls` says when it cannot resolve a name. A machine
-  // that has not registered the recovery service gets the set without it, and the recovery installer grants the entry on the file afterwards. A
-  // machine that has the service gets it in the set, and a refusal there is a failure of the command that protects the key: it throws.
-  const registered = recoveryRegistered ? recoveryRegistered() : true;
-  const grants = keyFileAclGrants(env).filter((g) => registered || !g.startsWith(RECOVERY_ACCOUNT));
+  // The set is decided before anything runs, from what the service database says - never from the text of a refusal. "Cannot tell" is a failure: a
+  // query that was refused is not a service that is not installed, and the difference decides whether the file ends up with the entry the restore
+  // needs.
+  const state = recoveryState ? recoveryState() : 'registered';
+  if (state === 'unknown') {
+    throw new KeyFileAclUnprotected(`${keyFile}: could not tell whether the recovery service is registered, so the ACL was not written`);
+  }
+  const registered = state === 'registered';
+  const recoveryEntry = registered ? `*${recoverySid ? recoverySid() : ''}:R` : null;
+  const grants = keyFileAclGrants(env)
+    .filter((g) => !g.startsWith(RECOVERY_ACCOUNT))
+    .concat(recoveryEntry ? [recoveryEntry] : []);
   run('icacls', [keyFile, '/inheritance:r', '/grant:r', ...grants]);
   const acl = run('icacls', [keyFile]);
   assertKeyFileAclClosed(acl, keyFile);
-  if (registered) assertKeyFileReadableByRecovery(acl, keyFile);
+  // Matched on the resolved SID and nothing else: a read-back that passes because some other service can read the file proves nothing about the
+  // account that has to restore.
+  if (recoveryEntry) assertKeyFileReadableByRecovery(acl, keyFile, [recoveryEntry.slice(1, recoveryEntry.length - 2)]);
   return true;
 };
 
@@ -105,14 +129,12 @@ export const hardenKeyFile = (keyFile: string, deps: Partial<KeyFileAclDeps> = {
  * The check that would have caught the defect this fixes: the file's own ACL names the recovery account with read rights. A directory-level check
  * passing while the file refuses is the whole failure mode - `icacls` on the directory cannot see the file's explicit entries.
  */
-export const assertKeyFileReadableByRecovery = (acl: string, path: string, expected: readonly string[] = [RECOVERY_ACCOUNT]): void => {
+export const assertKeyFileReadableByRecovery = (acl: string, path: string, expected: readonly string[]): void => {
   // A localized Windows renders `NT SERVICE\\clinic-recovery` in its own language, so the check accepts the service SID as well when the caller knows
   // it - the same value `instance-acl.ps1` resolves before it writes the grant. Matching on the English name alone would report a correctly granted
   // file as ungranted on exactly the machines this change is for.
   const names = expected.map((entry) => entry.replace(/^\*/, '').toLowerCase());
-  const line = acl
-    .split(/\r?\n/)
-    .find((entry) => names.some((name) => entry.toLowerCase().includes(name)) || /clinic-recovery|S-1-5-80-/i.test(entry));
+  const line = acl.split(/\r?\n/).find((entry) => names.some((name) => entry.toLowerCase().includes(name)));
   if (!line || !/\(R\)|\(RX\)|:R\b|READ/i.test(line)) {
     throw new KeyFileAclUnprotected(`${path} does not grant the recovery service read access (${expected.join(', ')}): the restore would fail with EPERM`);
   }

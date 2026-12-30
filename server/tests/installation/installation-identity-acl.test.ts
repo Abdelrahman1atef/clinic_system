@@ -11,13 +11,14 @@ describe('the installation identity key file ACL (#805)', () => {
       platform: 'win32',
       env: { USERDOMAIN: 'CLINIC', USERNAME: 'installer' },
       // The service is registered on this machine, which is what decides the set - not the text of any message.
-      recoveryRegistered: () => true,
+      recoveryState: () => 'registered' as const,
+      recoverySid: () => 'S-1-5-80-1111-2222-3333-4444-5555',
       run: (command, args) => {
         calls.push({ command, args });
         // The write says what `icacls` says; the read-back is the ACL itself, and since #1138 that read-back also has to name the recovery service.
         return args.includes('/inheritance:r')
           ? 'Successfully processed 1 files.'
-          : 'C:\\Clinic\\Secrets\\identity.key BUILTIN\\Administrators:(F)\r\nNT SERVICE\\clinic-recovery:(R)';
+          : 'C:\\Clinic\\Secrets\\identity.key BUILTIN\\Administrators:(F)\r\n*S-1-5-80-1111-2222-3333-4444-5555:(R)';
       },
     });
 
@@ -33,7 +34,7 @@ describe('the installation identity key file ACL (#805)', () => {
         'CLINIC\\installer:F',
         // #1138: the recovery service is in the set the mint writes. It has to be, because `/inheritance:r` above cuts the entry the Keys directory
         // grants - a directory grant passed its own read-back while the file refused with EPERM, which is the defect this case now records.
-        'NT SERVICE\\clinic-recovery:R',
+        '*S-1-5-80-1111-2222-3333-4444-5555:R',
       ],
     });
   });
@@ -42,10 +43,12 @@ describe('the installation identity key file ACL (#805)', () => {
     const calls: string[][] = [];
     hardenKeyFile('C:\\Clinic\\Secrets\\identity.key', {
       platform: 'win32',
+      recoveryState: () => 'registered' as const,
+      recoverySid: () => 'S-1-5-80-1111-2222-3333-4444-5555',
       env: {},
       run: (command, args) => {
         calls.push(args);
-        return 'C:\\Clinic\\Secrets\\identity.key BUILTIN\\Administrators:(F)\r\nNT SERVICE\\clinic-recovery:(R)';
+        return 'C:\\Clinic\\Secrets\\identity.key BUILTIN\\Administrators:(F)\r\n*S-1-5-80-1111-2222-3333-4444-5555:(R)';
       },
     });
 
@@ -57,6 +60,8 @@ describe('the installation identity key file ACL (#805)', () => {
     expect(() =>
       hardenKeyFile('C:\\Clinic\\Secrets\\identity.key', {
         platform: 'win32',
+      recoveryState: () => 'registered' as const,
+      recoverySid: () => 'S-1-5-80-1111-2222-3333-4444-5555',
         env: {},
         run: (command, args) => (args.includes('/inheritance:r') ? '' : 'identity.key Everyone:(R)'),
       })
@@ -71,7 +76,8 @@ describe('the installation identity key file ACL (#805)', () => {
       hardenKeyFile('C:\\Clinic\\Secrets\\identity.key', {
         platform: 'win32',
         env: {},
-        recoveryRegistered: () => true,
+        recoveryState: () => 'registered' as const,
+      recoverySid: () => 'S-1-5-80-1111-2222-3333-4444-5555',
         run: (command, args) => (args.includes('/inheritance:r') ? '' : 'identity.key BUILTIN\\Administrators:(F)'),
       })
     ).toThrow(/does not grant/);
@@ -91,7 +97,7 @@ describe('the installation identity key file ACL (#805)', () => {
     const applied = hardenKeyFile('C:\\Clinic\\Secrets\\identity.key', {
       platform: 'win32',
       env: { USERDOMAIN: 'CLINIC', USERNAME: 'installer' },
-      recoveryRegistered: () => false,
+      recoveryState: () => 'absent' as const,
       run: (command, args) => {
         calls.push(args);
         return args.includes('/inheritance:r') ? '' : 'identity.key BUILTIN\\Administrators:(F)';
@@ -114,7 +120,8 @@ describe('the installation identity key file ACL (#805)', () => {
       hardenKeyFile('C:\\Clinic\\Secrets\\identity.key', {
         platform: 'win32',
         env: {},
-        recoveryRegistered: () => true,
+        recoveryState: () => 'registered' as const,
+      recoverySid: () => 'S-1-5-80-1111-2222-3333-4444-5555',
         run: (command, args) => {
           if (args.includes('/inheritance:r')) throw new Error('Zugriff verweigert.');
           return '';
@@ -125,9 +132,23 @@ describe('the installation identity key file ACL (#805)', () => {
 
   it('accepts the service SID in the read-back, because a localized Windows renders the name in its own language', () => {
     // German Windows renders the service name in German: the English name is not in the output at all, and only the SID can match.
-    expect(() => assertKeyFileReadableByRecovery('NT DIENST\\Klinik-Wiederherstellung:(R)', 'k')).toThrow(/does not grant/);
+    expect(() => assertKeyFileReadableByRecovery('NT DIENST\\Klinik-Wiederherstellung:(R)', 'k', ['S-1-5-80-9'])).toThrow(/does not grant/);
     expect(() => assertKeyFileReadableByRecovery('*S-1-5-80-1234-5678:(R)', 'k', ['S-1-5-80-1234-5678'])).not.toThrow();
-    expect(() => assertKeyFileReadableByRecovery('NT SERVICE\\clinic-recovery:(R)', 'k')).not.toThrow();
+    // a name that is not the resolved SID is not accepted, however familiar it looks
+    expect(() => assertKeyFileReadableByRecovery('*S-1-5-80-1111-2222-3333-4444-5555:(R)', 'k', ['S-1-5-80-9'])).toThrow(/does not grant/);
+  });
+
+
+  it('refuses to guess when the service query itself fails (#1138)', () => {
+    // 1060 is "no such service"; anything else is "we could not find out", and writing the ACL anyway would be a file nobody checked.
+    expect(() =>
+      hardenKeyFile('C:\\Clinic\\Secrets\\identity.key', {
+        platform: 'win32',
+        env: {},
+        recoveryState: () => 'unknown',
+        run: () => '',
+      })
+    ).toThrow(/could not tell/);
   });
 
   it('refuses BUILTIN\\Users in the read-back', () => {
