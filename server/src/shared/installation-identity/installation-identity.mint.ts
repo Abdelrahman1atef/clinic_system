@@ -1,3 +1,4 @@
+import type { PrismaClient } from '@prisma/client';
 import { generateKeyPairSync } from 'crypto';
 import { writeFileSync } from 'fs';
 import * as identity from './installation-identity.repository';
@@ -32,8 +33,8 @@ export class InstallationIdentityExists extends Error {
  * refuses rather than an identity whose key nobody holds. The refusal names which half exists, because the two mean different things: a row
  * without a key is a restore that lost its key, and a key without a row is a database that was replaced.
  */
-export const mint = async (input: { keyFile: string; mintedBy: string | null }): Promise<MintResult> => {
-  const existing = { identity: await identity.exists(), keyFile: identity.keyFileExists(input.keyFile) };
+export const mint = async (input: { keyFile: string; mintedBy: string | null; client?: PrismaClient }): Promise<MintResult> => {
+  const existing = { identity: await identity.exists(input.client), keyFile: identity.keyFileExists(input.keyFile) };
   const refusal = mintRefusal(existing);
   if (refusal) throw new InstallationIdentityExists(refusalMessage(refusal));
 
@@ -46,8 +47,8 @@ export const mint = async (input: { keyFile: string; mintedBy: string | null }):
   hardenKeyFile(input.keyFile);
 
   const identifier = generateIdentifier();
-  await identity.write({ identifier, publicKey: publicPem, mintedBy: input.mintedBy });
-  const written = await identity.read();
+  await identity.write({ identifier, publicKey: publicPem, mintedBy: input.mintedBy }, input.client);
+  const written = await identity.read(input.client);
   if (!written) throw new Error('the identity row was written and could not be read back');
   return { identity: written, keyFile: input.keyFile };
 };

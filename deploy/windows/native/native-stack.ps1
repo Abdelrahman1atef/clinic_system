@@ -1630,55 +1630,37 @@ $identityDir = Join-Path $DataRoot 'keys'
 $identityKey = Join-Path $identityDir 'identity.key'
 if (-not (Test-Path -LiteralPath $identityDir)) { New-Item -ItemType Directory -Path $identityDir -Force | Out-Null }
 Set-DirectoryAcl -Path $identityDir -Grant @(($ADMINS + ':(OI)(CI)F'), ($SYSTEM + ':(OI)(CI)F'), ('*' + $apiSid + ':(OI)(CI)R'))
-$identityBypass = [string](Get-DotEnvValue -Path $envFile -Key 'DATABASE_BYPASS_URL')
-if ($identityBypass -eq '') { Fail 10 "the installation''s identity" 'DATABASE_BYPASS_URL is empty in the .env' ('The identity row is written through the bypass role, because installation_identities is not the application role''s to write. The file is ' + $envFile + '.') }
-$identityPsql = Join-Path $pgBin 'psql.exe'
-# The connection string is the LAST argument: Windows psql does not permute its arguments, so a URL in front of the query runs nothing and exits 0.
-# psql does not take Prisma's `?schema=` parameter: it answers `invalid URI query parameter: "schema"` and exits non-zero, which the first head of this
-# PR did on the lane. The count needs the connection only, so the query string is dropped for it; the mint below gets the URL as it is, because prisma
-# reads it and the schema parameter is part of what it is given.
-$identityPsqlUrl = ($identityBypass -split '\?', 2)[0]
-$identityCount = Invoke-Native -Exe $identityPsql -ArgList @('-tAc', 'SELECT count(*) FROM installation_identities', $identityPsqlUrl) -Quiet
-if ($identityCount.Code -ne 0) { Fail 10 "the installation''s identity to be read" ($identityCount.Output) 'The row lives in installation_identities and this query is what says whether this installation has one.' }
-$identityExisting = 0
-if (-not [int]::TryParse(([string]$identityCount.Output).Trim(), [ref]$identityExisting)) {
-  # A check that reads "nothing" as zero would mint a second identity, which is the one thing this step must never do.
-  Fail 10 "the installation''s identity to be read" ('psql answered "' + ([string]$identityCount.Output).Trim() + '", not a count') 'A row count that is not a number means the query did not run.'
-}
-
-# The row and the key are two halves of one identity, so both are read. A step that looks only at the row cannot tell a complete identity from half of
-# one: it would print "already has an identity" for a machine whose key is gone, and the failure would land later at a restore, where nobody connects it
-# back to the install. Four states, and each one says what it found rather than what it assumes.
-$identityHasKey = Test-Path -LiteralPath $identityKey
-if ($identityExisting -ge 1 -and $identityHasKey) {
-  Say ('    this installation already has an identity, and its key is at ' + $identityKey + ': nothing was minted, and the key''s presence was checked rather than assumed')
-}
-elseif ($identityExisting -ge 1) {
-  # Not a reason to stop the install. Nothing reads the key while the clinic runs - the mint and `verify-restore` are its only readers - so this machine
-  # works today; what it cannot do is prove itself in a restore. A warning that stops an install over a file nothing has used yet would take a working
-  # machine down for the wrong reason, so this is said loudly, written into the log, and the install continues.
-  Say ''
-  Say '    WARNING  this installation records an identity whose key is not on this machine.'
-  Say ('             expected at: ' + $identityKey)
-  Say '             A restore that lost its key leaves exactly this state. The clinic runs; a restore of its own backup cannot prove which computer'
-  Say '             it came from until the key is recovered. Keep this line with the installation''s records.'
-  Say ''
-}
-elseif ($identityHasKey) {
-  # The key is there and the table is empty. Two histories lead here - a database replaced under a key that was minted for it, or a mint that wrote the
-  # key and failed before its row committed - and this step cannot tell them apart, so it asserts neither and leaves the only copy of the key alone.
-  Fail 10 "the identity key at $identityKey to belong to this database" 'the key exists and installation_identities has no row' ('Either the database was replaced under a key that was minted for it, or a mint wrote the key and failed before its row committed. This step cannot tell those apart, so the key has been left untouched rather than overwritten. If it is not this database''s key, move it aside deliberately and run the setup again.')
-}
-else {
-  $identityPreviousUrl = $env:DATABASE_URL
-  $env:DATABASE_URL = $identityBypass
-  try { $identityMint = Invoke-Native -Exe $nodeExePath -ArgList @((Join-Path $serverDir 'dist\cli\installation-mint.js'), $identityKey) }
-  finally {
-    if ($null -eq $identityPreviousUrl) { Remove-Item Env:\DATABASE_URL -ErrorAction SilentlyContinue } else { $env:DATABASE_URL = $identityPreviousUrl }
+# The mint decides its own connection - the bypass role, from the environment it already loads - so this step names no connection key: a script that names
+# them by hand is how one of them gets missed (#302), and `Update-DatabaseUrls` above is the one place they are rewritten.
+#
+# Its exit codes are the contract these sentences come from, and it is the component that can tell the four states apart:
+#   0 minted   3 identity and key both present   4 key without a row   5 row without a key
+$identityMint = Invoke-Native -Exe $nodeExePath -ArgList @((Join-Path $serverDir 'dist\cli\installation-mint.js'), $identityKey)
+switch ($identityMint.Code) {
+  0 {
+    Say ('    ' + ([string]$identityMint.Output).Trim())
+    Say ('    the key: ' + $identityKey + ' - with the clinic''s data, not with the program it can be replaced under')
   }
-  if ($identityMint.Code -ne 0) { Fail 10 "this installation''s identity" ($identityMint.Output) ('installation-mint writes the key at ' + $identityKey + ' and the row in the database the installer just created. A clinic with no identity cannot have its restores told apart from a move.') }
-  Say ('    ' + ([string]$identityMint.Output).Trim())
-  Say ('    the key: ' + $identityKey + ' - with the clinic''s data, not with the program it can be replaced under')
+  3 {
+    Say ('    this installation already has an identity, and its key is at ' + $identityKey + ': nothing was minted, and both halves were checked rather than assumed')
+  }
+  4 {
+    Fail 10 "the identity key at $identityKey to belong to this database" ($identityMint.Output) 'The database was replaced under a key that was minted for it, or a mint wrote the key and failed before its row committed. This step cannot tell those apart, so the key has been left untouched rather than overwritten. If it is not this database''s key, move it aside deliberately and run the setup again.'
+  }
+  5 {
+    # Not a reason to stop the install. Nothing reads the key while the clinic runs - the mint and `verify-restore` are its only readers - so this machine
+    # works today; what it cannot do is prove itself in a restore. A warning that stopped an install over a file nothing has used yet would take a working
+    # machine down for the wrong reason. Making it visible to the person who takes backups is #1157.
+    Say ''
+    Say '    WARNING  this installation records an identity whose key is not on this machine.'
+    Say ('             expected at: ' + $identityKey)
+    Say '             A restore that lost its key leaves exactly this state. The clinic runs; a restore of its own backup cannot prove which computer'
+    Say '             it came from until the key is recovered. Keep this line with the installation''s records.'
+    Say ''
+  }
+  default {
+    Fail 10 "this installation''s identity" ($identityMint.Output) ('installation-mint writes the key at ' + $identityKey + ' and the row in the database the installer just created. A clinic with no identity cannot have its restores told apart from a move.')
+  }
 }
 
 # The directory and the permissions it actually carries, read back rather than described. A support call about the key should start from what the machine
