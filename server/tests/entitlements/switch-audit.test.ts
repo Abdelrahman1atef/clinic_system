@@ -4,7 +4,6 @@ import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, loginAs, bearer, SeededContext } from '../setup/auth';
 import { MODULES } from '../../src/config/modules';
 import * as entitlementRepository from '../../src/modules/entitlement/entitlement.repository';
-import * as entitlementRepository from '../../src/modules/entitlement/entitlement.repository';
 
 /**
  * T139 (#1161): the switch is written, and so is its trail.
@@ -150,6 +149,34 @@ describe('entitlements: a switch and the audit row it writes (#1161)', () => {
     expect(after.enabled).toBe(false);
     expect(after.set_by).toBe(admin.id);
     await prisma.tenantFeatureOverride.delete({ where: { id: after.id } });
+  });
+
+  it('leaves a platform restriction untouched when the clinic switches off what is already off', async () => {
+    // #1178: agreeing with a restriction is not narrowing it. The platform set this off, the clinic switches it off again, and the row must read exactly
+    // as the platform wrote it - same author, same reason, no mark - while the trail records that the clinic confirmed it. A mark here would say the
+    // clinic had chosen the restriction, which is the same misattribution from the other direction.
+    const admin = await prisma.platformAdmin.create({
+      data: { name: 'lane admin', email: `lane-confirm-${Date.now()}@example.test`, role: 'platform_owner' },
+      select: { id: true },
+    });
+    const row = { organization_id: ctx.organizationId, key: 'core.reports' };
+    await entitlementRepository.upsertOverride({ ...row, enabled: false, reason: 'platform restriction', set_by: admin.id });
+    const before = (await auditRows()).length;
+
+    expect((await switchModule('core.reports', false)).status).toBe(200);
+
+    const confirmed = await prisma.tenantFeatureOverride.findFirstOrThrow({ where: row });
+    expect(confirmed.enabled).toBe(false);
+    expect(confirmed.set_by).toBe(admin.id);
+    expect(confirmed.narrowed_by).toBeNull();
+    expect(confirmed.reason).toBe('platform restriction');
+    // The trail names the clinic, because the clinic is what acted - even though the row it acted on did not change hands.
+    const rows = await auditRows();
+    expect(rows).toHaveLength(before + 1);
+    expect(rows[rows.length - 1].user_id).toBe(ctx.userId);
+    // And the restriction still refuses a switch-on.
+    expect((await switchModule('core.reports', true)).status).toBe(400);
+    await prisma.tenantFeatureOverride.delete({ where: { id: confirmed.id } });
   });
 
   it('refuses to switch on a module the platform switched off', async () => {

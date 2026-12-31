@@ -55,7 +55,7 @@ export const findInputs = async (organization_id: string, now: Date) => {
       // T139: an override with no `ends_at` is a switch that holds until it is changed, so it is live. Dropping the null rows here is what made a
       // permanent switch invisible to the resolver that reads them.
       where: { organization_id, OR: [{ ends_at: null }, { ends_at: { gt: now } }] },
-      select: { key: true, enabled: true, ends_at: true, set_by: true, narrowed_by: true },
+      select: { key: true, enabled: true, ends_at: true, set_by: true, narrowed_by: true, reason: true },
     }),
     bypassPrisma.organizationSpecialty.findMany({
       where: { organization_id },
@@ -93,6 +93,8 @@ export const findInputs = async (organization_id: string, now: Date) => {
       // the service keeps it as the row's `set_by` when the clinic narrows the row rather than taking the authorship over.
       set_by: o.set_by,
       actor: authors.has(o.set_by) ? ('platform' as const) : ('customer' as const),
+      // T139 (#1178): the row's own words, so a clinic confirming a restriction can leave them in place rather than rewriting the platform's reason.
+      reason: o.reason,
       // T139 (#1178): the clinic has narrowed a row the platform wrote. The author is still the platform; this says the clinic's hand is on it, which is
       // what makes "the clinic may put back what it narrowed" different from "the clinic may overrule a restriction".
       narrowed: o.narrowed_by !== null,

@@ -429,14 +429,24 @@ export const setModuleEnabled = async (input: {
   // T139 (#1178): who wrote the row and who acted are two facts, and a narrowing keeps them apart. Switching off a module the platform set does not make
   // the row the clinic's own: `set_by` stays the platform's, so the record still says who imposed the restriction, and `narrowed_by` names the person who
   // narrowed it. The audit entry names that person and the reason. Putting the row back restores the platform's authorship with it.
-  const narrowing = !input.enabled && platformRow !== undefined;
+  // Three writes, not two. A clinic narrowing a module the platform had on is the only one that marks the row: it is the only one where the clinic's
+  // decision and the platform's disagree. Confirming a restriction the platform already set is agreement - the row keeps its author and its words and
+  // gains no mark, because nothing was narrowed. Putting back what the clinic narrowed restores the platform's authorship with it.
+  const narrowing = !input.enabled && platformRow !== undefined && platformRow.enabled;
+  const confirming = !input.enabled && platformRow !== undefined && !platformRow.enabled && !platformRow.narrowed;
   const restoring = input.enabled && platformRow !== undefined && platformRow.narrowed;
   await entitlementRepository.writeModuleSwitch({
     organization_id: input.organizationId,
     key: input.key,
     enabled: input.enabled,
-    reason: narrowing ? 'narrowed by the clinic on a module the platform set' : input.enabled ? 'switched on by the clinic' : 'switched off by the clinic',
-    set_by: narrowing || restoring ? platformRow!.set_by : input.actorId,
+    reason: narrowing
+      ? 'narrowed by the clinic on a module the platform set'
+      : confirming
+        ? platformRow!.reason
+        : input.enabled
+          ? 'switched on by the clinic'
+          : 'switched off by the clinic',
+    set_by: narrowing || confirming || restoring ? platformRow!.set_by : input.actorId,
     narrowed_by: narrowing ? input.actorId : null,
     actor: input.actorId,
     before,
