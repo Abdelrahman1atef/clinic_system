@@ -170,6 +170,12 @@ describe('navigation — 050 reception money', () => {
     // The other sections are untouched by the split.
     expect(NAV_SECTIONS.find((s) => s.labelKey === 'nav.main')?.items.map((item) => item.to)).toContain('/reports');
     expect(NAV_SECTIONS.find((s) => s.labelKey === 'nav.marketing')?.items.map((item) => item.to)).toEqual(['/marketing/segments', '/marketing/campaigns']);
-    expect(NAV_SECTIONS.find((s) => s.labelKey === 'nav.administration')?.items).toHaveLength(17);
+    // 079 T139: the owner's "What the clinic runs" screen is a new administration row, so the count moves 17 -> 18 and nothing was removed.
+    // It carries no `feature` of its own on purpose: the screen that switches modules off cannot be the one that hides itself, so it stays visible to
+    // whoever can read the organization, and the server's 403 is what keeps everyone else out.
+    const administration = NAV_SECTIONS.find((s) => s.labelKey === 'nav.administration')?.items ?? [];
+    expect(administration).toHaveLength(18);
+    expect(administration.find((item) => item.to === '/admin/modules')).toMatchObject({ permissions: ['organization:read'] });
+    expect(administration.find((item) => item.to === '/admin/modules')?.feature).toBeUndefined();
   });
 });
