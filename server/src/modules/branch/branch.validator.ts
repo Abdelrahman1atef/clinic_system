@@ -4,6 +4,13 @@ import {
 } from '../../shared/validation';
 import { BRANCH_STATUSES, CALL_MODES } from './branch.constants';
 
+/**
+ * #1196: a branch phone sent as an empty string is stored as NULL, the same as a clear from the screen. Without this the two paths disagreed: the screen
+ * sent null and the letterhead fell back to the clinic's number, while a direct caller sending '' stored an empty string and the document printed no
+ * phone line at all (`??` does not fall back on '').
+ */
+const phone = body('phone').customSanitizer((value) => (typeof value === 'string' && value.trim() === '' ? null : value));
+
 const country = body('country')
   .optional({ values: 'null' })
   .trim()
@@ -22,6 +29,7 @@ export const validateCreateBranch = [
   optionalString('city', 100),
   optionalString('state', 100),
   country,
+  phone,
   optionalPhone('phone'),
   optionalEmail('email'),
   optionalBoolean('is_main'),
@@ -44,6 +52,8 @@ export const validateUpdateBranch = [
   optionalString('city', 100),
   optionalString('state', 100),
   country,
+  phone,
+  phone,
   optionalPhone('phone'),
   optionalEmail('email'),
   optionalBoolean('is_main'),

@@ -80,6 +80,16 @@ describe('#1196 branch printed identity', () => {
     expect((await prisma.branch.findUniqueOrThrow({ where: { id } })).address_ar).toBeNull();
   });
 
+  it('normalises an empty-string phone to NULL, so both ways of clearing it print the clinic number', async () => {
+    // #1196: the screen sends null and a direct caller may send ''. Without this the two paths disagreed - `??` does not fall back on '', so the second
+    // printed a letterhead with no phone line at all.
+    const created = await request(app).post('/api/v1/branches').set(bearer(token)).send({ name: 'Phone', code: 'PHN-1196', status: 'inactive', phone: '0112223333' });
+    const id = created.body.data.id as string;
+    const cleared = await request(app).put(`/api/v1/branches/${id}`).set(bearer(token)).send({ phone: '' });
+    expect(cleared.status).toBe(200);
+    expect((await prisma.branch.findUniqueOrThrow({ where: { id } })).phone).toBeNull();
+  });
+
   it('keeps a field it was not sent, so editing the phone does not wipe a licence', async () => {
     const created = await request(app).post('/api/v1/branches').set(bearer(token)).send({
       name: 'West', code: 'WST-1196', status: 'inactive', license_number: 'LIC-KEEP', payment_instructions: 'Pay at the desk',

@@ -88,6 +88,11 @@ export const optionalString = (field: string, max = 255): ValidationChain =>
 export const optionalText = (field: string, max = 255): ValidationChain =>
   body(field)
     .optional({ values: 'null' })
+    // The type signal the OpenAPI generator reads (`scripts/lib/openapi.ts` types a field from its rules): a text field is a string, and without this
+    // the published contract lost `{"type":"string"}` on every field that moved to this rule. The only input it now rejects is a non-string, which could
+    // never have been stored in a string column anyway.
+    .isString()
+    .withMessage(msg('validation.invalid_value', field))
     .customSanitizer((value) => (typeof value === 'string' ? value.trim() || null : value))
     .custom((value) => value === null || (typeof value === 'string' && value.length <= max))
     .withMessage(msg('validation.max_length', field, { max }));
