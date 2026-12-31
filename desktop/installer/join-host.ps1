@@ -6,11 +6,11 @@
 .DESCRIPTION
   T029 (079 WP-06), the pairing half, on the machine that joins. A workstation's setup is built once and installed on many machines, so the address
   it must open is the host's - and the person installing it is the only one who knows it, together with the pairing code the Owner reads off the
-  host (`POST /api/v1/device/join`, #1010).
+  host (`POST /api/v1/devices/join`, #1010).
 
   Four steps, and **nothing is written until the second one holds**:
 
-    1. the exchange   the code and this machine's name go to `<address>/api/v1/device/join`, and the answer carries the clinic's address and the
+    1. the exchange   the code and this machine's name go to `<address>/api/v1/devices/join`, and the answer carries the clinic's address and the
                       fingerprint of the root the host will serve;
     2. the check      the root is read from `<address>/local-ca.crt`, hashed, and compared with that fingerprint. A mismatch refuses the join here.
                       This is the whole trust argument for reading an address off a record: a name somebody typed proves nothing, and the
@@ -104,7 +104,7 @@ try {
   # --- 1. the exchange ---------------------------------------------------------------------------------------------------------------
   $body = ConvertTo-Json @{ code = $Code; name = $MachineName } -Compress
   try {
-    $answer = Invoke-RestMethod -Uri ($address + '/api/v1/device/join') -Method Post -Body $body -ContentType 'application/json' -UseBasicParsing -TimeoutSec 15
+    $answer = Invoke-RestMethod -Uri ($address + '/api/v1/devices/join') -Method Post -Body $body -ContentType 'application/json' -UseBasicParsing -TimeoutSec 15
   } catch {
     # A refusal and an unreachable server are different problems and read differently: the code's own refusal is a 409 with the product's message
     # in it, and anything else is the machine not reaching the address it was given.
