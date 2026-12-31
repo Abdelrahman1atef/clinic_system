@@ -4,6 +4,7 @@ import * as auditRepository from '../../src/modules/audit/audit.repository';
 import * as userService from '../../src/modules/user/user.service';
 import * as identityService from '../../src/modules/identity/identity.service';
 import { createClinic } from '../setup/identity';
+import { runAsOrganization } from '../../src/shared/request-context';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import bcrypt from 'bcryptjs';
 import { seedOrgBranchAdmin, loginAs, bearer, SeededContext, ADMIN_EMAIL, ADMIN_PASSWORD } from '../setup/auth';
@@ -149,18 +150,25 @@ describe('sign-in name and branch staff code (064)', () => {
     const blank = await create({ username: '   ', first_name: 'Blank', last_name: 'Name', role_ids: [ctx.roles.doctor] });
     expect(blank.status).toBe(400);
     // …and the service, which a caller off the route reaches directly, treats it as absent: with an address it derives the
-    // address's local part (never a random `user-<uuid>`), and with neither it refuses.
-    const derived = await userService.createUser(
-      { branch_id: ctx.branchId, username: '   ', email: 'blank@test.clinic', password: ADMIN_PASSWORD, first_name: 'Blank', last_name: 'Name', role_ids: [ctx.roles.doctor] },
-      { id: ctx.userId, organization_id: ctx.organizationId }
+    // address's local part (never a random `user-<uuid>`), and with neither it refuses. Inside the clinic's own context,
+    // because every read the service makes runs under that clinic's row policies.
+    const actor = { id: ctx.userId, organization_id: ctx.organizationId };
+    const derived = await runAsOrganization(ctx.organizationId, () =>
+      userService.createUser(
+        { branch_id: ctx.branchId, username: '   ', email: 'blank@test.clinic', password: ADMIN_PASSWORD, first_name: 'Blank', last_name: 'Name', role_ids: [ctx.roles.doctor] },
+        actor
+      )
     );
     expect(derived.username).toBe('blank');
-    await expect(
-      userService.createUser(
-        { branch_id: ctx.branchId, username: '', password: ADMIN_PASSWORD, first_name: 'No', last_name: 'Name', role_ids: [ctx.roles.doctor] },
-        { id: ctx.userId, organization_id: ctx.organizationId }
-      )
-    ).rejects.toThrow();
+    // With neither a name nor an address there is nothing to sign in with, and the refusal names the name.
+    const refusal = await runAsOrganization(ctx.organizationId, () =>
+      userService
+        .createUser({ branch_id: ctx.branchId, username: '', password: ADMIN_PASSWORD, first_name: 'No', last_name: 'Name', role_ids: [ctx.roles.doctor] }, actor)
+        .catch((error: unknown) => error)
+    );
+    expect((refusal as { status?: number; messageKey?: string }).status).toBe(400);
+    expect((refusal as { messageKey?: string }).messageKey).toBe('errors.validation_error');
+    expect(((refusal as { details?: { field: string }[] }).details ?? [])[0]?.field).toBe('username');
   });
 
   it('derives a free sign-in name from an address, for the paths that create a person without naming them', async () => {
