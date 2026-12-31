@@ -21,6 +21,17 @@
  * What it is: a first gate, before a push. What it is not: the full check. It type-checks the files it is named and the files they import; a file it was
  * not given is not checked, and a green run here is not a green build. `lint-types` stays the answer to "does the server type-check".
  *
+ * **Two limits, measured rather than assumed.**
+ *
+ * A file that pulls the whole server graph - anything under `src/modules` that reaches the app - needs more heap than Node's default: this box has
+ * 1992 MB and a default ceiling of 1020 MB, and the run died at it (`rc=134`) until the ceiling was raised. The ceiling is set on the child below, so
+ * nobody has to remember the flag; a leaf file is unaffected by it.
+ *
+ * The other limit cannot be fixed here: the Prisma client in a checkout is generated at image build, and `prisma generate` is OOM-killed on this box
+ * (`rc=137`). So a model added to `schema.prisma` after the image was built - `organization_specialty.enabled`, `tenant_feature_overrides.narrowed_by` -
+ * reads as an error here until the lane regenerates the client. A diagnostic naming a field that is plainly in the schema is that, not a defect in the
+ * change; say so rather than casting it away.
+ *
  * Exit codes: 0 the files it was given type-check; 1 they do not, and the compiler's own messages are printed; 2 it could not do the job at all - a
  * path that is not there, a config that will not parse - because a gate that passes when it did not run is the defect it exists to prevent.
  */
@@ -54,7 +65,9 @@ const check = (files, configName, overrides) => {
   const startedAt = Date.now();
   try {
     const tsc = path.join(root, 'node_modules', '.bin', process.platform === 'win32' ? 'tsc.cmd' : 'tsc');
-    const result = spawnSync(tsc, ['-p', configFile], { encoding: 'utf8' });
+    // The child's heap ceiling, because the default one is where a whole-graph check dies (1020 MB on a 2 GB box). It is a ceiling, not an allocation:
+    // a leaf file uses a fraction of it.
+    const result = spawnSync(tsc, ['-p', configFile], { encoding: 'utf8', env: { ...process.env, NODE_OPTIONS: [process.env.NODE_OPTIONS, '--max-old-space-size=3072'].filter(Boolean).join(' ') } });
     return { status: result.status === null ? 1 : result.status, output: `${result.stdout ?? ''}${result.stderr ?? ''}`, elapsedMs: Date.now() - startedAt };
   } finally {
     fs.rmSync(configFile, { force: true });
