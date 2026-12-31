@@ -38,6 +38,12 @@ export interface StoreEntry {
   flag_state: FlagState | null;
 }
 
+/**
+ * The store's state for a set of entitlements. Pure, so the agreement with the resolver is a unit test rather than an environment.
+ *
+ * `owned` is checked before everything else on purpose: the resolver withholds a module whose prerequisite is missing, so a key can appear in both answers
+ * only if that rule changes - and when it does, the store should say the clinic has the module rather than that it is blocked on something.
+ */
 export const storeOf = (entitlements: Entitlements): StoreEntry[] => {
   const owned = new Set(entitlements.modules);
   const missing = new Map(missingPrerequisites(MODULES.map((module) => module.key), owned).map(({ key, missing: need }) => [key, need]));

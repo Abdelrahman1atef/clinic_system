@@ -258,10 +258,13 @@ export const openSupportSession = async (userId: string, claims: SupportTokenCla
  * points a clinic that could never buy the module at a plan that would not grant it.
  */
 const entitlementPayload = (e: entitlementService.Entitlements) => {
-  const withheld: Record<string, entitlementService.WithheldReason> = {};
+  // The shape the client reads, not a bare reason: a reason alone cannot say whether a switch is off for ever or merely not in force, and a prerequisite
+  // refusal names the module it waits on. Both are on `sources[key]` already, so they travel with the reason rather than being fetched a second time.
+  const withheld: Record<string, { reason: entitlementService.WithheldReason; flag_state: entitlementService.FlagState | null; prerequisite: string | null }> = {};
   for (const key of e.readOnlyModules) {
     const reason = entitlementService.purchaseWithheldBy(e, key);
-    if (reason) withheld[key] = reason;
+    if (!reason) continue;
+    withheld[key] = { reason, flag_state: e.sources[key]?.flag_state ?? null, prerequisite: e.sources[key]?.prerequisite ?? null };
   }
   return {
     modules: e.modules,

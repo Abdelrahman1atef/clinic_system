@@ -243,16 +243,6 @@ export const WITHHELD_MESSAGES: Record<WithheldReason, { message: string; cause:
 };
 
 /**
- * #115: the reason a module is not entitled, or null when it is. The order is the rule, because the sentence a clinic reads
- * decides its next step:
- *  - a live override that is off is the whole answer, and a live override that is on means the plan and the flag are not
- *    consulted at all (`compute`: `if (override) return override.enabled && specialtyOk`) - so the specialty is then the only
- *    blocker left, and telling that clinic its plan lacks a module its own override grants would be false;
- *  - with no override, a plan that does not carry the module is the blocker, because a specialty it would still be refused for
- *    is not the next step;
- *  - only a module the plan carries (or an override grants) can be stopped by the specialty.
- */
-/**
  * 079 WP-24 T140-01 (G74): why a purchase would not grant this module - the clinic's specialty, a live override that is off, or a platform switch that is
  * off or not yet in force. `null` when buying could still help, which includes a module the plan simply lacks and one waiting on a prerequisite.
  *
@@ -269,6 +259,16 @@ export const purchaseWithheldBy = (ent: Entitlements, key: string): WithheldReas
   return null;
 };
 
+/**
+ * #115: the reason a module is not entitled, or null when it is. The order is the rule, because the sentence a clinic reads
+ * decides its next step:
+ *  - a live override that is off is the whole answer, and a live override that is on means the plan and the flag are not
+ *    consulted at all (`compute`: `if (override) return override.enabled && specialtyOk`) - so the specialty is then the only
+ *    blocker left, and telling that clinic its plan lacks a module its own override grants would be false;
+ *  - with no override, a plan that does not carry the module is the blocker, because a specialty it would still be refused for
+ *    is not the next step;
+ *  - only a module the plan carries (or an override grants) can be stopped by the specialty.
+ */
 export const withheldReasonOf = (ent: Entitlements, key: string): WithheldReason | null => {
   if (ent.modules.includes(key)) return null;
   const source = ent.sources[key];

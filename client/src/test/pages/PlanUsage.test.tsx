@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import PlanUsage from '../../pages/PlanUsage';
 import * as planApi from '../../api/plan';
+import type { StoreEntry } from '../../api/plan';
 import { renderPage } from '../render';
 import { switchLanguage } from '../setup';
 import { adminUser, makeApiError } from '../mocks/api';
@@ -26,6 +27,17 @@ const usage = (over: Partial<planApi.PlanUsage> = {}): planApi.PlanUsage => ({
   overrides: [{ limit_key: 'branches', value: 3, ends_at: '2030-05-01T00:00:00.000Z', reason: 'Pilot' }],
   trial_days_left: 9,
   upgrade_hint: { phone: '+966500000000', whatsapp: null, email: 'support@platform.test' },
+  ...over,
+});
+
+/** Built from the declared type, so a change to the store's shape breaks these fixtures rather than passing against an old one. */
+const storeEntry = (over: Partial<StoreEntry> & Pick<StoreEntry, 'key' | 'state'>): StoreEntry => ({
+  kind: 'records',
+  specialty: 'core',
+  name_key: `modules.${over.key}.name`,
+  missing_prerequisite: null,
+  withheld_by: null,
+  flag_state: null,
   ...over,
 });
 
@@ -105,10 +117,10 @@ describe('<PlanUsage>', () => {
 
   it('shows the store in the four states the server answered, with the prerequisite named', async () => {
     vi.mocked(planApi.store).mockResolvedValue([
-      { key: 'core.patients', kind: 'essential', specialty: 'core', name_key: 'modules.core.patients.name', state: 'owned', missing_prerequisite: null, withheld_by: null, flag_state: null },
-      { key: 'core.followups', kind: 'tool', specialty: 'core', name_key: 'modules.core.followups.name', state: 'eligible', missing_prerequisite: null, withheld_by: null, flag_state: null },
-      { key: 'dental.perio', kind: 'records', specialty: 'dentistry', name_key: 'modules.dental.perio.name', state: 'dependent', missing_prerequisite: 'dental.chart', withheld_by: null, flag_state: null },
-      { key: 'dental.chart', kind: 'records', specialty: 'dentistry', name_key: 'modules.dental.chart.name', state: 'withheld', missing_prerequisite: null, withheld_by: 'specialty', flag_state: null },
+      storeEntry({ key: 'core.patients', kind: 'essential', state: 'owned' }),
+      storeEntry({ key: 'core.followups', kind: 'tool', state: 'eligible' }),
+      storeEntry({ key: 'dental.perio', specialty: 'dentistry', state: 'dependent', missing_prerequisite: 'dental.chart' }),
+      storeEntry({ key: 'dental.chart', specialty: 'dentistry', state: 'withheld', withheld_by: 'specialty' }),
     ]);
     render();
 
@@ -124,8 +136,8 @@ describe('<PlanUsage>', () => {
 
   it('reads a switch that has not started as not yet in force, and an off one as off', async () => {
     vi.mocked(planApi.store).mockResolvedValue([
-      { key: 'core.inventory', kind: 'records', specialty: 'core', name_key: 'modules.core.inventory.name', state: 'withheld', missing_prerequisite: null, withheld_by: 'flag', flag_state: 'not_started' },
-      { key: 'core.billing', kind: 'records', specialty: 'core', name_key: 'modules.core.billing.name', state: 'withheld', missing_prerequisite: null, withheld_by: 'flag', flag_state: 'off' },
+      storeEntry({ key: 'core.inventory', state: 'withheld', withheld_by: 'flag', flag_state: 'not_started' }),
+      storeEntry({ key: 'core.billing', state: 'withheld', withheld_by: 'flag', flag_state: 'off' }),
     ]);
     render();
 
@@ -140,15 +152,18 @@ describe('<PlanUsage>', () => {
     // T141 owns the checkout and this slice has none: a state the clinic could buy still shows only its state, and nothing that reads as a button or a
     // link to buy. A withheld module is the case that must never acquire one.
     vi.mocked(planApi.store).mockResolvedValue([
-      { key: 'core.patients', kind: 'essential', specialty: 'core', name_key: 'modules.core.patients.name', state: 'owned', missing_prerequisite: null, withheld_by: null, flag_state: null },
-      { key: 'core.followups', kind: 'tool', specialty: 'core', name_key: 'modules.core.followups.name', state: 'eligible', missing_prerequisite: null, withheld_by: null, flag_state: null },
-      { key: 'dental.chart', kind: 'records', specialty: 'dentistry', name_key: 'modules.dental.chart.name', state: 'withheld', missing_prerequisite: null, withheld_by: 'specialty', flag_state: null },
+      storeEntry({ key: 'core.patients', kind: 'essential', state: 'owned' }),
+      storeEntry({ key: 'core.followups', kind: 'tool', state: 'eligible' }),
+      storeEntry({ key: 'dental.chart', specialty: 'dentistry', state: 'withheld', withheld_by: 'specialty' }),
     ]);
     render();
 
-    await screen.findByTestId('store-group-eligible');
-    expect(screen.queryAllByRole('button', { name: /buy|purchase|upgrade|add|subscribe/i })).toEqual([]);
-    expect(screen.queryAllByRole('link', { name: /buy|purchase|upgrade|add|subscribe/i })).toEqual([]);
+    // Nothing clickable inside any group: a name regex would miss a "Learn more" link into a checkout, so the case asks the group itself for controls.
+    for (const state of ['owned', 'eligible', 'withheld'] as const) {
+      const group = await screen.findByTestId(`store-group-${state}`);
+      expect(within(group).queryAllByRole('button')).toEqual([]);
+      expect(within(group).queryAllByRole('link')).toEqual([]);
+    }
   });
 
   it('keeps the plan page working when the store cannot be read, which an older server answers', async () => {

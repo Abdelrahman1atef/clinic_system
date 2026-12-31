@@ -6,7 +6,7 @@ import { useEntitlements } from '../../hooks/useEntitlements';
 import { NotInPlanNotice } from '../../components/plan/NotInPlanNotice';
 import InventoryPurchasing from '../../components/accounting/InventoryPurchasing';
 import * as accounting from '../../api/accounting';
-import type { FlagState, WithheldReason } from '../../api/plan';
+import type { FlagState, ModuleWithheld, WithheldReason } from '../../api/plan';
 
 vi.mock('../../api/accounting');
 
@@ -88,11 +88,18 @@ describe('the inventory page keeps a clinic its records when the capability is w
  * and the store's state for the same module are one answer.
  */
 describe('the refusal says which refusal it is (T140-01)', () => {
+  // Built from the declared type rather than as a literal, so a change to what the session carries breaks this fixture instead of passing against a
+  // shape the server never sends.
+  const moduleWithheld = (over: { reason: WithheldReason; flag_state?: FlagState | null; prerequisite?: string | null }): ModuleWithheld => ({
+    flag_state: null,
+    prerequisite: null,
+    ...over,
+  });
   const sessionWith = (module: string, withheld: { reason: WithheldReason; flag_state?: FlagState | null; prerequisite?: string | null }) => ({
     ...adminUser,
     modules: [],
     read_only_modules: [module],
-    withheld_modules: { [module]: { reason: withheld.reason, flag_state: withheld.flag_state ?? null, prerequisite: withheld.prerequisite ?? null } },
+    withheld_modules: { [module]: moduleWithheld(withheld) },
   });
 
   it('does not point a clinic at its plan for a module its specialty excludes', () => {
