@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { authenticate } from '../../middleware/auth.middleware';
 import { requireRoles } from '../../middleware/role.middleware';
 import { validateRequestWith } from '../../middleware/validate.middleware';
+import { getModules, postModule, postSpecialty } from './entitlement.controller';
 import { getAccessRevision, getTransitionPreview, postTransition } from './transition.controller';
 import { validateApplyTransition, validateTransitionPreview } from './transition.validator';
 
@@ -14,6 +15,11 @@ const router = Router({ caseSensitive: true });
 
 router.use(authenticate);
 router.get('/revision', requireRoles(['owner']), getAccessRevision);
+// T139: the Owner's own switches - what the clinic runs, read and written here. Owner-only for the same reason as the transitions beside them: this
+// is the clinic deciding what it does, and a support session is refused in the controller.
+router.get('/modules', requireRoles(['owner']), getModules);
+router.post('/modules/:key', requireRoles(['owner']), postModule);
+router.post('/specialties/:slug', requireRoles(['owner']), postSpecialty);
 router.get('/preview', requireRoles(['owner']), validateTransitionPreview, validateRequestWith(422), getTransitionPreview);
 router.post('/transitions', requireRoles(['owner']), validateApplyTransition, validateRequestWith(422), postTransition);
 

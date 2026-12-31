@@ -5027,7 +5027,7 @@ model TenantFeatureOverride {
   key             String   @db.VarChar(80)
   enabled         Boolean
   reason          String   @db.VarChar(500)
-  ends_at         DateTime
+  ends_at         DateTime?
   set_by          String   @db.Uuid
   created_at      DateTime @default(now())
   updated_at      DateTime @default(now()) @updatedAt
@@ -5324,6 +5324,11 @@ model OrganizationSpecialty {
   organization_id String   @db.Uuid
   specialty_id    String   @db.Uuid
   is_primary      Boolean  @default(false)
+
+  /// T139: the clinic runs this specialty, or has stopped running it. Off stops new work and keeps the records (P33).
+  enabled         Boolean  @default(true)
+  /// T139: who switched it off, and null when it was never switched off or is running again.
+  disabled_by     String?  @db.Uuid
   created_at      DateTime @default(now())
   updated_at      DateTime @default(now()) @updatedAt
 

@@ -1,15 +1,18 @@
 // 028: cross-organisation by design — plan, override, specialty and flag rows of one organisation (no patient data).
 // The audited bypass client: its queries are NOT filtered by the row-level policies, which is why it is not named `prisma` here.
+import type { Prisma } from '@prisma/client';
 import { bypassDb as bypassPrisma } from '../../config/db-bypass';
 
 /** The specialties a clinic holds — the one input the local profile reads (there is no plan there). */
-export const findSpecialties = async (organization_id: string): Promise<{ slug: string; module_keys: string[] }[]> =>
+export const findSpecialties = async (
+  organization_id: string
+): Promise<{ slug: string; module_keys: string[]; enabled: boolean; is_primary: boolean }[]> =>
   (
     await bypassPrisma.organizationSpecialty.findMany({
       where: { organization_id },
-      select: { specialty: { select: { slug: true, module_keys: true } } },
+      select: { enabled: true, is_primary: true, specialty: { select: { slug: true, module_keys: true } } },
     })
-  ).map((row) => row.specialty);
+  ).map((row) => ({ ...row.specialty, enabled: row.enabled, is_primary: row.is_primary }));
 
 /**
  * 079 WP-07 T068-01: a right replaced by another - the renewal, the reactivation, the version change.
@@ -49,12 +52,14 @@ export const findInputs = async (organization_id: string, now: Date) => {
   const [organization, overrides, specialties, flags, grants] = await Promise.all([
     bypassPrisma.organization.findUnique({ where: { id: organization_id }, select: { plan: { select: { module_keys: true } } } }),
     bypassPrisma.tenantFeatureOverride.findMany({
-      where: { organization_id, ends_at: { gt: now } },
+      // T139: an override with no `ends_at` is a switch that holds until it is changed, so it is live. Dropping the null rows here is what made a
+      // permanent switch invisible to the resolver that reads them.
+      where: { organization_id, OR: [{ ends_at: null }, { ends_at: { gt: now } }] },
       select: { key: true, enabled: true, ends_at: true, set_by: true },
     }),
     bypassPrisma.organizationSpecialty.findMany({
       where: { organization_id },
-      select: { specialty: { select: { slug: true, module_keys: true } } },
+      select: { enabled: true, is_primary: true, specialty: { select: { slug: true, module_keys: true } } },
     }),
     bypassPrisma.featureFlag.findMany({ select: { key: true, default_enabled: true, starts_at: true } }),
     // 079 WP-07 T067-01: the resolver's fifth input - what the clinic holds by right rather than by plan. A superseded row is history, and a grant that
@@ -81,7 +86,7 @@ export const findInputs = async (organization_id: string, now: Date) => {
   return {
     planKeys: organization?.plan.module_keys ?? [],
     overrides: overrides.map((o) => ({ key: o.key, enabled: o.enabled, ends_at: o.ends_at, actor: authors.has(o.set_by) ? ('platform' as const) : ('customer' as const) })),
-    specialties: specialties.map((s) => s.specialty),
+    specialties: specialties.map((s) => ({ ...s.specialty, enabled: s.enabled, is_primary: s.is_primary })),
     flags,
     grants: grants.map((g) => ({ key: g.feature_key, ends_at: g.ends_at })),
   };
@@ -113,7 +118,7 @@ export const findStamp = async (organization_id: string): Promise<string> => {
          FROM organizations o JOIN plans p ON p.id = o.plan_id WHERE o.id = ${organization_id}::uuid),
       (SELECT coalesce(string_agg(md5(key) || ':' || enabled::text || ':' || ends_at::text, ',' ORDER BY md5(key)), '')
          FROM tenant_feature_overrides WHERE organization_id = ${organization_id}::uuid),
-      (SELECT coalesce(string_agg(md5(s.slug) || ':' || md5(s.module_keys::text), ',' ORDER BY md5(s.slug)), '')
+      (SELECT coalesce(string_agg(md5(s.slug) || ':' || md5(s.module_keys::text) || ':' || os.enabled::text, ',' ORDER BY md5(s.slug)), '')
          FROM organization_specialties os JOIN specialties s ON s.id = os.specialty_id
         WHERE os.organization_id = ${organization_id}::uuid),
       (SELECT coalesce(string_agg(md5(key) || ':' || default_enabled::text || ':' || coalesce(starts_at::text, '-'), ',' ORDER BY md5(key)), '')
@@ -122,4 +127,182 @@ export const findStamp = async (organization_id: string): Promise<string> => {
          FROM feature_grants WHERE organization_id = ${organization_id}::uuid AND superseded_by IS NULL)
     ) AS stamp`;
   return rows[0]?.stamp ?? '';
+};
+
+/** T139: the live switch rows - what is set, by whom, why, and whether it has an end date. Read by the resolver's local path and by the screen. */
+export const findLiveOverrides = async (
+  organization_id: string,
+  now = new Date()
+): Promise<{ key: string; enabled: boolean; ends_at: Date | null; set_by: string; reason: string; updated_at: Date }[]> =>
+  bypassPrisma.tenantFeatureOverride.findMany({
+    where: { organization_id, OR: [{ ends_at: null }, { ends_at: { gt: now } }] },
+    select: { key: true, enabled: true, ends_at: true, set_by: true, reason: true, updated_at: true },
+  });
+
+/**
+ * T139: write one switch. The table holds at most one row per key (`@@unique([organization_id, key])`), so this replaces the last decision rather
+ * than adding a second row with a later date, and `ends_at` null is what makes it hold until the Owner changes it again. `reason` is NOT NULL, so
+ * every switch says why it was made, even the ones the product itself wrote.
+ */
+export const upsertOverride = async (input: {
+  organization_id: string;
+  key: string;
+  enabled: boolean;
+  reason: string;
+  set_by: string;
+}): Promise<void> => {
+  await bypassPrisma.tenantFeatureOverride.upsert({
+    where: { organization_id_key: { organization_id: input.organization_id, key: input.key } },
+    create: {
+      organization_id: input.organization_id,
+      key: input.key,
+      enabled: input.enabled,
+      reason: input.reason,
+      set_by: input.set_by,
+      ends_at: null,
+    },
+    update: { enabled: input.enabled, reason: input.reason, set_by: input.set_by, ends_at: null },
+  });
+};
+
+/**
+ * T139: one switch and its audit row, in one transaction, owned by the repository that already holds the bypass client.
+ *
+ * The audit entry's `entity_id` is a uuid column, so the row the switch writes supplies it - a module key would be refused by the database, and the
+ * fire-and-forget audit path swallowed that refusal: the switch took effect and the trail said nothing. Writing both here also keeps the privileged
+ * client out of the service, where the layering check (and the reason for it) says it does not belong: a trail that cannot be written rolls the switch
+ * back, and a module the clinic cannot switch leaves nothing behind.
+ */
+export const writeModuleSwitch = async (input: {
+  organization_id: string;
+  key: string;
+  enabled: boolean;
+  reason: string;
+  set_by: string;
+  before: boolean;
+}): Promise<{ id: string }> =>
+  bypassPrisma.$transaction(async (tx) => {
+    const row = await upsertOverrideWithin(tx, input);
+    await tx.auditLog.create({
+      data: {
+        organization_id: input.organization_id,
+        user_id: input.set_by,
+        action: 'update',
+        entity_type: 'feature_override',
+        entity_id: row.id,
+        description: `feature_override ${input.key} switched ${input.enabled ? 'on' : 'off'}`,
+        changes: { enabled: { before: input.before, after: input.enabled } },
+      },
+    });
+    return row;
+  });
+
+/** T139: the same for a specialty's assignment row - the row's id is the entity, and `null` means this clinic does not hold the slug. */
+export const writeSpecialtySwitch = async (input: {
+  organization_id: string;
+  slug: string;
+  enabled: boolean;
+  actorId: string;
+  before: boolean;
+}): Promise<{ id: string } | null> =>
+  bypassPrisma.$transaction(async (tx) => {
+    const assignment = await setSpecialtyEnabledWithin(tx, input);
+    if (!assignment) return null;
+    await tx.auditLog.create({
+      data: {
+        organization_id: input.organization_id,
+        user_id: input.actorId,
+        action: 'update',
+        entity_type: 'organization_specialty',
+        entity_id: assignment.id,
+        description: `organization_specialty ${input.slug} switched ${input.enabled ? 'on' : 'off'}`,
+        changes: { enabled: { before: input.before, after: input.enabled } },
+      },
+    });
+    return assignment;
+  });
+
+/**
+ * T139: the switch and its audit row, in one transaction.
+ *
+ * The audit entry's `entity_id` is a uuid column, and a module key (`core.reports`) is not one - the first version of this wrote the key and the database
+ * refused the insert, which the fire-and-forget audit path swallowed: the switch took effect and the trail said nothing. So the row's own id is the entity
+ * and the entry is written by the same transaction, which means a trail that cannot be written leaves the clinic's switches exactly as they were.
+ */
+export const upsertOverrideWithin = async (
+  tx: Prisma.TransactionClient,
+  input: { organization_id: string; key: string; enabled: boolean; reason: string; set_by: string }
+): Promise<{ id: string }> =>
+  tx.tenantFeatureOverride.upsert({
+    where: { organization_id_key: { organization_id: input.organization_id, key: input.key } },
+    create: {
+      organization_id: input.organization_id,
+      key: input.key,
+      enabled: input.enabled,
+      reason: input.reason,
+      set_by: input.set_by,
+      ends_at: null,
+    },
+    update: { enabled: input.enabled, reason: input.reason, set_by: input.set_by, ends_at: null },
+    select: { id: true },
+  });
+
+/** T139: the same, for a specialty's assignment row - its id is what the audit entry names, and `null` means this clinic does not hold the slug. */
+export const setSpecialtyEnabledWithin = async (
+  tx: Prisma.TransactionClient,
+  input: { organization_id: string; slug: string; enabled: boolean; actorId: string }
+): Promise<{ id: string } | null> => {
+  const row = await tx.organizationSpecialty.findFirst({
+    where: { organization_id: input.organization_id, specialty: { slug: input.slug } },
+    select: { id: true },
+  });
+  if (!row) return null;
+  await tx.organizationSpecialty.update({
+    where: { id: row.id },
+    data: { enabled: input.enabled, disabled_by: input.enabled ? null : input.actorId },
+  });
+  return row;
+};
+
+/** T139: the specialties this clinic holds, as the screen shows them - running or switched off, primary or not, and who switched it off. */
+export const findSpecialtyRows = async (
+  organization_id: string
+): Promise<{ slug: string; name: string; name_ar: string; enabled: boolean; is_primary: boolean; disabled_by: string | null; updated_at: Date }[]> =>
+  (
+    await bypassPrisma.organizationSpecialty.findMany({
+      where: { organization_id },
+      select: {
+        enabled: true,
+        is_primary: true,
+        disabled_by: true,
+        updated_at: true,
+        specialty: { select: { slug: true, name: true, name_ar: true } },
+      },
+    })
+  ).map((row) => ({
+    slug: row.specialty.slug,
+    name: row.specialty.name,
+    name_ar: row.specialty.name_ar,
+    enabled: row.enabled,
+    is_primary: row.is_primary,
+    disabled_by: row.disabled_by,
+    updated_at: row.updated_at,
+  }));
+
+/**
+ * T139: switch one specialty of this clinic. The assignment row stays either way - the clinic still holds the specialty, it just stops running it -
+ * which is what keeps its existing records readable (P33). `updateMany` rather than `update`, because the unique key is (organization_id,
+ * specialty_id) and the caller knows the slug: a slug this clinic does not hold changes nothing, and the caller reads the rows back to see that.
+ */
+export const setSpecialtyEnabled = async (input: {
+  organization_id: string;
+  slug: string;
+  enabled: boolean;
+  actorId: string;
+}): Promise<number> => {
+  const result = await bypassPrisma.organizationSpecialty.updateMany({
+    where: { organization_id: input.organization_id, specialty: { slug: input.slug } },
+    data: { enabled: input.enabled, disabled_by: input.enabled ? null : input.actorId },
+  });
+  return result.count;
 };

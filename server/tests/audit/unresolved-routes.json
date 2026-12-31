@@ -247,5 +247,7 @@
   "PUT /api/v1/users/me/document-assets/:kind": "provider-assets service records issuer asset changes without image contents",
   "PUT /api/v1/users/me/sign-in-email": "recorded by the auth service in every clinic of the person (the old address is told)",
   "PUT /api/v1/visit-document-templates/:kind": "recorded by the visit-document service as `visit_document_template` (v1.63.14, §29 VD7)",
-  "PUT /api/v1/visit-document-templates/medical-rest-recommendation/selection": "visit-document service audits the selected template wording"
+  "PUT /api/v1/visit-document-templates/medical-rest-recommendation/selection": "visit-document service audits the selected template wording",
+  "POST /api/v1/entitlements/modules/:key": "recorded by the entitlement service as `feature_override` and `organization_specialty` - the switch writes the entry itself, with the state either side of it",
+  "POST /api/v1/entitlements/specialties/:slug": "recorded by the entitlement service as `feature_override` and `organization_specialty` - the switch writes the entry itself, with the state either side of it"
 }
