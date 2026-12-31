@@ -7293,7 +7293,8 @@
     "codes_left": "Recovery codes left: {{count}}",
     "dev_skip": "Skip for now (development only)",
     "dev_skip_hint": "Shown on a development server only. You will be asked again at the next sign-in.",
-    "require_all_off_hint": "Two-step sign-in is off on this installation, so this setting is stored but changes nothing. It comes back if the feature does."
+    "require_all_off_hint": "Two-step sign-in is off on this installation, so this setting is stored but changes nothing. It comes back if the feature does.",
+    "download_failed": "The codes could not be saved to a file. Copy them and keep them somewhere safe, or try the download again."
   },
   "theme": {
     "label": "Theme",

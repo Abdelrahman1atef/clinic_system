@@ -12,8 +12,20 @@ export default function RecoveryCodes({ codes, onConfirmed, confirmLabel }: { co
   const { t } = useTranslation();
   const [saved, setSaved] = useState(false);
   const [copied, setCopied] = useState(false);
+  // #1188: the download is the one thing on this screen that can fail without a trace - `saveBlob` throws, and a click handler with no `try`
+  // turns that into a button that does nothing while the person is told they must save the codes before they can continue.
+  const [downloadFailed, setDownloadFailed] = useState(false);
 
   const text = codes.join('\n');
+
+  const download = () => {
+    try {
+      saveBlob(new Blob([`${text}\n`], { type: 'text/plain' }), 'recovery-codes.txt');
+      setDownloadFailed(false);
+    } catch {
+      setDownloadFailed(true);
+    }
+  };
 
   const copy = async () => {
     try {
@@ -37,11 +49,12 @@ export default function RecoveryCodes({ codes, onConfirmed, confirmLabel }: { co
           <Copy className="h-4 w-4" aria-hidden="true" />
           {copied ? t('mfa.copied') : t('mfa.copy')}
         </Button>
-        <Button type="button" variant="secondary" size="sm" onClick={() => saveBlob(new Blob([`${text}\n`], { type: 'text/plain' }), 'recovery-codes.txt')}>
+        <Button type="button" variant="secondary" size="sm" onClick={download}>
           <Download className="h-4 w-4" aria-hidden="true" />
           {t('mfa.download')}
         </Button>
       </div>
+      {downloadFailed && <Alert variant="error">{t('mfa.download_failed')}</Alert>}
       <Checkbox label={t('mfa.recovery_saved')} checked={saved} onChange={(e) => setSaved(e.target.checked)} />
       <Button type="button" className="w-full" disabled={!saved} onClick={onConfirmed}>
         {confirmLabel}
