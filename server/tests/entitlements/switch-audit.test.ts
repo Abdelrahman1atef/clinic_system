@@ -3,6 +3,7 @@ import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, loginAs, bearer, SeededContext } from '../setup/auth';
 import { MODULES } from '../../src/config/modules';
+import * as entitlementRepository from '../../src/modules/entitlement/entitlement.repository';
 
 /**
  * T139 (#1161): the switch is written, and so is its trail.
@@ -73,5 +74,38 @@ describe('entitlements: a switch and the audit row it writes (#1161)', () => {
     const refused = await switchModule(essential!.key, false);
     expect(refused.status).toBe(400);
     expect((await auditRows()).length).toBe(before);
+  });
+
+  it('moves the staleness stamp when a switch is written with no end date', async () => {
+    // The stamp is what makes a change made behind the API's back (SQL, a script, a support action) visible on the next request rather than after the TTL.
+    // `ends_at` is nullable and every switch here writes null, so the aggregate that concatenated `ends_at::text` was NULL for exactly these rows and
+    // `string_agg` skipped them: a clinic whose only overrides were switches stamped like a clinic with none.
+    const before = await entitlementRepository.findStamp(ctx.organizationId);
+    expect((await switchModule('core.segmentation', false)).status).toBe(200);
+    const after = await entitlementRepository.findStamp(ctx.organizationId);
+    expect(after).not.toBe(before);
+    expect((await switchModule('core.segmentation', true)).status).toBe(200);
+  });
+
+  it('refuses to switch on a module the platform switched off', async () => {
+    // Two writers, one row: the platform's restriction and the clinic's switch are the same `tenant_feature_overrides` row, so without a rule the last
+    // writer wins. The rule is that the platform's off is not overruled from inside the clinic.
+    const admin = await prisma.platformAdmin.create({
+      data: { name: 'lane admin', email: `lane-admin-${Date.now()}@example.test`, role: 'admin' },
+      select: { id: true },
+    });
+    await prisma.tenantFeatureOverride.upsert({
+      where: { organization_id_key: { organization_id: ctx.organizationId, key: 'core.reports' } },
+      create: { organization_id: ctx.organizationId, key: 'core.reports', enabled: false, reason: 'platform restriction', set_by: admin.id, ends_at: null },
+      update: { enabled: false, reason: 'platform restriction', set_by: admin.id, ends_at: null },
+    });
+    const refused = await switchModule('core.reports', true);
+    expect(refused.status).toBe(400);
+    expect(JSON.stringify(refused.body)).toContain('errors.module_disabled_by_platform');
+    // And the platform's row is still the platform's: the refusal did not rewrite `set_by`.
+    const row = await prisma.tenantFeatureOverride.findFirstOrThrow({ where: { organization_id: ctx.organizationId, key: 'core.reports' } });
+    expect(row.set_by).toBe(admin.id);
+    expect(row.enabled).toBe(false);
+    await prisma.tenantFeatureOverride.delete({ where: { id: row.id } });
   });
 });

@@ -116,7 +116,10 @@ export const findStamp = async (organization_id: string): Promise<string> => {
     SELECT concat_ws('|',
       (SELECT coalesce(md5(p.module_keys::text), '')
          FROM organizations o JOIN plans p ON p.id = o.plan_id WHERE o.id = ${organization_id}::uuid),
-      (SELECT coalesce(string_agg(md5(key) || ':' || enabled::text || ':' || ends_at::text, ',' ORDER BY md5(key)), '')
+      -- T139: `ends_at` is nullable and every Owner switch is written with a null end date, so `|| ends_at::text` was NULL for exactly the rows this
+      -- change adds, `string_agg` skipped them, and a clinic whose only overrides were switches stamped like a clinic with none. `coalesce` is the
+      -- shape the grant aggregate below already uses.
+      (SELECT coalesce(string_agg(md5(key) || ':' || enabled::text || ':' || coalesce(ends_at::text, '-'), ',' ORDER BY md5(key)), '')
          FROM tenant_feature_overrides WHERE organization_id = ${organization_id}::uuid),
       (SELECT coalesce(string_agg(md5(s.slug) || ':' || md5(s.module_keys::text) || ':' || os.enabled::text, ',' ORDER BY md5(s.slug)), '')
          FROM organization_specialties os JOIN specialties s ON s.id = os.specialty_id

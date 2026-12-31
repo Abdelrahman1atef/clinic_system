@@ -5034,6 +5034,13 @@ model FeatureFlag {
   @@map("feature_flags")
 }
 
+/// Two writers, one row, and one rule (T139, #1176): a platform administrator's restriction wins over the clinic's own switch.
+///
+/// `set_by` is the only thing that distinguishes them - `findInputs` reads it against `platform_admin` and reports `override_actor` as `platform` or
+/// `customer` - and the table is unique on `(organization_id, key)`, so an Owner's switch replaces the platform's row rather than stacking beside it.
+/// That is why the rule has to be enforced where the write happens: `setModuleEnabled` refuses to switch a module back on while a live row for it was
+/// written by a platform administrator (`errors.module_disabled_by_platform`), instead of leaving the answer to whichever writer acted last. Switching
+/// one off that the platform switched on is allowed - that narrows what the clinic runs, which is the Owner's own business.
 model TenantFeatureOverride {
   id              String   @id @default(uuid()) @db.Uuid
   organization_id String   @db.Uuid

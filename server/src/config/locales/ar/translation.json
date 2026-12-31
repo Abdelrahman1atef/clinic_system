@@ -351,6 +351,7 @@
     "password_same_as_current": "يجب أن تختلف كلمة المرور الجديدة عن الحالية",
     "invalid_invitation": "رابط الدعوة غير صالح أو انتهت صلاحيته",
     "module_not_entitled": "هذه الميزة غير مضمّنة في خطة عيادتك",
+    "module_disabled_by_platform": "أوقفت المنصّة هذه الوحدة لعيادتك",
     "module_not_purchased": "هذه الوحدة ليست ضمن خطة عيادتك",
     "module_not_toggleable": "لا يمكن إيقاف هذا الجزء من العيادة",
     "module_switch_needs_enabled": "أُرسل التغيير دون بيان ما إذا كان التشغيل أم الإيقاف",

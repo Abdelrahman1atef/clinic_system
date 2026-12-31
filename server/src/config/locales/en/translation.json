@@ -351,6 +351,7 @@
     "password_same_as_current": "The new password must be different from the current one",
     "invalid_invitation": "The invitation link is invalid or has expired",
     "module_not_entitled": "This feature is not included in your clinic plan",
+    "module_disabled_by_platform": "The platform has switched this module off for your clinic",
     "module_not_purchased": "This module is not part of your clinic's plan",
     "module_not_toggleable": "This part of the clinic cannot be switched off",
     "module_switch_needs_enabled": "The switch was sent without saying whether it is on or off",

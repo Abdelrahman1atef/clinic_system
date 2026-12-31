@@ -410,9 +410,14 @@ export const setModuleEnabled = async (input: {
   // grant does not carry is refused here, at the only place a customer writes an override - the resolver keeps the meaning it has always had, where an
   // override (the platform's pilot row included) can turn a feature on for one clinic. A local installation has no plan, so nothing is withheld there and
   // the switch is the only thing that withholds a module.
+  const live = await entitlementRepository.findInputs(input.organizationId, new Date());
+  // T139: the platform's decision and the clinic's switch are the same row, so without a rule the last writer wins by accident. The rule is: a platform
+  // restriction is not overruled from inside the clinic. Switching on a module a platform administrator switched off is refused, with a reason the
+  // screen can show, rather than written over the row - the restriction keeps meaning what it says, and the trace still names who wrote it.
+  const platformOff = live.overrides.find((o) => o.key === input.key && !o.enabled && o.actor === 'platform');
+  if (input.enabled && platformOff) throw badRequest('errors.module_disabled_by_platform');
   if (input.enabled && env.DEPLOYMENT_PROFILE !== 'local') {
-    const inputs = await entitlementRepository.findInputs(input.organizationId, new Date());
-    const purchased = inputs.planKeys.includes(input.key) || (inputs.grants ?? []).some((g) => g.key === input.key);
+    const purchased = live.planKeys.includes(input.key) || (live.grants ?? []).some((g) => g.key === input.key);
     if (!purchased) throw badRequest('errors.module_not_purchased');
   }
   const before = (await resolve(input.organizationId)).modules.includes(input.key);
