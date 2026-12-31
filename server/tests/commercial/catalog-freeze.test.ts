@@ -41,7 +41,10 @@ describe('the plan catalog a deployment has, frozen (T070-01)', () => {
   it('lets no migration change the catalog without this file changing', () => {
     const touching = fs.readdirSync(MIGRATIONS)
       .filter((name) => fs.existsSync(path.join(MIGRATIONS, name, 'migration.sql')))
-      .filter((name) => /"plans"/.test(sql(name)));
+      // The detector is deliberately wider than `"plans"`: the catalog is also reached through the offer-revision tables, which is how
+      // `20261226090000_charged_price_snapshots` changes it without naming `plans` once. A detector narrower than the list would let that migration pass
+      // unread; a list narrower than the detector fails here, which is the direction that gets fixed by reading the diff.
+      .filter((name) => /"plans"|"plan_offer_revisions"|"plan_offers"/.test(sql(name)));
     // A migration that writes `plans` and is not in the list is a catalog change nobody composed: the fixture would apply the listed ones and silently
     // freeze a catalog the deployment does not have. Failing here is the guard; adding the migration and re-freezing is the fix.
     expect(touching.sort()).toEqual([...PLAN_MIGRATIONS].sort());

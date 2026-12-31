@@ -39,8 +39,16 @@ export const planWrites = (migration: string): string[] => {
   return writes.map((statement) => statement.trim());
 };
 
-/** Apply the catalog the way a deployment gets it, in migration order. Safe to run on a table that already carries some of it. */
+/**
+ * Apply the catalog the way a deployment gets it, in migration order. Safe to run on a table that already carries some of it.
+ *
+ * The table is emptied first, and that is deliberate rather than tidy: `resetDb` truncates `plans` and then `seedReferenceRows` puts the enterprise
+ * placeholder back with a fixed id (`tests/setup/db.ts`, `00000000-0000-4000-8000-0000000000e1`), which is the same id the seeding migration inserts - so
+ * applying the catalog on top of it fails on the primary key before a single case runs. Clearing the table makes the fixture the one source of the catalog
+ * it is about to assert on; nothing else in this suite has rows pointing at a plan yet, because `resetDb` has just emptied every table.
+ */
 export const applyPlanCatalog = async (): Promise<void> => {
+  await prisma.$executeRawUnsafe('DELETE FROM "plans"');
   for (const migration of PLAN_MIGRATIONS) {
     for (const statement of planWrites(migration)) await prisma.$executeRawUnsafe(statement);
   }
