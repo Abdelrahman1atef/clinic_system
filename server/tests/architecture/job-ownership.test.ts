@@ -65,9 +65,23 @@ describe('job ownership (§23, T018)', () => {
     it('refuses a second process that would own the same responsibility', async () => {
       held = await claimResponsibilities(local, { leaseMs: 30_000, renewMs: 10_000 });
       expect(held.responsibilities).toContain('accounting');
-      await expect(claimResponsibilities(local, { leaseMs: 30_000, renewMs: 10_000 })).rejects.toThrow(
+      // `claimWaitMs: 0` keeps this the "refused" case; the waiting is the next test's subject.
+      await expect(claimResponsibilities(local, { leaseMs: 30_000, renewMs: 10_000, claimWaitMs: 0 })).rejects.toThrow(
         /already owns "accounting": exactly one process may run each responsibility/,
       );
+    });
+
+    it('waits out a lease nobody is renewing instead of dying on it', async () => {
+      // A killed worker leaves its lease behind for its full life. The first start after a crash or an update is
+      // refused by it, and exiting there is what left a clinic with a worker the supervisor had stopped restarting.
+      held = await claimResponsibilities(local, { leaseMs: 150, renewMs: 10_000 });
+      expect(held.responsibilities).toContain('accounting');
+      const next = await claimResponsibilities(local, { leaseMs: 30_000, renewMs: 10_000, claimWaitMs: 20_000 });
+      try {
+        expect(next.responsibilities).toContain('accounting');
+      } finally {
+        await next.release();
+      }
     });
 
     it('lets the next process in once the first releases', async () => {

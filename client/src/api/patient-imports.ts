@@ -24,6 +24,8 @@ export interface PatientImportSummary {
   branch: BranchRef;
   file_name: string;
   status: PatientImportStatus;
+  /** Why a run ended `failed` - `job_failed`, `queue_unavailable` or `stalled`; null on every other status. */
+  failure_reason: string | null;
   total_rows: number;
   ready_count: number;
   incomplete_count: number;

@@ -59,12 +59,29 @@ export interface BranchDetails {
 export const findBranchDetails = (branch_id: string): Promise<BranchDetails | null> =>
   prisma.branch.findUnique({ where: { id: branch_id }, select: { organization_id: true, country: true, organization: { select: { patient_number_prefix: true } } } });
 
-/** R32: the job's last step — `applied`, rows cleared, the final `skipped_count`. */
+/**
+ * R32: the job's last step — `applied`, rows cleared, the final `skipped_count`.
+ *
+ * The worker's verdict is the final one: it clears `failure_reason`, so a run that was ended while it waited and then
+ * ran to completion cannot land `applied` still carrying the reason it was ended for.
+ */
 export const finalizeApplied = (id: string, skipped_count: number) =>
-  prisma.patientImport.update({ where: { id }, data: { status: 'applied', applied_at: new Date(), skipped_count, rows: Prisma.JsonNull } });
+  prisma.patientImport.update({ where: { id }, data: { status: 'applied', applied_at: new Date(), skipped_count, rows: Prisma.JsonNull, failure_reason: null } });
 
-/** R32: the job's last attempt gave up — only while still `applying` (a completed job must never be overwritten). */
-export const markApplyingFailed = (id: string) => prisma.patientImport.updateMany({ where: { id, status: 'applying' }, data: { status: 'failed' } });
+/**
+ * The job itself is the proof that something is running the queue: a row ended for `reason` while its job waited is
+ * put back to `applying` when that job finally starts, so an import is never dropped because a sweep was early.
+ */
+export const reopenOrphaned = (id: string, reason: string) =>
+  prisma.patientImport.updateMany({ where: { id, status: 'failed', failure_reason: reason }, data: { status: 'applying', failure_reason: null } });
+
+/**
+ * R32: the run will not be finished — only while still `applying`, so a completed job is never overwritten. `reason` is
+ * one of `patient-import.constants.ts`'s `FAILURE_*` codes: without it a holder sees "failed" and has nothing to act on.
+ */
+export const markFailed = (id: string, reason: string) =>
+  prisma.patientImport.updateMany({ where: { id, status: 'applying' }, data: { status: 'failed', failure_reason: reason } });
+
 
 export interface ChunkRowResult {
   n: number;

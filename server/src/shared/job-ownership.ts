@@ -1,5 +1,5 @@
 import { env } from '../config/env';
-import { extendLock, tryLock, unlock } from './lock';
+import { extendLock, isHeld, tryLock, unlock } from './lock';
 import { runsWorkers, type ProcessRole } from './process-role';
 
 /**
@@ -120,10 +120,21 @@ export interface ClaimOptions {
    * hand finish and takes nothing new. A job is never abandoned mid-transaction by this path.
    */
   onLost?: (responsibility: Responsibility, reason: 'expired' | 'error') => void;
+  /**
+   * How long a refused claim waits for the holder's lease to lapse before giving up. A lease outlives the process that
+   * took it by design (that is what makes a crashed worker's work recoverable), so the first start after a crash or an
+   * update is refused by a lease nobody is renewing any more. Treating that refusal as fatal is what leaves a clinic
+   * with a worker that never comes back: the supervisor restarts it, the lease is still there, it dies again, and the
+   * supervisor stops restarting it. Waiting one lease out is the difference between "starting" and "stopped for good".
+   */
+  claimWaitMs?: number;
 }
 
 const DEFAULT_LEASE_MS = 60_000;
 const DEFAULT_RENEW_MS = 20_000;
+/** Long enough to outlast one full lease plus a renewal interval, short enough not to hang a boot that is truly refused. */
+const DEFAULT_CLAIM_WAIT_MS = 90_000;
+const CLAIM_RETRY_MS = 5_000;
 
 /**
  * Claims each responsibility this process owns, and refuses to start when another live process holds one.
@@ -134,9 +145,10 @@ const DEFAULT_RENEW_MS = 20_000;
  */
 export const claimResponsibilities = async (
   ctx: OwnershipContext,
-  { leaseMs = DEFAULT_LEASE_MS, renewMs = DEFAULT_RENEW_MS, onLost }: ClaimOptions = {},
+  { leaseMs = DEFAULT_LEASE_MS, renewMs = DEFAULT_RENEW_MS, onLost, claimWaitMs = DEFAULT_CLAIM_WAIT_MS }: ClaimOptions = {},
 ): Promise<OwnershipClaim> => {
   const owned = ownedResponsibilities(ctx);
+  const claimDeadline = Date.now() + claimWaitMs;
   const tokens = new Map<Responsibility, string>();
   const lost: Responsibility[] = [];
   const release = async (): Promise<void> => {
@@ -146,7 +158,12 @@ export const claimResponsibilities = async (
   };
 
   for (const responsibility of owned) {
-    const token = await tryLock(lockKey(responsibility), leaseMs);
+    let token = await tryLock(lockKey(responsibility), leaseMs);
+    // A refusal is only fatal once the holder's lease has had its full life to lapse - see `claimWaitMs`.
+    while (!token && Date.now() < claimDeadline) {
+      await new Promise((resolve) => setTimeout(resolve, CLAIM_RETRY_MS));
+      token = await tryLock(lockKey(responsibility), leaseMs);
+    }
     if (!token) {
       // Give back what was taken before refusing: a half-claimed process must not hold the responsibilities it did
       // win, or the next attempt would fail on those instead of on the one that is genuinely taken.
@@ -189,6 +206,19 @@ export const claimResponsibilities = async (
       await release();
     },
   };
+};
+
+/**
+ * Whether any live process holds `responsibility`'s claim right now - the system's own record of "somebody is running this", as opposed to a guess from
+ * timestamps. `null` when the store cannot be read, which is not the same answer as `false` and must not be treated as one: a caller that would act on "nobody
+ * is running this" has to be able to tell "nobody is" from "I could not find out".
+ */
+export const responsibilityHeld = async (responsibility: Responsibility): Promise<boolean | null> => {
+  try {
+    return await isHeld(lockKey(responsibility));
+  } catch {
+    return null;
+  }
 };
 
 /** The context this process runs in, read once so every caller decides the same way. */
