@@ -20,6 +20,7 @@ import { formatMoney } from '../../utils/money';
 import { Button, Modal, Textarea, useToast, type BadgeVariant } from '../ui';
 import { canRecordOnAppointment } from '../intake/intake';
 import { startVisitFromAppointment } from '../encounters/startVisit';
+import { printFailureKey } from '../printing/printFailure';
 import { INVOICE_STATUS_VARIANT, invoicePath } from '../billing/status';
 import { billingChip } from '../billing/visitBilling';
 import { followUpChipOf } from './FollowUpBasisNote';
@@ -226,7 +227,11 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, cl
       await fn();
     } catch (err) {
       // 049 (MVP v1.47 §5 SR4): a setup refusal has its own toast (with *Fix it*) — and the board reads the fees again.
+      // #1185: a print that did not reach a printer says so, in words the desk can act on - the row's ticket and receipt prints
+      // used to end here as nothing at all.
+      const failure = printFailureKey(err);
       if (isSetupRefusal(err)) onChanged();
+      else if (failure !== null) toast.show({ variant: 'warning', message: t(failure) });
       else toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
     } finally {
       running.current = false;

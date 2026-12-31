@@ -1,4 +1,5 @@
 import { buildOrganizationHeader, type ReportOrganizationHeader, type ReportPatientHeader } from '../../reports/builders';
+import { PrintFailedError } from '../printing/printFailure';
 import { openPreview } from '../printing/previewStore';
 import { loadClinicLogo } from '../../reports/clinicLogo';
 
@@ -35,30 +36,73 @@ export const patientHeaderOf = (p: { id: string; patient_number: string; name: s
   last_name_ar: p.name_ar ? '' : null,
 });
 
+export { PrintFailedError };
+export type { PrintFailureReason } from '../printing/printFailure';
+
+/** The desktop shell names itself in the user agent; a browser does not. */
+const inDesktopShell = (): boolean => typeof navigator !== 'undefined' && /Electron/i.test(navigator.userAgent);
+
+/** How long a browser frame gets to load the document before the print is called a failure rather than left hanging. */
+export const FRAME_LOAD_TIMEOUT_MS = 10_000;
+
+/**
+ * The browser route: a hidden 0x0 iframe holding the PDF, printed once it has loaded.
+ *
+ * #1185: it now answers. A frame that never loads, or one whose window has no `print` (or refuses it), rejects instead of returning as though
+ * a dialog had opened - which is what the old fire-and-forget `frame.onload = () => frame.contentWindow?.print()` did when it failed.
+ */
+const printThroughFrame = (blob: Blob): Promise<void> =>
+  new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(blob);
+    const frame = document.createElement('iframe');
+    Object.assign(frame.style, { position: 'fixed', top: '-10000px', left: '-10000px', width: '0px', height: '0px', border: '0', visibility: 'hidden' });
+    frame.setAttribute('aria-hidden', 'true');
+    frame.tabIndex = -1;
+    const remove = () => {
+      frame.remove();
+      URL.revokeObjectURL(url);
+    };
+    const timer = window.setTimeout(() => {
+      remove();
+      reject(new PrintFailedError('frame_unavailable'));
+    }, FRAME_LOAD_TIMEOUT_MS);
+    frame.onload = () => {
+      window.clearTimeout(timer);
+      try {
+        const view = frame.contentWindow;
+        if (view === null || typeof view.print !== 'function') throw new PrintFailedError('frame_unavailable');
+        view.print();
+        // The frame stays for a minute: a print dialog is drawn from it, and taking the document away under an open dialog prints nothing.
+        window.setTimeout(remove, 60_000);
+        resolve();
+      } catch (error) {
+        remove();
+        reject(error instanceof PrintFailedError ? error : new PrintFailedError('frame_unavailable'));
+      }
+    };
+    frame.src = url;
+    document.body.appendChild(frame);
+  });
+
 /**
  * Prints a PDF that has already been built: into the shell's own print when the window carries one, into the browser's print dialog otherwise.
- * The frame below is the browser route and is unchanged - a hidden 0x0 iframe, printed once loaded, removed and revoked after a minute.
+ *
+ * #1185: it answers, and it refuses to end in silence. In the shell the window says whether a printer took the document; a shell that cannot
+ * print has opened the document for the person instead, and this throws so the call site can say so. A shell whose preload predates the print
+ * bridge (#441) has no window to print through at all, and Electron's `contentWindow.print()` prints nothing for a PDF - so the document is
+ * shown, which leaves the person something to do, rather than an iframe that quietly does nothing.
  */
 export const printBlob = async (blob: Blob, fileName = 'document.pdf'): Promise<void> => {
-  // In the desktop shell there is no iframe to print: Electron does not implement `contentWindow.print()` for a PDF, and the call returns without
-  // printing anything. The shell prints the document instead, through the operating system, and the browser keeps the route below unchanged.
-  const shell = (window as unknown as { shellMenu?: { print?: (bytes: ArrayBuffer, filename?: string) => Promise<unknown> } }).shellMenu;
+  const shell = (window as unknown as { shellMenu?: { print?: (bytes: ArrayBuffer, filename?: string) => Promise<{ printed?: boolean } | undefined> } }).shellMenu;
   if (shell !== undefined && typeof shell.print === 'function') {
-    await shell.print(await blob.arrayBuffer(), fileName);
-    return;
+    const answer = await shell.print(await blob.arrayBuffer(), fileName);
+    if (answer?.printed !== true) throw new PrintFailedError('not_printed');
   }
-  const url = URL.createObjectURL(blob);
-  const frame = document.createElement('iframe');
-  Object.assign(frame.style, { position: 'fixed', top: '-10000px', left: '-10000px', width: '0px', height: '0px', border: '0', visibility: 'hidden' });
-  frame.setAttribute('aria-hidden', 'true');
-  frame.tabIndex = -1;
-  frame.src = url;
-  frame.onload = () => frame.contentWindow?.print();
-  document.body.appendChild(frame);
-  window.setTimeout(() => {
-    frame.remove();
-    URL.revokeObjectURL(url);
-  }, 60_000);
+  if (inDesktopShell()) {
+    openPreview({ blob, fileName });
+    throw new PrintFailedError('not_printed');
+  }
+  await printThroughFrame(blob);
 };
 
 /**

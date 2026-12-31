@@ -223,3 +223,36 @@ test('showing a document and closing it prints nothing, and the print path still
 
   await app.close();
 });
+
+/**
+ * #1185 (owner 2026-12-31): "the print did nothing", and the window said it had printed.
+ *
+ * The handler answered `printed: true` whenever `Start-Process -Verb Print` exited 0, deleted the only copy of the document and told the page a printer
+ * had it. An exit code says a process started, not that paper came out: on a machine with no default printer the person got nothing on paper, nothing
+ * on screen and nothing to act on. What is asserted here is the answer itself - on a machine with no printer the window says it did not print, says
+ * the document was opened instead, and leaves the file where the person is looking at it.
+ *
+ * Skipped where the machine does have a printer: then the silent path is the right answer and the case would be asserting the runner's hardware.
+ */
+test('a machine with no printer is answered honestly, and the document is kept for the person', async () => {
+  test.skip(process.platform === 'win32', "the default printer is this machine's own answer");
+  compile('https://clinic.local');
+  const app = await electron.launch({ args: [path.join(root, 'src', 'main.js')], env: { ...process.env, BROWSER: '/bin/true' } });
+  const page = await app.firstWindow();
+  await page.waitForLoadState('domcontentloaded');
+
+  const bytes = await app.evaluate(async ({ webContents }) => (await webContents.getAllWebContents()[0].printToPDF({})).toString('base64'));
+  const answer = await page.evaluate(async (data) => {
+    const binary = Uint8Array.from(atob(data), (character) => character.charCodeAt(0));
+    return window.shellMenu.print(binary.buffer, 'ticket.pdf');
+  }, bytes);
+
+  expect(answer.printed).toBe(false);
+  expect(answer.opened).toBe(true);
+  expect(answer.reason).toBe('no_default_printer');
+  // Not printed means not deleted: the copy on disk is the document the person now has open.
+  expect(fs.existsSync(answer.path)).toBe(true);
+
+  fs.rmSync(answer.path, { force: true });
+  await app.close();
+});
