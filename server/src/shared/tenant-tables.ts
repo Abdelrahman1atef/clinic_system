@@ -130,6 +130,9 @@ export const DELETE = [
   'CareEpisode', 'CareEpisodeTransferOffer', 'CareEpisodeAssignmentHistory', 'CareFinancialRequest',
   // 079 WP-16 T099-01: the catalogue is the clinic's own data - its item names, SKUs and units go with it in an export and go when it is deleted.
   'CatalogItem', 'CatalogCategory', 'CatalogItemBarcode', 'CatalogItemUnit', // 079 WP-16 T099-02/03: barcodes and units go with the catalogue they describe.
+  // 079 WP-07 T069-01: a fulfilment attempt leaves with the clinic beside the payment it describes. Its foreign key is RESTRICT like the payment's, so
+  // the deletion removes the rows itself in `deletionOrder()` - a deleted clinic has no callbacks left to answer.
+  'FulfilmentAttempt',
 ] as const;
 
 /** Not in an export: operator-side records (§25 L1). */
@@ -155,6 +158,9 @@ export const NOT_EXPORTED = [
   'ProviderDocumentAssets',
   // 065: conversations stay private to their participants, including in clinic-wide exports.
   'StaffConversation', 'StaffConversationMember', 'StaffMessage',
+  // 079 WP-07 T069-01: what a payment fulfilment did, and how far it got, is bookkeeping for a callback that arrives while the clinic is live - its
+  // `result` holds a gateway charge id, and an export carries the payment itself, not this.
+  'FulfilmentAttempt',
 ] as const;
 
 /** Columns never written to an export, per model (secrets and token hashes, §25 L1). */
@@ -383,6 +389,7 @@ const RETENTION_BASIS: Readonly<Record<string, string>> = {
   OrganizationSlugHistory: 'A former name stays reserved after the clinic leaves, so a new clinic cannot inherit it.',
   TenantExport: 'An export is operator-side history: it is never in an export, and it is retained past the clinic\'s deletion as the record that an exit happened.',
   DataSubjectRequest: 'A person\'s request and its outcome: retained with the clinic, because the clinic has to be able to show it honoured or refused the request.',
+  FulfilmentAttempt: 'A payment fulfilment attempt: operational state beside the payment it describes, answering a callback that arrives while the clinic is live, so it leaves with the clinic instead of outliving it.',
 };
 
 const PLATFORM_DEFAULT = 'Kept past the clinic\'s deletion: the platform\'s own history points at it.';

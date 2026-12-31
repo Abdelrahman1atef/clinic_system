@@ -645,6 +645,7 @@ model Organization {
   feature_overrides           TenantFeatureOverride[]
   /// 079 WP-07 T067-01: the capabilities this clinic holds by right rather than by plan.
   feature_grants              FeatureGrant[]
+  fulfilment_attempts         FulfilmentAttempt[]
   support_sessions            SupportSession[]
   specialties                 OrganizationSpecialty[]
   announcement_dismissals     AnnouncementDismissal[]
@@ -5933,6 +5934,46 @@ model PlatformPayment {
 }
 
 /// Platform-level (no clinic): every gateway callback â€” the payload itself is never stored.
+/// 079 WP-07 T069-01: how far one fulfilment got. `pending` is an attempt that started and has not finished - the state a crash leaves behind, and
+/// the one a retry resumes from rather than starting a second payment.
+enum FulfilmentOutcome {
+  pending
+  granted
+  failed
+}
+
+/// 079 WP-07 T069-01 (COMM-06, COMM-11): one row per fulfilment attempt, keyed by what is being fulfilled rather than by which callback delivered it.
+///
+/// `gateway_events` already answers "did we already see this callback", on `(provider, event id)`. This answers the other question - what did fulfilment
+/// do, and how far did it get - so a redelivered callback under a new event id, or an operator's retry, reads the first attempt's answer instead of
+/// repeating the grant. `result` is that answer: the second call returns what the first one did.
+model FulfilmentAttempt {
+  id              String            @id @default(uuid()) @db.Uuid
+  organization_id String            @db.Uuid
+  /// What is being fulfilled, not who asked: a redelivery and a retry name the same key.
+  idempotency_key String            @db.VarChar(160)
+  kind            String            @db.VarChar(40)
+  outcome         FulfilmentOutcome @default(pending)
+  /// 1 on the first attempt, +1 on each retry - so a row that kept failing is visible as one that kept failing.
+  attempt_no      Int               @default(1)
+  /// When a caller last took this attempt. A `pending` row taken moments ago is somebody's work in flight; one taken long ago is a crash, and a retry
+  /// may resume it. Without this the two are the same row and a second caller cannot tell them apart.
+  taken_at        DateTime?         @db.Timestamptz(6)
+  /// What the successful attempt did, so a later call answers with it rather than repeating the work.
+  result          Json?
+  error           String?           @db.VarChar(500)
+  created_at      DateTime          @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime          @default(now()) @db.Timestamptz(6) @updatedAt
+
+  // No `onDelete`, like `Payment`: the deletion removes these rows itself, children first in `deletionOrder()`. The record leaves with the clinic it
+  // describes rather than outliving it - what it exists to answer is a callback that arrives while the clinic is live.
+  organization Organization @relation(fields: [organization_id], references: [id])
+
+  @@unique([organization_id, idempotency_key])
+  @@index([organization_id, outcome])
+  @@map("fulfilment_attempts")
+}
+
 model GatewayEvent {
   id              String    @id @default(uuid()) @db.Uuid
   provider        String    @db.VarChar(30)

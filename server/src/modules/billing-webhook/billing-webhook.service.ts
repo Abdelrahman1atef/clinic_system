@@ -7,6 +7,7 @@ import { completeSession, readSession, TEST_CARDS, validSessionSignature } from 
 import { logEvent } from '../../shared/log/events';
 import { hit } from '../../shared/rate-limit';
 import * as subscriptionService from '../subscription/subscription.service';
+import { fulfil } from './fulfilment.service';
 import * as repo from './billing-webhook.repository';
 
 /**
@@ -80,15 +81,36 @@ export const handleCallback = async (
   }
   try {
     let outcome: 'applied' | 'ignored' = 'ignored';
+    // False when this delivery leaves the event open for a provider retry to finish - see the `in_progress` branch below.
+    let settle = true;
     // A refund is started by us and recorded when it is made; its callbacks (and a dispute's) only confirm and are recorded as events - they never settle a payment.
     if (!event.type.startsWith('refund.') && !event.type.startsWith('dispute.')) {
       const result = await gateway.retrievePayment(event.providerPaymentId);
       if (result) {
         const lookup = result.paymentId ? await repo.findPaymentById(result.paymentId) : await repo.findPaymentByProviderId(event.providerPaymentId);
-        outcome = await subscriptionService.applyGatewayResult(event.providerPaymentId, result, lookup, now);
+        if (!lookup) {
+          outcome = await subscriptionService.applyGatewayResult(event.providerPaymentId, result, null, now);
+        } else {
+          // 079 WP-07 T069-01: one attempt per payment, keyed on the payment rather than on the callback - so a redelivery under a new event id, or an
+          // operator's retry, reads what the first attempt did instead of applying it again. `gateway_events` above still answers the other question
+          // ("did we already see this callback"); neither replaces the other.
+          const applied = await fulfil(
+            { organization_id: lookup.organization_id, idempotency_key: `payment:${provider}:${event.providerPaymentId}`, kind: 'gateway_payment' },
+            () => subscriptionService.applyGatewayResult(event.providerPaymentId, result, lookup, now)
+          );
+          if (applied.outcome === 'in_progress') {
+            // 079 WP-07 T069-01: another caller holds this attempt and is still working on it. The event is left unfinished on purpose - finishing it would
+            // tell the provider we are done with a callback whose fulfilment may yet fail, and its retry would never come. Left `received`, a repeat inside
+            // `STALE_RECEIVED_MS` answers `duplicate` (the winner is still working) and one after it reclaims the event and resumes the same attempt row.
+            settle = false;
+            outcome = 'ignored';
+          } else {
+            outcome = applied.outcome === 'granted' ? applied.result : 'ignored';
+          }
+        }
       }
     }
-    await repo.finishEvent(row.id, outcome);
+    if (settle) await repo.finishEvent(row.id, outcome);
     logEvent('billing.callback', { provider, type: event.type, outcome });
     return outcome;
   } catch (err) {
