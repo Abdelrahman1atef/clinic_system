@@ -1,6 +1,7 @@
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { clinicMonthStart } from '../setup/accounting-clock';
 import { putFresh } from '../setup/fresh-put';
 import { bearer, createUserWithRoles, provisionRoles, setUpBilling, type SeededContext } from '../setup/auth';
 import { startAudit } from '../setup/audit';
@@ -84,8 +85,7 @@ describe('billing: insurer denial adjudication', () => {
         code: `ADJ_${source_mapping.toUpperCase()}`, statement_key,
       } });
     }
-    const now = new Date();
-    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+    const start = await clinicMonthStart(ctx.organizationId);
     await prisma.accountingPeriod.create({ data: { organization_id: ctx.organizationId, book_id: book.id, start_day: start } });
   });
   afterAll(disconnectDb);
@@ -110,8 +110,7 @@ describe('billing: insurer denial adjudication', () => {
     expect(uphold.status).toBe(201);
     expect(uphold.body.data.resolves_adjudication_id).toBe(appealData.id);
     expect((await adjudicate(ctx.accountant.token, appealInvoice, 'appeal_upheld', '5.00', upholdKey, undefined, appealData.id)).body.data.id).toBe(uphold.body.data.id);
-    const current = new Date();
-    const periodStart = new Date(Date.UTC(current.getUTCFullYear(), current.getUTCMonth(), 1));
+    const periodStart = await clinicMonthStart(ctx.organizationId);
     await closeCurrentPeriod(periodStart);
     const denialResolution = await adjudicate(ctx.accountant.token, appealInvoice, 'transfer_to_patient', '7.00', `adj-appeal-loss-${crypto.randomUUID()}`, undefined, appealData.id);
     expect(denialResolution.status).toBe(201);
@@ -333,8 +332,7 @@ describe('billing: insurer denial adjudication', () => {
 
   it('retains a denial event for review instead of posting inside a published accounting period', async () => {
     const invoiceId = await makeInvoice();
-    const now = new Date();
-    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+    const start = await clinicMonthStart(ctx.organizationId);
     await closeCurrentPeriod(start);
     const result = await adjudicate(ctx.accountant.token, invoiceId, 'transfer_to_patient', '10.00', `adj-closed-${crypto.randomUUID()}`);
     expect(result.status).toBe(201);
@@ -354,8 +352,7 @@ describe('billing: insurer denial adjudication', () => {
 
   it('recovers a credit-loss denial after reopening a published period', async () => {
     const invoiceId = await makeInvoice();
-    const now = new Date();
-    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+    const start = await clinicMonthStart(ctx.organizationId);
     await closeCurrentPeriod(start);
     const result = await adjudicate(ctx.accountant.token, invoiceId, 'credit_loss', '92.00', `adj-closed-loss-${crypto.randomUUID()}`);
     expect(result.status).toBe(201);
@@ -394,8 +391,7 @@ describe('billing: insurer denial adjudication', () => {
     expect(receipt.status).toBe(201);
     await processAccountingBatch({ now: new Date(Date.now() + 90_000), batchSize: 50 });
 
-    const now = new Date();
-    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+    const start = await clinicMonthStart(ctx.organizationId);
     await closeCurrentPeriod(start);
     const note = await request(app).post(`/api/v1/invoices/${invoiceId}/credit-notes`).set(bearer(ctx.accountant.token))
       .send({ reason: 'Retain the authorized patient credit', patient_amount: '30.00' });
@@ -431,8 +427,7 @@ describe('billing: insurer denial adjudication', () => {
     const original = await adjudicate(ctx.accountant.token, invoiceId, 'await_appeal', '23.00', `adj-tax-appeal-${crypto.randomUUID()}`);
     expect(original.status).toBe(201);
     const line = await prisma.invoiceItem.findFirstOrThrow({ where: { invoice_id: invoiceId } });
-    const now = new Date();
-    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+    const start = await clinicMonthStart(ctx.organizationId);
     await closeCurrentPeriod(start);
 
     const outcome = await adjudicate(ctx.accountant.token, invoiceId, 'reprice_service', '23.00', `adj-tax-reprice-${crypto.randomUUID()}`, line.id, original.body.data.id);
