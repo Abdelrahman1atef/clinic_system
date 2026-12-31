@@ -52,15 +52,19 @@ const REVOKE_ALLOWED: Record<string, string> = {
 };
 
 /**
- * Files that print without a `try` of their own: path -> who handles the failure instead. A print helper that returns its promise is not a hole - the
- * caller decides - and `act()` in the visits row catches everything its callbacks throw, including a print.
+ * Files that call an export helper without a `try` of their own: path -> who handles the failure instead. A helper that returns its promise is not a
+ * hole - the caller decides - and `act()` in the visits row catches everything its callbacks throw, including a print.
  */
-const PRINT_HANDS_OFF: Record<string, string> = {
+const EXPORT_HANDS_OFF: Record<string, string> = {
   'components/billing/reportHeaders.ts': 'printPdf hands printBlob\'s failure to its caller by design: it is the seam every print goes through',
   'components/billing/cashCountSlipPdf.ts': 'returns printPdf(...) to its caller, which catches and shows the error',
   'components/prescriptions/print.ts': 'the print helper returns its promise; the panel and the visits row catch it',
   'components/visit-documents/print.ts': 'the print helpers return their promises; every caller catches and shows the error',
   'components/appointments/useTodayActions.tsx': 'every print runs inside act(), which catches and shows printFailureKey',
+  'components/documents/documents.ts': 'downloadDocument only saves the file; both callers (PatientDocumentsSection, DocumentViewer) catch and show the error',
+  'components/exchange/buildXlsx.ts': 'builds the workbook and saves it; both callers (ExportMenu, AdminClinicalExport) catch and show the error',
+  'components/patient-import/template.ts': 'builds the template from the loaded columns; PatientImport wraps every call in saveTemplate (error toast)',
+  'pages/PerioExam.tsx': 'the stability report is a promise chain that ends in .catch; the save runs inside its .then, so a throw rejects the chain',
 };
 
 /** Files that call an export helper without a `catch` of their own: path -> who handles the failure instead. */
@@ -73,13 +77,17 @@ const NO_CATCH_ALLOWED: Record<string, string> = {
 /** The export helpers whose failure a person would otherwise never see. */
 const EXPORT_CALL = /\b(saveBlob|printBlob|printPdf|buildXlsx|openBlobInTab)\s*\(/g;
 
-/** The print helpers, whose silence is the one a person cannot recover from: no document, no message. */
-const PRINT_CALL = /\b(printBlob|printPdf)\s*\(/g;
+/**
+ * The helpers that answer with a promise, whose rejection a person would otherwise never see. `saveBlob` and `openBlobInTab` are not among them:
+ * they hand the bytes to the browser and return nothing (`packages/ui/src/download.ts`), so what they can do is throw, and the `try` rule below is
+ * what covers that. #1188's scan reported eighteen `saveBlob` calls as unawaited; the calls were fine, the rule was modelling the wrong thing.
+ */
+const PROMISE_CALL = /\b(printBlob|printPdf|buildXlsx|buildXlsxFromCsv)\s*\(/g;
 
-/** Every print call site, by the index of its name - the index is what the try scan below is anchored on. */
-const printSites = (text: string): { name: string; index: number }[] => {
+/** Every call site of a promise helper, by the index of its name - the index is what the scans below are anchored on. */
+const promiseSites = (text: string): { name: string; index: number }[] => {
   const found: { name: string; index: number }[] = [];
-  for (const match of text.matchAll(PRINT_CALL)) found.push({ name: match[1], index: match.index ?? 0 });
+  for (const match of text.matchAll(PROMISE_CALL)) found.push({ name: match[1], index: match.index ?? 0 });
   return found;
 };
 
@@ -139,7 +147,11 @@ const promiseHandled = (text: string, index: number, name: string): boolean => {
     if (text[cursor] === '(') depth += 1;
     else if (text[cursor] === ')') {
       depth -= 1;
-      if (depth === 0) return /^\.(catch|then)\s*\(/.test(text.slice(cursor + 1).replace(/^\s+/, ''));
+      if (depth === 0) {
+        // The chain that follows, up to the end of the statement: a `.then` with no `.catch` after it is still a rejection nobody reads.
+        const chain = text.slice(cursor + 1).split(';')[0];
+        return /\.catch\s*\(/.test(chain);
+      }
     }
   }
   return false;
@@ -179,9 +191,16 @@ describe('export plumbing (062)', () => {
       ['async function f() {\n  await printBlob(blob);\n}\n', true],
       ['function f() {\n  return printBlob(blob);\n}\n', true],
       ['function f() {\n  printBlob(blob).catch(report);\n}\n', true],
+      // A call whose arguments contain another call: the chain hangs off the outer closing paren, not the inner one.
+      ['function f() {\n  printPdf(() => buildPdfBlob()).catch(report);\n}\n', true],
+      // A chain broken over lines, which is how the longer ones are written.
+      ['function f() {\n  printPdf(build)\n    .then(after)\n    .catch(report);\n}\n', true],
+      // The same shape with no handler at the end of it.
+      ['function f() {\n  printPdf(build)\n    .then(after);\n}\n', false],
+      ['function f() {\n  printPdf(() => buildPdfBlob());\n}\n', false],
     ];
     for (const [code, handled] of cases) {
-      const [site] = printSites(code);
+      const [site] = promiseSites(code);
       expect(promiseHandled(code, site.index, site.name), code).toBe(handled);
     }
   });
@@ -195,26 +214,26 @@ describe('export plumbing (062)', () => {
 
   it('never discards the promise of a print', () => {
     // `void printBlob(...)` is how #1185 reached the owner: the failure had nowhere to go, and the dialog had already closed.
-    const offenders = files.filter((f) => printSites(f.code).some((site) => /\bvoid\s*$/.test(f.code.slice(Math.max(0, site.index - 40), site.index)))).map((f) => f.file);
+    const offenders = files.filter((f) => promiseSites(f.code).some((site) => /\bvoid\s*$/.test(f.code.slice(Math.max(0, site.index - 40), site.index)))).map((f) => f.file);
     expect(offenders).toEqual([]);
   });
 
   it('leaves no print promise floating', () => {
     // An unawaited print is a rejection nobody sees: the button does nothing and no message says why.
-    const offenders = files.filter((f) => printSites(f.code).some((site) => !promiseHandled(f.code, site.index, site.name))).map((f) => f.file);
+    const offenders = files.filter((f) => promiseSites(f.code).some((site) => !promiseHandled(f.code, site.index, site.name))).map((f) => f.file);
     expect(offenders).toEqual([]);
   });
 
-  it('handles the print failure at the call, not somewhere else in the file', () => {
+  it('handles an export failure at the call, not somewhere else in the file', () => {
     const offenders = files
-      .filter((f) => !(f.file in PRINT_HANDS_OFF) && printSites(f.code).some((site) => !insideHandledTry(f.code, site.index)))
+      .filter((f) => !(f.file in EXPORT_HANDS_OFF) && callSites(f.code).some((site) => !insideHandledTry(f.code, site.index)))
       .map((f) => f.file);
     expect(offenders).toEqual([]);
   });
 
-  it('keeps every print hands-off entry real', () => {
-    const present = new Set(files.filter((f) => printSites(f.code).some((site) => !insideHandledTry(f.code, site.index))).map((f) => f.file));
-    expect(Object.keys(PRINT_HANDS_OFF).filter((entry) => !present.has(entry))).toEqual([]);
+  it('keeps every hands-off entry real', () => {
+    const present = new Set(files.filter((f) => callSites(f.code).some((site) => !insideHandledTry(f.code, site.index))).map((f) => f.file));
+    expect(Object.keys(EXPORT_HANDS_OFF).filter((entry) => !present.has(entry))).toEqual([]);
   });
 
   it('keeps every no-catch allow-list entry real', () => {
