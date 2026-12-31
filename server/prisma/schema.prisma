@@ -4574,6 +4574,9 @@ model PatientImport {
   undone_by        String?             @db.Uuid
   applied_at       DateTime?
   undone_at        DateTime?
+  /// Why a run ended `failed` — one of `patient-import.constants.ts`'s `FAILURE_*` codes; NULL on every other status.
+  /// Without it a holder sees "failed" with no reason and cannot tell a full disk from a worker that never started.
+  failure_reason   String?             @db.VarChar(64)
   /// `created_at + 24h` while `previewed`; cleared once it leaves that status.
   expires_at       DateTime?
   created_at       DateTime            @default(now())

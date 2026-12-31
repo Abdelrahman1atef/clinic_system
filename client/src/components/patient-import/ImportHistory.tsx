@@ -46,6 +46,11 @@ export function ImportHistory({ items, onUndo }: ImportHistoryProps) {
                 <TableCell>{branchName(imp.branch)}</TableCell>
                 <TableCell>
                   <Badge variant={STATUS_VARIANT[imp.status]}>{t(`patient_import.status.${imp.status}`)}</Badge>
+                  {imp.status === 'failed' && (
+                    <p className="mt-1 text-xs text-secondary" data-testid={`import-failure-${imp.id}`}>
+                      {t(`patient_import.failure.${imp.failure_reason ?? 'unknown'}`, { defaultValue: t('patient_import.failure.unknown') })}
+                    </p>
+                  )}
                 </TableCell>
                 <TableCell>
                   {t('patient_import.history.counts_value', { created: imp.created_count, skipped: imp.skipped_count, refused: imp.refused_count })}

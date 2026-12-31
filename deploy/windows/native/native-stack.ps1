@@ -1190,6 +1190,11 @@ foreach ($service in $services) {
   catch { Fail 8 ('WinSW to be copied to ' + $service.Name) ($_.Exception.Message) 'The file may be running: stop the service before reinstalling it.' }
   # The role is the service's own, in its own environment: a clinic that runs one process for both would start the schedulers twice, and two
   # schedulers on one installation is two of every job.
+  # The restart chain below is not decoration: the worker's first act at boot is to claim its responsibilities, and a
+  # claim is a 60 s lease that a killed process leaves behind. Two restarts at 10 s and 30 s land inside that lease, so a
+  # worker that died on a refused claim used to die again twice and then stop being restarted at all - the clinic kept
+  # working, and every background job quietly stopped. The third restart at 120 s is past the lease, and the process
+  # itself now waits the lease out (`claimWaitMs`) instead of exiting on the first refusal.
   $envLines = '  <env name="PROCESS_ROLE" value="' + $service.Role + '"/>'
   if ($service.Port -gt 0) { $envLines = $envLines + "`n" + '  <env name="WORKER_HEALTH_PORT" value="' + $service.Port + '"/>' }
   $xml = @"
@@ -1212,6 +1217,7 @@ $envLines
   </log>
   <onfailure action="restart" delay="10 sec"/>
   <onfailure action="restart" delay="30 sec"/>
+  <onfailure action="restart" delay="120 sec"/>
   <onfailure action="none"/>
   <resetfailure>1 hour</resetfailure>
   <stoptimeout>30 sec</stoptimeout>
@@ -1428,6 +1434,7 @@ $gatewayXmlText = @"
   </log>
   <onfailure action="restart" delay="10 sec"/>
   <onfailure action="restart" delay="30 sec"/>
+  <onfailure action="restart" delay="120 sec"/>
   <onfailure action="none"/>
   <resetfailure>1 hour</resetfailure>
   <stoptimeout>30 sec</stoptimeout>

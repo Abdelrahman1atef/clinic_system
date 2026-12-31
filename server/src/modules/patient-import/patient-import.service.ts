@@ -4,12 +4,14 @@ import { toCsv } from '../../shared/csv';
 import * as auditService from '../audit/audit.service';
 import { invalidateDashboard, invalidatePrefix, patientPrefix, patientSearchPrefix } from '../../shared/cache';
 import * as repo from './patient-import.repository';
-import { enqueueApply } from './patient-import.queue';
+import { enqueueApply, orphanReasonOf } from './patient-import.queue';
 import {
   recognizeHeader, normalizeRow, checkRowValues, phoneNameKey, nameDobKey, buildIndex, findExistingMatch,
   type HeaderRecognition, type RuleFailure, type RowMatch,
 } from './patient-import.rows';
-import { IMPORT_COLUMNS, IMPORT_MAX_CELL_LENGTH, IMPORT_MAX_COLUMNS, IMPORT_MAX_ROWS, PREVIEW_EXPIRY_HOURS, UNDO_WINDOW_DAYS } from './patient-import.constants';
+import {
+  FAILURE_QUEUE_UNAVAILABLE, IMPORT_COLUMNS, IMPORT_MAX_CELL_LENGTH, IMPORT_MAX_COLUMNS, IMPORT_MAX_ROWS, PREVIEW_EXPIRY_HOURS, UNDO_WINDOW_DAYS,
+} from './patient-import.constants';
 import { worksIn } from '../branch/branch.service';
 import { dateInZone } from '../../shared/time';
 
@@ -51,6 +53,7 @@ const serialize = (row: PatientImportRow) => {
     branch: row.branch,
     file_name: row.file_name,
     status: row.status,
+    failure_reason: row.failure_reason ?? null,
     total_rows: row.total_rows,
     ready_count: row.ready_count,
     incomplete_count: row.incomplete_count,
@@ -76,15 +79,38 @@ const serialize = (row: PatientImportRow) => {
 
 export type PatientImportSummary = ReturnType<typeof serialize>;
 
+/**
+ * 026 US5: a run that nothing is going to finish says so, instead of "importing" for ever.
+ *
+ * The read path does this, and not a sweeper in the worker, because the worker is exactly what is missing in the
+ * failure this covers - a check that only runs inside the thing that died cannot report that it died. What "nothing is
+ * going to finish it" means, and why it is not read from the row's age alone, is `orphanReasonOf`.
+ */
+const reconcileOrphaned = async <T extends { id: string; status: string; updated_at: Date; failure_reason: string | null }>(rows: T[]): Promise<void> => {
+  const applying = rows.filter((row) => row.status === 'applying');
+  if (applying.length === 0) return;
+  const now = new Date();
+  for (const row of applying) {
+    // A queue that cannot be read is not evidence of an orphaned run, so it changes nothing here.
+    const reason = await orphanReasonOf(row.id, row.updated_at, now).catch(() => null);
+    if (!reason) continue;
+    await repo.markFailed(row.id, reason);
+    row.status = 'failed';
+    row.failure_reason = reason;
+  }
+};
+
 /** `GET /patient-imports` (R31): the import history and the template's column catalogue. */
 export const list = async (organization_id: string, skip = 0, take = 20) => {
   const [items, total] = await repo.findMany(organization_id, skip, take);
+  await reconcileOrphaned(items);
   return { items: items.map(serialize), total, columns: IMPORT_COLUMNS };
 };
 
 export const get = async (id: string, organization_id: string) => {
   const row = await repo.findById(id, organization_id);
   if (!row) throw notFound('errors.not_found');
+  await reconcileOrphaned([row]);
   return serialize(row);
 };
 
@@ -263,7 +289,15 @@ export const apply = async (id: string, organization_id: string, actor: Actor, i
 
   const marked = rows.map((r) => (r.group === 'duplicate' && include_rows.includes(r.n) ? { ...r, include: true } : r));
   const updated = await repo.updateStatus(id, { status: 'applying', rows: marked as unknown as Prisma.InputJsonValue, applied_by: actor.id });
-  await enqueueApply(id);
+  try {
+    await enqueueApply(id);
+  } catch (error) {
+    // 026 US5: the row was already written `applying`, and the job that would finish it does not exist. Leaving it
+    // there is what makes a broken queue look like a slow import; end it with the reason instead, and let the caller
+    // see the failure too.
+    await repo.markFailed(id, FAILURE_QUEUE_UNAVAILABLE).catch(() => undefined);
+    throw error;
+  }
   return serialize(updated);
 };
 
