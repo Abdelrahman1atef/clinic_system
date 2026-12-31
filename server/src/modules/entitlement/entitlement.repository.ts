@@ -55,7 +55,7 @@ export const findInputs = async (organization_id: string, now: Date) => {
       // T139: an override with no `ends_at` is a switch that holds until it is changed, so it is live. Dropping the null rows here is what made a
       // permanent switch invisible to the resolver that reads them.
       where: { organization_id, OR: [{ ends_at: null }, { ends_at: { gt: now } }] },
-      select: { key: true, enabled: true, ends_at: true, set_by: true },
+      select: { key: true, enabled: true, ends_at: true, set_by: true, narrowed_by: true, reason: true },
     }),
     bypassPrisma.organizationSpecialty.findMany({
       where: { organization_id },
@@ -85,7 +85,21 @@ export const findInputs = async (organization_id: string, now: Date) => {
     : new Set<string>();
   return {
     planKeys: organization?.plan.module_keys ?? [],
-    overrides: overrides.map((o) => ({ key: o.key, enabled: o.enabled, ends_at: o.ends_at, actor: authors.has(o.set_by) ? ('platform' as const) : ('customer' as const) })),
+    overrides: overrides.map((o) => ({
+      key: o.key,
+      enabled: o.enabled,
+      ends_at: o.ends_at,
+      // The row's author, which the narrowing rule reads: `actor` below says whether that author is a platform administrator, and this says who it is -
+      // the service keeps it as the row's `set_by` when the clinic narrows the row rather than taking the authorship over.
+      set_by: o.set_by,
+      actor: authors.has(o.set_by) ? ('platform' as const) : ('customer' as const),
+      // T139 (#1178): the row's own words, so a clinic confirming a restriction can leave them in place rather than rewriting the platform's reason.
+      reason: o.reason,
+      // T139 (#1178): the clinic has narrowed a row the platform wrote. The author is still the platform; this says the clinic's hand is on it, which is
+      // what makes "the clinic may put back what it narrowed" different from "the clinic may overrule a restriction".
+      narrowed: o.narrowed_by !== null,
+      narrowed_by: o.narrowed_by,
+    })),
     specialties: specialties.map((s) => ({ ...s.specialty, enabled: s.enabled, is_primary: s.is_primary })),
     flags,
     grants: grants.map((g) => ({ key: g.feature_key, ends_at: g.ends_at })),
@@ -116,7 +130,10 @@ export const findStamp = async (organization_id: string): Promise<string> => {
     SELECT concat_ws('|',
       (SELECT coalesce(md5(p.module_keys::text), '')
          FROM organizations o JOIN plans p ON p.id = o.plan_id WHERE o.id = ${organization_id}::uuid),
-      (SELECT coalesce(string_agg(md5(key) || ':' || enabled::text || ':' || ends_at::text, ',' ORDER BY md5(key)), '')
+      -- T139: ends_at is nullable and every Owner switch is written with a null end date, so concatenating ends_at::text gave NULL for exactly the rows
+      -- this change adds, string_agg skipped them, and a clinic whose only overrides were switches stamped like a clinic with none. coalesce is the
+      -- shape the grant aggregate below already uses.
+      (SELECT coalesce(string_agg(md5(key) || ':' || enabled::text || ':' || coalesce(ends_at::text, '-'), ',' ORDER BY md5(key)), '')
          FROM tenant_feature_overrides WHERE organization_id = ${organization_id}::uuid),
       (SELECT coalesce(string_agg(md5(s.slug) || ':' || md5(s.module_keys::text) || ':' || os.enabled::text, ',' ORDER BY md5(s.slug)), '')
          FROM organization_specialties os JOIN specialties s ON s.id = os.specialty_id
@@ -160,8 +177,12 @@ export const upsertOverride = async (input: {
       reason: input.reason,
       set_by: input.set_by,
       ends_at: null,
+      narrowed_by: null,
     },
-    update: { enabled: input.enabled, reason: input.reason, set_by: input.set_by, ends_at: null },
+    // T139 (#1178): this is the write that is not the clinic's switch - an administrator's row, written with their own `set_by`. A row re-written by its
+    // author is the author's again: the clinic's earlier narrowing does not survive it, and leaving the mark behind would say the clinic had narrowed a
+    // restriction it never touched, which is exactly what would let it switch that restriction on.
+    update: { enabled: input.enabled, reason: input.reason, set_by: input.set_by, ends_at: null, narrowed_by: null },
   });
 };
 
@@ -178,7 +199,12 @@ export const writeModuleSwitch = async (input: {
   key: string;
   enabled: boolean;
   reason: string;
+  /** The row's author: the person who wrote it, or the platform administrator whose restriction the clinic narrowed. */
   set_by: string;
+  /** The person who narrowed a platform-written row, when that is what happened. */
+  narrowed_by?: string | null;
+  /** Who acted, for the trail. Not always the row's author: narrowing keeps the platform's authorship and must not be recorded as the platform's act. */
+  actor: string;
   before: boolean;
 }): Promise<{ id: string }> =>
   bypassPrisma.$transaction(async (tx) => {
@@ -186,11 +212,13 @@ export const writeModuleSwitch = async (input: {
     await tx.auditLog.create({
       data: {
         organization_id: input.organization_id,
-        user_id: input.set_by,
+        // The trail names the person who acted, never the row's author: a narrowing written as the platform's own act would hide the clinic's decision,
+        // which is the one fact this record exists for.
+        user_id: input.actor,
         action: 'update',
         entity_type: 'feature_override',
         entity_id: row.id,
-        description: `feature_override ${input.key} switched ${input.enabled ? 'on' : 'off'}`,
+        description: `feature_override ${input.key} switched ${input.enabled ? 'on' : 'off'} (${input.reason})`,
         changes: { enabled: { before: input.before, after: input.enabled } },
       },
     });
@@ -231,7 +259,7 @@ export const writeSpecialtySwitch = async (input: {
  */
 export const upsertOverrideWithin = async (
   tx: Prisma.TransactionClient,
-  input: { organization_id: string; key: string; enabled: boolean; reason: string; set_by: string }
+  input: { organization_id: string; key: string; enabled: boolean; reason: string; set_by: string; narrowed_by?: string | null }
 ): Promise<{ id: string }> =>
   tx.tenantFeatureOverride.upsert({
     where: { organization_id_key: { organization_id: input.organization_id, key: input.key } },
@@ -241,9 +269,10 @@ export const upsertOverrideWithin = async (
       enabled: input.enabled,
       reason: input.reason,
       set_by: input.set_by,
+      narrowed_by: input.narrowed_by ?? null,
       ends_at: null,
     },
-    update: { enabled: input.enabled, reason: input.reason, set_by: input.set_by, ends_at: null },
+    update: { enabled: input.enabled, reason: input.reason, set_by: input.set_by, narrowed_by: input.narrowed_by ?? null, ends_at: null },
     select: { id: true },
   });
 
