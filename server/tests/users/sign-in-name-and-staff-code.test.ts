@@ -188,6 +188,22 @@ describe('sign-in name and branch staff code (064)', () => {
     expect(await prisma.user.findFirst({ where: { organization_id: ctx.organizationId, username: 'undefined' } })).toBeNull();
   });
 
+  it('refuses a create with no password, and never hashes the literal `undefined`', async () => {
+    // 064 review (2026-12-31, security): `String(body.password)` turned an absent password into the nine characters
+    // `undefined` — a member whose password anyone could guess. The service refuses it now, whatever the caller is.
+    const actor = { id: ctx.userId, organization_id: ctx.organizationId };
+    const refusal = await runAsOrganization(ctx.organizationId, () =>
+      userService
+        .createUser({ branch_id: ctx.branchId, username: 'no.password', email: 'no.password@test.clinic', first_name: 'No', last_name: 'Password', role_ids: [ctx.roles.doctor] }, actor)
+        .catch((error: unknown) => error)
+    );
+    expect((refusal as { status?: number }).status).toBe(400);
+    expect(((refusal as { details?: { field: string }[] }).details ?? [])[0]?.field).toBe('password');
+    // Nothing was created, so there is no member to sign in as with a guessable password.
+    expect(await prisma.user.findFirst({ where: { organization_id: ctx.organizationId, username: 'no.password' } })).toBeNull();
+    expect((await signIn({ identifier: 'no.password', password: 'undefined' })).status).not.toBe(200);
+  });
+
   it('refuses a person with no first or last name, off the route as on it', async () => {
     // 064 review (2026-12-31): the same defect as the absent address, one field over — an invitation interpolated `undefined`
     // into the person's name, and a create reached an insert the column refuses. Both are refused on the field now.
