@@ -51,6 +51,7 @@
     "schedule_month_range_invalid": "The date range for this schedule is not valid.",
     "source_missing": "The record this entry comes from was not found.",
     "stock_already_reversed": "This movement has already been reversed.",
+    "stock_held": "Part of this stock is held and cannot be issued yet. Release the hold first.",
     "stock_insufficient": "There is not enough stock for this movement.",
     "stock_item_not_found": "The stock item does not exist.",
     "stock_layer_missing": "The stock layer this movement needs was not found.",

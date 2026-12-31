@@ -10,7 +10,7 @@
  * reports allocation drift reports this one the same way, with the rows named.
  */
 import type { Prisma } from '@prisma/client';
-import { notFound, validationError } from '../../shared/errors';
+import { AppError, notFound, validationError } from '../../shared/errors';
 import { recordWithin } from '../audit/audit.service';
 
 /** The reasons this release writes. Not a closed set: `reason_code` is a varchar so a clinic can name one this release has not thought of. */
@@ -32,6 +32,51 @@ export const availableMilli = (balanceMilli: bigint, holds: readonly HoldQuantit
 
 export type Availability = { balance_milli: bigint; held_milli: bigint; available_milli: bigint };
 
+/** One open hold, as a refusal names it: which shelf is holding how much, and why. */
+export type OpenHold = { id: string; storage_location_id: string; reason_code: string; quantity_milli: bigint };
+
+/** One balance's open holds, oldest first, so the same balance answers a refusal with the same rows in the same order. */
+export const openHoldsOf = async (tx: Prisma.TransactionClient, key: StockKey): Promise<OpenHold[]> =>
+  tx.accountingStockHold.findMany({
+    where: { organization_id: key.organizationId, book_id: key.bookId, item_id: key.itemId, branch_id: key.branchId, released_at: null },
+    select: { id: true, storage_location_id: true, reason_code: true, quantity_milli: true },
+    orderBy: [{ placed_at: 'asc' }, { id: 'asc' }],
+  });
+
+/** What a held-stock refusal carries: the arithmetic a caller can show, and the rows behind it. Quantities are strings because BigInt does not survive JSON. */
+export type HeldRefusal = {
+  requested_milli: string; available_milli: string; held_milli: string;
+  holds: Array<{ id: string; storage_location_id: string; reason_code: string; quantity_milli: string }>;
+};
+
+/**
+ * 079 WP-16 T102-02 (G59, FR-063, INV-03): the refusal a held balance earns, and the rows it names.
+ *
+ * A movement may take what is available and not what a hold has claimed. The two shortfalls are deliberately different answers, and the balance itself
+ * is what tells them apart: more than the clinic holds is `stock_insufficient` - the stock is not there - while a quantity the clinic does hold but a
+ * hold has claimed is `stock_held`, answered with the hold rows that claim it. The second one is not "not enough stock": a clerk told that goes looking
+ * for stock that is already on the shelf, waiting for somebody to look at it.
+ *
+ * The threshold is the same `availableMilli` the balance read and `availabilityOf` answer with, so a caller that read `available_milli` and then asks for
+ * exactly that much succeeds, and one milli more is refused. A refusal here is neither clamped nor rounded - it names the rows.
+ *
+ * `write_down` is not this check's business and the movement path does not call it for one: a write-down changes value and not quantity, so it can neither
+ * make held stock available nor be the way around a hold.
+ */
+export const assertAvailable = (input: { requestedMilli: bigint; balanceMilli: bigint; holds: readonly OpenHold[] }): void => {
+  const held = heldMilli(input.holds);
+  const available = input.balanceMilli - held;
+  if (input.requestedMilli <= available) return;
+  const refusal: HeldRefusal = {
+    requested_milli: input.requestedMilli.toString(),
+    available_milli: available.toString(),
+    held_milli: held.toString(),
+    holds: input.holds.map((hold) => ({ id: hold.id, storage_location_id: hold.storage_location_id,
+      reason_code: hold.reason_code, quantity_milli: hold.quantity_milli.toString() })),
+  };
+  throw new AppError(409, 'accounting.stock_held', refusal);
+};
+
 /**
  * The same derivation against one row of the database, so a reader does not have to remember which query to run.
  *
@@ -46,10 +91,7 @@ export const availabilityOf = async (tx: Prisma.TransactionClient, key: StockKey
       organization_id: key.organizationId, book_id: key.bookId, item_id: key.itemId, branch_id: key.branchId } },
     select: { quantity_milli: true },
   });
-  const open = await tx.accountingStockHold.findMany({
-    where: { organization_id: key.organizationId, book_id: key.bookId, item_id: key.itemId, branch_id: key.branchId, released_at: null },
-    select: { quantity_milli: true },
-  });
+  const open = await openHoldsOf(tx, key);
   const balanceMilli = balance?.quantity_milli ?? 0n;
   const held = heldMilli(open);
   return { balance_milli: balanceMilli, held_milli: held, available_milli: availableMilli(balanceMilli, open) };
