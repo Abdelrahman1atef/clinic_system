@@ -150,7 +150,9 @@
   --spacing-ds-10: 56px;
 
   /* === Layout === */
-  --spacing-sidebar: 264px;
+  /* 2026-12-31: 264px read as a wide band beside the work at the owner's screen size; the menu keeps every entry and the
+     order he chose, only the band is narrower. */
+  --spacing-sidebar: 232px;
   /* 021 US17: the side menu folded to icons */
   --spacing-sidebar-rail: 72px;
   --spacing-header: 64px;

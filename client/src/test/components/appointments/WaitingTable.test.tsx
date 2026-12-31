@@ -55,10 +55,12 @@ describe('<WaitingTable>', () => {
   it('orders the open arrivals by ticket and shows visit time and doctor without duplicate columns', () => {
     renderTable(four());
     const headers = screen.getAllByRole('columnheader').map((header) => header.textContent);
-    expect(headers).toEqual(['Ticket', 'Actions', 'File no.', 'Patient', 'Visit date and time', 'Doctor / room', 'Visit', 'File type', 'Waiting', 'Payment', 'Checked in by']);
+    // 2026-12-31: seven columns. The file number, the visit badges and the file type sit inside the cell they belong to, and
+    // the two desk names share one column, so the row fits the screen instead of running off it behind a scrollbar.
+    expect(headers).toEqual(['Ticket', 'Actions', 'Patient', 'Visit date and time', 'Doctor / room', 'Payment', 'Desk']);
     expect(rows().map((r) => within(r).getAllByRole('cell')[0].firstElementChild?.textContent)).toEqual(['1', '3', '—']);
     const waiting = rows()[1];
-    // FR-025: the name and file number have their own columns and, for narrow screens, a copy under the ticket (CSS shows one).
+    // FR-025: the file number rides with the patient and, for narrow screens, a copy sits under the ticket (CSS shows one).
     expect(within(waiting).getAllByText('P-c')).toHaveLength(2);
     expect(within(waiting).getAllByText('Patient c')).toHaveLength(2);
     const ticketCell = within(waiting).getAllByRole('cell')[0];
@@ -96,7 +98,7 @@ describe('<WaitingTable>', () => {
   it('shows the booked time before opening a visit and distinguishes an unopened visit', () => {
     renderTable([waitingCard('a', 'checked_in')]);
     const row = rows()[0];
-    expect(within(row).getAllByRole('cell')[4]).toHaveTextContent(/0?9:00/);
+    expect(within(row).getAllByRole('cell')[3]).toHaveTextContent(/0?9:00/);
     expect(within(row).queryByText('Invalid Date')).toBeNull();
   });
   it('filters by status with counts', async () => {
@@ -118,7 +120,8 @@ describe('<WaitingTable>', () => {
     expect(waiting.getByRole('button', { name: 'Open patient' })).toBeInTheDocument();
     expect(within(rows()[0]).getByRole('button', { name: 'Take payment' })).toBeInTheDocument();
     expect(within(rows()[0]).queryByRole('button', { name: 'Call patient' })).toBeNull();
-    await user.click(waiting.getByRole('button', { name: 'More actions' }));
+    // The row's remaining actions sit under the *Actions* menu beside its icons (2026-12-31).
+    await user.click(waiting.getByRole('button', { name: 'Actions' }));
     expect(await screen.findByRole('menuitem', { name: 'Record intake' })).toBeInTheDocument();
   });
 
@@ -365,7 +368,7 @@ describe('<WaitingTable>', () => {
     for (const row of [awaiting, done, waiting, inChair]) expect(row.getByRole('button', { name: 'Open patient' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Call patient' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Take payment' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Actions' })).toBeNull();
   });
 
   it("closes another day's open visit after the confirmation", async () => {
@@ -383,7 +386,7 @@ describe('<WaitingTable>', () => {
     renderTable(four(), { readOnly: true });
     expect(screen.queryByRole('button', { name: 'Call patient' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Take payment' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Actions' })).toBeNull();
     expect(screen.getAllByRole('button', { name: 'Open patient' })).toHaveLength(3);
   });
 
@@ -395,10 +398,10 @@ describe('<WaitingTable>', () => {
       { id: 'pay3', kind: 'refund', amount: '20.00', payment_method: 'cash', paid_at: '2026-10-24T07:10:00.000Z', received_by: { id: 'u4', name: 'Adel Accounts', name_ar: null, employee_number: 'A-02' } },
     ] as appointmentsApi.FeePayment[];
     const { unmount } = renderTable([waitingCard('w', 'checked_in', { ticket: 4, fee_payments: fee })]);
-    expect(screen.getByRole('columnheader', { name: 'Fee taken by' })).toBeInTheDocument();
     const row = within(rows()[0]);
-    // Checked in by and Fee taken by: the same person here.
+    // One desk column: who checked the patient in, and who took the fee (the same person here, so two codes).
     expect(row.getAllByText('R-07')).toHaveLength(2);
+    expect(row.getByText(/Fee taken by/)).toBeInTheDocument();
     expect(row.queryByText(/Rana Reception/)).toBeNull();
     await user.click(row.getByRole('button', { name: '+2' }));
     const details = await screen.findByRole('dialog', { name: 'Payments of the consultation fee' });
@@ -408,7 +411,8 @@ describe('<WaitingTable>', () => {
     unmount();
 
     renderTable([waitingCard('w', 'checked_in', { ticket: 4, fee_payments: null })]);
-    expect(screen.queryByRole('columnheader', { name: 'Fee taken by' })).toBeNull();
+    // No fee line at all for a reader who may not see the payments.
+    expect(within(rows()[0]).queryByText(/Fee taken by/)).toBeNull();
   });
 
   it('reads in Arabic', async () => {

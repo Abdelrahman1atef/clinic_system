@@ -79,7 +79,6 @@ import { visitDocumentsApi, type VisitDocument } from '../api/visit-documents';
 import { VisitDocumentDialogs } from '../components/visit-documents/VisitDocumentDialogs';
 import { DocumentsMenu } from '../components/visit-documents/DocumentsMenu';
 import { EmergencyTakeoverAction } from '../components/care-episodes/EmergencyTakeoverAction';
-import { AssignmentWorkflowPanel } from '../components/care-episodes/AssignmentWorkflowPanel';
 import type { DocumentKind } from '../components/visit-documents/visitDocuments';
 
 const STATUS_VARIANT: Record<encountersApi.EncounterStatus, BadgeVariant> = { in_progress: 'info', completed: 'success', cancelled: 'danger' };
@@ -1190,7 +1189,10 @@ export default function Encounter() {
             </div>
           )}
       </VisitContextCards>
-      <AssignmentWorkflowPanel parentType="encounter" parentId={encounter.id} status={encounter.status} />
+      {/* Owner 2026-12-31: the visit's responsibility block is gone. Registering a visit is not the reception desk's job:
+          any member holding Encounters Create may do it, and the visit records who did (`created_by`, in the audit trail).
+          The block asked for a "missing responsible receptionist" the product does not need, so it is not replaced by
+          another prompt — see the rule at the permission check in `server/src/modules/encounter/encounter.routes.ts`. */}
       {/* Clinical alerts, courses and read-only notice stay together in the visit details. */}
       <PatientStrip
         className="mt-ds-1 border-t border-border"

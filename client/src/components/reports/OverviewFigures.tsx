@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ChevronDown } from 'lucide-react';
 import { ApiError } from '../../api/client';
 import * as reportsApi from '../../api/reports';
-import { Button, EmptyState } from '../ui';
+import { Button, Card, EmptyState, cn } from '../ui';
 import { formatNumber, formatPercent } from './format';
 
 /**
@@ -89,6 +90,11 @@ export function OverviewFigures({ from, to, branchId }: OverviewFiguresProps) {
   const [failed, setFailed] = useState(false);
   const [drill, setDrill] = useState<Drill | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  // Owner 2026-12-31: the block under the day's glance spread every figure across the page. It now follows the glance's own
+  // shape - the figures on one compact line, the tiles and their depth behind *Show details* - so the page opens on the work,
+  // not on the totals. The answer is still loaded up front: the summary line needs the figures.
+  const [expanded, setExpanded] = useState(false);
+  const bodyId = useId();
 
   useEffect(() => {
     let live = true;
@@ -133,10 +139,33 @@ export function OverviewFigures({ from, to, branchId }: OverviewFiguresProps) {
   const entries = Object.entries(answer.figures);
   if (entries.length === 0) return <EmptyState title={t('reports.overview.empty')} />;
 
+  const title = t('reports.overview.title');
   return (
-    <section className="flex flex-col gap-ds-4">
-      <h2 className="text-lg font-semibold">{t('reports.overview.title')}</h2>
-      <ul className="grid gap-ds-3 sm:grid-cols-2 lg:grid-cols-3">
+    <Card
+      title={title}
+      aria-label={title}
+      className="min-w-0"
+      actions={
+        <Button variant="ghost" size="sm" aria-expanded={expanded} aria-controls={bodyId} onClick={() => setExpanded(!expanded)}>
+          <ChevronDown className={cn('h-4 w-4 transition-transform', expanded && 'rotate-180')} aria-hidden="true" />
+          {t(expanded ? 'reports.overview.hide_details' : 'reports.overview.show_details')}
+        </Button>
+      }
+    >
+      {!expanded && (
+        <ul id={bodyId} data-testid="overview-summary" className="flex flex-wrap gap-x-ds-5 gap-y-ds-1 text-md">
+          {entries.map(([key, figure]) => (
+            <li key={key} className="inline-flex items-baseline gap-ds-1">
+              <span className="text-text-secondary">{t(`reports.overview.figures.${LABELS[key] ?? key}`)}</span>
+              <span className="font-semibold tabular-nums text-text" data-testid={`figure-${key}`}>
+                {shownFigure(figure, figure.value, answer.currency, language)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {expanded && (
+      <ul id={bodyId} className="grid gap-ds-3 sm:grid-cols-2 lg:grid-cols-3">
         {entries.map(([key, figure]) => (
           <li key={key}>
             <Button
@@ -160,6 +189,7 @@ export function OverviewFigures({ from, to, branchId }: OverviewFiguresProps) {
           </li>
         ))}
       </ul>
+      )}
 
       {drill && 'noDepth' in drill && <p className="text-sm text-text-faint">{t('reports.overview.no_depth')}</p>}
       {drill && 'failed' in drill && <p className="text-sm text-danger">{t('reports.overview.drill_failed')}</p>}
@@ -196,7 +226,7 @@ export function OverviewFigures({ from, to, branchId }: OverviewFiguresProps) {
           {!drill.answer.breakdown && !drill.answer.rows && <p className="text-sm text-text-faint">{t('reports.overview.no_depth')}</p>}
         </div>
       )}
-    </section>
+    </Card>
   );
 }
 
