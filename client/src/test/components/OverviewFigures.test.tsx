@@ -63,12 +63,24 @@ beforeEach(() => {
   );
 });
 
+/**
+ * 2026-12-31: the overview opens compact - the figures on one line, the tiles and their depth behind *Show details* - so a case that reads a
+ * tile (its period, its drill) opens the details first. The toggle is absent on an empty or failed answer, where there is nothing to open.
+ */
+const openDetails = async () => {
+  // The figures arrive after the first render, and the toggle appears with them; an empty or failed answer has no summary at all.
+  const summary = await screen.findByTestId('overview-summary').catch(() => null);
+  if (!summary) return;
+  await userEvent.click(screen.getByRole('button', { name: /Show details/i }));
+};
+
 describe('the overview on the dashboard', () => {
   it('draws the figures the answer carries and never turns an absent one into a zero', async () => {
     // The doctor's scope has no outstanding report, so the answer handed to this case simply does not carry its keys - which is what the server does.
     // The shared fixture does carry them, so this case has to narrow it rather than assert against a fixture that contradicts the comment.
     mocked.overview.mockResolvedValueOnce(answer({ 'totals.collected': figure({ kind: 'money' }), total: figure({ value: 4, source: 'appointments', kind: 'count' }) }));
     renderPage(<OverviewFigures from="2026-02-01" to="2026-02-10" />);
+    await openDetails();
 
     expect(await screen.findByTestId('figure-totals.collected')).toHaveTextContent('115.00 SAR');
     expect(screen.getByTestId('figure-total')).toHaveTextContent('4');
@@ -77,8 +89,27 @@ describe('the overview on the dashboard', () => {
     expect(screen.queryByTestId('figure-totals.patients')).toBeNull();
   });
 
+  it('opens compact, with the figures on one line and the tiles behind *Show details*', async () => {
+    renderPage(<OverviewFigures from="2026-02-01" to="2026-02-10" />);
+
+    // The summary line carries the figures themselves - the block is not a link to them.
+    const summary = await screen.findByTestId('overview-summary');
+    expect(summary).toHaveTextContent('115.00 SAR');
+    expect(summary).toHaveTextContent('4');
+    // Compact means no tiles: the figure is a value on the line, not a card to open, until the reader asks for the detail.
+    expect(screen.getByTestId('figure-totals.collected').closest('button')).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: /Show details/i }));
+    const tile = screen.getByTestId('figure-totals.collected').closest('button');
+    expect(tile).not.toBeNull();
+    // And back: the same figures, no tiles, one click.
+    await userEvent.click(screen.getByRole('button', { name: /Hide details/i }));
+    expect(screen.getByTestId('figure-totals.collected').closest('button')).toBeNull();
+  });
+
   it('labels a balance as of now and a period figure with its period', async () => {
     renderPage(<OverviewFigures from="2026-02-01" to="2026-02-10" />);
+    await openDetails();
 
     await screen.findByTestId('figure-totals.outstanding');
     const outstanding = screen.getByTestId('figure-totals.outstanding').closest('button');
@@ -115,6 +146,7 @@ describe('the overview on the dashboard', () => {
     });
 
     renderPage(<OverviewFigures from="2026-02-01" to="2026-02-10" />);
+    await openDetails();
     await userEvent.click(await screen.findByTestId('figure-totals.collected'));
 
     expect(await screen.findByText('cash')).toBeInTheDocument();
@@ -128,6 +160,7 @@ describe('the overview on the dashboard', () => {
     mocked.overviewDrill.mockRejectedValue(refusal(422, 'figure_has_no_depth', 'التقرير يحمل هذا الرقم كرقم واحد'));
 
     renderPage(<OverviewFigures from="2026-02-01" to="2026-02-10" />);
+    await openDetails();
     await userEvent.click(await screen.findByTestId('figure-totals.collected'));
 
     expect(await screen.findByText(/one total in its report/)).toBeInTheDocument();
@@ -144,6 +177,7 @@ describe('the overview on the dashboard', () => {
       })
     );
     renderPage(<OverviewFigures from="2026-02-01" to="2026-02-10" />);
+    await openDetails();
 
     expect(await screen.findByTestId('figure-registrations')).toHaveTextContent('18');
     expect(screen.getByTestId('figure-registrations')).not.toHaveTextContent('%');
@@ -156,6 +190,7 @@ describe('the overview on the dashboard', () => {
     // An older server is the one case where the kind is missing. A count drawn as a count loses nothing; a count drawn as a rate invents a number.
     mocked.overview.mockResolvedValueOnce(answer({ registrations: figureWithoutKind({ value: 18, source: 'patients' }) }));
     renderPage(<OverviewFigures from="2026-02-01" to="2026-02-10" />);
+    await openDetails();
 
     expect(await screen.findByTestId('figure-registrations')).toHaveTextContent('18');
     expect(screen.getByTestId('figure-registrations')).not.toHaveTextContent('%');
@@ -183,6 +218,7 @@ describe('the overview on the dashboard', () => {
     });
 
     renderPage(<OverviewFigures from="2026-02-01" to="2026-02-10" />);
+    await openDetails();
     // The figure itself is a rate and reads as one.
     expect(await screen.findByTestId('figure-no_show_rate')).toHaveTextContent('25%');
     await userEvent.click(screen.getByTestId('figure-no_show_rate'));
@@ -198,6 +234,7 @@ describe('the overview on the dashboard', () => {
     // A figure the report answered nothing for is refused, and the screen shows neither a depth nor a failure: it simply has nothing to open.
     mocked.overviewDrill.mockRejectedValueOnce(refusal(404, 'figure_not_on_answer', 'nothing here'));
     renderPage(<OverviewFigures from="2026-02-01" to="2026-02-10" />);
+    await openDetails();
     await userEvent.click(await screen.findByTestId('figure-totals.collected'));
     // Positive assertion first, so this cannot pass on the first tick before the refusal has been handled.
     await waitFor(() => expect(mocked.overviewDrill).toHaveBeenCalledTimes(1));
@@ -214,11 +251,13 @@ describe('the overview on the dashboard', () => {
     // "Nothing to show" for a request that failed is a lie the reader cannot see through.
     mocked.overview.mockRejectedValueOnce(new ApiError(500, 'boom'));
     renderPage(<OverviewFigures from="2026-02-01" to="2026-02-10" />);
+    await openDetails();
     expect(await screen.findByText(/could not be loaded|overview could not be loaded/i)).toBeInTheDocument();
     expect(screen.queryByText('Nothing to show for this period.')).toBeNull();
 
     mocked.overview.mockResolvedValueOnce(answer({}));
     renderPage(<OverviewFigures from="2026-02-01" to="2026-02-10" />);
+    await openDetails();
     expect(await screen.findByText('Nothing to show for this period.')).toBeInTheDocument();
   });
 });
