@@ -51,14 +51,17 @@ test.describe.serial('the clinic control screen', () => {
     const segments = page.getByRole('row').filter({ hasText: 'Segments and campaigns' }).first();
     await expect(segments).toBeVisible();
     await expect(segments).toContainText('On');
-    const link = page.getByRole('link', { name: 'Segments and campaigns' });
+    // The marketing entry lives in the sidebar's second tier, which is collapsed until it is asked for - so it is opened here, and it stays open across
+    // the switch, because the sidebar is not remounted when the session is re-read.
+    await page.getByTestId('nav-more').click();
+    const link = page.getByRole('link', { name: 'Segments', exact: true });
     await expect(link.first()).toBeVisible();
 
     await press(segments);
     await expect(segments).toContainText('Off');
     // No reload between the switch and this: the session is re-read when the switch lands, so the menu follows it on the same page. This is the
     // assertion that would have caught the switch never reaching the session.
-    await expect(page.getByRole('link', { name: 'Segments and campaigns' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Segments', exact: true })).toHaveCount(0);
 
     // Typed, not followed: the route answers with one sentence rather than a page of refused requests.
     await page.goto('/marketing/segments');
