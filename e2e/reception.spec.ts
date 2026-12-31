@@ -134,7 +134,7 @@ test('the front desk: paid before the waiting room, let in unpaid, called, shown
 
   await test.step('let the unpaid patient in, with a reason', async () => {
     const atDesk = rowOf(page, unpaidName);
-    await atDesk.getByRole('button', { name: 'More actions' }).click();
+    await atDesk.getByRole('button', { name: 'Actions' }).click();
     await page.getByRole('menuitem', { name: 'Let in without payment' }).or(page.getByRole('button', { name: 'Let in without payment' })).first().click();
     const dialog = page.getByRole('dialog', { name: 'Let in without payment' });
     await dialog.getByLabel(/Reason/).fill('Card machine down');

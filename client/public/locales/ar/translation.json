@@ -8837,6 +8837,7 @@
     "called_times": "×{{count}}",
     "called_toast": "تم استدعاء {{name}}",
     "minutes": "{{count}} د",
+    "waiting_value": "الانتظار {{value}}",
     "in_chair_for": "على الكرسي {{count}} دقيقة",
     "empty_all": "لم يحضر أحد بعد",
     "empty_waiting": "لا يوجد مرضى في قائمة الانتظار",

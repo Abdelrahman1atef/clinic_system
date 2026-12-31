@@ -211,9 +211,10 @@ async function rowOf(page: Page, name: string) {
 
 /**
  * A row's action by its name: inline on the row, else under the overflow menu (the board keeps the primary actions
- * inline and the rest in the menu). The overflow button is `WaitingTable.tsx:283`'s `waiting.actions.more` -
- * "More actions". It is not `hub.actions.more` ("More"), which is the patient hub's own menu and never renders on this
- * board, so asking for "More" here waits out the 30s click timeout on a button that does not exist.
+ * inline and the rest in the menu). The overflow button on this board is the waiting table's own, and since 2026-12-31
+ * it is named by its column - `waiting.columns.actions`, "Actions" - rather than `waiting.actions.more` ("More
+ * actions"), which the table no longer passes. It is not `hub.actions.more` ("More"), the patient hub's own menu,
+ * which never renders on this board.
  */
 async function boardAction(page: Page, row: Locator, name: string) {
   const inline = row.getByRole('button', { name, exact: true });
@@ -221,6 +222,6 @@ async function boardAction(page: Page, row: Locator, name: string) {
     await inline.first().click();
     return;
   }
-  await row.getByRole('button', { name: t('en', 'waiting.actions.more'), exact: true }).click();
+  await row.getByRole('button', { name: t('en', 'waiting.columns.actions'), exact: true }).click();
   await page.getByRole('menuitem', { name, exact: true }).or(page.getByRole('button', { name, exact: true })).first().click();
 }

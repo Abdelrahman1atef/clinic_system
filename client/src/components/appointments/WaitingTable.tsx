@@ -216,8 +216,11 @@ function WaitingRow({ card, boardDate, clinicToday, now, readOnly = false, onCha
             <span className="block text-sm text-text-secondary">{fmt(appointment.start_time)}</span>
           </>
         )}
+        {/* Design 2026-12-31: the elapsed wait moved out of its own column into this cell, so it carries its name - an
+            unlabelled `20 د` under the time reads as part of the date. The empty case keeps the same shape: a bare dash
+            where a labelled value would otherwise be reads as missing data. */}
         <div className={cn('mt-1 text-sm text-text-secondary', timer?.warning && 'font-medium text-warning-text')}>
-          {timer && timer.kind !== 'in_chair' ? t('waiting.minutes', { count: timer.minutes }) : '—'}
+          {t('waiting.waiting_value', { value: timer && timer.kind !== 'in_chair' ? t('waiting.minutes', { count: timer.minutes }) : '—' })}
         </div>
         {calledAt && (
           <div className="mt-1 flex items-center gap-ds-1 text-sm text-warning-text">
@@ -248,13 +251,18 @@ function WaitingRow({ card, boardDate, clinicToday, now, readOnly = false, onCha
         </div>
       </TableCell>
       <TableCell>
+        {/* Design 2026-12-31: this is the last column, and at 1280 wide its nowrap content was cut by the table's edge -
+            `سجل الحضور: ٧` ran into the frame with the digit clipped. The label and the code wrap instead of holding one
+            line, so the cell fits whatever width the other six columns leave it. */}
         <div className="flex flex-col gap-ds-1 text-sm">
-          <span className="whitespace-nowrap">
-            {t('waiting.columns.checked_in_by')}: <bdi className="tabular-nums">{card.checked_in_by?.employee_number || '—'}</bdi>
+          <span className="flex flex-wrap items-baseline gap-x-ds-1">
+            <span>{t('waiting.columns.checked_in_by')}:</span>
+            <bdi className="tabular-nums">{card.checked_in_by?.employee_number || '—'}</bdi>
           </span>
           {showFee && (
-            <span className="whitespace-nowrap">
-              {t('waiting.columns.fee_taken_by')}: <FeeTakenBy payments={card.fee_payments ?? null} />
+            <span className="flex flex-wrap items-baseline gap-x-ds-1">
+              <span>{t('waiting.columns.fee_taken_by')}:</span>
+              <FeeTakenBy payments={card.fee_payments ?? null} />
             </span>
           )}
         </div>
