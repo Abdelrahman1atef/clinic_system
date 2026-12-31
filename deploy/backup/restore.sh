@@ -221,6 +221,12 @@ decrypt_or_refuse() {
 decrypt_or_refuse "$WORK/backup.dump.age" "$WORK/backup.dump" "$DUMP_REF"
 decrypt_or_refuse "$WORK/manifest.json.age" "$WORK/manifest.json" "$MANIFEST_REF"
 
+# T139: the version that took this backup, from the manifest the run has just opened. The service reads this line for the record an operator reads -
+# and to decide whether the restored database has to be brought up to the installed version before it is served. A manifest written before the backup
+# recorded a version says so in words rather than in an empty field, so a reader can tell "no version" from "the line was lost".
+BACKUP_VERSION="$(node -e 'try{const m=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));const a=(m&&m.application)||{};process.stdout.write(String(a.version||""))}catch(e){process.stdout.write("")}' "$WORK/manifest.json" 2>/dev/null || true)"
+echo "restore: backup taken by ${BACKUP_VERSION:-an installation that recorded no version}"
+
 # D3 P1: a dump holds no roles, and its policies are `TO clinic_rls_bypass` - the group role (and the other application roles) must exist in the
 # target before pg_restore, as well as after it (below) for the grants on the restored tables. The data loads before the policies are created.
 echo "restore: application roles (db-roles), before the data"

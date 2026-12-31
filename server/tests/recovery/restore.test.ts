@@ -17,7 +17,10 @@ import { resolveConfig, type RecoveryConfig } from '../../src/recovery/config';
 import type { ChildResult, SpawnInput } from '../../src/recovery/exec';
 import {
   ARTIFACT_PATTERN,
+  backupVersionOf,
   countDocumentsSince,
+  installedMigrations,
+  schemaStepInvocation,
   listRecords,
   pointInTimeOf,
   preflight,
@@ -1023,5 +1026,150 @@ describe('the clinic\'s processes are stopped for the length of the restore', ()
     // The start did not run: a clinic in front of a database the restore did not finish is worse than a clinic that is closed and told why.
     expect(run.writerCalls).toEqual(['stop']);
     expect(record.next_step).toContain('The clinic is not running');
+  });
+});
+
+/**
+ * T139 / #1163: a backup taken by another version.
+ *
+ * The sequence this exists for is the one that happens in a clinic: the machine is updated, and only afterwards does somebody need to restore a backup
+ * that was taken *before* the update. The data comes back at the older schema and the program serving it is the newer one, so the restored database is
+ * brought up to the installed version through the same five commands the installer and the update run - and when that cannot complete, the restore is
+ * rolled back and the operator reads which version the backup came from and which version this installation is.
+ */
+describe('a backup taken by another version (#1163)', () => {
+  const migrationFolder = (name: string): string => path.join(root, 'bundle', 'server', 'prisma', 'migrations', name);
+  const installedMigrationsAt = (...names: string[]): void => {
+    for (const name of names) fs.mkdirSync(migrationFolder(name), { recursive: true });
+  };
+  const recordVersion = (version: string): void => {
+    fs.mkdirSync(path.join(dataRoot, 'Configuration'), { recursive: true });
+    fs.writeFileSync(path.join(dataRoot, 'Configuration', 'installation.json'), JSON.stringify({ version, installed_at: '2026-12-01T00:00:00Z' }));
+  };
+  const placeSchemaStep = (where: 'installed' | 'bundle' = 'bundle'): string => {
+    const directory = where === 'installed' ? path.join(root, 'bundle', 'server', 'deploy', 'windows', 'native') : path.join(root, 'bundle', 'deploy', 'windows', 'native');
+    fs.mkdirSync(directory, { recursive: true });
+    const file = path.join(directory, 'schema-step.ps1');
+    fs.writeFileSync(file, '# the fixture: the wrapper that owns nothing but the call\n');
+    return file;
+  };
+  /** The shell's own line, which is where the version of the backup comes from. */
+  const RESTORE_SAID = 'restore: backup taken by 0.1.0\nrestore: done in 3s\n';
+  const applied = (names: string[]) => (statement: string): SqlResult | undefined =>
+    /FROM _prisma_migrations/.test(statement) ? { code: 0, stdout: names.map((name) => `${name}\n`).join(''), stderr: '' } : undefined;
+  const shell = (said: string, schemaCode = 0) => (input: SpawnInput): ChildResult | undefined => {
+    // `restore.sh` is run as `bash <script> <dump> ...` from `stage()`, so the script is the first argument.
+    if (String(input.args[0] ?? '').endsWith('restore.sh')) return { code: 0, timedOut: false, stdout: said, stderr: '' };
+    if (input.file === 'powershell') return { code: schemaCode, timedOut: false, stdout: schemaCode === 0 ? 'OK  the roles, the migrations, the queue schema and the stock placement are done\n' : 'FAILED migrations exit 1: P3009\n', stderr: '' };
+    return undefined;
+  };
+
+  it('reads the version the backup came from out of the line the shell prints, and nothing else', () => {
+    expect(backupVersionOf(RESTORE_SAID)).toBe('0.1.0');
+    expect(backupVersionOf('restore: backup taken by an installation that recorded no version\nrestore: done in 1s\n')).toBeNull();
+    expect(backupVersionOf('restore: done in 1s\n')).toBeNull();
+  });
+
+  it('brings a restored database up to the installed version, and says so with both versions', async () => {
+    installedMigrationsAt('20261219030000_queue_schema', '20261230090000_control_screen');
+    recordVersion('0.2.0');
+    const wrapper = placeSchemaStep();
+    const run = harness({ child: shell(RESTORE_SAID), sql: applied(['20261219030000_queue_schema']) });
+
+    const { record } = await runRestore(run.deps, input);
+
+    expect(record.phase).toBe('completed');
+    expect(record.outcome).toBe('completed');
+    expect(record.backup_version).toBe('0.1.0');
+    expect(record.installed_version).toBe('0.2.0');
+    // The fact support will be asked for, in the field the operator's screen reads.
+    expect(record.detail).toContain('0.1.0');
+    expect(record.detail).toContain('0.2.0');
+    expect(record.next_step).toBeNull();
+    const steps = record.steps.map((entry) => entry.name);
+    expect(steps).toContain('schema-migrating');
+    expect(steps).toContain('schema-migrated');
+    expect(steps).not.toContain('schema-current');
+    // The five commands ran through the one file that owns their order, once, with the installation's own paths.
+    const calls = run.children.filter((child) => child.file === 'powershell');
+    expect(calls).toHaveLength(1);
+    expect(calls[0].args).toContain(wrapper);
+    expect(calls[0].args).toContain(path.join(dataRoot, 'Configuration', '.env'));
+    // And it ran before anything was activated: the clinic is not served a database whose schema was not brought up first.
+    expect(steps.indexOf('schema-migrated')).toBeLessThan(steps.indexOf('activated'));
+  });
+
+  it('refuses when the migration cannot complete, names both versions, and puts the previous database back', async () => {
+    installedMigrationsAt('20261219030000_queue_schema', '20261230090000_control_screen');
+    recordVersion('0.2.0');
+    placeSchemaStep();
+    const run = harness({ child: shell(RESTORE_SAID, 1), sql: applied(['20261219030000_queue_schema']) });
+
+    const { record } = await runRestore(run.deps, input);
+
+    expect(record.phase).toBe('rolled-back');
+    expect(record.reason_code).toBe('migrate');
+    expect(record.detail).toContain('0.1.0');
+    expect(record.detail).toContain('0.2.0');
+    expect(record.detail).toContain('P3009');
+    expect(record.next_step).not.toBeNull();
+    const steps = record.steps.map((entry) => entry.name);
+    expect(steps).not.toContain('schema-migrated');
+    expect(steps).not.toContain('activated');
+    // The clinic keeps the database it had, under its own name, and the half-migrated copy is the one that is kept aside.
+    expect(steps).toContain('rolled-back-database');
+  });
+
+  it('refuses a backup taken by a newer installation, because no forward-only migration undoes one', async () => {
+    installedMigrationsAt('20261219030000_queue_schema');
+    recordVersion('0.2.0');
+    placeSchemaStep();
+    const run = harness({ child: shell(RESTORE_SAID), sql: applied(['20261219030000_queue_schema', '20270101000000_a_later_schema']) });
+
+    const { record } = await runRestore(run.deps, input);
+
+    expect(record.phase).toBe('rolled-back');
+    expect(record.reason_code).toBe('backup-newer');
+    expect(record.detail).toContain('20270101000000_a_later_schema');
+    expect(record.detail).toContain('0.2.0');
+    expect(run.children.some((child) => child.file === 'powershell')).toBe(false);
+    expect(record.steps.map((entry) => entry.name)).toContain('rolled-back-database');
+  });
+
+  it("leaves a backup at this installation's own schema on the path it takes today", async () => {
+    installedMigrationsAt('20261219030000_queue_schema');
+    recordVersion('0.2.0');
+    placeSchemaStep();
+    const run = harness({ child: shell(RESTORE_SAID), sql: applied(['20261219030000_queue_schema']) });
+
+    const { record } = await runRestore(run.deps, input);
+
+    expect(record.phase).toBe('completed');
+    expect(record.detail).toBeNull();
+    expect(record.steps.map((entry) => entry.name)).toContain('schema-current');
+    expect(run.children.some((child) => child.file === 'powershell')).toBe(false);
+  });
+
+  it('records that the schema could not be compared rather than refusing a clinic its own data', async () => {
+    // No program folder to read the installed migrations from: a fact about the installation, not about the backup. The restore completes and the
+    // record says the comparison did not happen, which is the honest version of "same version" and never promoted to it.
+    recordVersion('0.2.0');
+    const run = harness({ child: shell(RESTORE_SAID), sql: applied([]) });
+
+    const { record } = await runRestore(run.deps, input);
+
+    expect(record.phase).toBe('completed');
+    expect(record.steps.map((entry) => entry.name)).toContain('schema-unchecked');
+    expect(record.steps.map((entry) => entry.name)).not.toContain('schema-current');
+    expect(record.detail).toBeNull();
+  });
+
+  it('prefers the schema step the installation carries to the copy in the bundle', () => {
+    const installed = placeSchemaStep('installed');
+    placeSchemaStep('bundle');
+    installedMigrationsAt('20261219030000_queue_schema');
+    const resolved = config();
+    expect(schemaStepInvocation(resolved)?.args).toContain(installed);
+    expect(installedMigrations(resolved)).toEqual(['20261219030000_queue_schema']);
   });
 });

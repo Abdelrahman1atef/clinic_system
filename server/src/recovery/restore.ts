@@ -25,6 +25,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 
+import { readInstalledVersion } from '../cli/update/machine';
 import { buildChildEnv, toBashPath, type RecoveryConfig } from './config';
 import type { SpawnFn } from './exec';
 import { runBackup } from './run';
@@ -32,7 +33,7 @@ import type { Logger } from './service';
 import type { AttemptScope } from './state';
 
 /** Where a restore has got to. `completed`, `rolled-back` and `failed` are the terminal ones; everything else is a step a crash can interrupt. */
-export const RESTORE_PHASES = ['staging', 'verified', 'swapping', 'swapped', 'verifying', 'completed', 'rolled-back', 'failed'] as const;
+export const RESTORE_PHASES = ['staging', 'verified', 'swapping', 'swapped', 'migrating', 'verifying', 'completed', 'rolled-back', 'failed'] as const;
 export type RestorePhase = (typeof RESTORE_PHASES)[number];
 
 /**
@@ -52,6 +53,10 @@ export const RESTORE_STEPS = [
   'live-accepts-connections',
   'documents-permissions',
   'documents-swapped',
+  'schema-current',
+  'schema-migrating',
+  'schema-migrated',
+  'schema-unchecked',
   'verified',
   'activated',
   'rolled-back-documents',
@@ -94,6 +99,13 @@ export interface RestoreRecord {
   next_step: string | null;
   names: RestoreNames;
   steps: RestoreStep[];
+  /**
+   * The version that took the backup, as the manifest inside the archive says it. Null when the manifest does not say - an archive written before the
+   * backup carried a version at all - and never guessed from the point in time.
+   */
+  backup_version?: string | null;
+  /** The version this installation is at, from the record the setup writes: the same source the update gate reads. */
+  installed_version?: string | null;
   /** Documents that arrived after the backup, counted before the documents were moved aside. Null when it was not counted. */
   documents_since_backup: number | null;
   /** Whether the API answered its liveness route after the swap. Recorded, never a gate: a stopped API is not evidence about the data. */
@@ -312,6 +324,10 @@ const has = (record: RestoreRecord, step: RestoreStepName): boolean => record.st
  */
 export const resumePlan = (record: RestoreRecord): 'roll-forward' | 'roll-back' | 'clean-up' => {
   if (isTerminal(record.phase)) return 'clean-up';
+  // A schema migration that was started and not recorded as finished is rolled **back**, before any of the roll-forward rules below read the swap's
+  // steps. The previous database is aside and untouched, and a restored copy whose schema nobody finished bringing up is not a copy to activate: the
+  // clinic keeps the data it had, and the record says why. The alternative is a running clinic whose code and schema disagree.
+  if (has(record, 'schema-migrating') && !has(record, 'schema-migrated')) return 'roll-back';
   if (has(record, 'scratch-renamed-into-place')) return 'roll-forward';
   if (has(record, 'restored-and-verified') && has(record, 'live-renamed-aside')) return 'roll-forward';
   if (has(record, 'live-renamed-aside')) return 'roll-back';
@@ -623,6 +639,9 @@ const stage = async (deps: RestoreDeps, state: RunState, files: { dump: string; 
       nextStep: 'This backup did not verify, so nothing was replaced. Try an older backup, and read Recovery\\Logs for the line that failed.',
     };
   }
+  // The version that took the backup, from the line `restore.sh` prints once it has the manifest open. Read here and not after the swap, because the
+  // schema comparison below is about what this archive contains, and the operator's sentence about a refusal has to name where it came from.
+  state.record.backup_version = backupVersionOf(restore.stdout);
   step(deps, state, 'restored-and-verified', `${names.scratch_database} verified against the manifest`);
   state.record.phase = 'verified';
   writeJournal(deps.config, state.record);
@@ -927,9 +946,144 @@ const swapDocuments = async (deps: RestoreDeps, state: RunState): Promise<{ ok: 
   return { ok: true };
 };
 
+export const backupVersionOf = (stdout: string): string | null => {
+  const match = /^restore: backup taken by (.+)$/m.exec(stdout);
+  if (!match) return null;
+  const said = match[1].trim();
+  return said === '' || said === 'an installation that recorded no version' ? null : said;
+};
+
+/**
+ * The migrations the installed program carries, oldest first: the folder names `prisma migrate deploy` reads. Null when the program folder cannot be
+ * read at all, which is a fact about the installation and not about the backup.
+ */
+export const installedMigrations = (config: RecoveryConfig): string[] | null => {
+  const directory = path.join(config.appDir, 'prisma', 'migrations');
+  let entries: fs.Dirent[];
+  try {
+    entries = fs.readdirSync(directory, { withFileTypes: true });
+  } catch {
+    return null;
+  }
+  return entries
+    .filter((entry) => entry.isDirectory() && /^\d{14}_/.test(entry.name))
+    .map((entry) => entry.name)
+    .sort();
+};
+
+/** The migrations the database under the live name has finished applying. Null when it did not answer. */
+export const appliedMigrations = async (deps: RestoreDeps): Promise<string[] | null> => {
+  const result = await deps.sql('SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NOT NULL ORDER BY started_at', 'owner');
+  if (result.code !== 0) return null;
+  return result.stdout
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== '');
+};
+
+/**
+ * How the five schema commands are run, from the one file that owns their order (`deploy/windows/native/schema.ps1`, through the thin wrapper beside
+ * it). The installed copy first, because it came in with the program that is running; the bundle's when the installation predates the wrapper, which is
+ * the same preference the update's `migrating` phase has and for the same reason.
+ */
+export const schemaStepInvocation = (config: RecoveryConfig): { file: string; args: string[] } | null => {
+  const candidates = [
+    path.join(config.appDir, 'deploy', 'windows', 'native', 'schema-step.ps1'),
+    path.join(config.bundleRoot, 'deploy', 'windows', 'native', 'schema-step.ps1'),
+  ];
+  const script = candidates.find((file) => fs.existsSync(file));
+  if (script === undefined) return null;
+  // `powershell`, by name, the way the update's own driver is started (`cli/update/cli.ts`): running a `.ps1` directly lets Windows pick the program
+  // from the file association, which is a per-machine setting a clinic's computer may not have.
+  return {
+    file: 'powershell',
+    args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script, '-NodeExe', config.nodeExe, '-AppDir', config.appDir, '-EnvFile', config.envFile],
+  };
+};
+
+/**
+ * The restored database, brought up to the schema this installation runs.
+ *
+ * A backup carries the database as it was, and the database carries its own migration history: a backup taken before an update comes back at the older
+ * schema, and the program that then serves it is the newer one. Left alone that is a silent downgrade under new code, so the difference is closed here,
+ * through the same five commands the installer and the update run - and when it cannot be closed the restore is rolled back and the operator is told,
+ * in the record they read, which version the backup came from and which version this installation is.
+ *
+ * Three answers, and the difference between them matters:
+ *
+ *   - the history cannot be read at all (no program folder, or the database did not answer): recorded as `schema-unchecked` and the restore carries on.
+ *     A clinic restoring its data is not refused for a reason that is not about the data, and the record says plainly that the schema was not compared.
+ *   - the backup is *newer* than the installation: refused. Its data is at migrations this program does not have, and no forward-only migration can
+ *     undo that. Nothing is activated, and the previous database is put back.
+ *   - the backup is older: the five commands run. Success is recorded with both versions; a failure is the refusal, with both versions in it.
+ */
+const migrate = async (deps: RestoreDeps, state: RunState): Promise<{ ok: true } | { ok: false; reason: string; detail: string; nextStep: string }> => {
+  state.record.phase = 'migrating';
+  const read = readInstalledVersion({ configurationDir: path.join(deps.config.dataRoot, 'Configuration'), installationDir: deps.config.appDir });
+  const installedVersion = read.ok ? read.version : null;
+  state.record.installed_version = installedVersion;
+  const here = installedVersion === null ? 'this installation' : `this installation (${installedVersion})`;
+  const there = state.record.backup_version == null ? 'a backup that records no version' : `a backup taken by ${state.record.backup_version}`;
+
+  const installed = installedMigrations(deps.config);
+  const applied = await appliedMigrations(deps);
+  if (installed === null || applied === null) {
+    const why = installed === null
+      ? `the installed program carries no migrations to compare against (${path.join(deps.config.appDir, 'prisma', 'migrations')})`
+      : 'the restored database did not answer for its applied migrations';
+    step(deps, state, 'schema-unchecked', why);
+    return { ok: true };
+  }
+
+  const unknown = applied.filter((name) => !installed.includes(name));
+  if (unknown.length > 0) {
+    return {
+      ok: false,
+      reason: 'backup-newer',
+      detail: `${there}, and its database is at ${unknown.join(', ')}, which ${here} does not have: this backup was taken by a newer installation than the one restoring it`,
+      nextStep: 'The clinic is being put back on the data it had, unchanged. Restore this backup on an installation at the same version or newer, or restore a backup this version can read.',
+    };
+  }
+
+  const missing = installed.filter((name) => !applied.includes(name));
+  if (missing.length === 0) {
+    step(deps, state, 'schema-current', here);
+    return { ok: true };
+  }
+
+  step(deps, state, 'schema-migrating', `${missing.length} migration(s) behind ${here}: ${missing.join(', ')}`);
+  const invocation = schemaStepInvocation(deps.config);
+  if (invocation === null) {
+    return {
+      ok: false,
+      reason: 'schema-step-missing',
+      detail: `${there} is ${missing.length} migration(s) behind ${here}, and this machine carries no schema step to close the gap: looked for schema-step.ps1 beside the installed program and in the bundle`,
+      nextStep: 'The clinic is being put back on the data it had, unchanged. Report this: the installation is missing deploy/windows/native/schema-step.ps1.',
+    };
+  }
+  const result = await run(deps, { ...invocation, timeoutMs: deps.config.restoreTimeoutMs });
+  if (result.timedOut || result.code !== 0) {
+    const said = result.timedOut
+      ? `the schema step outlived ${Math.round(deps.config.restoreTimeoutMs / 60000)} minutes`
+      : (lastLine(result.stderr) ?? lastLine(result.stdout) ?? `the schema step exited ${result.code}`);
+    return {
+      ok: false,
+      reason: 'migrate',
+      detail: `${there}, and ${here}: bringing the restored database up to it failed (${said})`,
+      nextStep: 'The clinic is being put back on the data it had, unchanged. Update this installation to the version the backup came from, or restore a backup this version can read, then try again.',
+    };
+  }
+  step(deps, state, 'schema-migrated', `${missing.length} migration(s) applied: ${there}, brought up to ${here}`);
+  return { ok: true };
+};
+
 /**
  * After the swap: the clinic's data answering as the application role, and the armed row that proves this database is the one that was restored rather
  * than one that happened to keep the name. The API's own answer is recorded beside it and is not a gate.
+ */
+/**
+ * The version that took a backup, as `restore.sh` prints it after it opens the manifest. Null when the line is not there (an archive whose manifest
+ * carries no version, which is every backup taken before the backup recorded one) - never inferred from the artifact's name.
  */
 const verify = async (deps: RestoreDeps, state: RunState): Promise<{ ok: true } | { ok: false; reason: string; detail: string; nextStep: string }> => {
   state.record.phase = 'verifying';
@@ -1306,6 +1460,10 @@ export const runRestore = async (deps: RestoreDeps, input: RestoreInput): Promis
   const documents = await swapDocuments(deps, state);
   if (!documents.ok) return await failedAfter(deps, state, documents);
 
+  // Before anything is activated: the data is in place, and the schema has to be this installation's before the program serves it.
+  const migrated = await migrate(deps, state);
+  if (!migrated.ok) return await failedAfter(deps, state, migrated, 'rolled-back');
+
   const verified = await verify(deps, state);
   if (!verified.ok) return await failedAfter(deps, state, verified, 'rolled-back');
 
@@ -1316,8 +1474,14 @@ export const runRestore = async (deps: RestoreDeps, input: RestoreInput): Promis
     return { record, recordPath: archiveJournal(deps.config, record) };
   }
 
+  // A restore that moved the data forward says so, with both versions, in the field the operator's screen reads: it is the fact support will ask for.
+  const moved: { detail?: string | null } = has(state.record, 'schema-migrated')
+    ? {
+        detail: `the backup was taken by ${state.record.backup_version ?? 'an installation that recorded no version'}, and the restored database was brought up to ${state.record.installed_version === null ? 'this installation' : `this installation (${state.record.installed_version})`}`,
+      }
+    : {};
   cleanupAfterSuccess(deps, state);
-  const record = finish(deps, state, 'completed', 'completed', {});
+  const record = finish(deps, state, 'completed', 'completed', moved);
   return { record, recordPath: archiveJournal(deps.config, record) };
   } finally {
     if (writers.ok && writers.stopped) {
@@ -1455,6 +1619,9 @@ export interface RestoreView {
   api_ready: boolean | null;
   space: RestoreSpace | null;
   pre_restore_backup: PreRestoreBackup | null;
+  /** The version the backup came from, and the version this installation is at. Both null when nothing has read them yet. */
+  backup_version: string | null;
+  installed_version: string | null;
   in_progress: boolean;
 }
 
@@ -1478,6 +1645,8 @@ export const viewOf = (record: RestoreRecord): RestoreView => ({
   api_ready: record.api_ready,
   space: record.space,
   pre_restore_backup: record.pre_restore_backup,
+  backup_version: record.backup_version ?? null,
+  installed_version: record.installed_version ?? null,
   in_progress: !isTerminal(record.phase),
 });
 
