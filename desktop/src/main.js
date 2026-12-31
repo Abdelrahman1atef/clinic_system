@@ -29,7 +29,8 @@ const { execFile } = require('node:child_process');
 const { ADDRESS } = require('./address');
 const ca = require('./ca');
 const { shortcutFor } = require('./editing');
-const { removePrintFile, startSweeper, sweepPrintFiles, writePrintFile } = require('./print-files');
+const { printDecision } = require('./print-decision');
+const { startSweeper, sweepPrintFiles, writePrintFile } = require('./print-files');
 const { BROWSER, KEEP, decide } = require('./navigation');
 
 /** The root that was last read and shown. `ca:install` installs *this*, never a fresh read. */
@@ -205,32 +206,48 @@ ipcMain.handle('shell:clipboard', (_event, text) => {
  * from the page and `main print calls: 0` from the main process. So the window takes the document instead: the bytes, because a `blob:` URL belongs to
  * the renderer and cannot be read from here.
  *
- * Windows gets the silent path first - `-Verb Print` sends the file to the default printer with no dialog. When that fails, the file is opened instead,
- * so the person sees the document and can print it themselves. A document that appears is better than a click that does nothing, and it does not
- * pretend to be silent.
+ * Windows gets the silent path first - `-Verb Print` sends the file to the default printer with no dialog. When that cannot happen, the file is opened
+ * instead, so the person sees the document and can print it themselves, and the answer says which of the two happened (#1185: it used to say
+ * `printed: true` for an exit code, which is not the same thing).
  */
 ipcMain.handle('shell:print', async (_event, payload) => {
   // Before the write, so the folder never holds more than a day of documents plus the one being printed. Cheap enough to do every time: one readdir.
   await sweepPrintFiles(os.tmpdir());
   const file = await writePrintFile(os.tmpdir(), Buffer.from(payload.bytes), payload.filename);
-  if (process.platform === 'win32') {
-    const printed = await new Promise((resolve) => {
-      execFile('powershell', ['-NoProfile', '-NonInteractive', '-Command', `Start-Process -FilePath '${file}' -Verb Print`], { windowsHide: true }, (error) => resolve(error === null));
-    });
-    if (printed) {
-      // The printer has it, so the copy on disk is patient data nobody needs: gone before this answers.
-      const gone = await removePrintFile(file);
-      log(`printed ${file} to the default printer${gone ? ' and removed it' : ', and could not remove it - the next start will'}`);
-      return { path: file, printed: true, removed: gone };
-    }
-    log(`the default printer would not take ${file}, so it is being opened instead`);
+  // #1185: a silent print needs a printer to be silent to. Without one the verb below starts nothing that prints, so the document is opened
+  // instead of being handed to a printer that is not there.
+  const hasDefaultPrinter = process.platform === 'win32' && (await defaultPrinterName()) !== '';
+  const verbFailed = hasDefaultPrinter
+    ? !(await new Promise((resolve) => {
+        execFile('powershell', ['-NoProfile', '-NonInteractive', '-Command', `Start-Process -FilePath '${file}' -Verb Print`], { windowsHide: true }, (error) => resolve(error === null));
+      }))
+    : true;
+  const decision = printDecision({ hasDefaultPrinter, verbFailed });
+  if (decision.printed) {
+    // #1185: the copy stays until the sweep takes it. The exit code says the document reached the print verb, not that paper came out, so deleting the
+    // only copy here would be deleting the one thing a person can still reach when nothing appears at the printer. A day is the sweep's window.
+    log(`printed ${file} to the default printer; the copy stays until the sweep takes it`);
+    return { path: file, printed: true, opened: false, removed: false, reason: null };
   }
+  log(`not printed (${decision.reason}): ${file} is being opened instead`);
   // Opened, not printed: the document stays where it is so the reader can print it, and the next start removes anything a day old. A file that
   // vanishes under a reader is worse than a file that is cleaned up tomorrow.
   const problem = await shell.openPath(file);
   if (problem !== '') throw new Error(`the document was written to ${file} and could not be opened: ${problem}`);
-  return { path: file, printed: false, removed: false };
+  return { path: file, printed: false, opened: true, removed: false, reason: decision.reason };
 });
+
+/** The default printer's name, or '' when the machine has none - the question a silent print has to ask first (#1185). */
+function defaultPrinterName() {
+  return new Promise((resolve) => {
+    execFile(
+      'powershell',
+      ['-NoProfile', '-NonInteractive', '-Command', "(Get-CimInstance Win32_Printer -Filter 'Default=TRUE').Name"],
+      { windowsHide: true },
+      (error, stdout) => resolve(error === null ? String(stdout).trim() : ''),
+    );
+  });
+}
 
 /** Read the root again and say what this machine thinks of it. The page's "check again", and what it loads with. */
 ipcMain.handle('ca:report', () => currentReport());

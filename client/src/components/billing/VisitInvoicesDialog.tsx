@@ -12,6 +12,7 @@ import { ACTIVITY_POLL_MS, BILLING_ACTIVITY_EVENT } from '../appointments/clinic
 import { Alert, Badge, Button, Modal, Skeleton, useToast } from '../ui';
 import { buildInvoicePdfBlob } from './invoicePdf';
 import { printPdf } from './reportHeaders';
+import { printFailureKey } from '../printing/printFailure';
 import { INVOICE_STATUS_VARIANT, invoicePath } from './status';
 import { buildPaymentTicketBlob } from './ticketPdf';
 
@@ -89,7 +90,10 @@ export default function VisitInvoicesDialog({ encounterId, checkInInvoiceId, pat
       }));
       await recordReportEvent({ kind, patient_id: patientId, subject_id: payment.id, format: 'pdf' }).catch(() => undefined);
     } catch (err) {
-      toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('reports.menu.error') });
+      // #1185: a print that could not reach a printer says so - the ticket print here used to end as nothing at all.
+      const failure = printFailureKey(err);
+      if (failure !== null) toast.show({ variant: 'warning', message: t(failure) });
+      else toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('reports.menu.error') });
     } finally {
       setBusy(null);
     }

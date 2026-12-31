@@ -8881,7 +8881,9 @@
   "print": {
     "preview_title": "Print preview",
     "preview_print": "Print",
-    "preview_close": "Close"
+    "preview_close": "Close",
+    "not_printed": "The document did not reach a printer. It has been opened for you - print it from there.",
+    "frame_unavailable": "The document could not be printed here. Try again, or open it from the print preview and print it from there."
   },
   "licences": {
     "title": "Third-party notices",

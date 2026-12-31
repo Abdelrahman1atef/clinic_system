@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Modal } from '../ui';
+import { Alert, Button, Modal } from '../ui';
 import { previewUrlOf, printBlob } from '../billing/reportHeaders';
-import { closePreview, currentPreview, subscribePreview } from './previewStore';
+import { closePreview, currentPreview, openPreview, subscribePreview } from './previewStore';
+import { printFailureKey } from './printFailure';
 
 /**
  * #448: the document on the screen before it goes to a printer.
@@ -32,12 +33,25 @@ export const PrintPreviewDialog = () => {
   );
   const url = shown === null ? null : shown.url;
 
-  const onPrint = (): void => {
+  /**
+   * #1185: a print that does not happen comes back as the document, with the reason on it.
+   *
+   * This button is the only route to a printer for every document the product previews - the invoice, the prescription, the medical report, the
+   * detailed report, the visit reports - and it used to hand the document to a discarded promise: `void printBlob(...)`. A shell that answered "not
+   * printed" was thrown into nothing, the dialog had already closed, and the person was left with exactly the silence the owner reported. So the
+   * print is awaited, and a failure reopens the preview with the sentence that says what happened.
+   */
+  const onPrint = async (): Promise<void> => {
     if (preview === null) return;
     const { blob, fileName } = preview;
     // Closed first, so the print dialog is not stacked behind a modal. The blob is already in hand, so closing cannot take the document with it.
     closePreview();
-    void printBlob(blob, fileName);
+    try {
+      await printBlob(blob, fileName);
+    } catch (error) {
+      const key = printFailureKey(error);
+      openPreview({ blob, fileName, notice: t(key ?? 'reports.menu.error') });
+    }
   };
 
   return (
@@ -53,10 +67,15 @@ export const PrintPreviewDialog = () => {
           <Button variant="secondary" onClick={closePreview}>
             {t('print.preview_close')}
           </Button>
-          <Button onClick={onPrint}>{t('print.preview_print')}</Button>
+          <Button onClick={() => void onPrint()}>{t('print.preview_print')}</Button>
         </>
       }
     >
+      {preview?.notice !== undefined && (
+        <Alert variant="warning" className="mb-ds-2">
+          {preview.notice}
+        </Alert>
+      )}
       {url !== null && (
         <iframe
           title={t('print.preview_title')}
