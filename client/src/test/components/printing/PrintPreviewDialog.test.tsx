@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { PrintPreviewDialog } from '../../../components/printing/PrintPreviewDialog';
 import { closePreview, currentPreview, openPreview } from '../../../components/printing/previewStore';
 import { renderPage } from '../../render';
+import { t } from '../../setup';
 
 /**
  * #448: the document on the screen before it is printed.
@@ -90,5 +91,42 @@ describe('PrintPreviewDialog (#448)', () => {
     // The object URL is released when the preview closes, not on the print path's sixty-second timer: a document someone leaves open while they
     // check a line is normal, and revoking it under them would empty the frame they are reading.
     expect(revoked).toHaveBeenCalledWith('blob:preview');
+  });
+
+  /**
+   * #1185 (owner 2026-12-31): "the print did nothing". This dialog is the only route to a printer for every document the product previews - the
+   * invoice, the prescription, the medical report, the detailed report, the visit reports - and its Print button handed the document to a discarded
+   * promise. A shell that answered "not printed" was thrown into nothing and the dialog had already closed: the owner's report, on the most-used path.
+   */
+  it('comes back with the document and the reason when the shell could not print it (#1185)', async () => {
+    const print = vi.fn().mockResolvedValue({ printed: false, opened: true, reason: 'no_default_printer' });
+    (window as unknown as { shellMenu?: unknown }).shellMenu = { print };
+    mount();
+    act(() => openPreview({ blob, fileName: 'invoice.pdf' }));
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Print' }));
+
+    await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
+    // Not silence: the document is back on screen and a sentence says why.
+    expect(await screen.findByText(t('print.not_printed'))).toBeInTheDocument();
+    expect(currentPreview()).not.toBeNull();
+    expect(document.querySelector('iframe')).not.toBeNull();
+  });
+
+  it('says so when the browser route cannot print either (#1185)', async () => {
+    mount();
+    act(() => openPreview({ blob, fileName: 'invoice.pdf' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Print' }));
+
+    // The browser route's own frame: jsdom gives it no `print`, which is the case a browser without the viewer answers with.
+    const frame = await waitFor(() => {
+      const found = document.querySelector('iframe');
+      expect(found).not.toBeNull();
+      return found as HTMLIFrameElement;
+    });
+    (frame.contentWindow as unknown as { print?: () => void }).print = undefined;
+    frame.dispatchEvent(new Event('load'));
+
+    expect(await screen.findByText(t('print.frame_unavailable'))).toBeInTheDocument();
   });
 });

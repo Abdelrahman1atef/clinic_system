@@ -97,6 +97,7 @@ export const printBlob = async (blob: Blob, fileName = 'document.pdf'): Promise<
   if (shell !== undefined && typeof shell.print === 'function') {
     const answer = await shell.print(await blob.arrayBuffer(), fileName);
     if (answer?.printed !== true) throw new PrintFailedError('not_printed');
+    return;
   }
   if (inDesktopShell()) {
     openPreview({ blob, fileName });

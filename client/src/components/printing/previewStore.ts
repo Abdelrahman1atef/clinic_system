@@ -8,6 +8,11 @@
 export interface PrintPreview {
   blob: Blob;
   fileName: string;
+  /**
+   * #1185: why the document is back on screen after a print that did not happen. The dialog closes before it prints, so a print the shell could not
+   * complete would leave the person with nothing at all; the document is reopened with this sentence on it instead.
+   */
+  notice?: string;
 }
 
 let current: PrintPreview | null = null;

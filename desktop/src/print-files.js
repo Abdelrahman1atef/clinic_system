@@ -6,9 +6,9 @@
  *
  * - **where they land**: the operating system's temporary folder, named `kelancare-print-<when>-<name>` so a person looking at the folder can tell
  *   what they are;
- * - **when they are removed**: immediately when the silent print succeeds, because the printer has the document and nothing else needs the file; and
- *   anything older than a day, swept on a clock while the app runs, at every start, and before every print - which is the path that covers a process
- *   that died between writing and printing, or a document that was opened for the reader rather than printed;
+ * - **when they are removed**: a day after they are written, swept on a clock while the app runs, at every start, and before every print - which is the
+ *   path that covers a process that died between writing and printing, a document that was opened for the reader rather than printed, and (#1185) a
+ *   silent print whose exit code was taken as proof: the copy is what a person can still reach when nothing appears at the printer;
  * - **what a failure looks like**: a removal that fails is not an error to the person printing - the document is already at the printer - so it is
  *   reported to the log and the sweep tries again next time.
  *

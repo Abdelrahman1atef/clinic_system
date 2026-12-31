@@ -30,7 +30,7 @@ const { ADDRESS } = require('./address');
 const ca = require('./ca');
 const { shortcutFor } = require('./editing');
 const { printDecision } = require('./print-decision');
-const { removePrintFile, startSweeper, sweepPrintFiles, writePrintFile } = require('./print-files');
+const { startSweeper, sweepPrintFiles, writePrintFile } = require('./print-files');
 const { BROWSER, KEEP, decide } = require('./navigation');
 
 /** The root that was last read and shown. `ca:install` installs *this*, never a fresh read. */
@@ -224,10 +224,10 @@ ipcMain.handle('shell:print', async (_event, payload) => {
     : true;
   const decision = printDecision({ hasDefaultPrinter, verbFailed });
   if (decision.printed) {
-    // The printer has it, so the copy on disk is patient data nobody needs: gone before this answers.
-    const gone = await removePrintFile(file);
-    log(`printed ${file} to the default printer${gone ? ' and removed it' : ', and could not remove it - the next start will'}`);
-    return { path: file, printed: true, opened: false, removed: gone, reason: null };
+    // #1185: the copy stays until the sweep takes it. The exit code says the document reached the print verb, not that paper came out, so deleting the
+    // only copy here would be deleting the one thing a person can still reach when nothing appears at the printer. A day is the sweep's window.
+    log(`printed ${file} to the default printer; the copy stays until the sweep takes it`);
+    return { path: file, printed: true, opened: false, removed: false, reason: null };
   }
   log(`not printed (${decision.reason}): ${file} is being opened instead`);
   // Opened, not printed: the document stays where it is so the reader can print it, and the next start removes anything a day old. A file that
