@@ -87,6 +87,42 @@ describe('entitlements: a switch and the audit row it writes (#1161)', () => {
     expect((await switchModule('core.reports', true)).status).toBe(200);
   });
 
+  it('keeps the platform as the author when the clinic narrows a row the platform set, and names the person who acted', async () => {
+    // #1178: the row's author and the person who acted are two facts. A narrowing that rewrote `set_by` would leave a record saying the clinic chose a
+    // limit it never chose - and the next person reading it would have no way to tell a restriction we imposed from one they asked for.
+    const admin = await prisma.platformAdmin.create({
+      data: { name: 'lane admin', email: `lane-narrow-${Date.now()}@example.test`, role: 'platform_owner' },
+      select: { id: true },
+    });
+    await prisma.tenantFeatureOverride.upsert({
+      where: { organization_id_key: { organization_id: ctx.organizationId, key: 'core.reports' } },
+      create: { organization_id: ctx.organizationId, key: 'core.reports', enabled: true, reason: 'platform pilot', set_by: admin.id, ends_at: null },
+      update: { organization_id: ctx.organizationId, key: 'core.reports', enabled: true, reason: 'platform pilot', set_by: admin.id, ends_at: null, narrowed_by: null },
+    });
+    const before = (await auditRows()).length;
+
+    expect((await switchModule('core.reports', false)).status).toBe(200);
+
+    const row = await prisma.tenantFeatureOverride.findFirstOrThrow({ where: { organization_id: ctx.organizationId, key: 'core.reports' } });
+    expect(row.set_by).toBe(admin.id);
+    expect(row.narrowed_by).toBe(ctx.userId);
+    expect(row.enabled).toBe(false);
+    expect(row.reason).toContain('narrowed');
+
+    const rows = await auditRows();
+    expect(rows).toHaveLength(before + 1);
+    expect(rows[rows.length - 1].user_id).toBe(ctx.userId);
+    expect(String(rows[rows.length - 1].description)).toContain('narrowed');
+
+    // And the clinic can put back what it narrowed: that is undoing its own decision, not overruling a restriction.
+    expect((await switchModule('core.reports', true)).status).toBe(200);
+    const back = await prisma.tenantFeatureOverride.findFirstOrThrow({ where: { organization_id: ctx.organizationId, key: 'core.reports' } });
+    expect(back.enabled).toBe(true);
+    expect(back.narrowed_by).toBeNull();
+    expect(back.set_by).toBe(admin.id);
+    await prisma.tenantFeatureOverride.delete({ where: { id: back.id } });
+  });
+
   it('refuses to switch on a module the platform switched off', async () => {
     // Two writers, one row: the platform's restriction and the clinic's switch are the same `tenant_feature_overrides` row, so without a rule the last
     // writer wins. The rule is that the platform's off is not overruled from inside the clinic.

@@ -414,8 +414,10 @@ export const setModuleEnabled = async (input: {
   // T139: the platform's decision and the clinic's switch are the same row, so without a rule the last writer wins by accident. The rule is: a platform
   // restriction is not overruled from inside the clinic. Switching on a module a platform administrator switched off is refused, with a reason the
   // screen can show, rather than written over the row - the restriction keeps meaning what it says, and the trace still names who wrote it.
-  const platformOff = live.overrides.find((o) => o.key === input.key && !o.enabled && o.actor === 'platform');
-  if (input.enabled && platformOff) throw badRequest('errors.module_disabled_by_platform');
+  const platformRow = live.overrides.find((o) => o.key === input.key && o.actor === 'platform');
+  // A restriction the clinic has not touched is not the clinic's to overrule. One it has narrowed is different: putting back what it narrowed is the
+  // clinic undoing its own decision, not overruling the platform's.
+  if (input.enabled && platformRow !== undefined && !platformRow.enabled && !platformRow.narrowed) throw badRequest('errors.module_disabled_by_platform');
   if (input.enabled && env.DEPLOYMENT_PROFILE !== 'local') {
     const purchased = live.planKeys.includes(input.key) || (live.grants ?? []).some((g) => g.key === input.key);
     if (!purchased) throw badRequest('errors.module_not_purchased');
@@ -424,12 +426,19 @@ export const setModuleEnabled = async (input: {
   // T139: the switch and its audit row are one transaction, and the entry names the override row's own id - `entity_id` is a uuid column, so the module
   // key the first version wrote there was refused by the database while the fire-and-forget path swallowed the error: the switch took effect and the
   // trail was empty. Writing both together is what makes "if the trail cannot be written, the switch did not happen" true rather than a hope.
+  // T139 (#1178): who wrote the row and who acted are two facts, and a narrowing keeps them apart. Switching off a module the platform set does not make
+  // the row the clinic's own: `set_by` stays the platform's, so the record still says who imposed the restriction, and `narrowed_by` names the person who
+  // narrowed it. The audit entry names that person and the reason. Putting the row back restores the platform's authorship with it.
+  const narrowing = !input.enabled && platformRow !== undefined;
+  const restoring = input.enabled && platformRow !== undefined && platformRow.narrowed;
   await entitlementRepository.writeModuleSwitch({
     organization_id: input.organizationId,
     key: input.key,
     enabled: input.enabled,
-    reason: input.enabled ? 'switched on by the clinic' : 'switched off by the clinic',
-    set_by: input.actorId,
+    reason: narrowing ? 'narrowed by the clinic on a module the platform set' : input.enabled ? 'switched on by the clinic' : 'switched off by the clinic',
+    set_by: narrowing || restoring ? platformRow!.set_by : input.actorId,
+    narrowed_by: narrowing ? input.actorId : null,
+    actor: input.actorId,
     before,
   });
   await bust(input.organizationId);

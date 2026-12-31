@@ -228,7 +228,9 @@ export const createUser = async (body: Record<string, unknown>, actor: Actor, me
   // turned an absent one into the literal string `undefined`, so a caller that reached the service without one created a member
   // whose password anyone could guess. The route owns the strength policy (`strongPassword`); this is the service's own
   // guarantee that there was something to hash at all. `inviteUser` needs none — it hashes a random value nobody holds.
-  if (typeof body.password !== 'string' || body.password === '') throw validationError([{ field: 'password', key: 'validation.required' }]);
+  // 064 review (2026-12-31, security): a string of spaces is not blank by `length` and is not a password either, so the test
+  // is on the trimmed value. The hash is made from the password as given, never from a string built out of what was absent.
+  if (typeof body.password !== 'string' || body.password.trim() === '') throw validationError([{ field: 'password', key: 'validation.required' }]);
   const role_ids = body.role_ids as string[];
   await resolveRoles(actor, role_ids);
   await checkStaffDetails(data, actor.organization_id);
@@ -344,6 +346,10 @@ export const acceptInvitation = async (
   able: DeploymentCapabilities = capabilitiesOf(env)
 ) => {
   const refused = () => new AppError(400, 'errors.validation_error', [{ field: 'token', key: 'errors.invitation_invalid' }]);
+  // 064 review (2026-12-31, security): the same boundary as a create. `isStrongPassword` reads `value.length`, so a null from a
+  // caller that did not come through the route threw a TypeError and answered 500; and a whitespace-only password is no
+  // password. Both are a field error here, before the link is looked at or spent.
+  if (typeof password !== 'string' || password.trim() === '') throw validationError([{ field: 'password', key: 'validation.required' }]);
   const pendingId = await invitation.peekInvitation(token);
   const user = pendingId ? await authService.userForInvitation(pendingId) : null;
   if (!user || user.status !== 'invited') throw refused();

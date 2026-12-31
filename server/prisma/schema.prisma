@@ -5049,6 +5049,9 @@ model TenantFeatureOverride {
   reason          String   @db.VarChar(500)
   ends_at         DateTime?
   set_by          String   @db.Uuid
+  /// T139 (#1178): the clinic's own hand on a row the platform wrote. `set_by` stays the platform's - the record must still say who imposed the
+  /// restriction - and this names the person who narrowed it. Null means the row is as its author wrote it.
+  narrowed_by     String?  @db.Uuid
   created_at      DateTime @default(now())
   updated_at      DateTime @default(now()) @updatedAt
 
