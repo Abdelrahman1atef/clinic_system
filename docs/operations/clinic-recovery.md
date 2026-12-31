@@ -148,10 +148,18 @@ What it does, in order, and why that order:
    the restored documents take its place. Nothing is deleted.
 5. **The result is checked before it is called done.** The clinic's data must answer as the application role and `installation_states` must say
    `recovered`, which is what proves the database now holding the live name is the one that was restored. The API's own answer is recorded beside it.
-6. **It is activated** with the operator's email and the reason they gave, so the clinic works again and every session minted before the restore is
+6. **The restored database is brought up to the version this installation runs** (#1163). A backup carries the database as it was, and the database
+   carries its own migration history: a backup taken before an update comes back at the older schema, while the program that serves it is the newer
+   one. The gap is closed here, before the clinic is served, through the same five commands the setup and the update run - the roles, the migrations,
+   the roles again, the queue schema and the stock placement. The record names the version the backup came from and the version this installation is
+   at, on the way through as well as on a refusal, because that is the fact support will be asked for. A backup taken by a *newer* installation than
+   the one restoring it is refused rather than migrated: its data is at migrations this program does not have, and no forward-only migration undoes
+   that.
+7. **It is activated** with the operator's email and the reason they gave, so the clinic works again and every session minted before the restore is
    refused.
-7. **It is recorded** in `Recovery\restores\<id>.json`: who asked, when, from which backup, the backup's point in time, whether the fresh backup was
-   taken, how many documents had arrived since then (kept, not deleted), and where the previous database and documents were left.
+8. **It is recorded** in `Recovery\restores\<id>.json`: who asked, when, from which backup, the backup's point in time, the version the backup came
+   from and the version this installation is at, whether the fresh backup was taken, how many documents had arrived since then (kept, not deleted),
+   and where the previous database and documents were left.
 
 ### What happens when it goes wrong
 
@@ -166,6 +174,10 @@ What it does, in order, and why that order:
 | The next start cannot put the previous database back | the record says `rollback-incomplete` and the clinic is told plainly that it is **not** on its own data, with the name the previous database is kept under. |
 | The restored copy does not answer as the application role | rolled back automatically: the restored copy is kept as `<database>__failed_restore_<stamp>` and the previous database takes the live name back. **The documents are not put back**: `Uploads` holds the backup's documents and the clinic's own stay in `Uploads.pre-restore-<stamp>`. The record and the card name that folder, because the clinic is then on its old database with the backup's documents - see *Putting the clinic's own documents back by hand* below. |
 | The data verified but activation failed | no rollback - the record says the clinic is restored and read-only, and names `clinic-recovery activate` as the next step. |
+| The backup was taken by a newer installation than this one | rolled back. The record says `backup-newer` and names the migrations the backup has and this program does not; the previous database takes the live name back. |
+| The schema cannot be brought up (a migration fails, or this installation carries no schema step) | rolled back, with `migrate` or `schema-step-missing` in the record, the version the backup came from and the version this installation is at, and a next step naming both ways forward. The clinic keeps the data it had. |
+| The process dies while the schema is being brought up | the next start puts the previous database back and records `rolled-back`: the previous database is aside and untouched, and a restored copy whose schema nobody finished bringing up is never activated. |
+| The schema could not be compared at all (no program folder, or the restored database did not answer for its applied migrations) | the restore completes, the record says `schema-unchecked` with the reason, and the operator's own sentence on the completed restore says the schema was not compared. A clinic is not refused its own data for a reason that is not about the data, and "not compared" is never reported as "the same version". |
 
 ### Getting a record back out of the kept copy
 

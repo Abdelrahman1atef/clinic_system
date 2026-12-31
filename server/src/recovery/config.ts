@@ -15,6 +15,8 @@
 import fs from 'fs';
 import path from 'path';
 
+import { readInstalledVersion } from '../cli/update/machine';
+
 export interface RecoveryConfig {
   /** The directory holding `deploy/` and `server/`: the versioned install on a clinic machine, the checkout in CI. */
   bundleRoot: string;
@@ -215,6 +217,16 @@ export const missingBackupTools = (config: RecoveryConfig): string[] =>
  * The PATH comes first so the scripts call the binaries that shipped with the installation rather than whatever a machine's PATH happens to hold -
  * a clinic's machine with an old `pg_dump` on it would otherwise produce a dump its own PostgreSQL cannot read.
  */
+/**
+ * The version this installation is at, from the record the setup writes - the one source the update gate reads (`cli/update/machine.ts`). Null when the
+ * record is not there or does not carry a version this product can read; a backup then records that it came from an installation that named no version,
+ * which is the honest answer and not a guess at one.
+ */
+const installedVersionOf = (config: RecoveryConfig): string | null => {
+  const read = readInstalledVersion({ configurationDir: path.join(config.dataRoot, 'Configuration'), installationDir: config.appDir });
+  return read.ok ? read.version : null;
+};
+
 export const buildChildEnv = (config: RecoveryConfig, base: NodeJS.ProcessEnv): Record<string, string> => {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(base)) if (typeof value === 'string') env[key] = value;
@@ -236,6 +248,11 @@ export const buildChildEnv = (config: RecoveryConfig, base: NodeJS.ProcessEnv): 
     // pointing it at the same file keeps the two agreeing rather than fighting over two files.
     BACKUP_HEARTBEAT_FILE: config.heartbeatPath,
     STORAGE_DRIVER: config.env.STORAGE_DRIVER || 'local',
+    // T139: the version that took a backup, in the manifest's own `application.version` field - empty on every native installation until now, because
+    // nothing set `APP_VERSION` and the setup writes it nowhere, so a restore could not tell an older backup from a newer one. Read from the record the
+    // setup writes rather than from a `package.json`, for the reason the update gate has: the server's says `1.0.0` on an installation of `0.1.0`. A
+    // value the environment already carries wins, because that is the caller saying it knows better.
+    APP_VERSION: config.env.APP_VERSION ?? installedVersionOf(config) ?? '',
     // The database client, by the path this installation keeps it at. `backup.sh` reads these before it falls back to `PATH`, and on Windows `PATH` is not
     // enough: the bundled `psql` sits in `Host\pgsql\bin`, a directory the recovery account has to be granted, and `command -v psql` answered "not on
     // PATH" for a file that was on PATH and unreachable - which reads as a transient failure and leaves a clinic with no backups.
