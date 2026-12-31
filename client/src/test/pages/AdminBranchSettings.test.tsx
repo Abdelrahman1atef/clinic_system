@@ -185,6 +185,21 @@ describe('<AdminBranchSettings>', () => {
     })));
   });
 
+  it('#1196: clearing the city and the phone sends null, so the field really clears', async () => {
+    // Both are printed (the prescription's branch line and the visit documents' letterhead), so clearing them is a behaviour change that has to be
+    // pinned rather than assumed: `undefined` would leave the old value in place and the document would keep printing it.
+    vi.mocked(branchesApi.list).mockResolvedValue([{ ...main, city: 'Riyadh', phone: '0112223333' }, north]);
+    vi.mocked(branchesApi.update).mockResolvedValue(main);
+    renderSettings();
+    await screen.findByText('Chair 1');
+    await userEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.clear(within(dialog).getByLabelText('City'));
+    await userEvent.clear(within(dialog).getByLabelText('Phone'));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(branchesApi.update).toHaveBeenCalledWith('br1', expect.objectContaining({ city: null, phone: null })));
+  });
+
   it('#1196: clear, save, reopen - the cleared field comes back empty and the rest survive', async () => {
     const withIdentity = { ...main, license_number: 'LIC-9', payment_instructions: 'Pay at the desk' };
     const cleared = { ...withIdentity, payment_instructions: null };

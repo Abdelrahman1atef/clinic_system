@@ -12259,9 +12259,8 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "address": {
-                    "type": "string"
-                  },
+                  "address": {},
+                  "address_ar": {},
                   "city": {
                     "type": "string"
                   },
@@ -12278,6 +12277,7 @@
                   "is_main": {
                     "type": "boolean"
                   },
+                  "license_number": {},
                   "name": {
                     "type": "string"
                   },
@@ -12288,13 +12288,16 @@
                     "type": "string",
                     "format": "uuid"
                   },
+                  "payment_instructions": {},
+                  "payment_instructions_ar": {},
                   "phone": {},
                   "state": {
                     "type": "string"
                   },
                   "status": {
                     "type": "string"
-                  }
+                  },
+                  "tax_id": {}
                 },
                 "required": [
                   "code",
@@ -14134,9 +14137,8 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "address": {
-                    "type": "string"
-                  },
+                  "address": {},
+                  "address_ar": {},
                   "call_mode": {
                     "type": "string"
                   },
@@ -14156,19 +14158,23 @@
                   "is_main": {
                     "type": "boolean"
                   },
+                  "license_number": {},
                   "name": {
                     "type": "string"
                   },
                   "name_ar": {
                     "type": "string"
                   },
+                  "payment_instructions": {},
+                  "payment_instructions_ar": {},
                   "phone": {},
                   "state": {
                     "type": "string"
                   },
                   "status": {
                     "type": "string"
-                  }
+                  },
+                  "tax_id": {}
                 }
               }
             }
@@ -38751,9 +38757,7 @@
                   "free_follow_ups": {
                     "type": "integer"
                   },
-                  "license_number": {
-                    "type": "string"
-                  },
+                  "license_number": {},
                   "locale": {
                     "type": "string"
                   },
@@ -38781,9 +38785,7 @@
                   "services_need_record": {
                     "type": "boolean"
                   },
-                  "tax_id": {
-                    "type": "string"
-                  },
+                  "tax_id": {},
                   "timezone": {},
                   "voice_dictation_enabled": {
                     "type": "boolean"

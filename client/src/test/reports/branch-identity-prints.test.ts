@@ -10,7 +10,7 @@ import path from 'path';
  * Slice 2 moves the documents onto the resolver. When it does, this file changes with it, deliberately.
  */
 const srcDir = path.join(__dirname, '../../../src');
-const NEW_FIELDS = ['license_number', 'tax_id', 'payment_instructions', 'payment_instructions_ar'];
+const NEW_FIELDS = ['address_ar', 'license_number', 'tax_id', 'payment_instructions', 'payment_instructions_ar'];
 
 const walk = (dir: string): string[] =>
   fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -33,7 +33,9 @@ describe('#1196 the four new branch fields change no printed document yet', () =
 
   it('keeps the two paths that already read the branch on the same fields and fallbacks', () => {
     // A blank branch address prints the organisation's address, exactly as today: the prescription line drops a blank address and the visit
-    // document's letterhead falls back to the clinic's phone.
+    // document's letterhead falls back to the clinic's phone. That fallback is also the one behaviour this PR does change: a cleared branch phone
+    // used to store '' and print no phone line at all, and now clears to NULL and prints the clinic's - the fallback rule doing its job, pinned by
+    // the city/phone case in AdminBranchSettings.test.tsx.
     const prescription = read('reports/PrescriptionReport.tsx');
     expect(prescription).toMatch(/\[name\(branch\.name, branch\.name_ar\), branch\.address, branch\.city, branch\.phone\]\.filter\(Boolean\)\.join/);
     const letterhead = read('reports/visitDocumentParts.tsx');
