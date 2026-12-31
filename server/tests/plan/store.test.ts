@@ -1,0 +1,69 @@
+import { compute, type Entitlements } from '../../src/modules/entitlement/entitlement.service';
+import { MODULES, missingPrerequisites } from '../../src/config/modules';
+import { storeOf } from '../../src/modules/plan/store.service';
+
+/**
+ * 079 WP-24 T140-01 (G74, LIFE-02): the store shows what the catalogue defines, and nothing it shows contradicts what the resolver would grant.
+ *
+ * The agreement is asserted against `compute`'s own output rather than against a snapshot of the store, so a change to either side that pulls them
+ * apart fails here. The store adds no rule of its own; what it adds is the forward look, and that is `missingPrerequisites` - the same function the
+ * purchase path names its refusal with.
+ */
+const now = new Date('2026-12-31T00:00:00Z');
+const inputs = (
+  over: Partial<{
+    planKeys: string[];
+    overrides: Array<{ key: string; enabled: boolean; ends_at: Date | null; set_by?: string }>;
+    specialties: Array<{ slug: string; module_keys: string[] }>;
+    flags: Array<{ key: string; default_enabled: boolean; starts_at: Date | null }>;
+    grants: Array<{ key: string; ends_at: Date | null }>;
+  }> = {}
+) => ({
+  planKeys: over.planKeys ?? [],
+  overrides: over.overrides ?? [],
+  specialties: over.specialties ?? [],
+  flags: over.flags ?? [],
+  grants: over.grants ?? [],
+});
+
+const dentistry = [{ slug: 'dentistry', module_keys: ['dental.chart', 'dental.perio'] }];
+
+describe('the store read (079 WP-24 T140-01)', () => {
+  it('lists every module in the registry, once each, in the registry order', () => {
+    const store = storeOf(compute(inputs(), now));
+    expect(store.map((entry) => entry.key)).toEqual(MODULES.map((module) => module.key));
+    expect(new Set(store.map((entry) => entry.key)).size).toBe(MODULES.length);
+  });
+
+  it('calls a module owned exactly when the resolver grants it, and never the other way round', () => {
+    const entitlements: Entitlements = compute(inputs({ planKeys: ['core.inventory', 'core.billing', 'dental.chart'], specialties: dentistry }), now);
+    const granted = new Set(entitlements.modules);
+    for (const entry of storeOf(entitlements)) {
+      expect(entry.state === 'owned').toBe(granted.has(entry.key));
+    }
+  });
+
+  it('tells a module blocked on its prerequisite from one the clinic has not bought, and names the prerequisite', () => {
+    // Nothing bought: `dental.perio` needs `dental.chart`, and the specialty runs dentistry, so the only thing in its way is the chart.
+    const empty = storeOf(compute(inputs({ specialties: dentistry }), now));
+    const perio = empty.find((entry) => entry.key === 'dental.perio');
+    expect(perio?.state).toBe('dependent');
+    expect(perio?.missing_prerequisite).toBe('dental.chart');
+
+    // The chart held and the periodontal module not: now it is a purchase, not a dependency, and the store says so by not naming one.
+    const chartOnly = storeOf(compute(inputs({ planKeys: ['dental.chart'], specialties: dentistry }), now));
+    const afterChart = chartOnly.find((entry) => entry.key === 'dental.perio');
+    expect(afterChart?.state).toBe('eligible');
+    expect(afterChart?.missing_prerequisite).toBeNull();
+  });
+
+  it('names the same prerequisite the purchase path names, for every dependent module', () => {
+    const entitlements = compute(inputs({ planKeys: ['core.inventory'], specialties: dentistry }), now);
+    const expected = missingPrerequisites(
+      MODULES.map((module) => module.key),
+      new Set(entitlements.modules)
+    );
+    const dependent = storeOf(entitlements).filter((entry) => entry.state === 'dependent');
+    expect(dependent.map((entry) => ({ key: entry.key, missing: entry.missing_prerequisite }))).toEqual(expected);
+  });
+});
