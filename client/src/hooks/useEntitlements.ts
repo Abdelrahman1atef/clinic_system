@@ -17,5 +17,13 @@ export const useEntitlements = () => {
   const isReadOnly = useCallback((key: string) => !!readOnly?.includes(key), [readOnly]);
   const hasFeature = useCallback((key: string) => !features || features.includes(key), [features]);
 
-  return { hasModule, isReadOnly, hasFeature, plan: user?.organization?.plan ?? null, trialEndsAt: user?.organization?.trial_ends_at ?? null };
+  /**
+   * T139: whether a page whose module the clinic switched off can still be opened. A **records** module that is not entitled is read-only, not gone:
+   * its existing records stay readable and only its writes are refused (P33) - which is why the resolver puts it in `read_only_modules` and not out of
+   * `features`. The guard and the menu read this, so a switched-off inventory stays visible and refuses its writes, while a tool module that is off
+   * disappears and its address answers with a sentence. The server's 403 remains the enforcement either way.
+   */
+  const canOpen = useCallback((key: string) => hasFeature(key) || isReadOnly(key), [hasFeature, isReadOnly]);
+
+  return { hasModule, isReadOnly, hasFeature, canOpen, plan: user?.organization?.plan ?? null, trialEndsAt: user?.organization?.trial_ends_at ?? null };
 };

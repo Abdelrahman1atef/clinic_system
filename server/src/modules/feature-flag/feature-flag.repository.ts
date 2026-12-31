@@ -7,7 +7,7 @@ export const listFlags = () => bypassPrisma.featureFlag.findMany({ orderBy: { ke
 
 /** Live overrides per key (the console's override count). */
 export const countLiveOverrides = async (now: Date): Promise<Map<string, number>> => {
-  const rows = await bypassPrisma.tenantFeatureOverride.groupBy({ by: ['key'], where: { ends_at: { gt: now } }, _count: { _all: true } });
+  const rows = await bypassPrisma.tenantFeatureOverride.groupBy({ by: ['key'], where: { OR: [{ ends_at: null }, { ends_at: { gt: now } }] }, _count: { _all: true } });
   return new Map(rows.map((r) => [r.key, r._count._all]));
 };
 

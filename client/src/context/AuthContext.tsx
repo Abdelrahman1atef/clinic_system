@@ -26,6 +26,12 @@ interface AuthContextType {
   sessionExpired: boolean;
   /** 021 US18: merges a change of the signed-in user (e.g. their new photo) into the session. */
   updateUser: (patch: Partial<AuthUser>) => void;
+  /**
+   * T139: re-read the session after a change that alters what the session says about the clinic. A module switch changes `features`, `modules` and
+   * `read_only_modules`, and a screen that keeps only its own copy leaves the menu and the guards on the state from before the switch: the page still
+   * renders and every request on it answers 403. The refresh token is rotated under the same lock as every other refresh.
+   */
+  reloadSession: () => Promise<void>;
   /** 028 (P48): the support session this tab ran has ended (by anyone) - the "session ended" screen shows instead of the sign-in page. */
   supportEnded: boolean;
   /** Live walk 2026-10-20: the user signed out themselves — the next sign-in (maybe someone else) starts fresh. */
@@ -129,6 +135,16 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, bootstrap 
     migrateLegacyPreferences();
   }, []);
 
+  const reloadSession = useCallback(async () => {
+    try {
+      const result = await authApi.refresh();
+      setUser(withActiveBranch(result.user));
+      setSupport(result.support);
+    } catch {
+      // An expired session is the interceptor's business, and it already broadcasts what it did.
+    }
+  }, []);
+
   const updateUser = useCallback((patch: Partial<AuthUser>) => {
     setUser((current) => (current ? { ...current, ...patch } : current));
   }, []);
@@ -187,8 +203,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, bootstrap 
   }, []);
 
   const value = useMemo(
-    () => ({ user, support, status, login, logout, isAuthenticated: status === 'signed-in', sessionExpired, updateUser, supportEnded, signedOutByUser }),
-    [user, support, status, login, logout, sessionExpired, updateUser, supportEnded, signedOutByUser]
+    () => ({ user, support, status, login, logout, isAuthenticated: status === 'signed-in', sessionExpired, updateUser, reloadSession, supportEnded, signedOutByUser }),
+    [user, support, status, login, logout, sessionExpired, updateUser, reloadSession, supportEnded, signedOutByUser]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
