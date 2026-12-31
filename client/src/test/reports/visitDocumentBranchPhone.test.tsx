@@ -34,7 +34,9 @@ import { letterhead, medicalDocument, printed } from './visitDocumentFixtures';
  * branch phone when it is not blank, otherwise the organisation's). Without the normalisation the two paths disagreed: `??` does not fall back on `''`,
  * so a document for a branch whose phone had been emptied by an API caller printed no phone line at all.
  */
-const render = (branch: typeof letterhead.branch, language = 'en') =>
+type LetterheadBranch = NonNullable<typeof letterhead.branch>;
+const BRANCH = letterhead.branch as LetterheadBranch;
+const render = (branch: LetterheadBranch, language = 'en') =>
   MedicalReport({
     document: medicalDocument({ letterhead: { ...letterhead, branch } }),
     visitCancelled: false,
@@ -49,13 +51,13 @@ const BRANCH_PHONE = '+966500000001';
 
 describe('#1196 a cleared branch phone on a visit document', () => {
   it.each(['en', 'ar'])('prints the clinic number when the branch phone is null (%s)', (language) => {
-    const text = printed(render({ ...letterhead.branch, phone: null }, language));
+    const text = printed(render({ ...BRANCH, phone: null }, language));
     expect(text).toContain(CLINIC_PHONE);
     expect(text).not.toContain(BRANCH_PHONE);
   });
 
   it('still prints the branch number when the branch has one', () => {
-    const text = printed(render(letterhead.branch));
+    const text = printed(render(BRANCH));
     expect(text).toContain(BRANCH_PHONE);
     expect(text).not.toContain(CLINIC_PHONE);
   });
