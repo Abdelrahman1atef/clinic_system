@@ -1,4 +1,4 @@
-import { PRECEDENCE_STAGES, compute, type Entitlements } from '../../src/modules/entitlement/entitlement.service';
+import { compute, withheldReasonOf, type Entitlements } from '../../src/modules/entitlement/entitlement.service';
 import { DENTISTRY, SEEDED } from './frozen-plans';
 
 /**
@@ -14,24 +14,38 @@ const NOW = new Date('2026-10-15T12:00:00Z');
 const evaluate = (code: string): Entitlements =>
   compute({ planKeys: SEEDED[code].module_keys, overrides: [], specialties: [DENTISTRY], flags: [], grants: [] }, NOW);
 
-/** One difference between two answers: the key, which side it is on, and the stage that decided it there. */
-interface Difference { key: string; side: 'frozen' | 'current' | 'both'; stage: string }
+/** One difference between two answers: the key, which side it is on, and the source that explains it. */
+interface Difference { key: string; side: 'frozen' | 'current'; source: string }
 
 /**
- * The per-customer comparison COMM-05 asks for: every key the two answers disagree about, with the source that caused it. A key both answers carry, or
- * neither, is not a difference - and a difference whose stage is missing is a difference nobody can explain, so it is reported as `unattributed` rather
- * than dropped.
+ * Where an answer's position on a key comes from, in the terms COMM-05 asks for.
+ *
+ * An entitled key names the stage that granted it. A withheld key names the input that refused it (`plan`, `specialty`, `override`, `flag`, `prerequisite`) -
+ * the stage alone cannot say that, because the resolver records the stage that decided the key, and a key the plan dropped is still decided at `grants`. A
+ * key with neither is `unattributed`, which is a real answer: it is a difference nobody can explain from the answer alone.
+ */
+const sourceOf = (ent: Entitlements, key: string): string => {
+  if (ent.modules.includes(key)) {
+    const stage = ent.sources[key]?.stage;
+    return stage ? `stage:${stage}` : 'unattributed';
+  }
+  const withheld = withheldReasonOf(ent, key);
+  return withheld ? `withheld:${withheld}` : 'unattributed';
+};
+
+/**
+ * The per-customer comparison COMM-05 asks for: every key the two answers disagree about, with the source that caused it. A key both answers carry is not a
+ * difference; a key one of them lost or gained always is, and it carries its source rather than being dropped.
  */
 const compare = (frozen: { modules: string[] }, current: Entitlements): Difference[] => {
   const before = new Set(frozen.modules);
   const after = new Set(current.modules);
-  const keys = [...new Set([...before, ...after])].sort();
   const differences: Difference[] = [];
-  for (const key of keys) {
+  for (const key of [...new Set([...before, ...after])].sort()) {
     const inBefore = before.has(key);
     const inAfter = after.has(key);
-    if (inBefore && inAfter) continue;
-    differences.push({ key, side: inBefore ? 'frozen' : inAfter ? 'current' : 'both', stage: current.sources[key]?.stage ?? 'unattributed' });
+    if (inBefore === inAfter) continue;
+    differences.push({ key, side: inBefore ? 'frozen' : 'current', source: sourceOf(current, key) });
   }
   return differences;
 };
@@ -59,11 +73,17 @@ describe('the legacy evaluation, frozen (COMM-05)', () => {
     }, NOW);
     const differences = compare(SEEDED.starter, withOverride);
     expect(differences.length).toBeGreaterThan(0);
-    for (const difference of differences) {
-      expect(PRECEDENCE_STAGES).toContain(difference.stage);
-      expect(difference.stage).not.toBe('unattributed');
-    }
-    expect(differences).toEqual(expect.arrayContaining([{ key: 'core.accounting', side: 'current', stage: 'flags_overrides' }]));
+    for (const difference of differences) expect(difference.source).not.toBe('unattributed');
+    expect(differences).toEqual([{ key: 'core.accounting', side: 'current', source: 'stage:flags_overrides' }]);
+  });
+
+  it('reports a removal with the input that caused it, instead of dropping it', () => {
+    // A key the frozen answer has and the current one does not is the difference a customer feels most. It must arrive with its source rather than vanish,
+    // because a comparison that silently omits what a customer lost is worse than no comparison.
+    const shrunk = compute({ planKeys: SEEDED.starter.module_keys.filter((key) => key !== 'core.reports'), overrides: [], specialties: [DENTISTRY], flags: [], grants: [] }, NOW);
+    // The plan is what dropped it, and the comparison says so. The stage alone would not: the key is still decided at `grants`, so a report that named only
+    // the stage would tell the reader the rule that ran and not the input that changed.
+    expect(compare(SEEDED.starter, shrunk)).toEqual([{ key: 'core.reports', side: 'frozen', source: 'withheld:plan' }]);
   });
 
   it('keeps the legacy stage honest: nothing is attributed to an agreement record that does not exist', () => {
