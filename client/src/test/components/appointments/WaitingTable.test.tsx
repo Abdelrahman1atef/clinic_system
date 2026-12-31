@@ -68,7 +68,8 @@ describe('<WaitingTable>', () => {
     expect(within(waiting).getByText(/Dina Doctor/)).toBeInTheDocument();
     expect(within(waiting).getByText(/Room 1/)).toBeInTheDocument();
     expect(within(waiting).getByText('New visit')).toBeInTheDocument();
-    expect(within(waiting).getByText(/12 min/)).toBeInTheDocument();
+    // The whole rendered value, not a substring: `/12 min/` matched whether the label was there or not.
+    expect(within(waiting).getByText('Waiting 12 min')).toBeInTheDocument();
     expect(within(waiting).getByText('R-07')).toBeInTheDocument();
     expect(within(waiting).queryByText(/Rana Reception/)).toBeNull();
   });
