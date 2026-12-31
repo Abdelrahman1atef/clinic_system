@@ -12262,6 +12262,9 @@
                   "address": {
                     "type": "string"
                   },
+                  "address_ar": {
+                    "type": "string"
+                  },
                   "city": {
                     "type": "string"
                   },
@@ -12278,6 +12281,9 @@
                   "is_main": {
                     "type": "boolean"
                   },
+                  "license_number": {
+                    "type": "string"
+                  },
                   "name": {
                     "type": "string"
                   },
@@ -12288,11 +12294,20 @@
                     "type": "string",
                     "format": "uuid"
                   },
+                  "payment_instructions": {
+                    "type": "string"
+                  },
+                  "payment_instructions_ar": {
+                    "type": "string"
+                  },
                   "phone": {},
                   "state": {
                     "type": "string"
                   },
                   "status": {
+                    "type": "string"
+                  },
+                  "tax_id": {
                     "type": "string"
                   }
                 },
@@ -14137,6 +14152,9 @@
                   "address": {
                     "type": "string"
                   },
+                  "address_ar": {
+                    "type": "string"
+                  },
                   "call_mode": {
                     "type": "string"
                   },
@@ -14156,10 +14174,19 @@
                   "is_main": {
                     "type": "boolean"
                   },
+                  "license_number": {
+                    "type": "string"
+                  },
                   "name": {
                     "type": "string"
                   },
                   "name_ar": {
+                    "type": "string"
+                  },
+                  "payment_instructions": {
+                    "type": "string"
+                  },
+                  "payment_instructions_ar": {
                     "type": "string"
                   },
                   "phone": {},
@@ -14167,6 +14194,9 @@
                     "type": "string"
                   },
                   "status": {
+                    "type": "string"
+                  },
+                  "tax_id": {
                     "type": "string"
                   }
                 }
@@ -38738,8 +38768,12 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "address": {},
-                  "address_ar": {},
+                  "address": {
+                    "type": "string"
+                  },
+                  "address_ar": {
+                    "type": "string"
+                  },
                   "currency": {},
                   "email": {
                     "type": "string",
@@ -38769,8 +38803,12 @@
                   "patient_number_prefix": {
                     "type": "string"
                   },
-                  "payment_instructions": {},
-                  "payment_instructions_ar": {},
+                  "payment_instructions": {
+                    "type": "string"
+                  },
+                  "payment_instructions_ar": {
+                    "type": "string"
+                  },
                   "phone": {},
                   "prescription_paper_size": {
                     "type": "string"
