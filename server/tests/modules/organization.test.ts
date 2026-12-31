@@ -92,4 +92,22 @@ describe('organization module (FR-010, FR-011, contracts/endpoints.md)', () => {
     expect(loaded.status).toBe(200);
     expect(loaded.body.data.license_number).toBe('CLINIC-LIC-123');
   });
+
+  it('#1196: a cleared licence and tax number are NULL, not empty strings', async () => {
+    // The same rule the branch's own fields take (#1196): "cleared it" and "never set it" are one state, so the printed fallback cannot be lied to by
+    // an empty string. Pinned here deliberately, because this endpoint's behaviour changed with the branch's.
+    const set = await request(app)
+      .put(`/api/v1/organizations/${ctx.organizationId}`)
+      .set(bearer(token))
+      .send({ license_number: 'CLINIC-LIC-9', tax_id: '3009' });
+    expect(set.status).toBe(200);
+
+    const cleared = await request(app)
+      .put(`/api/v1/organizations/${ctx.organizationId}`)
+      .set(bearer(token))
+      .send({ license_number: '', tax_id: '   ' });
+    expect(cleared.status).toBe(200);
+    expect(cleared.body.data.license_number).toBeNull();
+    expect(cleared.body.data.tax_id).toBeNull();
+  });
 });
