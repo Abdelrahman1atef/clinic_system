@@ -188,6 +188,34 @@ describe('sign-in name and branch staff code (064)', () => {
     expect(await prisma.user.findFirst({ where: { organization_id: ctx.organizationId, username: 'undefined' } })).toBeNull();
   });
 
+  it('refuses a person with no first or last name, off the route as on it', async () => {
+    // 064 review (2026-12-31): the same defect as the absent address, one field over — an invitation interpolated `undefined`
+    // into the person's name, and a create reached an insert the column refuses. Both are refused on the field now.
+    const actor = { id: ctx.userId, organization_id: ctx.organizationId };
+    const noLast = await runAsOrganization(ctx.organizationId, () =>
+      userService
+        .createUser({ branch_id: ctx.branchId, username: 'no.last', email: 'no.last@test.clinic', password: ADMIN_PASSWORD, first_name: 'No', role_ids: [ctx.roles.doctor] }, actor)
+        .catch((error: unknown) => error)
+    );
+    expect((noLast as { status?: number }).status).toBe(400);
+    expect(((noLast as { details?: { field: string }[] }).details ?? [])[0]?.field).toBe('last_name');
+
+    const blankLast = await runAsOrganization(ctx.organizationId, () =>
+      userService
+        .inviteUser(
+          { first_name: 'Blank', last_name: '   ', username: 'blank.last', email: 'blank.last@test.clinic', role_ids: [ctx.roles.doctor], branch_id: ctx.branchId },
+          { ...actor, branch_id: ctx.branchId },
+          { ip_address: null, user_agent: null }
+        )
+        .catch((error: unknown) => error)
+    );
+    expect((blankLast as { status?: number }).status).toBe(400);
+    expect(((blankLast as { details?: { field: string }[] }).details ?? [])[0]?.field).toBe('last_name');
+    // And nothing was created around a name nobody gave.
+    expect(await prisma.user.findFirst({ where: { organization_id: ctx.organizationId, first_name: 'undefined' } })).toBeNull();
+    expect(await prisma.user.findFirst({ where: { organization_id: ctx.organizationId, last_name: 'undefined' } })).toBeNull();
+  });
+
   it('gives a name that fits the column when the whole numbering ladder is taken', async () => {
     // 064 review (2026-12-31): the last resort used to return `user-<full uuid>`, 41 characters, against a VARCHAR(40) column and
     // a 40-character cap on the route — the branch that guarantees a name produced one the insert refused. Twenty people on the

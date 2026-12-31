@@ -101,7 +101,9 @@ describe('entitlements: a switch and the audit row it writes (#1161)', () => {
     });
     const refused = await switchModule('core.reports', true);
     expect(refused.status).toBe(400);
-    expect(JSON.stringify(refused.body)).toContain('errors.module_disabled_by_platform');
+    // The body carries the sentence the screen shows, not the key: the refusal is only useful to a person if the catalogue resolved it, so the
+    // assertion is on the sentence. The key is what the server passed to `badRequest`; the API answers with the translation.
+    expect(String(refused.body.message)).toBe('The platform has switched this module off for your clinic');
     // And the platform's row is still the platform's: the refusal did not rewrite `set_by`.
     const row = await prisma.tenantFeatureOverride.findFirstOrThrow({ where: { organization_id: ctx.organizationId, key: 'core.reports' } });
     expect(row.set_by).toBe(admin.id);
