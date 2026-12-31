@@ -57,6 +57,19 @@ describe('the store read (079 WP-24 T140-01)', () => {
     expect(afterChart?.missing_prerequisite).toBeNull();
   });
 
+  it('never offers a module the clinic\'s specialty excludes, and never blames a prerequisite for it', () => {
+    // A clinic that does not run dentistry, on a plan that carries the chart and the periodontal module. The resolver refuses both for the specialty -
+    // buying them would still not grant them - so the store must not present them as something a purchase unlocks, and must not answer `dental.perio`
+    // with "you need dental.chart" either: the chart is not what stands in the way. `dental.perio.research` needs the periodontal module it annotates,
+    // and is refused for the same specialty.
+    const store = storeOf(compute(inputs({ planKeys: ['dental.chart', 'dental.perio'] }), now));
+    const dental = store.filter((entry) => entry.key.startsWith('dental.'));
+    expect(dental.map((entry) => entry.key)).toEqual(['dental.chart', 'dental.perio', 'dental.perio.research']);
+    expect(dental.filter((entry) => entry.state === 'eligible')).toEqual([]);
+    expect(dental.filter((entry) => entry.state === 'dependent')).toEqual([]);
+    expect(dental.every((entry) => entry.state === 'withheld' && entry.withheld_by === 'specialty')).toBe(true);
+  });
+
   it('names the same prerequisite the purchase path names, for every dependent module', () => {
     const entitlements = compute(inputs({ planKeys: ['core.inventory'], specialties: dentistry }), now);
     const expected = missingPrerequisites(
