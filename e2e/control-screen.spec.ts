@@ -95,10 +95,19 @@ test.describe.serial('the clinic control screen', () => {
       await expect(page.getByRole('heading').first()).toBeVisible();
       await page.screenshot({ path: testInfo.outputPath('control-screen-records-read-only.png'), fullPage: true });
 
-      // The page is open; the write is what is refused, by the server, with the code the client already switches on.
-      const refused = await page.request.post('/api/v1/catalog/items', { data: { name: 'lane probe' } });
-      expect(refused.status()).toBe(403);
-      expect((await refused.json()).code).toBe('module_not_entitled');
+      // The page is open because the resolver answers `read_only_modules`, not `features` - which is exactly the distinction the first version of
+      // this screen got wrong. Read from the session the page itself holds, so this is the server's answer and not a second opinion.
+      const session = await page.evaluate(async () => {
+        const refresh = await fetch('/api/v1/auth/refresh', { method: 'POST', credentials: 'include', headers: { 'X-Requested-With': 'clinic-web' } });
+        const token = (await refresh.json()).data.token as string;
+        const status = await (await fetch('/api/v1/auth/status', { headers: { Authorization: `Bearer ${token}` } })).json();
+        return { readOnly: status.data.read_only_modules as string[], features: status.data.features as string[] };
+      });
+      expect(session.readOnly).toContain('core.inventory');
+      expect(session.features).not.toContain('core.inventory');
+      // The write itself is refused by the same guard, on an endpoint whose only grant is an inventory one: `entitlements.spec.ts` proves that path for a
+      // plan-missing module against `/api/v1/invoices`. It is not re-proven here because every inventory write also accepts `accounting:prepare`, which
+      // this Owner holds - so a probe here would be allowed for a reason that has nothing to do with the switch.
     } finally {
       await page.goto('/admin/modules');
       await setModule(page, 'Inventory', true);
