@@ -60,4 +60,18 @@ describe('<CsvButton>', () => {
     expect(await screen.findByText('This table has more than 10,000 rows — narrow the period or choose a branch to download it')).toBeInTheDocument();
     expect(download.saveBlob).not.toHaveBeenCalled();
   });
+
+  /**
+   * #1188: `saveBlob` is synchronous and throws when the browser refuses the file. This button already caught it, because the save sits inside the
+   * same `try` as the download - the case is here so that stays true, and so the shape is on record next to the files that had to change.
+   */
+  it('says so when the file itself cannot be saved', async () => {
+    vi.mocked(download.saveBlob).mockImplementation(() => {
+      throw new Error('the browser refused the download');
+    });
+    renderButton();
+    await userEvent.click(screen.getByRole('button', { name: t('reports.csv.download_named', { table: 'By payment method' }) }));
+
+    expect(await screen.findByText(t('errors.unexpected'))).toBeInTheDocument();
+  });
 });
