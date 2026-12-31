@@ -82,16 +82,23 @@ export const optionalString = (field: string, max = 255): ValidationChain =>
     .withMessage(msg('validation.max_length', field, { max }));
 
 /**
+ * Named on purpose: `scripts/lib/openapi.ts` types a field from the names of its rules, and express-validator's own `.isString()` compiles to an
+ * anonymous custom, so a rule written that way carries no name for the generator to read. A named custom of the same predicate does - the same
+ * pattern as `isPhone` in `optionalPhone` below.
+ */
+const isString = (value: unknown): boolean => typeof value === 'string';
+
+/**
  * A free-text field that clears when it is blank: an empty (or whitespace-only) string is stored as `null`, so "cleared it" and "never set it" are one
  * state and a blank field prints nothing. One rule at one layer - the validator - so no service has to rewrite its own payload afterwards.
  */
 export const optionalText = (field: string, max = 255): ValidationChain =>
   body(field)
     .optional({ values: 'null' })
-    // The type signal the OpenAPI generator reads (`scripts/lib/openapi.ts` types a field from its rules): a text field is a string, and without this
-    // the published contract lost `{"type":"string"}` on every field that moved to this rule. The only input it now rejects is a non-string, which could
-    // never have been stored in a string column anyway.
-    .isString()
+    // The type signal the OpenAPI generator reads: a text field is a string, and without a named string rule the published contract lost
+    // `{"type":"string"}` on every field that moved to this rule. The only input it rejects is a non-string, which could never have been stored in a
+    // string column anyway.
+    .custom(isString)
     .withMessage(msg('validation.invalid_value', field))
     .customSanitizer((value) => (typeof value === 'string' ? value.trim() || null : value))
     .custom((value) => value === null || (typeof value === 'string' && value.length <= max))
