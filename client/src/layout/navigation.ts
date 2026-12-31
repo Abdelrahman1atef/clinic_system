@@ -298,7 +298,7 @@ export const sidebarGroups = (
   canFullyAny: (pairs: string[]) => boolean = canAny,
   // T139: the modules the clinic runs, from the session. Filtered here rather than threaded through the tier and section helpers, so a page that
   // belongs to a switched-off module leaves the menu the same way a page the viewer has no grant for already does.
-  hasFeature: (key: string) => boolean = () => true
+  canOpen: (key: string) => boolean = () => true
 ): SidebarGroups => {
   const tiers = sidebarTiers(canAny, canFullyAny);
   const rankOf = new Map(tiers.daily.map((item, index) => [item.to, index]));
@@ -313,7 +313,7 @@ export const sidebarGroups = (
       .filter((section) => section.items.length > 0);
   const keep = (groups: SidebarGroup[]): SidebarGroup[] =>
     groups
-      .map((group) => ({ ...group, items: group.items.filter((item) => !item.feature || hasFeature(item.feature)) }))
+      .map((group) => ({ ...group, items: group.items.filter((item) => !item.feature || canOpen(item.feature)) }))
       .filter((group) => group.items.length > 0);
   return { daily: keep(groupsOf('daily')), occasional: keep(groupsOf('occasional')) };
 };

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { SlidersHorizontal } from 'lucide-react';
 import { PageHeader, Table, TableBody, TableCard, TableCell, TableHead, TableHeaderCell, TableRow, Toggle } from '../components/ui';
 import * as entitlements from '../api/entitlements';
+import { useAuth } from '../context/AuthContext';
 import { isApiError } from '../api/client';
 import { dateLocale } from '../utils/date';
 
@@ -16,6 +17,7 @@ import { dateLocale } from '../utils/date';
  */
 export default function AdminModules() {
   const { t, i18n } = useTranslation();
+  const { reloadSession } = useAuth();
   const [state, setState] = useState<entitlements.ControlState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -38,6 +40,9 @@ export default function AdminModules() {
     setError(null);
     try {
       setState(await run());
+      // The switch is in the session, not only on this screen: without this the menu and `RequireFeature` keep the state from before it, and the
+      // page a person just switched off keeps rendering while every request on it is refused.
+      await reloadSession();
     } catch (err) {
       setError(isApiError(err) ? err.message : t('control.save_failed'));
     } finally {
