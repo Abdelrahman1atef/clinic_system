@@ -66,6 +66,10 @@ docker compose -f deploy/compose.yaml --env-file deploy/.env run --rm --no-deps 
   -c 'DATABASE_URL="$DATABASE_MIGRATION_URL" node dist/cli/recovery-activate.js --operator "Dr. Sami" --reason "old machine retired, verified off the network"'
 ```
 
+**Exit code 3 is not a failed activation.** `recovery-activate` exits 3 when the activation **committed** and the command could not finish
+reporting it - the installation is live, and only the report failed. Do not restore again: read `installation_states` to see who activated it and
+when. Exit 1 is the refusal, and the clinic is still read-only.
+
 **Run it in `migrate`, on the owner connection, not in `api`.** The `api` service connects as `clinic_app`, and the grants take INSERT, UPDATE and
 DELETE on the installation state away from that role - deliberately, because an application that can lift its own freeze has no freeze. The
 `migrate` service is the one that holds `DATABASE_MIGRATION_URL`, the owner connection; `api` has it emptied on purpose (audit SEC-08). Both
