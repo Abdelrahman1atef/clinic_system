@@ -8,7 +8,7 @@ import * as providerRepository from '../provider/provider.repository';
 import * as entitlementService from '../entitlement/entitlement.service';
 import { WITHHELD_MESSAGES } from '../entitlement/entitlement.service';
 import * as limitService from '../limit/limit.service';
-import { BRANCH_CREATE_FIELDS, BRANCH_UPDATABLE_FIELDS } from './branch.constants';
+import { BRANCH_CREATE_FIELDS, BRANCH_PRINTED_IDENTITY_FIELDS, BRANCH_UPDATABLE_FIELDS } from './branch.constants';
 import { ensureDefaults as ensureWarehouseDefaults } from '../warehouse/warehouse.service';
 import { copyPriceListToNewBranch } from '../service/service.service';
 
@@ -24,6 +24,15 @@ export const secondBranchWithheldReason = async (organization_id: string): Promi
   return entitlementService.withheldReason(organization_id, 'org.multibranch');
 };
 
+/**
+ * #1196: a cleared printed-identity field is stored as NULL. An empty string would pass `optionalString` and land in the column, so "is this set?"
+ * would read true while the document falls back to the organisation - the row and the paper would disagree.
+ */
+const blankAsNull = <T extends Record<string, unknown>>(data: T): T => {
+  for (const field of BRANCH_PRINTED_IDENTITY_FIELDS) if (data[field] === '') data[field] = null;
+  return data;
+};
+
 /** What the branch screen asks before it shows the form: can this clinic open another branch, and if not, why not. */
 export const branchCreationEligibility = async (organization_id: string) => {
   const reason = await secondBranchWithheldReason(organization_id);
@@ -37,7 +46,7 @@ const assertSecondBranchAllowed = async (organization_id: string) => {
 
 /** Branches are created inside the caller's organisation; the first one becomes the main branch (spec §5 rules 1–2). */
 export const createBranch = async (body: Record<string, unknown>, organization_id: string) => {
-  const data = pick(body, BRANCH_CREATE_FIELDS) as Prisma.BranchUncheckedCreateInput;
+  const data = blankAsNull(pick(body, BRANCH_CREATE_FIELDS) as Prisma.BranchUncheckedCreateInput);
   data.organization_id = organization_id;
   const duplicate = await branchRepository.findByOrgAndCode(organization_id, data.code);
   if (duplicate) throw conflict('errors.branch_code_taken');
@@ -138,7 +147,7 @@ export const assertBranchField = async (branch_id: unknown, organization_id: str
 
 export const updateBranch = async (id: string, body: Record<string, unknown>, organization_id: string) => {
   const existing = await getBranch(id, organization_id);
-  const data = pick(body, BRANCH_UPDATABLE_FIELDS) as Prisma.BranchUncheckedUpdateInput;
+  const data = blankAsNull(pick(body, BRANCH_UPDATABLE_FIELDS) as Prisma.BranchUncheckedUpdateInput);
   if (typeof data.code === 'string' && data.code !== existing.code) {
     const duplicate = await branchRepository.findByOrgAndCode(existing.organization_id, data.code);
     if (duplicate) throw conflict('errors.branch_code_taken');

@@ -26,6 +26,11 @@ export const validateCreateBranch = [
   optionalEmail('email'),
   optionalBoolean('is_main'),
   enumIn('status', BRANCH_STATUSES),
+  // #1196: the branch's own printed identity, the same shapes the organisation's own fields take.
+  optionalString('license_number', 50),
+  optionalString('tax_id', 50),
+  optionalString('payment_instructions', 255),
+  optionalString('payment_instructions_ar', 255),
 ];
 
 export const validateUpdateBranch = [
@@ -43,6 +48,11 @@ export const validateUpdateBranch = [
   enumIn('status', BRANCH_STATUSES),
   // 041 (MVP v1.40 §8 rule 26): table | sound | display.
   enumIn('call_mode', CALL_MODES),
+  // #1196: the branch's own printed identity.
+  optionalString('license_number', 50),
+  optionalString('tax_id', 50),
+  optionalString('payment_instructions', 255),
+  optionalString('payment_instructions_ar', 255),
 ];
 
 /**

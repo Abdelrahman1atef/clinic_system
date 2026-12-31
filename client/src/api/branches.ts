@@ -7,6 +7,11 @@ export interface Branch {
   name_ar: string | null;
   code: string;
   address: string | null;
+  /** #1196: the branch's own printed identity; null prints the organisation's value instead (absent before v1.74). */
+  license_number?: string | null;
+  tax_id?: string | null;
+  payment_instructions?: string | null;
+  payment_instructions_ar?: string | null;
   city: string | null;
   country: string;
   phone: string | null;
@@ -21,6 +26,12 @@ export interface BranchInput {
   name: string;
   name_ar?: string;
   code: string;
+  /** #1196: `null` clears the field and prints the organisation's; `undefined` would leave it untouched. */
+  address?: string | null;
+  license_number?: string | null;
+  tax_id?: string | null;
+  payment_instructions?: string | null;
+  payment_instructions_ar?: string | null;
   city?: string;
   phone?: string;
   email?: string;

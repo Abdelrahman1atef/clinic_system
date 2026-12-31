@@ -164,6 +164,27 @@ describe('<AdminBranchSettings>', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
+  it('#1196: loads the branch printed identity, and sends a cleared field as null', async () => {
+    vi.mocked(branchesApi.list).mockResolvedValue([
+      { ...main, license_number: 'LIC-9', tax_id: '300', payment_instructions: 'Pay at the desk', payment_instructions_ar: 'ادفع' },
+      north,
+    ]);
+    vi.mocked(branchesApi.update).mockResolvedValue(main);
+    renderSettings();
+    await screen.findByText('Chair 1');
+    // One Edit per branch in the list; the first is the main branch, whose row carries the values below.
+    await userEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
+    const dialog = await screen.findByRole('dialog');
+    // A field the dialog cannot show is a field the next save wipes: the row's values have to come back with it.
+    expect(within(dialog).getByLabelText('Licence number')).toHaveValue('LIC-9');
+    expect(within(dialog).getByLabelText('Payment instructions (Arabic)')).toHaveValue('ادفع');
+    await userEvent.clear(within(dialog).getByLabelText('Payment instructions'));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(branchesApi.update).toHaveBeenCalledWith('br1', expect.objectContaining({
+      license_number: 'LIC-9', tax_id: '300', payment_instructions: null, payment_instructions_ar: 'ادفع',
+    })));
+  });
+
   it('adds a working-hours range and shows the server overlap error inline', async () => {
     vi.mocked(branchesApi.createWorkingHours).mockRejectedValueOnce(makeApiError(400, 'Validation failed', { start_time: 'This range overlaps an existing range on the same day' }));
     renderSettings();

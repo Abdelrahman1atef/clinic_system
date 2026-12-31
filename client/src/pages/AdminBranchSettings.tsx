@@ -44,7 +44,11 @@ const DAYS = [0, 1, 2, 3, 4, 5, 6] as const;
 const ROOM_TYPES: branchesApi.RoomType[] = ['exam', 'procedure', 'general'];
 const ROOM_STATUSES: branchesApi.RoomStatus[] = ['active', 'inactive', 'maintenance'];
 
-const emptyBranch = { name: '', name_ar: '', code: '', city: '', phone: '', is_main: false };
+// #1196: the printed identity fields are part of the branch row; blank means "print the organisation's", and a cleared field is sent as null.
+const emptyBranch = {
+  name: '', name_ar: '', code: '', city: '', phone: '', is_main: false,
+  address: '', license_number: '', tax_id: '', payment_instructions: '', payment_instructions_ar: '',
+};
 const emptyRoom = { name: '', code: '', type: 'exam' as branchesApi.RoomType, capacity: '1', status: 'active' as branchesApi.RoomStatus, notes: '' };
 const emptyHoliday = { name: '', date: '', end_date: '', is_recurring: false };
 const emptyRange = { start_time: '09:00', end_time: '17:00', break_start: '', break_end: '' };
@@ -194,12 +198,26 @@ export default function AdminBranchSettings() {
   // ---- branches
   const openBranch = (branch?: branchesApi.Branch) => {
     form.reset();
-    setBranchForm(branch ? { name: branch.name, name_ar: branch.name_ar ?? '', code: branch.code, city: branch.city ?? '', phone: branch.phone ?? '', is_main: branch.is_main } : emptyBranch);
+    setBranchForm(branch
+      ? {
+          name: branch.name, name_ar: branch.name_ar ?? '', code: branch.code, city: branch.city ?? '', phone: branch.phone ?? '', is_main: branch.is_main,
+          address: branch.address ?? '', license_number: branch.license_number ?? '', tax_id: branch.tax_id ?? '',
+          payment_instructions: branch.payment_instructions ?? '', payment_instructions_ar: branch.payment_instructions_ar ?? '',
+        }
+      : emptyBranch);
     setBranchModal(branch ? { mode: 'edit', branch } : { mode: 'create' });
   };
   const submitBranch = async (e: FormEvent) => {
     e.preventDefault();
-    const payload = { name: branchForm.name, name_ar: branchForm.name_ar || undefined, code: branchForm.code, city: branchForm.city || undefined, phone: branchForm.phone || undefined, is_main: branchForm.is_main };
+    // #1196: `null` for a cleared field, never `''` and never `undefined` - the first would store an empty string that reads as "set", the second
+    // would make a field impossible to clear once it has a value.
+    const cleared = (value: string) => (value.trim() === '' ? null : value.trim());
+    const payload: branchesApi.BranchInput = {
+      name: branchForm.name, name_ar: branchForm.name_ar || undefined, code: branchForm.code, city: branchForm.city || undefined,
+      phone: branchForm.phone || undefined, is_main: branchForm.is_main,
+      address: cleared(branchForm.address), license_number: cleared(branchForm.license_number), tax_id: cleared(branchForm.tax_id),
+      payment_instructions: cleared(branchForm.payment_instructions), payment_instructions_ar: cleared(branchForm.payment_instructions_ar),
+    };
     const ok = await run(async () => {
       if (branchModal?.mode === 'edit') await branchesApi.update(branchModal.branch.id, payload);
       else await branchesApi.create(payload);
@@ -726,6 +744,13 @@ export default function AdminBranchSettings() {
             <Input required name="code" dir="ltr" label={t('branch_settings.code')} value={branchForm.code} error={form.fieldErrors.code} onChange={onBranchField} />
             <Input name="city" label={t('branch_settings.city')} value={branchForm.city} error={form.fieldErrors.city} onChange={onBranchField} />
             <Input name="phone" dir="ltr" label={t('organization.phone')} value={branchForm.phone} error={form.fieldErrors.phone} onChange={onBranchField} />
+            {/* #1196: the branch's own printed identity - address, licence, tax number, payment instructions in both languages. */}
+            <Input name="address" label={t('branch_settings.branch_address')} value={branchForm.address} error={form.fieldErrors.address} onChange={onBranchField} />
+            <Input name="license_number" dir="ltr" label={t('branch_settings.license_number')} value={branchForm.license_number} error={form.fieldErrors.license_number} onChange={onBranchField} />
+            <Input name="tax_id" dir="ltr" label={t('branch_settings.tax_id')} value={branchForm.tax_id} error={form.fieldErrors.tax_id} onChange={onBranchField} />
+            <Input name="payment_instructions" label={t('branch_settings.payment_instructions')} value={branchForm.payment_instructions} error={form.fieldErrors.payment_instructions} onChange={onBranchField} />
+            <Input name="payment_instructions_ar" dir="rtl" label={t('branch_settings.payment_instructions_ar')} value={branchForm.payment_instructions_ar} error={form.fieldErrors.payment_instructions_ar} onChange={onBranchField} />
+            <p className="text-xs text-text-muted md:col-span-2">{t('branch_settings.identity_hint')}</p>
           </div>
           {/* 013 B006-4: the main branch stays main until another branch is made main (§5 single main branch). */}
           <Checkbox
