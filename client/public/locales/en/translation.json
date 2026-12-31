@@ -1786,6 +1786,7 @@
     "code": "Code",
     "city": "City",
     "branch_address": "Branch address",
+    "branch_address_ar": "Branch address (Arabic)",
     "license_number": "Licence number",
     "tax_id": "Tax number",
     "payment_instructions": "Payment instructions",

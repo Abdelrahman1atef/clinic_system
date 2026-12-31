@@ -47,7 +47,7 @@ const ROOM_STATUSES: branchesApi.RoomStatus[] = ['active', 'inactive', 'maintena
 // #1196: the printed identity fields are part of the branch row; blank means "print the organisation's", and a cleared field is sent as null.
 const emptyBranch = {
   name: '', name_ar: '', code: '', city: '', phone: '', is_main: false,
-  address: '', license_number: '', tax_id: '', payment_instructions: '', payment_instructions_ar: '',
+  address: '', address_ar: '', license_number: '', tax_id: '', payment_instructions: '', payment_instructions_ar: '',
 };
 const emptyRoom = { name: '', code: '', type: 'exam' as branchesApi.RoomType, capacity: '1', status: 'active' as branchesApi.RoomStatus, notes: '' };
 const emptyHoliday = { name: '', date: '', end_date: '', is_recurring: false };
@@ -201,7 +201,7 @@ export default function AdminBranchSettings() {
     setBranchForm(branch
       ? {
           name: branch.name, name_ar: branch.name_ar ?? '', code: branch.code, city: branch.city ?? '', phone: branch.phone ?? '', is_main: branch.is_main,
-          address: branch.address ?? '', license_number: branch.license_number ?? '', tax_id: branch.tax_id ?? '',
+          address: branch.address ?? '', address_ar: branch.address_ar ?? '', license_number: branch.license_number ?? '', tax_id: branch.tax_id ?? '',
           payment_instructions: branch.payment_instructions ?? '', payment_instructions_ar: branch.payment_instructions_ar ?? '',
         }
       : emptyBranch);
@@ -213,9 +213,10 @@ export default function AdminBranchSettings() {
     // would make a field impossible to clear once it has a value.
     const cleared = (value: string) => (value.trim() === '' ? null : value.trim());
     const payload: branchesApi.BranchInput = {
-      name: branchForm.name, name_ar: branchForm.name_ar || undefined, code: branchForm.code, city: branchForm.city || undefined,
-      phone: branchForm.phone || undefined, is_main: branchForm.is_main,
-      address: cleared(branchForm.address), license_number: cleared(branchForm.license_number), tax_id: cleared(branchForm.tax_id),
+      name: branchForm.name, name_ar: branchForm.name_ar || undefined, code: branchForm.code, is_main: branchForm.is_main,
+      city: cleared(branchForm.city), phone: cleared(branchForm.phone),
+      address: cleared(branchForm.address), address_ar: cleared(branchForm.address_ar),
+      license_number: cleared(branchForm.license_number), tax_id: cleared(branchForm.tax_id),
       payment_instructions: cleared(branchForm.payment_instructions), payment_instructions_ar: cleared(branchForm.payment_instructions_ar),
     };
     const ok = await run(async () => {
@@ -745,7 +746,8 @@ export default function AdminBranchSettings() {
             <Input name="city" label={t('branch_settings.city')} value={branchForm.city} error={form.fieldErrors.city} onChange={onBranchField} />
             <Input name="phone" dir="ltr" label={t('organization.phone')} value={branchForm.phone} error={form.fieldErrors.phone} onChange={onBranchField} />
             {/* #1196: the branch's own printed identity - address, licence, tax number, payment instructions in both languages. */}
-            <Input name="address" label={t('branch_settings.branch_address')} value={branchForm.address} error={form.fieldErrors.address} onChange={onBranchField} />
+            <Input name="address" maxLength={1000} label={t('branch_settings.branch_address')} value={branchForm.address} error={form.fieldErrors.address} onChange={onBranchField} />
+            <Input name="address_ar" dir="rtl" maxLength={1000} label={t('branch_settings.branch_address_ar')} value={branchForm.address_ar} error={form.fieldErrors.address_ar} onChange={onBranchField} />
             <Input name="license_number" dir="ltr" label={t('branch_settings.license_number')} value={branchForm.license_number} error={form.fieldErrors.license_number} onChange={onBranchField} />
             <Input name="tax_id" dir="ltr" label={t('branch_settings.tax_id')} value={branchForm.tax_id} error={form.fieldErrors.tax_id} onChange={onBranchField} />
             <Input name="payment_instructions" label={t('branch_settings.payment_instructions')} value={branchForm.payment_instructions} error={form.fieldErrors.payment_instructions} onChange={onBranchField} />

@@ -81,6 +81,17 @@ export const optionalString = (field: string, max = 255): ValidationChain =>
     .isLength({ max })
     .withMessage(msg('validation.max_length', field, { max }));
 
+/**
+ * A free-text field that clears when it is blank: an empty (or whitespace-only) string is stored as `null`, so "cleared it" and "never set it" are one
+ * state and a blank field prints nothing. One rule at one layer - the validator - so no service has to rewrite its own payload afterwards.
+ */
+export const optionalText = (field: string, max = 255): ValidationChain =>
+  body(field)
+    .optional({ values: 'null' })
+    .customSanitizer((value) => (typeof value === 'string' ? value.trim() || null : value))
+    .custom((value) => value === null || (typeof value === 'string' && value.length <= max))
+    .withMessage(msg('validation.max_length', field, { max }));
+
 export const optionalEmail = (field = 'email'): ValidationChain =>
   body(field)
     .optional({ values: 'null' })

@@ -166,7 +166,7 @@ describe('<AdminBranchSettings>', () => {
 
   it('#1196: loads the branch printed identity, and sends a cleared field as null', async () => {
     vi.mocked(branchesApi.list).mockResolvedValue([
-      { ...main, license_number: 'LIC-9', tax_id: '300', payment_instructions: 'Pay at the desk', payment_instructions_ar: 'ادفع' },
+      { ...main, license_number: 'LIC-9', tax_id: '300', payment_instructions: 'Pay at the desk', payment_instructions_ar: 'ادفع', address_ar: 'شارع الرياض' },
       north,
     ]);
     vi.mocked(branchesApi.update).mockResolvedValue(main);
@@ -181,8 +181,29 @@ describe('<AdminBranchSettings>', () => {
     await userEvent.clear(within(dialog).getByLabelText('Payment instructions'));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
     await waitFor(() => expect(branchesApi.update).toHaveBeenCalledWith('br1', expect.objectContaining({
-      license_number: 'LIC-9', tax_id: '300', payment_instructions: null, payment_instructions_ar: 'ادفع',
+      license_number: 'LIC-9', tax_id: '300', payment_instructions: null, payment_instructions_ar: 'ادفع', address_ar: 'شارع الرياض',
     })));
+  });
+
+  it('#1196: clear, save, reopen - the cleared field comes back empty and the rest survive', async () => {
+    const withIdentity = { ...main, license_number: 'LIC-9', payment_instructions: 'Pay at the desk' };
+    const cleared = { ...withIdentity, payment_instructions: null };
+    // The first load carries the value; the reload after the save carries the cleared row, which is what the list really returns.
+    vi.mocked(branchesApi.list).mockResolvedValueOnce([withIdentity, north]).mockResolvedValue([cleared, north]);
+    vi.mocked(branchesApi.update).mockResolvedValue(cleared);
+    renderSettings();
+    await screen.findByText('Chair 1');
+    await userEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.clear(within(dialog).getByLabelText('Payment instructions'));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(branchesApi.update).toHaveBeenCalled());
+
+    // The round trip a person actually does: reopen after the save and the cleared field is empty, the licence intact.
+    await userEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
+    const reopened = await screen.findByRole('dialog');
+    expect(within(reopened).getByLabelText('Payment instructions')).toHaveValue('');
+    expect(within(reopened).getByLabelText('Licence number')).toHaveValue('LIC-9');
   });
 
   it('adds a working-hours range and shows the server overlap error inline', async () => {

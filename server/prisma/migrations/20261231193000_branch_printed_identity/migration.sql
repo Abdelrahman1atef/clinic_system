@@ -5,4 +5,5 @@ ALTER TABLE "branches"
   ADD COLUMN "license_number" TEXT,
   ADD COLUMN "tax_id" TEXT,
   ADD COLUMN "payment_instructions" VARCHAR(255),
-  ADD COLUMN "payment_instructions_ar" VARCHAR(255);
+  ADD COLUMN "payment_instructions_ar" VARCHAR(255),
+  ADD COLUMN "address_ar" TEXT;

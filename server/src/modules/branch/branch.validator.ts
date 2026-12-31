@@ -1,6 +1,6 @@
 import { body, param } from 'express-validator';
 import {
-  enumIn, msg, optionalBoolean, optionalEmail, optionalPhone, optionalString, requiredString, uuidBody, uuidParam,
+  enumIn, msg, optionalBoolean, optionalEmail, optionalPhone, optionalString, optionalText, requiredString, uuidBody, uuidParam,
 } from '../../shared/validation';
 import { BRANCH_STATUSES, CALL_MODES } from './branch.constants';
 
@@ -18,7 +18,7 @@ export const validateCreateBranch = [
   requiredString('name', 255),
   optionalString('name_ar', 255),
   requiredString('code', 20),
-  optionalString('address', 1000),
+  optionalText('address', 1000),
   optionalString('city', 100),
   optionalString('state', 100),
   country,
@@ -26,11 +26,13 @@ export const validateCreateBranch = [
   optionalEmail('email'),
   optionalBoolean('is_main'),
   enumIn('status', BRANCH_STATUSES),
-  // #1196: the branch's own printed identity, the same shapes the organisation's own fields take.
-  optionalString('license_number', 50),
-  optionalString('tax_id', 50),
-  optionalString('payment_instructions', 255),
-  optionalString('payment_instructions_ar', 255),
+  // #1196: the branch's own printed identity. `optionalText` is the organisation's own rule for these fields - blank clears to NULL, so "cleared it"
+  // and "never set it" are one state and the resolver's fallback cannot be lied to by an empty string.
+  optionalText('license_number', 50),
+  optionalText('tax_id', 50),
+  optionalText('payment_instructions', 255),
+  optionalText('payment_instructions_ar', 255),
+  optionalText('address_ar', 1000),
 ];
 
 export const validateUpdateBranch = [
@@ -38,7 +40,7 @@ export const validateUpdateBranch = [
   body('name').optional().trim().isLength({ min: 1, max: 255 }).withMessage(msg('validation.max_length', 'name', { max: 255 })),
   optionalString('name_ar', 255),
   body('code').optional().trim().isLength({ min: 1, max: 20 }).withMessage(msg('validation.max_length', 'code', { max: 20 })),
-  optionalString('address', 1000),
+  optionalText('address', 1000),
   optionalString('city', 100),
   optionalString('state', 100),
   country,

@@ -1669,6 +1669,8 @@ model Branch {
   name_ar                                String?                      @db.VarChar(255)
   code                                   String // Unique per org, but handled via composite unique in DB if needed
   address                                String?                      @db.Text
+  /// #1196: the address in Arabic, beside the plain one - an Arabic document prints it instead of falling back to the other language.
+  address_ar                             String?                      @db.Text
   /// #1196: the branch's own printed identity. Null (or blank) prints the organisation's value instead - see branch-identity.ts.
   license_number                         String?
   tax_id                                 String?

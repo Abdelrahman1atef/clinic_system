@@ -8,7 +8,7 @@ import { seedOrgBranchAdmin, loginAs, bearer, SeededContext } from '../setup/aut
  * cleared one is NULL rather than an empty string, and the columns are nullable with nothing backfilled - so a clinic that has filled nothing prints
  * exactly what it prints today.
  */
-const COLUMNS = ['license_number', 'tax_id', 'payment_instructions', 'payment_instructions_ar'] as const;
+const COLUMNS = ['license_number', 'tax_id', 'payment_instructions', 'payment_instructions_ar', 'address_ar'] as const;
 
 describe('#1196 branch printed identity', () => {
   let ctx: SeededContext;
@@ -42,10 +42,12 @@ describe('#1196 branch printed identity', () => {
     const created = await request(app).post('/api/v1/branches').set(bearer(token)).send({
       name: 'North', code: 'NTH-1196', status: 'inactive',
       license_number: 'LIC-1196', tax_id: '3001196', payment_instructions: 'Pay at the desk', payment_instructions_ar: 'ادفع في الاستقبال',
+      address_ar: 'شارع الشمال',
     });
     expect(created.status).toBe(201);
     expect(created.body.data).toMatchObject({
       license_number: 'LIC-1196', tax_id: '3001196', payment_instructions: 'Pay at the desk', payment_instructions_ar: 'ادفع في الاستقبال',
+      address_ar: 'شارع الشمال',
     });
     const row = await prisma.branch.findUniqueOrThrow({ where: { id: created.body.data.id } });
     expect(row.license_number).toBe('LIC-1196');
@@ -58,7 +60,7 @@ describe('#1196 branch printed identity', () => {
     for (const column of COLUMNS) expect(row[column]).toBeNull();
   });
 
-  it('clears a field to NULL, whether the screen sends null or an empty string', async () => {
+  it('clears a field to NULL whether the screen sends null, an empty string or whitespace', async () => {
     const created = await request(app).post('/api/v1/branches').set(bearer(token)).send({
       name: 'East', code: 'EST-1196', status: 'inactive', license_number: 'LIC-1', tax_id: 'TAX-1',
     });
@@ -68,10 +70,14 @@ describe('#1196 branch printed identity', () => {
     expect(clearedWithNull.status).toBe(200);
     expect((await prisma.branch.findUniqueOrThrow({ where: { id } })).license_number).toBeNull();
 
-    // An empty string passes `optionalString`, so the service has to turn it into NULL: `''` would make "is this set?" a lie on the row.
+    // `optionalText` turns a blank into NULL at the validator, so neither an empty string nor whitespace can reach the column and make "is this set?"
+    // a lie on the row.
     const clearedWithEmpty = await request(app).put(`/api/v1/branches/${id}`).set(bearer(token)).send({ tax_id: '' });
     expect(clearedWithEmpty.status).toBe(200);
     expect((await prisma.branch.findUniqueOrThrow({ where: { id } })).tax_id).toBeNull();
+    const clearedWithSpace = await request(app).put(`/api/v1/branches/${id}`).set(bearer(token)).send({ address_ar: '   ' });
+    expect(clearedWithSpace.status).toBe(200);
+    expect((await prisma.branch.findUniqueOrThrow({ where: { id } })).address_ar).toBeNull();
   });
 
   it('keeps a field it was not sent, so editing the phone does not wipe a licence', async () => {

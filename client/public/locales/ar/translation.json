@@ -1810,6 +1810,7 @@
     "code": "الرمز",
     "city": "المدينة",
     "branch_address": "عنوان الفرع",
+    "branch_address_ar": "عنوان الفرع بالعربية",
     "license_number": "رقم الترخيص",
     "tax_id": "الرقم الضريبي",
     "payment_instructions": "تعليمات الدفع",
