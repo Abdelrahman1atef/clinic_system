@@ -7,5 +7,7 @@ import { requirePermission } from '../../middleware/role.middleware';
 const router = Router({ caseSensitive: true });
 router.use(authenticate);
 router.get('/', requirePermission('plan', 'read'), controller.get);
+// 079 WP-24 T140-01: the store's read - owned, eligible, or dependent on a named prerequisite.
+router.get('/store', requirePermission('plan', 'read'), controller.store);
 
 export default router;
