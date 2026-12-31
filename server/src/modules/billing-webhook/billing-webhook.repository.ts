@@ -3,6 +3,7 @@
 import { Prisma } from '@prisma/client';
 // The audited bypass client: its queries are NOT filtered by the row-level policies, which is why it is not named `prisma` here.
 import { bypassDb as bypassPrisma } from '../../config/db-bypass';
+import { STALE_IN_FLIGHT_MS } from '../../shared/stale-window';
 
 /** Records a callback by provider and event id; `null` when that event was recorded before (a repeat). */
 export const recordEvent = async (data: { provider: string; event_id: string; type: string; signature_valid: boolean; payload_digest: string; outcome: string; error?: string | null }) => {
@@ -14,8 +15,11 @@ export const recordEvent = async (data: { provider: string; event_id: string; ty
   }
 };
 
-/** Audit FIN-08 (C5-08): an event still `received` after this long was interrupted (a process stop) - its redelivery is handled again. */
-export const STALE_RECEIVED_MS = 10 * 60 * 1000;
+/**
+ * Audit FIN-08 (C5-08): an event still `received` after this long was interrupted (a process stop) - its redelivery is handled again. The window itself is
+ * shared with the fulfilment attempt's `taken_at`, which answers the same question about a row left `pending`.
+ */
+export const STALE_RECEIVED_MS = STALE_IN_FLIGHT_MS;
 
 /**
  * A repeat of an event whose handling failed is handled again (the gateway retries on our error); so is a repeat of one that stayed
