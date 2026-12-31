@@ -2,6 +2,7 @@ import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, loginAs, bearer, SeededContext } from '../setup/auth';
+import { MODULES } from '../../src/config/modules';
 
 /**
  * T139 (#1161): the switch is written, and so is its trail.
@@ -64,8 +65,12 @@ describe('entitlements: a switch and the audit row it writes (#1161)', () => {
   });
 
   it('writes nothing for a key the clinic cannot switch', async () => {
+    // An essential module: `TOGGLEABLE_MODULE_KEYS` is derived as everything that is not essential, so a records module such as `core.billing` is
+    // switchable and answers 200 - the first version of this case asserted 400 on one and was wrong about the product, not the other way round.
+    const essential = MODULES.find((m) => m.kind === 'essential');
+    expect(essential).toBeDefined();
     const before = (await auditRows()).length;
-    const refused = await switchModule('core.billing', false);
+    const refused = await switchModule(essential!.key, false);
     expect(refused.status).toBe(400);
     expect((await auditRows()).length).toBe(before);
   });

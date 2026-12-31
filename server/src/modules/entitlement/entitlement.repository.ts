@@ -166,6 +166,63 @@ export const upsertOverride = async (input: {
 };
 
 /**
+ * T139: one switch and its audit row, in one transaction, owned by the repository that already holds the bypass client.
+ *
+ * The audit entry's `entity_id` is a uuid column, so the row the switch writes supplies it - a module key would be refused by the database, and the
+ * fire-and-forget audit path swallowed that refusal: the switch took effect and the trail said nothing. Writing both here also keeps the privileged
+ * client out of the service, where the layering check (and the reason for it) says it does not belong: a trail that cannot be written rolls the switch
+ * back, and a module the clinic cannot switch leaves nothing behind.
+ */
+export const writeModuleSwitch = async (input: {
+  organization_id: string;
+  key: string;
+  enabled: boolean;
+  reason: string;
+  set_by: string;
+  before: boolean;
+}): Promise<{ id: string }> =>
+  bypassPrisma.$transaction(async (tx) => {
+    const row = await upsertOverrideWithin(tx, input);
+    await tx.auditLog.create({
+      data: {
+        organization_id: input.organization_id,
+        user_id: input.set_by,
+        action: 'update',
+        entity_type: 'feature_override',
+        entity_id: row.id,
+        description: `feature_override ${input.key} switched ${input.enabled ? 'on' : 'off'}`,
+        changes: { enabled: { before: input.before, after: input.enabled } },
+      },
+    });
+    return row;
+  });
+
+/** T139: the same for a specialty's assignment row - the row's id is the entity, and `null` means this clinic does not hold the slug. */
+export const writeSpecialtySwitch = async (input: {
+  organization_id: string;
+  slug: string;
+  enabled: boolean;
+  actorId: string;
+  before: boolean;
+}): Promise<{ id: string } | null> =>
+  bypassPrisma.$transaction(async (tx) => {
+    const assignment = await setSpecialtyEnabledWithin(tx, input);
+    if (!assignment) return null;
+    await tx.auditLog.create({
+      data: {
+        organization_id: input.organization_id,
+        user_id: input.actorId,
+        action: 'update',
+        entity_type: 'organization_specialty',
+        entity_id: assignment.id,
+        description: `organization_specialty ${input.slug} switched ${input.enabled ? 'on' : 'off'}`,
+        changes: { enabled: { before: input.before, after: input.enabled } },
+      },
+    });
+    return assignment;
+  });
+
+/**
  * T139: the switch and its audit row, in one transaction.
  *
  * The audit entry's `entity_id` is a uuid column, and a module key (`core.reports`) is not one - the first version of this wrote the key and the database

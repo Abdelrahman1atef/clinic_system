@@ -1,8 +1,6 @@
 import redis from '../../config/redis';
 import { logger } from '../../config/logger';
 import { badRequest } from '../../shared/errors';
-import * as audit from '../audit/audit.service';
-import { bypassDb as bypassPrisma } from '../../config/db-bypass';
 import { cacheConfigured, cacheKey } from '../../shared/cache';
 import { env, type DeploymentProfile } from '../../config/env';
 import { FEATURE_KEYS, MODULES, SUB_FEATURES, TOGGLEABLE_MODULE_KEYS, moduleByKey, withholdMissingPrerequisites } from '../../config/modules';
@@ -421,23 +419,13 @@ export const setModuleEnabled = async (input: {
   // T139: the switch and its audit row are one transaction, and the entry names the override row's own id - `entity_id` is a uuid column, so the module
   // key the first version wrote there was refused by the database while the fire-and-forget path swallowed the error: the switch took effect and the
   // trail was empty. Writing both together is what makes "if the trail cannot be written, the switch did not happen" true rather than a hope.
-  await bypassPrisma.$transaction(async (tx) => {
-    const row = await entitlementRepository.upsertOverrideWithin(tx, {
-      organization_id: input.organizationId,
-      key: input.key,
-      enabled: input.enabled,
-      reason: input.enabled ? 'switched on by the clinic' : 'switched off by the clinic',
-      set_by: input.actorId,
-    });
-    await audit.recordWithin(tx, {
-      organization_id: input.organizationId,
-      user_id: input.actorId,
-      action: 'update',
-      entity_type: 'feature_override',
-      entity_id: row.id,
-      description: `feature_override ${input.key} switched ${input.enabled ? 'on' : 'off'}`,
-      changes: { enabled: { before, after: input.enabled } },
-    });
+  await entitlementRepository.writeModuleSwitch({
+    organization_id: input.organizationId,
+    key: input.key,
+    enabled: input.enabled,
+    reason: input.enabled ? 'switched on by the clinic' : 'switched off by the clinic',
+    set_by: input.actorId,
+    before,
   });
   await bust(input.organizationId);
 };
@@ -492,27 +480,14 @@ export const setSpecialtyEnabled = async (input: {
   const row = rows.find((r) => r.slug === input.slug);
   if (!row) throw badRequest('errors.specialty_not_held');
   if (row.is_primary && !input.enabled) throw badRequest('errors.primary_specialty_cannot_be_switched_off');
-  const changed = await bypassPrisma.$transaction(async (tx) => {
-    const assignment = await entitlementRepository.setSpecialtyEnabledWithin(tx, {
-      organization_id: input.organizationId,
-      slug: input.slug,
-      enabled: input.enabled,
-      actorId: input.actorId,
-    });
-    if (!assignment) return 0;
-    // T139: the entry names the assignment row's id, for the same reason the module switch does - a slug is not a uuid - and it is written in the
-    // transaction that made the change.
-    await audit.recordWithin(tx, {
-      organization_id: input.organizationId,
-      user_id: input.actorId,
-      action: 'update',
-      entity_type: 'organization_specialty',
-      entity_id: assignment.id,
-      description: `organization_specialty ${row.slug} switched ${input.enabled ? 'on' : 'off'}`,
-      changes: { enabled: { before: row.enabled, after: input.enabled } },
-    });
-    return 1;
+  const assignment = await entitlementRepository.writeSpecialtySwitch({
+    organization_id: input.organizationId,
+    slug: input.slug,
+    enabled: input.enabled,
+    actorId: input.actorId,
+    before: row.enabled,
   });
+  const changed = assignment ? 1 : 0;
   await bust(input.organizationId);
   return changed;
 };
