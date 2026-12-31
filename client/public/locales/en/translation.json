@@ -1369,7 +1369,8 @@
     "address_domains": "Address and domains",
     "einvoicing": "E-invoicing",
     "more": "Everything else",
-    "more_note": "what is needed monthly or at setup"
+    "more_note": "what is needed monthly or at setup",
+    "modules": "Modules and specialties"
   },
   "gallery": {
     "title": "Component gallery",
@@ -8974,5 +8975,25 @@
         "system": "The day's totals, once a day."
       }
     }
+  },
+  "control": {
+    "title": "What the clinic runs",
+    "subtitle": "Switch a specialty or a module off and it stops - the records it already holds stay readable.",
+    "specialties": "Specialties",
+    "modules": "Modules",
+    "name": "Name",
+    "state": "State",
+    "set_by": "Changed",
+    "switch": "Switch",
+    "on": "On",
+    "off": "Off",
+    "primary": "primary",
+    "primary_locked": "The primary specialty always runs",
+    "not_switched": "Never switched",
+    "loading": "Loading…",
+    "load_failed": "The switches could not be read.",
+    "save_failed": "That switch could not be saved.",
+    "not_in_clinic_title": "Your clinic does not run this",
+    "not_in_clinic_body": "This page belongs to a module the clinic has switched off. An owner can turn it back on from What the clinic runs."
   }
 }

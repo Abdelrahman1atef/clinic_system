@@ -61,7 +61,8 @@ export default defineConfig({
       // Audit 2026-10-19 (AUD-08): the 027-028 specs matched no project, so `npx playwright test` never ran them. They run
       // last — entitlements changes the bootstrapped clinic's plan and the support session works on the same clinic.
       name: 'platform',
-      testMatch: /(console|entitlements|support-session)\.spec\.ts/,
+      // T139: the clinic's control screen - it changes the bootstrapped clinic's switches, so it runs with the specs that change the plan.
+      testMatch: /(console|entitlements|support-session|control-screen)\.spec\.ts/,
       dependencies: ['arabic'],
       use: { ...devices['Desktop Chrome'] },
     },

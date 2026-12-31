@@ -5,6 +5,7 @@ import { Settings } from 'lucide-react';
 import { Button, Modal, cn } from '../components/ui';
 import { ADMIN_SECTION_ROUTES, isUnder, sidebarGroups, type NavItem, type SidebarGroup } from './navigation';
 import { usePermissions } from '../hooks/usePermissions';
+import { useEntitlements } from '../hooks/useEntitlements';
 import { useBillAlerts } from '../components/billing/BillAlerts';
 import { POLL_INTERVAL_MS } from '../components/appointments/todayGroups';
 import { conversations, STAFF_CHAT_READ_EVENT } from '../api/staffChat';
@@ -22,6 +23,8 @@ const MORE_NOTE_MIN_ITEMS = 4;
 function SidebarNav({ rail, onNavigate, unreadChat }: { rail: boolean; onNavigate?: () => void; unreadChat: number }) {
   const { t } = useTranslation();
   const { canAny, canFullyAny, roles } = usePermissions();
+  // T139: the modules the clinic runs, from the same session payload the API enforces from - a switched-off module's entry leaves the menu.
+  const { canOpen } = useEntitlements();
   const { pathname } = useLocation();
   // 060 (MVP v1.60 §12 rule 40): the Invoices entry carries the number of bills to collect in the active branch.
   const { eligible, count } = useBillAlerts();
@@ -29,7 +32,8 @@ function SidebarNav({ rail, onNavigate, unreadChat }: { rail: boolean; onNavigat
   // monthly or at setup behind one control, so it is a single line until somebody opens it. Nothing is removed - both tiers are one
   // click apart - and the grants are judged exactly as before.
   // #408: the same two tiers, cut into the sections the items belong to, so each group says what it is for.
-  const groups = sidebarGroups(canAny, canFullyAny);
+  // A records module the clinic switched off stays in the menu - it is read-only, not gone (T139) - so the predicate is `canOpen`, not `hasFeature`.
+  const groups = sidebarGroups(canAny, canFullyAny, canOpen);
   // 050: an owner reaches the Administration pages through *Clinic settings*, so they stay out of the sidebar for that role.
   const occasional: SidebarGroup[] = roles.includes('owner')
     ? groups.occasional
