@@ -1029,7 +1029,7 @@ export const schemaStepInvocation = (config: RecoveryConfig): { file: string; ar
  * taken by from the version that is *installed* - a message that leaves the two indistinguishable, or that names one of them twice, is worse than none.
  */
 const backupSide = (version: string | null | undefined): string => (version == null ? 'the backup records no version' : `the backup was taken by version ${version}`);
-const installedSide = (version: string | null): string => (version == null ? 'this installation records no version' : `this installation is version ${version}`);
+const installedSide = (version: string | null | undefined): string => (version == null ? 'this installation records no version' : `this installation is version ${version}`);
 
 const migrate = async (deps: RestoreDeps, state: RunState): Promise<{ ok: true } | { ok: false; reason: string; detail: string; nextStep: string }> => {
   state.record.phase = 'migrating';
