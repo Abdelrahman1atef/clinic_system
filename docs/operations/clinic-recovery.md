@@ -177,7 +177,7 @@ What it does, in order, and why that order:
 | The backup was taken by a newer installation than this one | rolled back. The record says `backup-newer` and names the migrations the backup has and this program does not; the previous database takes the live name back. |
 | The schema cannot be brought up (a migration fails, or this installation carries no schema step) | rolled back, with `migrate` or `schema-step-missing` in the record, the version the backup came from and the version this installation is at, and a next step naming both ways forward. The clinic keeps the data it had. |
 | The process dies while the schema is being brought up | the next start puts the previous database back and records `rolled-back`: the previous database is aside and untouched, and a restored copy whose schema nobody finished bringing up is never activated. |
-| The schema could not be compared at all (no program folder, or the restored database did not answer for its applied migrations) | the restore completes and the record says `schema-unchecked` with the reason. A clinic is not refused its own data for a reason that is not about the data, and "not compared" is never reported as "the same version". |
+| The schema could not be compared at all (no program folder, or the restored database did not answer for its applied migrations) | the restore completes, the record says `schema-unchecked` with the reason, and the operator's own sentence on the completed restore says the schema was not compared. A clinic is not refused its own data for a reason that is not about the data, and "not compared" is never reported as "the same version". |
 
 ### Getting a record back out of the kept copy
 

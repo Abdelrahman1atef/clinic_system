@@ -1161,7 +1161,24 @@ describe('a backup taken by another version (#1163)', () => {
     expect(record.phase).toBe('completed');
     expect(record.steps.map((entry) => entry.name)).toContain('schema-unchecked');
     expect(record.steps.map((entry) => entry.name)).not.toContain('schema-current');
-    expect(record.detail).toBeNull();
+    // And the operator's sentence says the comparison did not happen: "restored" must not read as "verified against this version".
+    expect(record.detail).toContain('was not compared');
+    expect(record.detail).toContain('prisma');
+  });
+
+  it('counts every migration directory, including the baseline every history begins with', async () => {
+    // `0_init` is a migration like any other, and it does not start with a timestamp. Filtering by name shape dropped it, so a backup that had it looked
+    // like one from a newer installation and the restore was refused - on a Windows lane, with the product's own message.
+    installedMigrationsAt('0_init', '20261219030000_queue_schema');
+    recordVersion('0.2.0');
+    placeSchemaStep();
+    const run = harness({ child: shell(RESTORE_SAID), sql: applied(['0_init', '20261219030000_queue_schema']) });
+
+    const { record } = await runRestore(run.deps, input);
+
+    expect(record.phase).toBe('completed');
+    expect(record.steps.map((entry) => entry.name)).toContain('schema-current');
+    expect(run.children.some((child) => child.file === 'powershell')).toBe(false);
   });
 
   it('prefers the schema step the installation carries to the copy in the bundle', () => {
