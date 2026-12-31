@@ -24,6 +24,9 @@ export const STAGES_ELSEWHERE: Record<Exclude<PrecedenceStage, 'essential' | 'gr
   action: 'decided after the resolver: `requirePermission` intersects the answer with the caller role, branch and scope',
 };
 
+/** A platform switch's own state: on, off for ever, or on but not yet in force - the third is T083's `upcoming`, not a refusal. */
+export type FlagState = 'on' | 'off' | 'not_started';
+
 /** Why a key is (not) entitled — what the console's *Features* tab shows as source chips. */
 export interface EntitlementSource {
   essential: boolean;
@@ -33,11 +36,11 @@ export interface EntitlementSource {
   specialty: boolean;
   flag: boolean | null;
   /**
-   * When the flag takes effect, or null when it has no start date. `flag` alone cannot tell a switch that is off from one that has not started yet, and a
-   * caller that has to tell those apart - the store, which owes T083 the `upcoming` state and the resolver the `flag` one - needs the date rather than a
-   * guess.
+   * The switch's own state, because `flag` collapses three of them: on, off for ever, and on but not in force yet. A caller that owes T083 the `upcoming`
+   * state for the third and the resolver's `flag` reason for the second - the store - cannot tell them apart from the boolean, and should not be doing the
+   * date arithmetic itself.
    */
-  flag_starts_at: string | null;
+  flag_state: FlagState | null;
   /**
    * 079 WP-07 T066-01: the prerequisite that kept this module out, when the plan, an override or the specialty would have granted it. Absent when
    * the module was withheld for one of those reasons instead - the graph is only ever the last word, so a clinic is never told "you need X" when the
@@ -158,7 +161,10 @@ export const compute = (
   const resolve = (key: string, essential: boolean, specialty: string) => {
     const override = overrides.get(key);
     const flag = flags.get(key);
-    const flagOn = flag ? flag.default_enabled && (!flag.starts_at || flag.starts_at <= now) : null;
+    // The switch's own state, kept apart from the answer it feeds: `off` is off for ever, `not_started` is on but not in force yet. The entitlement answer
+    // is the same for both, and the difference is what T083's `upcoming` state is made of.
+    const flagState: FlagState | null = flag ? (flag.default_enabled ? (!flag.starts_at || flag.starts_at <= now ? 'on' : 'not_started') : 'off') : null;
+    const flagOn = flagState === null ? null : flagState === 'on';
     const specialtyOk = specialty === 'core' || specialtySlugs.has(specialty) || specialtyKeys.has(key);
     // The stage is the first rule that decided the answer, in §9.8's order: essential, then a live override (with eligibility still binding), then the plan,
     // then eligibility, then the flag. A granted key therefore reports the stage that granted it, and a withheld one the stage that withheld it.
@@ -181,7 +187,7 @@ export const compute = (
       override_actor: override ? (override.actor ?? null) : null,
       specialty: specialtyOk,
       flag: flagOn,
-      flag_starts_at: flag?.starts_at ? flag.starts_at.toISOString() : null,
+      flag_state: flagState,
       stage,
     };
     if (essential) return true;

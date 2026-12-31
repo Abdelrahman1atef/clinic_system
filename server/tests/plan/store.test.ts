@@ -70,19 +70,33 @@ describe('the store read (079 WP-24 T140-01)', () => {
     expect(dental.every((entry) => entry.state === 'withheld' && entry.withheld_by === 'specialty')).toBe(true);
   });
 
-  it('never offers a module a switch has turned off, and leaves a switch that has not started to the catalogue', () => {
+  it('never offers a module a switch has turned off, and leaves a switch that is not yet in force to the catalogue', () => {
     // A plan that carries the module, and a platform switch that is off with no start date: the resolver refuses it for the flag, and buying the module
-    // would not turn the switch on, so it is not for sale to this clinic. The same module and plan with a switch that starts in the future is a different
-    // fact - an offer not yet in force, which is T083's `upcoming` - so the store leaves that one alone rather than calling it withheld.
+    // would not turn the switch on, so it is not for sale to this clinic.
     const off = storeOf(compute(inputs({ planKeys: ['core.inventory'], flags: [{ key: 'core.inventory', default_enabled: false, starts_at: null }] }), now));
     const inventory = off.find((entry) => entry.key === 'core.inventory');
     expect(inventory?.state).toBe('withheld');
     expect(inventory?.withheld_by).toBe('flag');
 
-    const later = storeOf(
-      compute(inputs({ planKeys: ['core.inventory'], flags: [{ key: 'core.inventory', default_enabled: true, starts_at: new Date('2027-06-01T00:00:00Z') }] }), now)
+    // Off with a start date in the future is still off: `upsertFlag` sets the two independently, so the console can produce this shape, and the store must
+    // not read the date as "coming soon" and offer the module.
+    const offLater = compute(
+      inputs({ planKeys: ['core.inventory'], flags: [{ key: 'core.inventory', default_enabled: false, starts_at: new Date('2027-06-01T00:00:00Z') }] }),
+      now
     );
-    const upcoming = later.find((entry) => entry.key === 'core.inventory');
+    expect(offLater.sources['core.inventory'].flag_state).toBe('off');
+    const offLaterEntry = storeOf(offLater).find((entry) => entry.key === 'core.inventory');
+    expect(offLaterEntry?.state).toBe('withheld');
+    expect(offLaterEntry?.withheld_by).toBe('flag');
+
+    // On but not yet in force is a different fact - an offer not yet in force, which is T083's `upcoming` - so the store leaves it alone rather than calling
+    // it withheld. The resolver is what says which of the two it is, which is why the state is recorded rather than derived from the date here.
+    const later = compute(
+      inputs({ planKeys: ['core.inventory'], flags: [{ key: 'core.inventory', default_enabled: true, starts_at: new Date('2027-06-01T00:00:00Z') }] }),
+      now
+    );
+    expect(later.sources['core.inventory'].flag_state).toBe('not_started');
+    const upcoming = storeOf(later).find((entry) => entry.key === 'core.inventory');
     expect(upcoming?.state).not.toBe('withheld');
     expect(upcoming?.withheld_by).toBeNull();
   });

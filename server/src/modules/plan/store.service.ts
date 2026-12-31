@@ -39,14 +39,14 @@ export interface StoreEntry {
  * module the plan does not carry it answers `plan` even when the specialty would refuse that module too. True as a message, false as an offer.
  *
  * The specialty: `compute` gates every specialty module on `specialtyOk`, so a clinic that does not run dentistry cannot buy the dental chart.
- * The flag: a switch that is off cannot be bought on. A switch that has not started yet is `upcoming` - a catalogue fact T083 owns - so it is left
- * alone here, and `flag_starts_at` is what tells the two apart: the boolean alone cannot.
+ * The flag: a switch that is off cannot be bought on. A switch that is on but not yet in force is `upcoming` - a catalogue fact T083 owns - so it is left
+ * alone here, and the resolver's `flag_state` is what tells the two apart: `flag` alone cannot.
  */
 const withheldBy = (entitlements: Entitlements, key: string): WithheldReason | null => {
   const source = entitlements.sources[key];
   if (!source) return null;
   if (source.specialty === false) return 'specialty';
-  if (source.flag === false && !source.flag_starts_at) return 'flag';
+  if (source.flag_state === 'off') return 'flag';
   return null;
 };
 
