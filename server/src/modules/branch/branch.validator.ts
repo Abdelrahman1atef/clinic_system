@@ -50,11 +50,12 @@ export const validateUpdateBranch = [
   enumIn('status', BRANCH_STATUSES),
   // 041 (MVP v1.40 §8 rule 26): table | sound | display.
   enumIn('call_mode', CALL_MODES),
-  // #1196: the branch's own printed identity.
-  optionalString('license_number', 50),
-  optionalString('tax_id', 50),
-  optionalString('payment_instructions', 255),
-  optionalString('payment_instructions_ar', 255),
+  // #1196: the branch's own printed identity - the same rule as create, or the API contract disagrees with itself between the two.
+  optionalText('license_number', 50),
+  optionalText('tax_id', 50),
+  optionalText('payment_instructions', 255),
+  optionalText('payment_instructions_ar', 255),
+  optionalText('address_ar', 1000),
 ];
 
 /**
