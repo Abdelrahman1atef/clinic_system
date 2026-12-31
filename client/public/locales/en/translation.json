@@ -3621,6 +3621,13 @@
       "undone": "Undone",
       "failed": "Failed"
     },
+    "failure": {
+      "job_failed": "The import stopped with an error. Any patients already created can be undone from this history.",
+      "queue_unavailable": "The import could not be started, so nothing was created. Try again.",
+      "no_job": "Nothing was queued to finish this import, so no patient was created. Try again.",
+      "no_worker": "The clinic's background worker is not running, so this import was never started. Any patients already created can be undone from this history.",
+      "unknown": "The import failed."
+    },
     "history": {
       "title": "Import history",
       "date": "Date",

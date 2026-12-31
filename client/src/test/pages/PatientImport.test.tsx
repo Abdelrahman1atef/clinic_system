@@ -35,6 +35,7 @@ const summary = (over: Partial<patientImportsApi.PatientImportSummary> = {}): pa
   branch: { id: 'br1', name: 'Main', name_ar: null },
   file_name: 'patients.csv',
   status: 'previewed',
+  failure_reason: null,
   total_rows: 2,
   ready_count: 1,
   incomplete_count: 0,

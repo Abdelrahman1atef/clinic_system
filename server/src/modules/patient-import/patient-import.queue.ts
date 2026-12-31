@@ -4,6 +4,7 @@ import { runAsOrganization } from '../../shared/request-context';
 import { instrumentWorker, withJobContext } from '../../shared/log/jobs';
 import { withBypass } from '../../shared/bypass';
 import { organizationsForJob } from '../../shared/jobs';
+import { responsibilityHeld } from '../../shared/job-ownership';
 import { reportError } from '../../shared/error-tracking';
 import { invalidateDashboard, invalidatePrefix, patientSearchPrefix } from '../../shared/cache';
 import * as auditService from '../audit/audit.service';
@@ -12,7 +13,7 @@ import { canonicalPhoneOf } from '../patient/patient.rules';
 import * as repo from './patient-import.repository';
 import { buildIndex, findExistingMatch } from './patient-import.rows';
 import type { StoredRow } from './patient-import.service';
-import { APPLY_CHUNK_SIZE, APPLY_MAX_ATTEMPTS } from './patient-import.constants';
+import { APPLY_CHUNK_SIZE, APPLY_MAX_ATTEMPTS, APPLY_IDLE_MINUTES, FAILURE_JOB_FAILED, FAILURE_NO_JOB, FAILURE_NO_WORKER } from './patient-import.constants';
 
 /**
  * 026 US5 (R32): the `apply` worker — one job per import (`jobId` = the import id, so enqueueing twice is a no-op),
@@ -105,7 +106,14 @@ export const processApply = async (importId: string): Promise<void> => {
 
 const applyImport = async (importId: string): Promise<void> => {
   const imp = await repo.findRaw(importId);
-  if (!imp || imp.status !== 'applying') return;
+  if (!imp) return;
+  if (imp.status !== 'applying') {
+    // 026 US5: this job running is the proof that something is running the queue, which is exactly what the sweep
+    // concluded was not happening when it ended the row. Re-open it and do the work rather than dropping an import
+    // that a check was early about.
+    if (imp.status !== 'failed' || (imp.failure_reason !== FAILURE_NO_WORKER && imp.failure_reason !== FAILURE_NO_JOB)) return;
+    await repo.reopenOrphaned(importId, imp.failure_reason);
+  }
   const branchDetails = await repo.findBranchDetails(imp.branch_id);
   if (!branchDetails) return;
   const branch: BranchInfo = { id: imp.branch_id, organization_id: branchDetails.organization_id, country: branchDetails.country };
@@ -181,7 +189,42 @@ const applyImport = async (importId: string): Promise<void> => {
   await Promise.all([invalidatePrefix(patientSearchPrefix(branch.organization_id, imp.branch_id)), invalidateDashboard(branch.organization_id, imp.branch_id)]);
 };
 
-/** The hourly cleanup (FR-050): previews whose `expires_at` has passed are discarded. */
+/**
+ * 026 US5: why nothing is going to finish this import - or `null` when something may.
+ *
+ * The state this answers is the one a holder actually hit: the row is written `applying` by the request, and the job
+ * that would finish it is a separate process. When that process is not running - never started, stopped after its
+ * restarts, or killed mid-chunk - nothing else in the system ever touches the row again, so the history showed
+ * "importing" with zero created and no reason, for every file, for ever.
+ *
+ * What it deliberately does **not** do is infer that from a timestamp. Age alone cannot tell a dead worker from a busy
+ * one: the queue runs one job at a time, so a run waiting behind other imports, or sitting between two retry attempts,
+ * goes just as quiet as an abandoned one. So age only decides which rows are worth asking about, and the answer comes
+ * from two facts the system actually holds:
+ *
+ *   * the queue has no job for this import at all (`no_job`) - there is nothing left to run it;
+ *   * the queue has the job, but no live process holds the import queue's ownership claim (`no_worker`) - the job is
+ *     waiting for a worker that is not there. A busy worker keeps renewing that claim every 20 seconds, so it is the
+ *     one signal that separates "waiting its turn" from "nobody is coming".
+ *
+ * When the job is queued and its owner is alive, this says nothing: it cannot tell a slow worker from a stuck one, and
+ * a check that reports a fact it has not established is the defect this whole change exists to remove.
+ */
+export const orphanReasonOf = async (id: string, updatedAt: Date, now: Date = new Date()): Promise<string | null> => {
+  if (now.getTime() - updatedAt.getTime() < APPLY_IDLE_MINUTES * 60_000) return null;
+  const job = await patientImportsQueue().getJob(id);
+  if (!job) return FAILURE_NO_JOB;
+  return (await responsibilityHeld('patient-imports')) === false ? FAILURE_NO_WORKER : null;
+};
+
+/**
+ * The hourly cleanup (FR-050): previews whose `expires_at` has passed are discarded.
+ *
+ * Orphaned runs are deliberately **not** ended here. This runs in the worker, and a live worker holds the import
+ * queue's ownership claim for as long as it lives - so `orphanReasonOf` could never answer `no_worker` from inside it,
+ * and a sweep placed here would see only `no_job`. The read path (`list`, `get` → `reconcileOrphaned`) is the only
+ * mechanism, and it is the right one: the worker is the thing that is missing in the failure that mechanism reports.
+ */
 export const runCleanup = async (now: Date = new Date()): Promise<{ discarded: number }> => {
   let discarded = 0;
   // 028: per organisation (row-level security), listed through the bypass client.
@@ -210,7 +253,7 @@ export const onFailed = async (job: QueueJob<Record<string, unknown>> | undefine
   if (job?.name === APPLY_JOB && (job?.attemptsMade ?? 0) >= maxAttempts) {
     const importId = job.data.id as string;
     await withBypass('patient-import-owner', (client) => client.patientImport.findUnique({ where: { id: importId }, select: { organization_id: true } }))
-      .then((owner) => (owner ? runAsOrganization(owner.organization_id, () => repo.markApplyingFailed(importId)) : undefined))
+      .then((owner) => (owner ? runAsOrganization(owner.organization_id, () => repo.markFailed(importId, FAILURE_JOB_FAILED)) : undefined))
       .catch(() => undefined);
     void reportError(err ?? new Error('patient-import job failed without an error'), { extra: { queue: 'patient-import', jobId: job?.id } });
   }

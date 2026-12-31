@@ -39,6 +39,11 @@ export interface LockStore {
   claimOnce(key: string, ttlMs: number): Promise<string | null>;
   /** Gives a claim back - only the token that took it can, so a late release never frees a claim taken after the lease expired. */
   releaseClaim(key: string, token: string): Promise<boolean>;
+  /**
+   * Whether a live holder holds `key` right now. A read, never a claim: it writes nothing, takes nothing over and renews nothing, so a caller may ask it as
+   * often as it likes. Its one job is to let a decision rest on "is anybody actually running this" rather than on a proxy for it.
+   */
+  isHeld(key: string): Promise<boolean>;
 }
 
 const MILLISECONDS = (ms: number) => Math.max(1, Math.round(ms));
@@ -80,6 +85,13 @@ export const postgresLocks = (client: PrismaClient = storeDb()): LockStore => ({
     return changed === 1;
   },
 
+  async isHeld(key) {
+    // The database's clock, for the same reason `tryLock` uses it: two servers whose clocks disagree must not disagree about whether a holder is live.
+    const rows = await client.$queryRaw<{ held: boolean }[]>`
+      SELECT true AS held FROM runtime_locks WHERE "key" = ${key} AND "expires_at" > now() LIMIT 1`;
+    return rows.length > 0;
+  },
+
   async claimOnce(key, ttlMs) {
     // `DO NOTHING`, never a takeover: the row's presence is the claim. A claim whose retention has passed is still a claim - a second send is the failure this
     // exists to prevent - so only a delete (the caller giving it back, or a retention sweep) ends it. The loser writes nothing and learns so from the empty result.
@@ -111,6 +123,12 @@ export const claimOnce = (key: string, ttlMs: number): Promise<string | null> =>
 
 /** Gives a claim back when nothing was sent, so the next run sends it instead of losing it for the claim's lifetime. */
 export const releaseClaim = (key: string, token: string): Promise<boolean> => locks().releaseClaim(key, token);
+
+/**
+ * Whether a live holder holds `key` - a read. Throws when the store is not configured, like every other call here, so a caller that must not fail over it
+ * decides what "cannot tell" means for it.
+ */
+export const isHeld = (key: string): Promise<boolean> => locks().isHeld(key);
 
 /**
  * Deletes every row whose retention has passed. The daily cleanup runs it, and so does a process at boot - an installation that was stopped for a while should not

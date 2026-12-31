@@ -57,6 +57,29 @@ export const LIST_IMPORT_COLUMNS = IMPORT_COLUMNS.filter((c) => c.format === 'li
 export const DATE_IMPORT_COLUMNS = IMPORT_COLUMNS.filter((c) => c.format === 'date').map((c) => c.key);
 export const PHONE_IMPORT_COLUMNS = IMPORT_COLUMNS.filter((c) => c.format === 'phone').map((c) => c.key);
 
+/**
+ * 026 US5: how long an `applying` import may go without progress before it is *considered* orphaned. On its own this
+ * is not evidence of anything - a run waiting its turn behind other imports, or between two retry attempts, ages just
+ * the same while a healthy worker holds it - so it is only ever read together with the facts that do establish it: see
+ * `orphanReasonOf`.
+ */
+export const APPLY_IDLE_MINUTES = 15;
+
+/**
+ * The codes stored in `patient_imports.failure_reason` and shown to the holder (`patient_import.failure.<code>`).
+ * A code, not a sentence: the client owns the wording, in both languages.
+ */
+export const FAILURE_JOB_FAILED = 'job_failed';
+export const FAILURE_QUEUE_UNAVAILABLE = 'queue_unavailable';
+/** The queue holds no job for this import at all, so nothing was ever going to run it. */
+export const FAILURE_NO_JOB = 'no_job';
+/**
+ * The job is queued but no process owns the import queue, so nothing was going to pick it up. Said only when the
+ * ownership claim says so - never inferred from a timestamp, because a timestamp cannot tell a busy worker from an
+ * absent one.
+ */
+export const FAILURE_NO_WORKER = 'no_worker';
+
 /** FR-045, §7 rules 15–16: hard limits on the uploaded file (checked by the request validator). */
 export const IMPORT_MAX_ROWS = 10_000;
 export const IMPORT_MAX_COLUMNS = 60;
