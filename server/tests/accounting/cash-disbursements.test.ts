@@ -4,6 +4,7 @@ import { processAccountingBatch } from '../../src/modules/accounting/accounting.
 import { bust } from '../../src/modules/entitlement/entitlement.service';
 import { bearer, createUserWithRoles } from '../setup/auth';
 import { disconnectDb, prisma, resetDb } from '../setup/db';
+import { clinicMonthStart } from '../setup/accounting-clock';
 import { seedCycleContext, startVisit, type CycleContext } from '../cycle/fixtures';
 
 describe('cash drawer disbursements', () => {
@@ -11,6 +12,8 @@ describe('cash drawer disbursements', () => {
   let invoiceId: string;
   let cashAccountId: string;
   let expenseAccountId: string;
+  /** The clinic's own month (#1213): the period the cash posted today belongs to, not the UTC month a fixture would guess. */
+  let periodStart: Date;
   const post = (token: string, url: string, body: Record<string, unknown>) => request(app).post(`/api/v1/${url}`).set(bearer(token)).send(body);
   const cashier = (token: string, id: string) => post(token, 'cash-counts', {
     cashier_id: id, branch_id: ctx.branchId, counted_amount: '0.00', handed_over_amount: '0.00',
@@ -36,8 +39,9 @@ describe('cash drawer disbursements', () => {
     const book = await prisma.accountingBook.create({ data: { organization_id: ctx.organizationId, currency: organization.currency,
       minor_digits: 2, timezone: organization.timezone, fiscal_start_month: 1, cutover_day: new Date('2026-12-01T00:00:00Z'),
       stock_method: 'fifo', activated_at: new Date() } });
+    periodStart = await clinicMonthStart(ctx.organizationId);
     await prisma.accountingPeriod.create({ data: { organization_id: ctx.organizationId, book_id: book.id,
-      start_day: new Date('2026-12-01T00:00:00Z'), status: 'open' } });
+      start_day: periodStart, status: 'open' } });
     cashAccountId = (await prisma.accountingAccount.create({ data: { organization_id: ctx.organizationId, book_id: book.id,
       code: 'DRAWER', name_en: 'Cash drawer', name_ar: 'الصندوق', type: 'asset', source_mapping: 'cash_drawer', statement_key: 'cash' } })).id;
     expenseAccountId = (await prisma.accountingAccount.create({ data: { organization_id: ctx.organizationId, book_id: book.id,
@@ -110,7 +114,7 @@ describe('cash drawer disbursements', () => {
     expect((await prisma.cashDisbursement.findUniqueOrThrow({ where: { id: overdraw.body.data.id } })).status).toBe('draft');
 
     const closed = await prepare(ctx.ownerToken, cashierUser.userId, '500', 'drawer-disbursement-closed-period');
-    await prisma.accountingPeriod.updateMany({ where: { organization_id: ctx.organizationId, start_day: new Date('2026-12-01T00:00:00Z') }, data: { status: 'published' } });
+    await prisma.accountingPeriod.updateMany({ where: { organization_id: ctx.organizationId, start_day: periodStart }, data: { status: 'published' } });
     expect((await approve(ctx.accountant.token, closed.body.data.id)).status).toBe(409);
     expect((await prisma.cashDisbursement.findUniqueOrThrow({ where: { id: closed.body.data.id } })).status).toBe('draft');
     expect(await prisma.cashCustodyMovement.count({ where: { cash_disbursement_id: closed.body.data.id } })).toBe(0);

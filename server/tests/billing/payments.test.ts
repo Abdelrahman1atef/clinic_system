@@ -1,6 +1,7 @@
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { clinicMonthStart } from '../setup/accounting-clock';
 import { bearer, createUserWithRoles } from '../setup/auth';
 import { startAudit, waitForAudit } from '../setup/audit';
 import { msg } from '../setup/i18n';
@@ -136,8 +137,7 @@ describe('billing: payments', () => {
       } });
       book = await prisma.accountingBook.findUniqueOrThrow({ where: { organization_id: ctx.organizationId } });
     }
-    const now = new Date();
-    const periodStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+    const periodStart = await clinicMonthStart(ctx.organizationId);
     await prisma.accountingPeriod.upsert({ where: { organization_id_book_id_start_day: {
       organization_id: ctx.organizationId, book_id: book.id, start_day: periodStart,
     } }, update: {}, create: { organization_id: ctx.organizationId, book_id: book.id, start_day: periodStart } });
@@ -366,8 +366,7 @@ describe('billing: payments', () => {
         organization_id: ctx.organizationId, book_id: book.id, source_mapping: account.source_mapping,
       } } })) await prisma.accountingAccount.create({ data: { ...account, organization_id: ctx.organizationId, book_id: book.id } });
     }
-    const now = new Date();
-    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+    const start = await clinicMonthStart(ctx.organizationId);
     await prisma.accountingPeriod.upsert({ where: { organization_id_book_id_start_day: {
       organization_id: ctx.organizationId, book_id: book.id, start_day: start,
     } }, update: { status: 'open' }, create: { organization_id: ctx.organizationId, book_id: book.id, start_day: start, status: 'open' } });

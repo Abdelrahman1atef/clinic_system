@@ -2,6 +2,7 @@ import request from 'supertest';
 import app from '../../src/app';
 import { bearer, createUserWithRoles } from '../setup/auth';
 import { disconnectDb, prisma, resetDb } from '../setup/db';
+import { clinicMonthStart } from '../setup/accounting-clock';
 import { seedCycleContext, type CycleContext } from '../cycle/fixtures';
 import { processAccountingBatch } from '../../src/modules/accounting/accounting.processor';
 import { bust } from '../../src/modules/entitlement/entitlement.service';
@@ -125,8 +126,7 @@ describe('v1.65 rule 49: patient credit applications', () => {
       organization_id: ctx.organizationId, book_id: book.id, source_mapping, type, name_en, name_ar: name_en,
       code: `CR_${source_mapping.toUpperCase()}`, statement_key,
     } });
-    const now = new Date();
-    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+    const start = await clinicMonthStart(ctx.organizationId);
     const period = await prisma.accountingPeriod.create({ data: { organization_id: ctx.organizationId, book_id: book.id, start_day: start } });
     await prisma.tenantFeatureOverride.create({ data: { organization_id: ctx.organizationId, key: 'core.accounting', enabled: true,
       reason: 'Retained credit recovery integration test', ends_at: new Date(Date.now() + 86_400_000), set_by: ctx.userId } });
