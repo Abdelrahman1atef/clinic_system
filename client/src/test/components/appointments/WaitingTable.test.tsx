@@ -415,11 +415,27 @@ describe('<WaitingTable>', () => {
     expect(within(rows()[0]).queryByText(/Fee taken by/)).toBeNull();
   });
 
+  it('the elapsed wait carries its name, and the empty case carries it too', () => {
+    // Populated: the fixtures check a patient in twelve minutes ago. The whole rendered value, not a fragment - `12 min`
+    // alone would still pass if the label disappeared, which is what it is here to prevent.
+    const { unmount } = renderTable([waitingCard('w', 'checked_in', { ticket: 1 })]);
+    expect(screen.getByText('Waiting 12 min')).toBeInTheDocument();
+    unmount();
+    // Seated, so there is no wait to show: the dash keeps the label instead of standing alone as if data were missing.
+    renderTable([waitingCard('s', 'in_progress', { ticket: 2 })]);
+    expect(screen.getByText('Waiting —')).toBeInTheDocument();
+  });
+
   it('reads in Arabic', async () => {
     await switchLanguage('ar');
-    renderTable(four());
+    const { unmount } = renderTable(four());
     expect(screen.getByRole('columnheader', { name: 'التذكرة' })).toBeInTheDocument();
-    expect(within(rows()[1]).getByText('12 د')).toBeInTheDocument();
+    // The whole rendered value, label included: `12 د` on its own is what the cell said before the label was added.
+    expect(within(rows()[1]).getByText('الانتظار 12 د')).toBeInTheDocument();
     expect(screen.getAllByText('مريض c')[0]).toBeInTheDocument();
+    unmount();
+    // And the empty case reads the same way in Arabic rather than falling back to a bare dash.
+    renderTable([waitingCard('s', 'in_progress', { ticket: 4 })]);
+    expect(screen.getByText('الانتظار —')).toBeInTheDocument();
   });
 });
