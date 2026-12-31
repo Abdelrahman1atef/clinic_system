@@ -12259,12 +12259,8 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "address": {
-                    "type": "string"
-                  },
-                  "address_ar": {
-                    "type": "string"
-                  },
+                  "address": {},
+                  "address_ar": {},
                   "city": {
                     "type": "string"
                   },
@@ -12281,9 +12277,7 @@
                   "is_main": {
                     "type": "boolean"
                   },
-                  "license_number": {
-                    "type": "string"
-                  },
+                  "license_number": {},
                   "name": {
                     "type": "string"
                   },
@@ -12294,12 +12288,8 @@
                     "type": "string",
                     "format": "uuid"
                   },
-                  "payment_instructions": {
-                    "type": "string"
-                  },
-                  "payment_instructions_ar": {
-                    "type": "string"
-                  },
+                  "payment_instructions": {},
+                  "payment_instructions_ar": {},
                   "phone": {},
                   "state": {
                     "type": "string"
@@ -12307,13 +12297,12 @@
                   "status": {
                     "type": "string"
                   },
-                  "tax_id": {
-                    "type": "string"
-                  }
+                  "tax_id": {}
                 },
                 "required": [
                   "code",
-                  "name"
+                  "name",
+                  "phone"
                 ]
               }
             }
@@ -14143,18 +14132,14 @@
           }
         ],
         "requestBody": {
-          "required": false,
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
                 "properties": {
-                  "address": {
-                    "type": "string"
-                  },
-                  "address_ar": {
-                    "type": "string"
-                  },
+                  "address": {},
+                  "address_ar": {},
                   "call_mode": {
                     "type": "string"
                   },
@@ -14174,21 +14159,15 @@
                   "is_main": {
                     "type": "boolean"
                   },
-                  "license_number": {
-                    "type": "string"
-                  },
+                  "license_number": {},
                   "name": {
                     "type": "string"
                   },
                   "name_ar": {
                     "type": "string"
                   },
-                  "payment_instructions": {
-                    "type": "string"
-                  },
-                  "payment_instructions_ar": {
-                    "type": "string"
-                  },
+                  "payment_instructions": {},
+                  "payment_instructions_ar": {},
                   "phone": {},
                   "state": {
                     "type": "string"
@@ -14196,10 +14175,11 @@
                   "status": {
                     "type": "string"
                   },
-                  "tax_id": {
-                    "type": "string"
-                  }
-                }
+                  "tax_id": {}
+                },
+                "required": [
+                  "phone"
+                ]
               }
             }
           }
@@ -38768,12 +38748,8 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "address": {
-                    "type": "string"
-                  },
-                  "address_ar": {
-                    "type": "string"
-                  },
+                  "address": {},
+                  "address_ar": {},
                   "currency": {},
                   "email": {
                     "type": "string",
@@ -38785,9 +38761,7 @@
                   "free_follow_ups": {
                     "type": "integer"
                   },
-                  "license_number": {
-                    "type": "string"
-                  },
+                  "license_number": {},
                   "locale": {
                     "type": "string"
                   },
@@ -38803,12 +38777,8 @@
                   "patient_number_prefix": {
                     "type": "string"
                   },
-                  "payment_instructions": {
-                    "type": "string"
-                  },
-                  "payment_instructions_ar": {
-                    "type": "string"
-                  },
+                  "payment_instructions": {},
+                  "payment_instructions_ar": {},
                   "phone": {},
                   "prescription_paper_size": {
                     "type": "string"
@@ -38819,9 +38789,7 @@
                   "services_need_record": {
                     "type": "boolean"
                   },
-                  "tax_id": {
-                    "type": "string"
-                  },
+                  "tax_id": {},
                   "timezone": {},
                   "voice_dictation_enabled": {
                     "type": "boolean"
