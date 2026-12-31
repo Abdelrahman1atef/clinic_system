@@ -10,7 +10,8 @@ import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { Alert, Button, Checkbox, Input, Modal, TimeField } from '../ui';
 
 export interface ProviderScheduleDialogProps {
-  provider: { id: string; email?: string; first_name: string; last_name: string } | null;
+  /** 064: the address is optional on a member now — the dialog only ever uses it as a fallback name. */
+  provider: { id: string; email?: string | null; first_name: string; last_name: string } | null;
   onClose: () => void;
   onSaved?: () => void;
 }

@@ -17,7 +17,7 @@ describe('<Login> second step', () => {
   });
 
   const signInWithPassword = async () => {
-    await userEvent.type(screen.getByLabelText(/Email address/), 'doc@clinic.com');
+    await userEvent.type(screen.getByLabelText(/^Username/), 'doc@clinic.com');
     await userEvent.type(screen.getByLabelText(/^Password/), 'Password123');
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
   };

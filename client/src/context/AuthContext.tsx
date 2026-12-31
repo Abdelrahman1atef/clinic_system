@@ -174,7 +174,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, bootstrap 
   useEffect(() => {
     const onExpired = () => {
       // 014 R6 (S005-2): the sign-in form offers this user's email again.
-      rememberLastEmail(userRef.current?.email);
+      // 064: what the sign-in field is filled with next time — the name when the clinic holds no address.
+      rememberLastEmail(userRef.current?.email ?? userRef.current?.username ?? undefined);
       resetPreferences();
       clearDataCache();
       setUser(null);

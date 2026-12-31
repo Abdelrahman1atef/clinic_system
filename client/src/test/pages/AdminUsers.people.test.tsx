@@ -107,8 +107,11 @@ describe('<AdminUsers> — staff details', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Add a new user' });
     await userEvent.type(within(dialog).getByLabelText(/First Name/), 'Nour');
     await userEvent.type(within(dialog).getByLabelText(/Last Name/), 'Saleh');
-    await userEvent.type(within(dialog).getByLabelText(/Email/), 'nour@clinic.com');
-    await userEvent.type(within(dialog).getByLabelText(/Password/), 'Password123');
+    await userEvent.type(within(dialog).getByLabelText(/E-mail \(optional\)/), 'nour@clinic.com');
+    // 064: the sign-in name is required now, and the password is typed twice.
+    await userEvent.type(within(dialog).getByLabelText(/^Username/), 'nour.saleh');
+    await userEvent.type(within(dialog).getByLabelText(/^Password/), 'Password123');
+    await userEvent.type(within(dialog).getByLabelText(/Confirm password/), 'Password123');
     await userEvent.type(within(dialog).getByLabelText('Employee number'), 'EMP-010');
     const roomSelect = within(dialog).getByLabelText('Default room');
     await waitFor(() => expect(within(roomSelect).getByRole('option', { name: 'Chair 2' })).toBeInTheDocument());

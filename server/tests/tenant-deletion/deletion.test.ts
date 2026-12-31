@@ -268,7 +268,8 @@ describe('execution', () => {
     expect(org).toMatchObject({ status: 'deleted', name: 'Deleted clinic', email: null });
     expect(org.deleted_at).not.toBeNull();
     const users = await prisma.user.findMany({ where: { organization_id: a.organizationId } });
-    expect(users.every((u) => u.email.endsWith('@deleted.invalid') && u.status === 'inactive' && u.password_hash === '!deleted')).toBe(true);
+    // 064: the address is optional in the schema; a member left without one after deletion fails this assertion, loudly.
+    expect(users.every((u) => (u.email ?? '').endsWith('@deleted.invalid') && u.status === 'inactive' && u.password_hash === '!deleted')).toBe(true);
     expect(users.every((u) => u.license_number === null && u.specialty === null && u.mfa_enrolled_at === null && u.totp_last_step === null)).toBe(true);
     expect(await prisma.organizationStatusChange.count({ where: { organization_id: a.organizationId, to_status: 'deleted' } })).toBe(1);
     expect(await prisma.patient.count({ where: { organization_id: otherOrgId } })).toBe(1);

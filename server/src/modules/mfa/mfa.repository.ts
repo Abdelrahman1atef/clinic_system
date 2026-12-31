@@ -14,6 +14,8 @@ import { AppError } from '../../shared/errors';
 const MEMBER_SELECT = {
   id: true,
   identity_id: true,
+  /** 064: the sign-in name labels the authenticator entry when the clinic holds no e-mail. */
+  username: true,
   email: true,
   first_name: true,
   last_name: true,

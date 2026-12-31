@@ -124,6 +124,8 @@ const notifyOwners = async (row: Row, notice: Notice, locale: string): Promise<v
   const t = i18next.getFixedT(locale === 'ar' ? 'ar' : 'en');
   const options = { ...params, user: userName, interpolation: { escapeValue: false } };
   for (const owner of owners) {
+    // 064: a member the clinic holds without an address cannot be told by mail.
+    if (!owner.email) continue;
     await sendMail({ to: owner.email, subject: t(`mail.${notice}_subject`, options), text: t(`mail.${notice}_body`, options), kind: notice });
   }
 };

@@ -34,7 +34,7 @@ export function MyCard() {
 
   // Smoke walk 1: the reader's language first (the Arabic name in Arabic), the other one under it.
   const names = personNames(user, i18n.language);
-  const name = names.primary || user.email;
+  const name = names.primary || user.username || user.email || '';
   const role = roleLabel || (isProvider ? t('common.provider') : t('common.staff'));
   const none = <span className="text-text-faint">—</span>;
   const title = t('dashboard.my_card');

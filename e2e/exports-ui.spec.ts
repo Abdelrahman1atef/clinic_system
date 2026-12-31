@@ -149,7 +149,8 @@ test('the audit log export: a CSV of the page\'s filters, named by the day, reco
   const file = await download;
   expect(file.suggestedFilename()).toMatch(new RegExp(`^audit-log-${TODAY.source}\\.csv$`));
   const text = fs.readFileSync((await file.path()) as string, 'utf8').replace(/^﻿/, '');
-  expect(text.split('\r\n')[0]).toBe('Time,Actor,Action,Record type,Record,Description,Source,Changed fields');
+  // 064: the actor's staff code in the branch of the operation has its own column.
+  expect(text.split('\r\n')[0]).toBe('Time,Actor,Staff code,Action,Record type,Record,Description,Source,Changed fields');
   // the export itself is in the log the next time it is read, and no value of a change is in the file
   await page.reload();
   await expect(page.getByText(/export audit_log/i).first()).toBeVisible();

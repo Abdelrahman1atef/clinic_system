@@ -26,7 +26,7 @@ const present = async (u: Member) => ({
 export const search = async (q: string) => {
   const rows = await repo.searchStaff(q);
   const items = await Promise.all(rows.map(present));
-  const people = new Map<string, { identity: { id: string; email: string; factor: boolean; locked: boolean }; memberships: typeof items }>();
+  const people = new Map<string, { identity: { id: string; email: string | null; factor: boolean; locked: boolean }; memberships: typeof items }>();
   rows.forEach((row, index) => {
     const person = people.get(row.identity_id) ?? {
       identity: { id: row.identity.id, email: row.identity.email, factor: row.identity.mfa_enrolled_at !== null, locked: items[index].locked },

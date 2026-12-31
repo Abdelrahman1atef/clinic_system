@@ -21,7 +21,9 @@ export default function Login() {
   const location = useLocation();
   const state = location.state as { notice?: string; challenge?: FactorChallenge; email?: string } | null;
   // 014 R6: after a session expiry the email is already there; 031: so is the one a sign-up found already in use.
-  const [email, setEmail] = useState(() => state?.email ?? lastEmail());
+  // 064 (owner 2026-12-30): the field takes the sign-in name — or an address, which every person who signed in before
+  // names existed still has. `lastEmail` keeps the last thing typed here, whatever it was.
+  const [identifier, setIdentifier] = useState(() => state?.email ?? lastEmail());
   const [password, setPassword] = useState('');
   // *Keep me signed in*: off by default, so a sign-in that ignores it is today's session. It lengthens this device's session
   // (12 h idle, 30 days absolute, counted from the first sign-in) and nothing else - the code step is asked for either way.
@@ -94,7 +96,7 @@ export default function Login() {
     reset();
     setLoading(true);
     try {
-      const result = await authApi.login(email, password, remember);
+      const result = await authApi.login(identifier, password, remember);
       if (authApi.isChoice(result)) setChoice(result.choose);
       // §6 rule 34: a first-time password — choose your own first (the token travels in the router state, never the address).
       else if (authApi.isPasswordChange(result)) navigate('/reset-password', { replace: true, state: { first: true, token: result.password_change.token } });
@@ -231,7 +233,8 @@ export default function Login() {
       title={t('login.title')}
       footer={
         <>
-          <Link to="/forgot-password" state={{ email }} className="text-primary hover:underline">
+          {/* 064: the reset link goes to the account's e-mail, so only an address typed here is worth carrying over. */}
+          <Link to="/forgot-password" state={{ email: identifier.includes('@') ? identifier : '' }} className="text-primary hover:underline">
             {t('login.forgot_password')}
           </Link>
           {/* 031 US4: a new clinic starts its own trial - where this installation has one. On a clinic's own machine the
@@ -273,16 +276,18 @@ export default function Login() {
         )}
 
         <Input
-          type="email"
-          name="email"
+          type="text"
+          name="identifier"
           autoComplete="username"
           required
-          label={t('login.email')}
-          value={email}
-          error={fieldErrors.email}
+          dir="ltr"
+          label={t('login.identifier')}
+          hint={t('login.identifier_hint')}
+          value={identifier}
+          error={fieldErrors.identifier}
           onChange={(e) => {
-            setEmail(e.target.value);
-            clearField('email');
+            setIdentifier(e.target.value);
+            clearField('identifier');
           }}
         />
 

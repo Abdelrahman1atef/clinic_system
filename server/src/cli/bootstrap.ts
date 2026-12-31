@@ -207,6 +207,8 @@ export const runBootstrap = async (
         organization_id: organization.id,
         branch_id: branch.id,
         email: args.ownerEmail,
+        // 064: the first Owner signs in with a name, like every other person — derived from the address, numbered if it is taken.
+        username: await identityService.freeSignInName(args.ownerEmail),
         first_name: args.ownerFirstName,
         last_name: args.ownerLastName,
         password_hash,

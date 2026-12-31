@@ -77,7 +77,7 @@ export default function MyProfileDialog({ open, onClose }: { open: boolean; onCl
           label={t('topbar.profile_email')}
           value={
             <span className="flex flex-wrap items-center gap-ds-2">
-              <span dir="ltr">{user.email}</span>
+              <span dir="ltr">{user.email ?? '—'}</span>
               {/* 035 (§6 rule 33): the person's own sign-in e-mail — not offered in a support session. */}
               {!user.support_session && !editingEmail && (
                 <Button variant="ghost" size="sm" onClick={() => setEditingEmail(true)}>

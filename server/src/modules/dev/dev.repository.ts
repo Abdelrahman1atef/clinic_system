@@ -9,6 +9,7 @@ export const findActiveUsers = () =>
     where: { status: 'active' },
     select: {
       id: true,
+      username: true,
       email: true,
       first_name: true,
       last_name: true,

@@ -18,6 +18,8 @@ export const toPublic = ({ user_roles, identity_id: _person, branches, ...user }
   ...user, avatar_url: avatarUrl(user), roles: user_roles.map((ur) => ur.role),
   // 047 (MVP v1.45 §6 rule 35): the branches the member works in — the default always among them.
   branch_ids: [...new Set([user.branch_id, ...branches.map((b) => b.branch_id)])],
+  // 064 (owner 2026-12-30): the staff code the member carries in each branch — one code per branch, `null` where none is set.
+  staff_codes: branches.map((b) => ({ branch_id: b.branch_id, code: b.staff_code })),
 });
 
 /** 035 (§6 rule 31): the second factor is the person's — `mfa_enrolled_at` is read from the identity. */
@@ -48,6 +50,25 @@ export const findById = async (id: string, organization_id: string) => {
 /** 035 (§6 rule 28): a staff e-mail is unique within one clinic — the look-up names the organisation (not only RLS). */
 export const findByEmail = (organization_id: string, email: string) =>
   prisma.user.findFirst({ where: { organization_id, email: { equals: email.trim(), mode: 'insensitive' } }, select: { id: true } });
+
+/** 064: another member of the clinic already answering to this sign-in name (a name is unique inside the clinic too). */
+export const findUsernameHolder = (organization_id: string, username: string, excludeUserId?: string) =>
+  prisma.user.findFirst({
+    where: { organization_id, username: username.trim().toLowerCase(), ...(excludeUserId ? { id: { not: excludeUserId } } : {}) },
+    select: { id: true },
+  });
+
+/** 064: a write refused by the unique index on lower(username) — two saves racing past the check above. */
+export const isUsernameClash = (error: unknown) =>
+  error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002' && JSON.stringify(error.meta ?? {}).includes('username');
+
+/** 064: a write refused by the unique index on (branch_id, lower(staff_code)). */
+export const isStaffCodeClash = (error: unknown) =>
+  error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002' && JSON.stringify(error.meta ?? {}).includes('staff_code');
+
+/** 064: who else in this branch already carries this staff code, if anyone. */
+export const findStaffCodeHolder = (branch_id: string, staff_code: string) =>
+  prisma.userBranch.findFirst({ where: { branch_id, staff_code: { equals: staff_code.trim(), mode: 'insensitive' } }, select: { user_id: true } });
 
 /** 031: the clinic's name and language — an invitation e-mail is written in them. */
 export const findOrganizationBrief = (organization_id: string) =>
