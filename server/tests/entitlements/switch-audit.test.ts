@@ -81,17 +81,17 @@ describe('entitlements: a switch and the audit row it writes (#1161)', () => {
     // `ends_at` is nullable and every switch here writes null, so the aggregate that concatenated `ends_at::text` was NULL for exactly these rows and
     // `string_agg` skipped them: a clinic whose only overrides were switches stamped like a clinic with none.
     const before = await entitlementRepository.findStamp(ctx.organizationId);
-    expect((await switchModule('core.segmentation', false)).status).toBe(200);
+    expect((await switchModule('core.reports', false)).status).toBe(200);
     const after = await entitlementRepository.findStamp(ctx.organizationId);
     expect(after).not.toBe(before);
-    expect((await switchModule('core.segmentation', true)).status).toBe(200);
+    expect((await switchModule('core.reports', true)).status).toBe(200);
   });
 
   it('refuses to switch on a module the platform switched off', async () => {
     // Two writers, one row: the platform's restriction and the clinic's switch are the same `tenant_feature_overrides` row, so without a rule the last
     // writer wins. The rule is that the platform's off is not overruled from inside the clinic.
     const admin = await prisma.platformAdmin.create({
-      data: { name: 'lane admin', email: `lane-admin-${Date.now()}@example.test`, role: 'admin' },
+      data: { name: 'lane admin', email: `lane-admin-${Date.now()}@example.test`, role: 'platform_owner' },
       select: { id: true },
     });
     await prisma.tenantFeatureOverride.upsert({
