@@ -250,12 +250,26 @@ export const openSupportSession = async (userId: string, claims: SupportTokenCla
   return session;
 };
 
-/** 028: what the client needs to hide tools and lock record modules (the permissions are already narrowed). */
-const entitlementPayload = (e: entitlementService.Entitlements) => ({
-  modules: e.modules,
-  read_only_modules: e.readOnlyModules,
-  features: e.features,
-});
+/**
+ * 028: what the client needs to hide tools and lock record modules (the permissions are already narrowed).
+ *
+ * 079 WP-24 T140-01: `withheld_modules` says why each read-only module is read-only, for the ones a purchase would not fix - the specialty, an override, a
+ * switch. The refusal a clinic meets on the dental chart has to say which of those it is; without the reason it can only say "not in your plan", which
+ * points a clinic that could never buy the module at a plan that would not grant it.
+ */
+const entitlementPayload = (e: entitlementService.Entitlements) => {
+  const withheld: Record<string, entitlementService.WithheldReason> = {};
+  for (const key of e.readOnlyModules) {
+    const reason = entitlementService.purchaseWithheldBy(e, key);
+    if (reason) withheld[key] = reason;
+  }
+  return {
+    modules: e.modules,
+    read_only_modules: e.readOnlyModules,
+    features: e.features,
+    withheld_modules: withheld,
+  };
+};
 
 /**
  * D5/R8: a sign-in guess counts against its address (successful sign-ins never count). Audit 2026-10-19 (AUD-22): the

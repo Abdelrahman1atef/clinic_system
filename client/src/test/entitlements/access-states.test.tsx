@@ -6,6 +6,7 @@ import { useEntitlements } from '../../hooks/useEntitlements';
 import { NotInPlanNotice } from '../../components/plan/NotInPlanNotice';
 import InventoryPurchasing from '../../components/accounting/InventoryPurchasing';
 import * as accounting from '../../api/accounting';
+import type { FlagState, WithheldReason } from '../../api/plan';
 
 vi.mock('../../api/accounting');
 
@@ -75,6 +76,48 @@ describe('the inventory page keeps a clinic its records when the capability is w
     vi.mocked(accounting.listAccountingSupplierBills).mockResolvedValue([]);
     renderPage(<InventoryPurchasing />, { user: sessionIn('00') });
     expect(await screen.findByText('On hand')).toBeInTheDocument();
+    expect(screen.getByText(/Included in a higher plan/)).toBeInTheDocument();
+  });
+});
+
+/**
+ * 079 WP-24 T140-01 (G74): the refusal names which refusal it is.
+ *
+ * The notice used to say "included in a higher plan or another specialty" for every read-only module, which points a clinic at a purchase that grants
+ * nothing when the specialty excludes the module, or when a switch is off. The reason comes from the session, computed by the resolver, so this sentence
+ * and the store's state for the same module are one answer.
+ */
+describe('the refusal says which refusal it is (T140-01)', () => {
+  const sessionWith = (module: string, withheld: { reason: WithheldReason; flag_state?: FlagState | null; prerequisite?: string | null }) => ({
+    ...adminUser,
+    modules: [],
+    read_only_modules: [module],
+    withheld_modules: { [module]: { reason: withheld.reason, flag_state: withheld.flag_state ?? null, prerequisite: withheld.prerequisite ?? null } },
+  });
+
+  it('does not point a clinic at its plan for a module its specialty excludes', () => {
+    renderPage(<NotInPlanNotice module="dental.chart" />, { user: sessionWith('dental.chart', { reason: 'specialty' }) });
+    expect(screen.getByText(/Your clinic's specialty does not cover this/)).toBeInTheDocument();
+    expect(screen.queryByText(/Included in a higher plan/)).not.toBeInTheDocument();
+  });
+
+  it('reads a switch that has not started as not yet in force, not as broken', () => {
+    renderPage(<NotInPlanNotice module="core.inventory" />, { user: sessionWith('core.inventory', { reason: 'flag', flag_state: 'not_started' }) });
+    expect(screen.getByText(/Switched on, but not in force yet/)).toBeInTheDocument();
+    expect(screen.getByText(/Nothing is broken/)).toBeInTheDocument();
+    expect(screen.queryByText(/Included in a higher plan/)).not.toBeInTheDocument();
+  });
+
+  it('names the prerequisite when that is what is missing', () => {
+    renderPage(<NotInPlanNotice module="dental.perio" />, { user: sessionWith('dental.perio', { reason: 'prerequisite', prerequisite: 'dental.chart' }) });
+    expect(screen.getByText(/Needs another module first/)).toBeInTheDocument();
+    expect(screen.getByText(/needs Dental chart first/)).toBeInTheDocument();
+  });
+
+  it('keeps the general wording for a session that carries no reason at all', () => {
+    // An older session, which has the read-only list and no reason map - the same shape `sessionIn` builds above.
+    const older = sessionIn('00');
+    renderPage(<NotInPlanNotice module="core.inventory" />, { user: older });
     expect(screen.getByText(/Included in a higher plan/)).toBeInTheDocument();
   });
 });

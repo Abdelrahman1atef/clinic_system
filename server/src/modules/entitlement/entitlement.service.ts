@@ -252,6 +252,23 @@ export const WITHHELD_MESSAGES: Record<WithheldReason, { message: string; cause:
  *    is not the next step;
  *  - only a module the plan carries (or an override grants) can be stopped by the specialty.
  */
+/**
+ * 079 WP-24 T140-01 (G74): why a purchase would not grant this module - the clinic's specialty, a live override that is off, or a platform switch that is
+ * off or not yet in force. `null` when buying could still help, which includes a module the plan simply lacks and one waiting on a prerequisite.
+ *
+ * This is not `withheldReasonOf`: that answers "what should the clinic do next", so it names the plan for a module the plan lacks even when the specialty
+ * would refuse that module too - true as a refusal, false as an offer. A store that read it would promise a purchase that grants nothing, and a refusal
+ * that read it would point at a plan that cannot fix it.
+ */
+export const purchaseWithheldBy = (ent: Entitlements, key: string): WithheldReason | null => {
+  const source = ent.sources[key];
+  if (!source) return null;
+  if (source.override === 'off') return 'override';
+  if (source.specialty === false) return 'specialty';
+  if (source.flag_state === 'off' || source.flag_state === 'not_started') return 'flag';
+  return null;
+};
+
 export const withheldReasonOf = (ent: Entitlements, key: string): WithheldReason | null => {
   if (ent.modules.includes(key)) return null;
   const source = ent.sources[key];
