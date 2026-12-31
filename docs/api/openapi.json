@@ -12313,8 +12313,7 @@
                 },
                 "required": [
                   "code",
-                  "name",
-                  "phone"
+                  "name"
                 ]
               }
             }
@@ -14144,7 +14143,7 @@
           }
         ],
         "requestBody": {
-          "required": true,
+          "required": false,
           "content": {
             "application/json": {
               "schema": {
@@ -14200,10 +14199,7 @@
                   "tax_id": {
                     "type": "string"
                   }
-                },
-                "required": [
-                  "phone"
-                ]
+                }
               }
             }
           }
