@@ -121,7 +121,8 @@ describe('<Signup>', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Create my clinic' }));
     expect(await screen.findByText(/already has an account/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('link', { name: 'Sign in' }));
-    expect(await screen.findByLabelText(/Email address/)).toHaveValue('huda@bright.test');
+    // 064: sign-in carries the address into the sign-in-name field, where an address still works.
+    expect(await screen.findByLabelText(/^Username/)).toHaveValue('huda@bright.test');
   });
 
   // 049 (MVP v1.47 §5 SR8, §26 G21): the Owner who treats patients is a provider from the start — the question has no default.

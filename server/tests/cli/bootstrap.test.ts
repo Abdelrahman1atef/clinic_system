@@ -195,7 +195,8 @@ describe('bootstrap CLI (R10, D6, FR-009)', () => {
       const staff = await prisma.user.create({
         data: { organization_id: result.organization.id, branch_id: result.branch.id, email: 'reception@bootstrap-test.clinic', first_name: 'Reception', last_name: 'Desk', password_hash: await bcrypt.hash('Whatever-Pass123', 10) },
       });
-      await expect(runSetPassword(staff.email, 'Recovered-Pass123')).rejects.toThrow(/not the Owner/);
+      // 064: the address is optional on a member now, so the test names the one it created rather than reading it back.
+      await expect(runSetPassword('reception@bootstrap-test.clinic', 'Recovered-Pass123')).rejects.toThrow(/not the Owner/);
       await expect(runSetPassword(ARGS.ownerEmail, 'weak')).rejects.toThrow(BootstrapRefusal);
     });
 

@@ -813,6 +813,8 @@
     "services_need_record_hint": "A new service on a visit cannot be saved until the visit has its chief complaint, a sign or symptom and a diagnosis. For a routine visit with nothing to find, choose “No signs or symptoms”. Off by default."
   },
   "login": {
+    "identifier": "Username",
+    "identifier_hint": "Your username — or your e-mail, for an account that signs in with one.",
     "or": "or",
     "continue_with_google": "Continue with Google",
     "title": "Sign in to your clinic",
@@ -1177,6 +1179,15 @@
     "no_roles": "No roles",
     "employee_number": "Employee number",
     "employee_number_audit_hint": "Optional. Audit logs may show this number instead of the employee’s name for some actions.",
+    "username": "Username",
+    "username_hint": "What the person types to sign in: 3 to 40 letters, digits, dot, dash or underscore. One name per person across every clinic, so a name another clinic already holds is refused.",
+    "email_optional": "E-mail (optional)",
+    "email_optional_hint": "Only for verification, password resets and invitations. Leave it empty and the clinic sets the password itself.",
+    "confirm_password": "Confirm password",
+    "password_mismatch": "The two passwords do not match",
+    "staff_code": "Staff code",
+    "staff_code_hint": "The clinic’s own code for this person in this branch — shown beside every operation they make and in the audit trail. Different from the employee number, and one code per branch.",
+    "staff_code_in_branch": "Staff code — {{branch}}",
     "specialty": "Specialty",
     "license_number": "Licence number",
     "license_hint": "A provider needs it to issue prescriptions; it is printed with their name.",
@@ -1698,7 +1709,8 @@
     "by_support": "by {{name}} (support)",
     "support_session_filter": "Showing the entries of one support session.",
     "support_role": "Platform support",
-    "unknown_actor": "Unknown"
+    "unknown_actor": "Unknown",
+    "staff_code": "Code {{code}}"
   },
   "fields": {
     "phone": "Phone",

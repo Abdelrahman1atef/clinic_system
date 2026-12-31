@@ -29,6 +29,7 @@ import bcrypt from 'bcryptjs';
 import { withBypass } from '../shared/bypass';
 import { runAsOrganization } from '../shared/request-context';
 import * as userRepository from '../modules/user/user.repository';
+import * as identityService from '../modules/identity/identity.service';
 import * as roleRepository from '../modules/role/role.repository';
 import * as auditService from '../modules/audit/audit.service';
 import { closeAudit } from '../modules/audit/audit.queue';
@@ -128,12 +129,15 @@ export const appointOwnerOnExistingClinic = async (args: AppointOwnerArgs, passw
     outcome = 'promoted';
   } else {
     const password_hash = await bcrypt.hash(password, HASH_ROUNDS);
+    // 064: a person created here signs in with a name as well as the address, derived from it (and numbered if it is taken).
+    const username = await identityService.freeSignInName(email);
     const created = await runAsOrganization(organization.id, () =>
       userRepository.create(
         {
           organization_id: organization.id,
           branch_id: branch.id,
           email,
+          username,
           // Both columns are NOT NULL with no default, and the product's own bootstrap passes an empty string when nobody typed a name
           // (`bootstrap.ts`, `ownerFirstName: string`). An appointment follows the same convention rather than inventing a null.
           first_name: args.ownerFirstName ?? '',

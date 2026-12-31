@@ -45,6 +45,8 @@ export const notifyOwners = async (organization_id: string, notice: BillingNotic
   const options = { ...params, interpolation: { escapeValue: false } };
   for (const owner of owners) {
     try {
+      // 064: a member the clinic holds without an address cannot be told by mail.
+      if (!owner.email) continue;
       await sendMail({ to: owner.email, subject: t(`mail.billing_${notice}_subject`, options), text: t(`mail.billing_${notice}_body`, options), kind: `billing_${notice}` });
     } catch (err) {
       logger.warn('Billing notice e-mail failed', { organization_id, notice, error: (err as Error).message });

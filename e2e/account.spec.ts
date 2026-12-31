@@ -17,7 +17,7 @@ test.describe.serial('accounts', () => {
    */
   test('the second factor is gone: the password alone signs the Owner in, and no code is asked for', async ({ page, bootstrapInfo }) => {
     await page.goto('/login');
-    await page.locator('input[name="email"]').fill(bootstrapInfo.ownerEmail);
+    await page.locator('input[name="identifier"]').fill(bootstrapInfo.ownerEmail);
     await page.locator('input[name="password"]').fill(bootstrapInfo.ownerPassword);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await page.waitForURL((url) => !url.pathname.startsWith('/login'));
@@ -46,7 +46,7 @@ test.describe.serial('accounts', () => {
     psql(`update identities set last_membership_id = null where email = '${RECEPTIONIST.email}'`);
 
     await page.goto('/login');
-    await page.locator('input[name="email"]').fill(RECEPTIONIST.email);
+    await page.locator('input[name="identifier"]').fill(RECEPTIONIST.email);
     await page.locator('input[name="password"]').fill(RECEPTIONIST.password);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     const clinics = page.getByRole('list', { name: 'Your clinics' });

@@ -82,6 +82,8 @@ export const notifyClinic = async (
     const options = { ...params, interpolation: { escapeValue: false } };
     const link = `${await appUrlFor(organization_id)}${PAGE[notice]}`;
     for (const recipient of recipients) {
+      // 064: a member the clinic holds without an address cannot be told by mail.
+      if (!recipient.email) continue;
       try {
         await sendMail({ to: recipient.email, subject: t(`${key}.title`, options), text: [t(`${key}.body`, options), '', link].join('\n'), kind: `lifecycle_${notice}` });
       } catch (err) {

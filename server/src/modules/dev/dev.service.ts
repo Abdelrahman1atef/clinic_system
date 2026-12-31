@@ -16,7 +16,9 @@ import * as devRepository from './dev.repository';
 
 export interface QuickLoginUser {
   id: string;
-  email: string;
+  /** 064: the sign-in name, and the e-mail when the clinic holds one. */
+  username?: string | null;
+  email: string | null;
   first_name: string;
   last_name: string;
   first_name_ar: string | null;
@@ -44,7 +46,7 @@ export const listQuickLoginUsers = async (): Promise<QuickLoginUser[]> => {
       (a.roles[0] ?? '').localeCompare(b.roles[0] ?? '') ||
       a.first_name.localeCompare(b.first_name) ||
       a.last_name.localeCompare(b.last_name) ||
-      a.email.localeCompare(b.email)
+      (a.email ?? a.username ?? '').localeCompare(b.email ?? b.username ?? '')
   );
 };
 

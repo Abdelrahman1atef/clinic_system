@@ -55,17 +55,19 @@ describe('auth module — envelope, credentials and token handling (FR-006..FR-0
     expect(res.body.status).toBe('error');
     expect(res.body.message).toBe(msg('errors.validation_error'));
     const fields = (res.body.error as { field: string; message: string }[]).map((e) => e.field).sort();
-    expect(fields).toEqual(['email', 'password']);
+    // 064: the sign-in form names the identifier now (a name, or an address for a person who has none).
+    expect(fields).toEqual(['identifier', 'password']);
     const password = (res.body.error as { field: string; message: string }[]).find((e) => e.field === 'password')!;
     expect(password.message).toBe(msgWith('validation.required', { field: field('password') }));
   });
 
   it('localises validation and error messages to Arabic when requested', async () => {
-    const bad = await request(app).post('/api/v1/auth/login').set('Accept-Language', 'ar').send({ email: 'x', password: '' });
+    // 064: the identifier is the sign-in name — one character is below the shortest a name can be.
+    const bad = await request(app).post('/api/v1/auth/login').set('Accept-Language', 'ar').send({ identifier: 'x', password: '' });
     expect(bad.status).toBe(400);
     expect(bad.body.message).toBe(msg('errors.validation_error', 'ar'));
-    const email = (bad.body.error as { field: string; message: string }[]).find((e) => e.field === 'email')!;
-    expect(email.message).toBe(msgWith('validation.invalid_email', { field: field('email', 'ar') }, 'ar'));
+    const identifier = (bad.body.error as { field: string; message: string }[]).find((e) => e.field === 'identifier')!;
+    expect(identifier.message).toBe(msgWith('validation.invalid_value', { field: field('identifier', 'ar') }, 'ar'));
 
     const unauth = await request(app).get('/api/v1/patients').set('Accept-Language', 'ar');
     expect(unauth.status).toBe(401);

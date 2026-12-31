@@ -27,6 +27,7 @@ import * as branchService from '../branch/branch.service';
 import * as serviceService from '../service/service.service';
 import * as roleRepository from '../role/role.repository';
 import * as userRepository from '../user/user.repository';
+import * as identityService from '../identity/identity.service';
 import * as authService from '../auth/auth.service';
 import * as messageService from '../message/message.service';
 import * as campaignService from '../campaign/campaign.service';
@@ -477,6 +478,9 @@ export const provisionTenant = async (input: ProvisionInput, actor: { id: string
           organization_id: organization.id,
           branch_id: branch.id,
           email,
+          // 064 (owner 2026-12-30): the first Owner is a person like any other — a name to sign in with, derived from the address
+          // when the operator names none (the console asks for an address, never for a sign-in name).
+          username: await identityService.freeSignInName(email),
           first_name: input.owner.first_name.trim(),
           last_name: input.owner.last_name.trim(),
           ...(input.owner.phone ? { phone: input.owner.phone } : {}),
@@ -511,7 +515,7 @@ export const provisionTenant = async (input: ProvisionInput, actor: { id: string
   }
 };
 
-const sendOwnerLink = async (owner: { id: string; email: string; first_name: string; last_name: string }, locale: string) => {
+const sendOwnerLink = async (owner: { id: string; email: string | null; first_name: string; last_name: string }, locale: string) => {
   const t = i18next.getFixedT(locale === 'en' ? 'en' : 'ar') as unknown as (key: string, options?: Record<string, unknown>) => string;
   await authService.sendSetPasswordLink(owner, t);
 };

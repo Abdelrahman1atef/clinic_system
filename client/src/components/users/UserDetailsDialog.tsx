@@ -38,6 +38,9 @@ export function UserDetailsDialog({ user, onClose, onSaved, suggestedBranchId }:
   const [photoError, setPhotoError] = useState<string | undefined>();
   const [branches, setBranches] = useState<branchesApi.Branch[]>([]);
   const [memberBranches, setMemberBranches] = useState<string[]>([]);
+  // 064 (owner 2026-12-30): the staff code the member carries in each branch — one code per branch, so a person working in
+  // two branches has one in each. Edited here, beside the branches, and sent only when one changed.
+  const [staffCodes, setStaffCodes] = useState<Record<string, string>>({});
   const [defaultBranch, setDefaultBranch] = useState('');
   const rooms = useBranchRooms(defaultBranch || user?.branch_id, defaultBranch && defaultBranch !== user?.branch_id ? null : (user?.default_room ?? null));
 
@@ -71,6 +74,7 @@ export function UserDetailsDialog({ user, onClose, onSaved, suggestedBranchId }:
     setRoomId(user?.default_room_id ?? '');
     setDefaultBranch(user?.branch_id ?? '');
     setMemberBranches(user?.branch_ids ?? (user?.branch_id ? [user.branch_id] : []));
+    setStaffCodes(Object.fromEntries((user?.staff_codes ?? []).map((c) => [c.branch_id, c.code ?? ''])));
     setPhoto(null);
     setPhotoError(undefined);
     // Reset only when another user is opened.
@@ -86,7 +90,7 @@ export function UserDetailsDialog({ user, onClose, onSaved, suggestedBranchId }:
     e.preventDefault();
     reset();
     setPhotoError(undefined);
-    const patch: Partial<Pick<usersApi.CreateUserInput, 'employee_number' | 'default_room_id' | 'branch_id' | 'branch_ids' | 'specialty' | 'license_number'>> = {};
+    const patch: Partial<Pick<usersApi.CreateUserInput, 'employee_number' | 'default_room_id' | 'branch_id' | 'branch_ids' | 'specialty' | 'license_number' | 'staff_codes'>> = {};
     const number = employeeNumber.trim();
     if (number !== (user.employee_number ?? '')) patch.employee_number = number || null;
     if (specialty.trim() !== (user.specialty ?? '')) patch.specialty = specialty.trim() || null;
@@ -95,6 +99,12 @@ export function UserDetailsDialog({ user, onClose, onSaved, suggestedBranchId }:
     const before = [...(user.branch_ids ?? (user.branch_id ? [user.branch_id] : []))].sort().join(',');
     if ([...memberBranches].sort().join(',') !== before) patch.branch_ids = memberBranches;
     if (defaultBranch && defaultBranch !== user.branch_id) patch.branch_id = defaultBranch;
+    // 064: only the codes that changed, and only for branches the member still works in.
+    const beforeCodes = new Map((user.staff_codes ?? []).map((c) => [c.branch_id, c.code ?? '']));
+    const codes = memberBranches
+      .map((branch_id) => ({ branch_id, code: (staffCodes[branch_id] ?? '').trim() }))
+      .filter((c) => (beforeCodes.get(c.branch_id) ?? '') !== c.code);
+    if (codes.length > 0) patch.staff_codes = codes;
     setSaving(true);
     try {
       if (Object.keys(patch).length > 0) await usersApi.update(user.id, patch);
@@ -205,6 +215,27 @@ export function UserDetailsDialog({ user, onClose, onSaved, suggestedBranchId }:
               ))}
             </div>
             {fieldErrors.branch_ids && <p className="text-sm text-danger">{fieldErrors.branch_ids}</p>}
+            {/* 064: the staff code of each branch this member works in. */}
+            <div className="grid grid-cols-1 gap-ds-2 sm:grid-cols-2">
+              {branches
+                .filter((branch) => memberBranches.includes(branch.id))
+                .map((branch) => (
+                  <Input
+                    key={`staff_code_${branch.id}`}
+                    name={`staff_code_${branch.id}`}
+                    dir="ltr"
+                    maxLength={30}
+                    label={t('users.staff_code_in_branch', { branch: branchName(branch) })}
+                    value={staffCodes[branch.id] ?? ''}
+                    error={fieldErrors.staff_codes}
+                    onChange={(e) => {
+                      setStaffCodes((current) => ({ ...current, [branch.id]: e.target.value }));
+                      clearField('staff_codes');
+                    }}
+                  />
+                ))}
+            </div>
+            <p className="text-sm text-text-secondary">{t('users.staff_code_hint')}</p>
             <Select
               name="branch_id"
               label={t('users.default_branch')}

@@ -63,10 +63,17 @@ export const findBranchMemberIds = async (branch_id: string) =>
   (await prisma.user.findMany({ where: { OR: [{ branch_id }, { branches: { some: { branch_id } } }] }, select: { id: true } })).map((m) => m.id);
 
 /** Replaces a member's branches (the default among them) in one transaction. */
-export const setMemberBranches = (user_id: string, branch_ids: readonly string[]) =>
+export const setMemberBranches = (
+  user_id: string,
+  branch_ids: readonly string[],
+  staff_codes: ReadonlyMap<string, string | null> = new Map()
+) =>
   prisma.$transaction(async (tx) => {
     await tx.userBranch.deleteMany({ where: { user_id, branch_id: { notIn: [...branch_ids] } } });
     for (const branch_id of branch_ids) {
-      await tx.userBranch.upsert({ where: { user_id_branch_id: { user_id, branch_id } }, update: {}, create: { user_id, branch_id } });
+      // 064 (owner 2026-12-30): the staff code belongs to the membership row of one branch. A branch the caller did not
+      // name keeps the code it already has, so a save that only moves the default branch never erases a code by silence.
+      const code = staff_codes.has(branch_id) ? { staff_code: staff_codes.get(branch_id) } : {};
+      await tx.userBranch.upsert({ where: { user_id_branch_id: { user_id, branch_id } }, update: code, create: { user_id, branch_id, ...code } });
     }
   });

@@ -10353,9 +10353,8 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "email": {
-                    "type": "string",
-                    "format": "email"
+                  "identifier": {
+                    "type": "string"
                   },
                   "password": {},
                   "remember_me": {
@@ -10363,7 +10362,7 @@
                   }
                 },
                 "required": [
-                  "email",
+                  "identifier",
                   "password"
                 ]
               }
@@ -72179,13 +72178,19 @@
                   "specialty": {
                     "type": "string"
                   },
+                  "staff_code": {
+                    "type": "string"
+                  },
+                  "staff_codes": {},
                   "status": {
+                    "type": "string"
+                  },
+                  "username": {
                     "type": "string"
                   }
                 },
                 "required": [
                   "branch_id",
-                  "email",
                   "first_name",
                   "last_name",
                   "password",
@@ -72293,7 +72298,10 @@
                   "last_name": {
                     "type": "string"
                   },
-                  "role_ids": {}
+                  "role_ids": {},
+                  "username": {
+                    "type": "string"
+                  }
                 },
                 "required": [
                   "email",
@@ -73285,6 +73293,10 @@
                   "specialty": {
                     "type": "string"
                   },
+                  "staff_code": {
+                    "type": "string"
+                  },
+                  "staff_codes": {},
                   "status": {
                     "type": "string"
                   }

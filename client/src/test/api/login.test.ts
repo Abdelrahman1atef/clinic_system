@@ -27,7 +27,8 @@ describe('login - the body that is posted (#467)', () => {
 
   it.each([true, false])('sends remember_me as the boolean %s', async (remember) => {
     await login('a@b.test', 'Password123', remember);
-    expect(sent).toEqual([{ url: '/auth/login', body: { email: 'a@b.test', password: 'Password123', remember_me: remember } }]);
+    // 064: the body carries the identifier (a sign-in name, or an address).
+    expect(sent).toEqual([{ url: '/auth/login', body: { identifier: 'a@b.test', password: 'Password123', remember_me: remember } }]);
   });
 
   it('sends false, not a missing field, when the caller says nothing', async () => {

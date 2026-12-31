@@ -189,8 +189,9 @@ export const checkMemberBranches = async (organization_id: string, branch_ids: r
   return ids;
 };
 
-/** Writes a member's branches checked by `checkMemberBranches` (the caller checks before its own write). */
-export const setMemberBranches = (user_id: string, branch_ids: readonly string[]) => branchRepository.setMemberBranches(user_id, branch_ids);
+/** Writes a member's branches checked by `checkMemberBranches` (the caller checks before its own write). 064: with the staff code of each branch. */
+export const setMemberBranches = (user_id: string, branch_ids: readonly string[], staff_codes?: ReadonlyMap<string, string | null>) =>
+  branchRepository.setMemberBranches(user_id, branch_ids, staff_codes);
 
 /** 047 (MVP v1.45 §6 rule 35): the members of a branch — assigned to it, or with it as their default (a notice "to the branch"). */
 export const branchMemberIds = (branch_id: string) => branchRepository.findBranchMemberIds(branch_id);

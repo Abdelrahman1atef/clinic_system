@@ -13,7 +13,8 @@ import { epochRefuses, readState } from '../shared/installation-state/installati
 
 export interface AuthUser {
   id: string;
-  email: string;
+  /** 064: the person's e-mail, `null` when the clinic holds none — the sign-in name identifies them. */
+  email: string | null;
   branch_id: string;
   organization_id: string;
   /** Role slugs at sign-in time (spec §6). Informational: grants are resolved per request by `requirePermission`. */

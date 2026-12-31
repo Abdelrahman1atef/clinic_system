@@ -61,7 +61,7 @@ export async function switchLanguage(page: Page, lang: Lang) {
 export async function signIn(page: Page, email: string, password: string, lang: Lang = 'en') {
   await page.goto('/login');
   if (lang === 'ar') await switchLanguage(page, 'ar');
-  await page.locator('input[name="email"]').fill(email);
+  await page.locator('input[name="identifier"]').fill(email);
   await page.locator('input[name="password"]').fill(password);
   await page.getByRole('button', { name: t(lang, 'login.sign_in') }).click();
   // 028: Owners and Admins meet a second step — set-up the first time, a code afterwards.

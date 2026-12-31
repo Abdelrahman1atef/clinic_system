@@ -41,7 +41,8 @@ describe('GET /audit-logs?format=csv (062 FR-031)', () => {
     expect(res.headers['content-type']).toMatch(/^text\/csv; charset=utf-8/);
     expect(String(res.headers['content-disposition'])).toContain(`audit-log-${dateInZone(new Date(), zone)}.csv`);
     const lines = res.text.replace(/^﻿/, '').split('\r\n');
-    expect(lines[0]).toBe('Time,Actor,Action,Record type,Record,Description,Source,Changed fields');
+    // 064: the actor's staff code in the branch of the operation sits beside the actor.
+    expect(lines[0]).toBe('Time,Actor,Staff code,Action,Record type,Record,Description,Source,Changed fields');
     expect(res.text).toContain('first_name');
     expect(res.text).not.toContain('Secret Before');
     expect(res.text).not.toContain('Secret After');

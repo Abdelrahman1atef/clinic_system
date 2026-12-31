@@ -60,6 +60,8 @@ const notify = async (org: TrialRow, notice: TrialNotice, params: { date: string
   const t = i18next.getFixedT(org.locale === 'ar' ? 'ar' : 'en');
   const options = { ...params, interpolation: { escapeValue: false } };
   for (const owner of owners) {
+    // 064: a member the clinic holds without an address cannot be told by mail.
+    if (!owner.email) continue;
     await sendMail({ to: owner.email, subject: t(`mail.${notice}_subject`, options), text: t(`mail.${notice}_body`, options), kind: notice });
   }
 };

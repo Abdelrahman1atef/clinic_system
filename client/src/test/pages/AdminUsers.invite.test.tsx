@@ -45,11 +45,14 @@ describe('<AdminUsers> — invitations', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Invite a team member' });
     await userEvent.type(within(dialog).getByLabelText(/First Name/), 'Rana');
     await userEvent.type(within(dialog).getByLabelText(/Last Name/), 'Saleh');
+    await userEvent.type(within(dialog).getByLabelText(/^Username/), 'rana.saleh');
     await userEvent.type(within(dialog).getByLabelText(/^Email/), 'rana@clinic.com');
     await userEvent.click(dialog.querySelector<HTMLInputElement>('input[value="r-doctor"]')!);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Send invitation' }));
     await waitFor(() =>
-      expect(usersApi.invite).toHaveBeenCalledWith({ first_name: 'Rana', last_name: 'Saleh', email: 'rana@clinic.com', role_ids: ['r-doctor'], is_provider: true })
+      expect(usersApi.invite).toHaveBeenCalledWith({
+        first_name: 'Rana', last_name: 'Saleh', username: 'rana.saleh', email: 'rana@clinic.com', role_ids: ['r-doctor'], is_provider: true,
+      })
     );
     expect(await screen.findByText('Invitation sent to rana@clinic.com')).toBeInTheDocument();
   });
