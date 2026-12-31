@@ -65,6 +65,17 @@ const refuseFreeTextAvatar = (body: Record<string, unknown>) => {
 const employeeNumberTaken = () => new AppError(409, 'user.employee_number_taken', [{ field: 'employee_number', key: 'user.employee_number_taken' }]);
 
 /**
+ * 064 review (2026-12-31): a name is a name. The route requires both, but a caller that reaches the service directly does not
+ * go through it: an absent first or last name used to become the literal string `undefined` in an invitation (the field is
+ * built with `String(...)`) and an insert the column refuses in a create. Same refusal as a missing address, one field over.
+ */
+const requiredName = (body: Record<string, unknown>, field: 'first_name' | 'last_name'): string => {
+  const value = typeof body[field] === 'string' ? (body[field] as string).trim() : '';
+  if (!value) throw validationError([{ field, key: 'validation.required' }]);
+  return value;
+};
+
+/**
  * 064 (owner 2026-12-30): the sign-in name is taken.
  *
  * The name is a property of the platform, not of this screen: `identities.username` is unique across every clinic
@@ -192,6 +203,9 @@ export const createUser = async (body: Record<string, unknown>, actor: Actor, me
   // 064 review (2026-12-31): this refusal is why an empty name with no address can never reach the derivation below — there is
   // nothing to sign in with, so no name is invented for it. With an address, the derivation is the older-client path.
   if (!wanted && !email) throw validationError([{ field: 'username', key: 'validation.required' }]);
+  // 064 review (2026-12-31): both names, before anything is written — an absent one is a column the insert refuses.
+  data.first_name = requiredName(body, 'first_name');
+  data.last_name = requiredName(body, 'last_name');
   // 035 (§6 rule 32) + finish plan D13 (account enumeration, audit C1-10 / C2-07): a person who already has an account (in another
   // clinic) is never told so - the request becomes an invitation, a pending membership of that person who accepts with their own
   // password (a clinic never sets it). The inviter gets the same 201 a new person's creation answers with.
@@ -289,8 +303,8 @@ export const inviteUser = async (body: Record<string, unknown>, actor: InviteAct
     branch_id: typeof body.branch_id === 'string' ? body.branch_id : actor.branch_id,
     username,
     email,
-    first_name: String(body.first_name).trim(),
-    last_name: String(body.last_name).trim(),
+    first_name: requiredName(body, 'first_name'),
+    last_name: requiredName(body, 'last_name'),
     is_provider: body.is_provider === true,
     status: 'invited' as const,
   };
