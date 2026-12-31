@@ -9,7 +9,12 @@ import { BRANCH_STATUSES, CALL_MODES } from './branch.constants';
  * sent null and the letterhead fell back to the clinic's number, while a direct caller sending '' stored an empty string and the document printed no
  * phone line at all (`??` does not fall back on '').
  */
-const phone = body('phone').customSanitizer((value) => (typeof value === 'string' && value.trim() === '' ? null : value));
+const phone = body('phone')
+  // `.optional()` belongs on this chain, not only on the format rule below it: the OpenAPI generator marks a field required when none of its chains calls
+  // `.optional()`, so without it the published contract asked for a phone on POST and PUT /branches that the API has never required. `optionalPhone` is
+  // still what refuses a bad number - this only says the field may be absent.
+  .optional()
+  .customSanitizer((value) => (typeof value === 'string' && value.trim() === '' ? null : value));
 
 const country = body('country')
   .optional({ values: 'null' })
@@ -52,7 +57,6 @@ export const validateUpdateBranch = [
   optionalString('city', 100),
   optionalString('state', 100),
   country,
-  phone,
   phone,
   optionalPhone('phone'),
   optionalEmail('email'),

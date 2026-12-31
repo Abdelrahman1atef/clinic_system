@@ -80,6 +80,20 @@ describe('#1196 branch printed identity', () => {
     expect((await prisma.branch.findUniqueOrThrow({ where: { id } })).address_ar).toBeNull();
   });
 
+  it('keeps the phone optional and still refuses a bad one', async () => {
+    // The three cases the `.optional()` on the sanitizer chain must not blur: omitted saves, empty clears, and a non-number is still a 400 rather than
+    // being waved through because the field became optional.
+    const withoutPhone = await request(app).post('/api/v1/branches').set(bearer(token)).send({ name: 'NoPhone', code: 'NPH-1196', status: 'inactive' });
+    expect(withoutPhone.status).toBe(201);
+
+    const bad = await request(app).post('/api/v1/branches').set(bearer(token)).send({ name: 'BadPhone', code: 'BPH-1196', status: 'inactive', phone: 123 });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error.map((e: { field: string }) => e.field)).toContain('phone');
+
+    const badUpdate = await request(app).put(`/api/v1/branches/${ctx.branchId}`).set(bearer(token)).send({ phone: 123 });
+    expect(badUpdate.status).toBe(400);
+  });
+
   it('normalises an empty-string phone to NULL, so both ways of clearing it print the clinic number', async () => {
     // #1196: the screen sends null and a direct caller may send ''. Without this the two paths disagreed - `??` does not fall back on '', so the second
     // printed a letterhead with no phone line at all.
