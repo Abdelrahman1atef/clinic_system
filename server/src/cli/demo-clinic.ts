@@ -50,6 +50,7 @@ import * as roomService from '../modules/room/room.service';
 import * as workingHoursService from '../modules/working-hours/working-hours.service';
 import * as roleRepository from '../modules/role/role.repository';
 import * as userRepository from '../modules/user/user.repository';
+import * as identityService from '../modules/identity/identity.service';
 import bcrypt from 'bcryptjs';
 import * as serviceService from '../modules/service/service.service';
 import * as patientService from '../modules/patient/patient.service';
@@ -222,6 +223,8 @@ const createStaff = async (organizationId: string, branchId: string, password: s
         organization_id: organizationId,
         branch_id: branchId,
         email: `${s.slug}@${DEMO_DOMAIN}`,
+        // 064: the demo staff sign in with a name too, derived from the demo address.
+        username: await identityService.freeSignInName(`${s.slug}@${DEMO_DOMAIN}`),
         first_name: s.first,
         last_name: s.last,
         first_name_ar: s.first_ar,

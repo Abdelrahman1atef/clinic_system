@@ -33,14 +33,7 @@ const present = async (row: UserRow) => (await presentAll([row]))[0];
 export const create = async (data: Prisma.UserUncheckedCreateInput, role_ids: string[]) =>
   present(
     await prisma.user.create({
-      data: {
-        ...data,
-        // 064 (owner 2026-12-30): a person is never left without a sign-in name, including the ones no staff screen creates
-        // (the console's first Owner, the CLI, seeds). A row without one could sign in by address only, and would show an
-        // empty name in the list — the name is what identifies a person now.
-        ...(data.username && String(data.username).trim() ? {} : { username: await identityRepository.freeSignInName(data.email ?? null) }),
-        user_roles: { create: role_ids.map((role_id) => ({ role_id })) },
-      },
+      data: { ...data, user_roles: { create: role_ids.map((role_id) => ({ role_id })) } },
       select: USER_PUBLIC_SELECT,
     })
   );

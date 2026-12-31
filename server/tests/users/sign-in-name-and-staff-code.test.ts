@@ -2,10 +2,11 @@ import request from 'supertest';
 import app from '../../src/app';
 import * as auditRepository from '../../src/modules/audit/audit.repository';
 import * as userService from '../../src/modules/user/user.service';
-import * as userRepository from '../../src/modules/user/user.repository';
+import * as identityService from '../../src/modules/identity/identity.service';
+import { createClinic } from '../setup/identity';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
-import bcrypt from 'bcrypt';
-import { seedOrgBranchAdmin, loginAs, bearer, SeededContext, ADMIN_EMAIL, ADMIN_PASSWORD, provisionRoles } from '../setup/auth';
+import bcrypt from 'bcryptjs';
+import { seedOrgBranchAdmin, loginAs, bearer, SeededContext, ADMIN_EMAIL, ADMIN_PASSWORD } from '../setup/auth';
 
 /**
  * 064 (owner 2026-12-30, Telegram 310508076): the sign-in name replaces the e-mail as the identifier, the e-mail becomes
@@ -79,45 +80,43 @@ describe('sign-in name and branch staff code (064)', () => {
     let person: { id: string };
 
     beforeAll(async () => {
-      const otherOrg = await prisma.organization.create({
-        data: { currency: 'SAR', country: 'SA', name: 'Elsewhere Clinic', email: 'org@elsewhere.test', phone: '+966500000001' },
-      });
-      const otherBranch = await prisma.branch.create({ data: { organization_id: otherOrg.id, name: 'Main', code: 'MAIN', is_main: true } });
-      const otherRoles = await provisionRoles(otherOrg.id);
+      // The shared fixture for a second clinic (organisation, main branch, system roles) — not a new create call of this file's own.
+      const clinic = await createClinic('Elsewhere Clinic');
+      const password_hash = await bcrypt.hash('Elsewhere-Pass9', 4);
       person = await prisma.user.create({
         data: {
-          organization_id: otherOrg.id,
+          organization_id: clinic.organizationId,
           username: 'huda.saleh',
-          branch_id: otherBranch.id,
+          branch_id: clinic.branchId,
           email: 'huda@elsewhere.test',
-          password_hash: await bcrypt.hash('Elsewhere-Pass9', 4),
+          password_hash,
           first_name: 'Huda',
           last_name: 'Saleh',
-          user_roles: { create: [{ role_id: otherRoles.owner }] },
+          user_roles: { create: [{ role_id: clinic.roles.owner }] },
         },
       });
       // A second person there with no address at all, and a third whose name is theirs alone.
       await prisma.user.create({
         data: {
-          organization_id: otherOrg.id,
+          organization_id: clinic.organizationId,
           username: 'no.address',
-          branch_id: otherBranch.id,
-          password_hash: await bcrypt.hash('Elsewhere-Pass9', 4),
+          branch_id: clinic.branchId,
+          password_hash,
           first_name: 'No',
           last_name: 'Address',
-          user_roles: { create: [{ role_id: otherRoles.receptionist }] },
+          user_roles: { create: [{ role_id: clinic.roles.receptionist }] },
         },
       });
       await prisma.user.create({
         data: {
-          organization_id: otherOrg.id,
+          organization_id: clinic.organizationId,
           username: 'omar.hassan',
-          branch_id: otherBranch.id,
+          branch_id: clinic.branchId,
           email: 'omar@elsewhere.test',
-          password_hash: await bcrypt.hash('Elsewhere-Pass9', 4),
+          password_hash,
           first_name: 'Omar',
           last_name: 'Hassan',
-          user_roles: { create: [{ role_id: otherRoles.doctor }] },
+          user_roles: { create: [{ role_id: clinic.roles.doctor }] },
         },
       });
     });
@@ -164,12 +163,14 @@ describe('sign-in name and branch staff code (064)', () => {
     ).rejects.toThrow();
   });
 
-  it('names a person created by a path that names none — the console’s first Owner, the CLI, seeds', async () => {
-    const made = await userRepository.create(
-      { organization_id: ctx.organizationId, branch_id: ctx.branchId, email: 'console.owner@test.clinic', password_hash: 'x', first_name: 'Console', last_name: 'Owner' },
-      [ctx.roles.owner]
-    );
-    expect(made.username).toBe('console.owner');
+  it('derives a free sign-in name from an address, for the paths that create a person without naming them', async () => {
+    // The console's first Owner, the CLI and seeds ask the identity module for one (a name is unique across the platform, so
+    // only the module that owns the table can answer): the address's local part, numbered when it is taken.
+    expect(await identityService.freeSignInName('console.owner@test.clinic')).toBe('console.owner');
+    // The shared fixture's Owner already holds `admin`, so the same base is numbered past it.
+    expect(await identityService.freeSignInName(ADMIN_EMAIL)).toBe('admin-2');
+    // An address with no usable local part still gets a name rather than none.
+    expect(await identityService.freeSignInName('@test.clinic')).toMatch(/^user-[0-9a-f]{8}$/);
   });
 
   it('keeps a staff code unique inside its branch and free in another branch', async () => {
