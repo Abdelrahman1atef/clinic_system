@@ -122,13 +122,27 @@ const handledTryRanges = (text: string): Array<[number, number]> => {
 const insideHandledTry = (text: string, index: number): boolean =>
   handledTryRanges(text).some(([open, close]) => index > open && index < close);
 
-/** Whether the call's promise reaches a handler: awaited, returned, assigned, or followed by `.catch` / `.then`. */
+/**
+ * Whether the call's promise reaches a handler: awaited, returned, or followed by `.catch` / `.then`.
+ *
+ * Assigning it is not handling it - `const pending = printBlob(...)` and then nothing is the abandoned promise this rule exists to catch - so the test
+ * is on the two keywords, not on `=`. A call that is deliberately handed to someone else says so in `PRINT_HANDS_OFF`, with its reason.
+ */
 const promiseHandled = (text: string, index: number, name: string): boolean => {
   const before = text.slice(Math.max(0, index - 40), index);
   if (/\bvoid\s*$/.test(before)) return false;
-  if (/(await|return|=)\s*$/.test(before)) return true;
-  const after = text.slice(index + name.length + 1).replace(/^\s*/, '');
-  return /^\.(catch|then)\s*\(/.test(after);
+  if (/(await|return)\s*$/.test(before)) return true;
+  // `.catch` / `.then` sits after the call's own closing paren, not after its first argument.
+  const open = index + name.length;
+  let depth = 0;
+  for (let cursor = open; cursor < text.length; cursor += 1) {
+    if (text[cursor] === '(') depth += 1;
+    else if (text[cursor] === ')') {
+      depth -= 1;
+      if (depth === 0) return /^\.(catch|then)\s*\(/.test(text.slice(cursor + 1).replace(/^\s+/, ''));
+    }
+  }
+  return false;
 };
 
 describe('export plumbing (062)', () => {
@@ -154,6 +168,22 @@ describe('export plumbing (062)', () => {
   it('has no private download link (an <a download> clicked outside the kit helper)', () => {
     const offenders = files.filter((f) => /\.download\s*=/.test(f.text)).map((f) => f.file);
     expect(offenders).toEqual([]);
+  });
+
+  it('reads an assigned print as unhandled, and an awaited one as handled', () => {
+    // The rule's own meaning, pinned: `const pending = printBlob(...)` is the abandoned promise it exists to catch, `await` and `return` are not.
+    const cases: Array<[string, boolean]> = [
+      ['async function f() {\n  const pending = printBlob(blob);\n}\n', false],
+      ['async function f() {\n  void printBlob(blob);\n}\n', false],
+      ['async function f() {\n  printBlob(blob);\n}\n', false],
+      ['async function f() {\n  await printBlob(blob);\n}\n', true],
+      ['function f() {\n  return printBlob(blob);\n}\n', true],
+      ['function f() {\n  printBlob(blob).catch(report);\n}\n', true],
+    ];
+    for (const [code, handled] of cases) {
+      const [site] = printSites(code);
+      expect(promiseHandled(code, site.index, site.name), code).toBe(handled);
+    }
   });
 
   it('handles a failure in every file that saves, prints or builds an export', () => {
