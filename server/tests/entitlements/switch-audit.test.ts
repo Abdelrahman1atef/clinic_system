@@ -108,6 +108,9 @@ describe('entitlements: a switch and the audit row it writes (#1161)', () => {
     const row = await prisma.tenantFeatureOverride.findFirstOrThrow({ where: { organization_id: ctx.organizationId, key: 'core.reports' } });
     expect(row.set_by).toBe(admin.id);
     expect(row.enabled).toBe(false);
+    // And the module is still off where it is read: one row, the platform's, and the resolver reads exactly this row (`findInputs`). A second row would
+    // mean the switch wrote its own override and the clinic's answer had changed under the refusal.
+    expect(await prisma.tenantFeatureOverride.count({ where: { organization_id: ctx.organizationId, key: 'core.reports' } })).toBe(1);
     await prisma.tenantFeatureOverride.delete({ where: { id: row.id } });
   });
 });
