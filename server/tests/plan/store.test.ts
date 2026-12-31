@@ -70,6 +70,23 @@ describe('the store read (079 WP-24 T140-01)', () => {
     expect(dental.every((entry) => entry.state === 'withheld' && entry.withheld_by === 'specialty')).toBe(true);
   });
 
+  it('never offers a module a switch has turned off, and leaves a switch that has not started to the catalogue', () => {
+    // A plan that carries the module, and a platform switch that is off with no start date: the resolver refuses it for the flag, and buying the module
+    // would not turn the switch on, so it is not for sale to this clinic. The same module and plan with a switch that starts in the future is a different
+    // fact - an offer not yet in force, which is T083's `upcoming` - so the store leaves that one alone rather than calling it withheld.
+    const off = storeOf(compute(inputs({ planKeys: ['core.inventory'], flags: [{ key: 'core.inventory', default_enabled: false, starts_at: null }] }), now));
+    const inventory = off.find((entry) => entry.key === 'core.inventory');
+    expect(inventory?.state).toBe('withheld');
+    expect(inventory?.withheld_by).toBe('flag');
+
+    const later = storeOf(
+      compute(inputs({ planKeys: ['core.inventory'], flags: [{ key: 'core.inventory', default_enabled: true, starts_at: new Date('2027-06-01T00:00:00Z') }] }), now)
+    );
+    const upcoming = later.find((entry) => entry.key === 'core.inventory');
+    expect(upcoming?.state).not.toBe('withheld');
+    expect(upcoming?.withheld_by).toBeNull();
+  });
+
   it('names the same prerequisite the purchase path names, for every dependent module', () => {
     const entitlements = compute(inputs({ planKeys: ['core.inventory'], specialties: dentistry }), now);
     const expected = missingPrerequisites(

@@ -33,6 +33,12 @@ export interface EntitlementSource {
   specialty: boolean;
   flag: boolean | null;
   /**
+   * When the flag takes effect, or null when it has no start date. `flag` alone cannot tell a switch that is off from one that has not started yet, and a
+   * caller that has to tell those apart - the store, which owes T083 the `upcoming` state and the resolver the `flag` one - needs the date rather than a
+   * guess.
+   */
+  flag_starts_at: string | null;
+  /**
    * 079 WP-07 T066-01: the prerequisite that kept this module out, when the plan, an override or the specialty would have granted it. Absent when
    * the module was withheld for one of those reasons instead - the graph is only ever the last word, so a clinic is never told "you need X" when the
    * real answer is "your plan does not include this".
@@ -175,6 +181,7 @@ export const compute = (
       override_actor: override ? (override.actor ?? null) : null,
       specialty: specialtyOk,
       flag: flagOn,
+      flag_starts_at: flag?.starts_at ? flag.starts_at.toISOString() : null,
       stage,
     };
     if (essential) return true;

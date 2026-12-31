@@ -33,13 +33,22 @@ export interface StoreEntry {
 }
 
 /**
- * A purchase can supply a plan, and it can follow a prerequisite. It cannot give the clinic a specialty it does not run, which is why such a module is
- * not for sale to it.
+ * Why a purchase would not grant this module: the reasons `Entitlements` carries as facts the resolver decided.
  *
- * Read from `sources[key].specialty` rather than from `withheldReasonOf`, which answers a different question: it names the next step for a refusal, and
- * for a module the plan does not carry it answers `plan` even when the specialty would refuse that module too. True as a message, false as an offer.
+ * Read from `sources[key]` rather than from `withheldReasonOf`, which answers a different question - it names the next step for a refusal, and for a
+ * module the plan does not carry it answers `plan` even when the specialty would refuse that module too. True as a message, false as an offer.
+ *
+ * The specialty: `compute` gates every specialty module on `specialtyOk`, so a clinic that does not run dentistry cannot buy the dental chart.
+ * The flag: a switch that is off cannot be bought on. A switch that has not started yet is `upcoming` - a catalogue fact T083 owns - so it is left
+ * alone here, and `flag_starts_at` is what tells the two apart: the boolean alone cannot.
  */
-const specialtyWithheld = (entitlements: Entitlements, key: string): boolean => entitlements.sources[key]?.specialty === false;
+const withheldBy = (entitlements: Entitlements, key: string): WithheldReason | null => {
+  const source = entitlements.sources[key];
+  if (!source) return null;
+  if (source.specialty === false) return 'specialty';
+  if (source.flag === false && !source.flag_starts_at) return 'flag';
+  return null;
+};
 
 /**
  * The store's state for a set of entitlements. Pure, so the agreement with the resolver is a unit test rather than an environment.
@@ -51,9 +60,9 @@ export const storeOf = (entitlements: Entitlements): StoreEntry[] => {
   const owned = new Set(entitlements.modules);
   const missing = new Map(missingPrerequisites(MODULES.map((module) => module.key), owned).map(({ key, missing: need }) => [key, need]));
   return MODULES.map((definition) => {
-    // Owned first, then the specialty, then the graph: a clinic refused a module for its specialty is not helped by being told which prerequisite to buy
-    // first, and the resolver withholds every module of a specialty it does not run whether or not the plan carries it.
-    const withheld = !owned.has(definition.key) && specialtyWithheld(entitlements, definition.key);
+    // Owned first, then the reasons a purchase cannot fix, then the graph: a clinic refused a module for its specialty or a switch is not helped by being
+    // told which prerequisite to buy first, and the resolver withholds every module of a specialty it does not run whether or not the plan carries it.
+    const withheld = owned.has(definition.key) ? null : withheldBy(entitlements, definition.key);
     const state: StoreState = owned.has(definition.key)
       ? 'owned'
       : withheld
@@ -68,7 +77,7 @@ export const storeOf = (entitlements: Entitlements): StoreEntry[] => {
       name_key: definition.name_key,
       state,
       missing_prerequisite: state === 'dependent' ? (missing.get(definition.key) ?? null) : null,
-      withheld_by: withheld ? 'specialty' : null,
+      withheld_by: withheld,
     };
   });
 };
