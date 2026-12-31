@@ -27,22 +27,36 @@ CREATE UNIQUE INDEX "identities_username_lower_key" ON "identities" (lower("user
 -- Every existing person keeps signing in exactly as they do today: their name is the part of their e-mail before the @,
 -- made unique by numbering. Nobody is asked to learn a new name, and `identities_email_lower_key` still answers for the
 -- e-mail, so both the old and the new identifier reach the same person.
-WITH candidate AS (
-  SELECT i."id",
-         left(lower(regexp_replace(split_part(i."email", '@', 1), '[^a-zA-Z0-9._-]', '', 'g')), 30) AS base
-    FROM "identities" i
-   WHERE i."email" IS NOT NULL
-), cleaned AS (
-  -- A local part shorter than three characters, or one that was all punctuation, gets a readable fallback.
-  SELECT "id", CASE WHEN length(base) >= 3 THEN base ELSE 'user-' || left("id"::text, 8) END AS base
-    FROM candidate
-), numbered AS (
-  SELECT "id", base, row_number() OVER (PARTITION BY base ORDER BY "id") AS n FROM cleaned
-)
-UPDATE "identities" i
-   SET "username" = CASE WHEN n.n = 1 THEN n.base ELSE n.base || '-' || n.n END
-  FROM numbered n
- WHERE n."id" = i."id";
+--
+-- One row at a time, each candidate checked against the names already assigned: numbering per base can collide with a
+-- base that is literally someone else's numbered name (`ahmed-2` is both a local part and the second `ahmed`), and a
+-- set-based UPDATE would abort the deploy on that row instead of numbering past it. The table holds one row per person
+-- on a clinic, so the loop costs nothing.
+DO $$
+DECLARE
+  r    record;
+  base text;
+  cand text;
+  n    int;
+BEGIN
+  FOR r IN
+    SELECT i."id", i."email" FROM "identities" i WHERE i."email" IS NOT NULL ORDER BY i."id"
+  LOOP
+    base := left(lower(regexp_replace(split_part(r."email", '@', 1), '[^a-zA-Z0-9._-]', '', 'g')), 30);
+    -- A local part shorter than three characters, or one that was all punctuation, gets a readable fallback.
+    IF length(base) < 3 THEN
+      base := 'user-' || left(r."id"::text, 8);
+    END IF;
+    cand := base;
+    n := 2;
+    WHILE EXISTS (SELECT 1 FROM "identities" WHERE lower("username") = cand) LOOP
+      cand := base || '-' || n::text;
+      n := n + 1;
+    END LOOP;
+    UPDATE "identities" SET "username" = cand WHERE "id" = r."id";
+  END LOOP;
+END
+$$;
 
 ALTER TABLE "users" ADD COLUMN "username" VARCHAR(40);
 ALTER TABLE "users" ALTER COLUMN "email" DROP NOT NULL;

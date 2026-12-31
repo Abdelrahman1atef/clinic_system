@@ -64,7 +64,14 @@ const refuseFreeTextAvatar = (body: Record<string, unknown>) => {
 
 const employeeNumberTaken = () => new AppError(409, 'user.employee_number_taken', [{ field: 'employee_number', key: 'user.employee_number_taken' }]);
 
-/** 064: the sign-in name is taken (in this clinic or anywhere on the platform — the sign-in form names no clinic). */
+/**
+ * 064 (owner 2026-12-30): the sign-in name is taken.
+ *
+ * The name is a property of the platform, not of this screen: `identities.username` is unique across every clinic
+ * (`identities_username_lower_key` on lower(username)) because the sign-in form names no clinic and nothing else could
+ * tell two people apart, and `users.username` is unique inside its clinic beside it. The consequence an Owner meets on
+ * the first day is that two clinics cannot both hold the same name, and the second one is told so.
+ */
 const signInNameTaken = () => new AppError(409, 'user.username_taken', [{ field: 'username', key: 'user.username_taken' }]);
 
 /** 064: another member of the branch already carries this staff code. */
@@ -81,14 +88,7 @@ const resolveSignInName = async (wanted: string | null, email: string | null): P
     if (await identityService.usernameTaken(asked)) throw signInNameTaken();
     return asked;
   }
-  const local = (email ?? '').split('@')[0] ?? '';
-  const base = local.toLowerCase().replace(/[^a-z0-9._-]/g, '').replace(/^[^a-z0-9]+/, '').slice(0, 30);
-  const stem = base.length >= 3 ? base : `user-${crypto.randomUUID().slice(0, 8)}`;
-  for (let n = 1; n <= 20; n += 1) {
-    const candidate = n === 1 ? stem : `${stem}-${n}`;
-    if (!(await identityService.usernameTaken(candidate))) return candidate;
-  }
-  throw signInNameTaken();
+  return identityService.freeSignInName(email);
 };
 
 /**
@@ -186,20 +186,28 @@ export const createUser = async (body: Record<string, unknown>, actor: Actor, me
   // there is nothing to verify and nothing to invite by, so the clinic sets the password itself (as this form does).
   const email = typeof data.email === 'string' && data.email.trim() !== '' ? data.email.trim().toLowerCase() : null;
   data.email = email;
-  // 064 (owner 2026-12-30): the sign-in name is what identifies a person now — lower case, and unique across the platform,
-  // because the sign-in form asks for the name alone and nothing else could tell two people apart.
-  if (typeof data.username !== 'string' && !email) throw validationError([{ field: 'username', key: 'validation.required' }]);
-  const username = await resolveSignInName(typeof data.username === 'string' ? data.username : null, email);
-  data.username = username;
-  if (await userRepository.findUsernameHolder(actor.organization_id, username)) throw signInNameTaken();
-  if (email && (await userRepository.findByEmail(actor.organization_id, email))) throw conflict('errors.email_taken');
+  // 064 (owner 2026-12-30): a blank name is no name — a caller off the route must not turn `''` into a random one. Without
+  // a name and without an address there is nothing to sign in with.
+  const wanted = typeof data.username === 'string' && data.username.trim() !== '' ? data.username : null;
+  if (!wanted && !email) throw validationError([{ field: 'username', key: 'validation.required' }]);
   // 035 (§6 rule 32) + finish plan D13 (account enumeration, audit C1-10 / C2-07): a person who already has an account (in another
   // clinic) is never told so - the request becomes an invitation, a pending membership of that person who accepts with their own
   // password (a clinic never sets it). The inviter gets the same 201 a new person's creation answers with.
+  //
+  // 064 (owner 2026-12-30): this branch runs *before* the name is resolved, and that order is the rule. A name is unique
+  // across the platform, so the person being invited already holds theirs: a name check first would answer 409 for exactly
+  // the person this branch exists to add — the flow for adding an existing person to a second clinic could never run — and
+  // that 409 is itself the disclosure the branch was built to avoid, available for any name an Owner cares to type.
   if (email && (await authService.emailInUse(email))) {
-    const invited = await inviteUser({ ...body, email, username }, { id: actor.id, organization_id: actor.organization_id, branch_id: data.branch_id as string }, meta);
+    const invited = await inviteUser({ ...body, email, ...(wanted ? { username: wanted } : {}) }, { id: actor.id, organization_id: actor.organization_id, branch_id: data.branch_id as string }, meta);
     return getUser(invited.id, actor.organization_id);
   }
+  // 064 (owner 2026-12-30): the sign-in name is what identifies a person now — lower case, and unique across the platform,
+  // because the sign-in form asks for the name alone and nothing else could tell two people apart.
+  const username = await resolveSignInName(wanted, email);
+  data.username = username;
+  if (await userRepository.findUsernameHolder(actor.organization_id, username)) throw signInNameTaken();
+  if (email && (await userRepository.findByEmail(actor.organization_id, email))) throw conflict('errors.email_taken');
   const role_ids = body.role_ids as string[];
   await resolveRoles(actor, role_ids);
   await checkStaffDetails(data, actor.organization_id);
@@ -257,13 +265,16 @@ const mailInvitation = async (user: { id: string; email: string | null; first_na
  */
 export const inviteUser = async (body: Record<string, unknown>, actor: InviteActor, meta: InviteMeta) => {
   const email = String(body.email).trim().toLowerCase();
-  // 064: the invitation carries the sign-in name the person will use (an invitation is sent to an address, so it has one).
-  const username = await resolveSignInName(typeof body.username === 'string' ? body.username : null, email);
-  if (await userRepository.findUsernameHolder(actor.organization_id, username)) throw signInNameTaken();
   // Already a member of this clinic (in any state): refused. 035 (§6 rule 32): a person with an account elsewhere is
   // invited as a further membership of that person — they accept by signing in with their own password.
   if (await userRepository.findByEmail(actor.organization_id, email)) throw conflict('errors.email_taken');
+  // 064 (owner 2026-12-30): the person first, the name second. Someone who already has an account keeps the sign-in name
+  // they hold — a second clinic neither renames them nor learns that the name exists, because the invitation is the answer
+  // either way. Only a person new to the platform gets a name resolved here, and only then can a name be refused.
   const person = await identityService.findByEmail(email);
+  const wanted = typeof body.username === 'string' && body.username.trim() !== '' ? body.username : null;
+  const username = person ? person.username ?? (await resolveSignInName(wanted, email)) : await resolveSignInName(wanted, email);
+  if (!person && (await userRepository.findUsernameHolder(actor.organization_id, username))) throw signInNameTaken();
   const role_ids = [...new Set(body.role_ids as string[])];
   await resolveRoles(actor, role_ids);
   const data = {

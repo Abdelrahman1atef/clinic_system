@@ -13,6 +13,8 @@ export type { IdentityRecord, MembershipRecord };
 export const findByEmail = (email: string) => repo.findByEmail(email);
 export const findByUsername = (username: string) => repo.findByUsername(username);
 export const usernameTaken = (username: string, exceptIdentityId?: string) => repo.usernameTaken(username, exceptIdentityId);
+/** 064: a free name derived from an address, for the paths that create a person without naming them. */
+export const freeSignInName = (email: string | null) => repo.freeSignInName(email);
 
 /**
  * 064 (owner 2026-12-30): the one identifier a sign-in carries — the person's sign-in name, or their e-mail. A name never

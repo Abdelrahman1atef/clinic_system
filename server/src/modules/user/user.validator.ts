@@ -63,7 +63,7 @@ export const validateCreateUser = [
   // 047 (MVP v1.45 §6 rule 35): the branches the member works in (the default alone when absent).
   uuidArray('branch_ids', 1).optional(),
   uuidArray('role_ids', 1), // spec §6 rule 3: at least one role
-  signInName(), // 064: the identifier — required
+  signInName(), // 064: the identifier — optional on the wire; the service derives one when a caller names none
   optionalUserEmail('email'), // 064: the e-mail is optional now (verification and invitations only)
   strongPassword('password'),
   requiredString('first_name', 100),

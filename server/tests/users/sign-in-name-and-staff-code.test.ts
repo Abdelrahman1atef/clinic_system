@@ -1,8 +1,11 @@
 import request from 'supertest';
 import app from '../../src/app';
 import * as auditRepository from '../../src/modules/audit/audit.repository';
+import * as userService from '../../src/modules/user/user.service';
+import * as userRepository from '../../src/modules/user/user.repository';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
-import { seedOrgBranchAdmin, loginAs, bearer, SeededContext, ADMIN_EMAIL, ADMIN_PASSWORD } from '../setup/auth';
+import bcrypt from 'bcrypt';
+import { seedOrgBranchAdmin, loginAs, bearer, SeededContext, ADMIN_EMAIL, ADMIN_PASSWORD, provisionRoles } from '../setup/auth';
 
 /**
  * 064 (owner 2026-12-30, Telegram 310508076): the sign-in name replaces the e-mail as the identifier, the e-mail becomes
@@ -65,6 +68,108 @@ describe('sign-in name and branch staff code (064)', () => {
     expect(created.status).toBe(201);
     expect(created.body.data.username).toBe('older.client');
     expect((await signIn({ identifier: 'older.client' })).status).toBe(200);
+  });
+
+  /**
+   * 064 review (2026-12-31): the person is resolved before the name. A name is unique across the platform, so the person
+   * being invited already holds theirs — a name check first answers 409 for exactly the person the invitation branch
+   * exists to add, and that 409 is the disclosure the branch was built to avoid (035 §6 rule 32).
+   */
+  describe('a person who already has an account', () => {
+    let person: { id: string };
+
+    beforeAll(async () => {
+      const otherOrg = await prisma.organization.create({
+        data: { currency: 'SAR', country: 'SA', name: 'Elsewhere Clinic', email: 'org@elsewhere.test', phone: '+966500000001' },
+      });
+      const otherBranch = await prisma.branch.create({ data: { organization_id: otherOrg.id, name: 'Main', code: 'MAIN', is_main: true } });
+      const otherRoles = await provisionRoles(otherOrg.id);
+      person = await prisma.user.create({
+        data: {
+          organization_id: otherOrg.id,
+          username: 'huda.saleh',
+          branch_id: otherBranch.id,
+          email: 'huda@elsewhere.test',
+          password_hash: await bcrypt.hash('Elsewhere-Pass9', 4),
+          first_name: 'Huda',
+          last_name: 'Saleh',
+          user_roles: { create: [{ role_id: otherRoles.owner }] },
+        },
+      });
+      // A second person there with no address at all, and a third whose name is theirs alone.
+      await prisma.user.create({
+        data: {
+          organization_id: otherOrg.id,
+          username: 'no.address',
+          branch_id: otherBranch.id,
+          password_hash: await bcrypt.hash('Elsewhere-Pass9', 4),
+          first_name: 'No',
+          last_name: 'Address',
+          user_roles: { create: [{ role_id: otherRoles.receptionist }] },
+        },
+      });
+      await prisma.user.create({
+        data: {
+          organization_id: otherOrg.id,
+          username: 'omar.hassan',
+          branch_id: otherBranch.id,
+          email: 'omar@elsewhere.test',
+          password_hash: await bcrypt.hash('Elsewhere-Pass9', 4),
+          first_name: 'Omar',
+          last_name: 'Hassan',
+          user_roles: { create: [{ role_id: otherRoles.doctor }] },
+        },
+      });
+    });
+
+    it('is added as an invitation, carrying their own name — never a 409 for the name', async () => {
+      // The Owner types the person's own sign-in name, which is taken platform-wide, and the address in another case.
+      const added = await create({ username: 'huda.saleh', email: 'HUDA@elsewhere.test', first_name: 'Huda', last_name: 'Saleh', role_ids: [ctx.roles.doctor] });
+      expect(added.status).toBe(201);
+      expect(added.body.data.status).toBe('invited');
+      expect(added.body.data.username).toBe('huda.saleh');
+      // The person, not a second one.
+      expect((await prisma.user.findUnique({ where: { id: added.body.data.id } }))?.identity_id).toBe(person.id);
+    });
+
+    it('keeps the name the person holds, even when the Owner types another one', async () => {
+      const added = await create({ username: 'omar.renamed', email: 'omar@elsewhere.test', first_name: 'Omar', last_name: 'Hassan', role_ids: [ctx.roles.doctor] });
+      expect(added.status).toBe(201);
+      expect(added.body.data.username).toBe('omar.hassan');
+    });
+
+    it('is refused by name when there is no address to invite — the name genuinely cannot be reused', async () => {
+      const refused = await create({ username: 'no.address', email: 'fresh@test.clinic', first_name: 'Fresh', last_name: 'Person', role_ids: [ctx.roles.doctor] });
+      expect(refused.status).toBe(409);
+      expect((refused.body.error as { field: string }[])?.[0]?.field).toBe('username');
+    });
+  });
+
+  it('treats a blank sign-in name as none, and never invents a random one', async () => {
+    // The route refuses a blank name…
+    const blank = await create({ username: '   ', first_name: 'Blank', last_name: 'Name', role_ids: [ctx.roles.doctor] });
+    expect(blank.status).toBe(400);
+    // …and the service, which a caller off the route reaches directly, treats it as absent: with an address it derives the
+    // address's local part (never a random `user-<uuid>`), and with neither it refuses.
+    const derived = await userService.createUser(
+      { branch_id: ctx.branchId, username: '   ', email: 'blank@test.clinic', password: ADMIN_PASSWORD, first_name: 'Blank', last_name: 'Name', role_ids: [ctx.roles.doctor] },
+      { id: ctx.userId, organization_id: ctx.organizationId }
+    );
+    expect(derived.username).toBe('blank');
+    await expect(
+      userService.createUser(
+        { branch_id: ctx.branchId, username: '', password: ADMIN_PASSWORD, first_name: 'No', last_name: 'Name', role_ids: [ctx.roles.doctor] },
+        { id: ctx.userId, organization_id: ctx.organizationId }
+      )
+    ).rejects.toThrow();
+  });
+
+  it('names a person created by a path that names none — the console’s first Owner, the CLI, seeds', async () => {
+    const made = await userRepository.create(
+      { organization_id: ctx.organizationId, branch_id: ctx.branchId, email: 'console.owner@test.clinic', password_hash: 'x', first_name: 'Console', last_name: 'Owner' },
+      [ctx.roles.owner]
+    );
+    expect(made.username).toBe('console.owner');
   });
 
   it('keeps a staff code unique inside its branch and free in another branch', async () => {

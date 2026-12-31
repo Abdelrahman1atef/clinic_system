@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { randomUUID } from 'crypto';
 import { bypassDb } from '../../config/db-bypass';
 
 /**
@@ -30,6 +31,22 @@ export const findByEmail = (email: string) => bypassDb.identity.findFirst({ wher
 
 /** 064: the sign-in name is stored lower case too; the unique index is on lower(username) and ignores the NULLs. */
 export const findByUsername = (username: string) => bypassDb.identity.findFirst({ where: { username: username.trim().toLowerCase() }, select: SIGN_IN_SELECT });
+
+/**
+ * 064 (owner 2026-12-30): a free sign-in name derived from an address, numbered until it is free — the same rule the
+ * migration applied to the people who existed before names did, and the one every path that creates a person without
+ * naming them uses (the console's first Owner, the CLI, seeds), so nobody is left without a name to sign in with.
+ */
+export const freeSignInName = async (email: string | null): Promise<string> => {
+  const local = (email ?? '').split('@')[0] ?? '';
+  const base = local.toLowerCase().replace(/[^a-z0-9._-]/g, '').replace(/^[^a-z0-9]+/, '').slice(0, 30);
+  const stem = base.length >= 3 ? base : `user-${randomUUID().slice(0, 8)}`;
+  for (let n = 1; n <= 20; n += 1) {
+    const candidate = n === 1 ? stem : `${stem}-${n}`;
+    if (!(await usernameTaken(candidate))) return candidate;
+  }
+  return `user-${randomUUID()}`;
+};
 
 /** 064: whether a sign-in name is free anywhere on the platform (a name identifies a person on its own). */
 export const usernameTaken = async (username: string, exceptIdentityId?: string): Promise<boolean> =>
