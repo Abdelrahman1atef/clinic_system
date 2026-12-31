@@ -25,6 +25,23 @@ export type MintRefusal = 'identity-exists' | 'key-file-exists';
  * was granted, and a replaced key file is one whose stored public key no longer matches the key on disk - an installation that can no longer
  * prove itself while still claiming the identifier it was registered under.
  */
+/**
+ * Which of the four states the two halves are in.
+ *
+ * `mintRefusal` answers one question - may this mint proceed - and it collapses the two "already exists" cases into one. The installer has to tell them
+ * apart: a row with its key is an installation that is finished, a row without its key is a database that came back from a restore that lost it, and a key
+ * without a row is a database that was replaced under a key minted for another. They are three different sentences and two different outcomes, so the
+ * state is named here rather than inferred from a refusal message.
+ */
+export type IdentityState = 'absent' | 'complete' | 'row-without-key' | 'key-without-row';
+
+export const identityState = (existing: { identity: boolean; keyFile: boolean }): IdentityState => {
+  if (existing.identity && existing.keyFile) return 'complete';
+  if (existing.identity) return 'row-without-key';
+  if (existing.keyFile) return 'key-without-row';
+  return 'absent';
+};
+
 export const mintRefusal = (existing: { identity: boolean; keyFile: boolean }): MintRefusal | null => {
   if (existing.identity) return 'identity-exists';
   if (existing.keyFile) return 'key-file-exists';

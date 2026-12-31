@@ -10,14 +10,21 @@
     exit 0  the package is signed by a certificate this machine trusts, and this installation can start from the schema it declares
     exit 3  the package is trustworthy, and this installation cannot take it
     exit 4  the package cannot be trusted
+    exit 2  the script was called wrongly - `-Apply` without `-Driver`, which is a mistake in the caller and not a verdict about the package
+
+  With `-Apply` the same verdict is taken first and then the update runs through the CLI's `apply`, one phase per invocation of `-Driver`, with the
+  journal at `-Journal` (or the CLI's default). Nothing is stopped, backed up or replaced until the gate has answered 0.
 
   The division of labour is deliberate. This script only knows what Windows knows: what `SignedCms` says about `manifest.json.sig`, what
   `Get-AuthenticodeSignature` says about the installer, the applied migration names the database will report, and the free space the volume will
   report. Every decision is `server/src/cli/update/cli.ts`'s, where it is a unit test on any operating system. That is what makes the acceptance
   table (A0-A11) provable in a job instead of by hand on a clinic's machine.
 
-  Nothing here needs a module: `SignedCms` is in the .NET framework every supported Windows carries, and `Get-AuthenticodeSignature` is the same
-  kind of built-in as `Get-FileHash`, for the reason `native-stack.ps1` records.
+  This script does need a module, and the sentence that used to stand here said it did not - it called `Get-AuthenticodeSignature` the same kind of
+  built-in as `Get-FileHash`. It is not. `Get-AuthenticodeSignature` comes from `Microsoft.PowerShell.Security`, and a Windows
+  PowerShell 5.1 started from a PowerShell 7 session - which is how the update lane starts this script, and how an operator with a pwsh window open starts
+  it - inherits PS7's `PSModulePath`, finds the Core-edition copy of that module first, and cannot load it. The gate then refused with exit 4 on a package
+  that was fine, which is what a clinic would have seen too. The module path is set and the module imported below, before the first cmdlet that needs it.
 #>
 param(
   [Parameter(Mandatory = $true)][string]$Package,
@@ -26,7 +33,17 @@ param(
   [string]$DataRoot = 'C:\ProgramData\Kelancare',
   # A caller that measured the free space itself may hand the number over instead of letting this script ask `Get-Volume`. The proof uses it to take
   # the "not enough room" row on a runner whose disk is not small; the setup does not pass it.
-  [int64]$FreeBytes = -1
+  [int64]$FreeBytes = -1,
+  # 079 (#1071): `-Apply` runs the update instead of only answering whether it may run. It is the entry point the apply driver never had: the CLI's
+  # `apply` needs `--driver`, and until this switch existed nothing in the product passed one, so `apply-update.ps1` had never been executed on any
+  # machine. The gate is asked first and the same verdict stops it, because `apply` re-runs the gate itself rather than trusting this one.
+  [switch]$Apply,
+  # The platform half: `deploy\windows\update\apply-update.ps1`, which the CLI runs once per phase. Required with `-Apply` and refused without it,
+  # rather than defaulted: a script that guessed its driver would run whatever happened to sit beside it.
+  [string]$Driver = '',
+  # Where the journal lives. Empty means the CLI's own default, `<DataRoot>\Kelancare\apply-journal.json`, which is the one path per installation that
+  # makes an interrupted apply findable by the next attempt.
+  [string]$Journal = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -44,6 +61,20 @@ function Refuse([string]$sentence, [int]$code) {
 # `Refuse` exits, and `exit` is not caught here, so every refusal below still answers with its own code and its own sentence.
 try {
 
+# The module path, before the first cmdlet that comes from a module, because a cmdlet that is "found in the module but could not be loaded" is a refusal
+# about the shell and reads like a refusal about the package. A 5.1 child started from pwsh inherits PS7's `PSModulePath`; naming the two directories this
+# shell's own modules live in puts its copy first. `install-host.ps1:99-103` sets the same path for an installer whose `PSModulePath` pointed nowhere, and
+# `:208-214` imports and names the module rather than assuming it, which is the half that turns a mystery into a sentence.
+$systemModules = Join-Path $env:SystemRoot 'system32\WindowsPowerShell\v1.0\Modules'
+$modulePath = (Join-Path $PSHOME 'Modules') + ';' + $systemModules
+if ($env:PSModulePath) { $modulePath = $modulePath + ';' + $env:PSModulePath }
+$env:PSModulePath = $modulePath
+try {
+  Import-Module -Name 'Microsoft.PowerShell.Security' -ErrorAction Stop
+} catch {
+  Refuse ('the PowerShell module Microsoft.PowerShell.Security cannot be loaded, so the installer''s signature cannot be checked: ' + $_.Exception.Message + ' (PSModulePath is "' + $env:PSModulePath + '")') 4
+}
+
 # 079 (#409): `SignedCms` lives in `System.Security`, and Windows PowerShell 5.1 - which is what a clinic's machine has, and what the setup runs -
 # does not load that assembly on its own. Under pwsh 7 it is loaded already, which is why no run ever showed this: the gate threw
 # `Cannot find type [System.Security.Cryptography.Pkcs.SignedCms]` on the first update it was asked about, on a machine of the kind it exists for, and
@@ -57,33 +88,9 @@ if ($null -eq ('System.Security.Cryptography.Pkcs.SignedCms' -as [type])) {
   Refuse 'this machine cannot load System.Security.Cryptography.Pkcs.SignedCms, so the update''s manifest signature cannot be checked and the package cannot be trusted' 4
 }
 
-# The same door a connection string goes through before psql sees it: libpq refuses Prisma's query parameters outright (`invalid URI query parameter:
-# schema`), and every `.env` this installation writes carries `?schema=public`. The list is `libpqUrl`'s list in `server/src/recovery/rehearsal.ts`,
-# because two lists that drift are two answers to the same question.
-function Get-LibpqUrl {
-  param([string]$Url)
-  $refused = @('schema', 'connection_limit', 'pool_timeout', 'pgbouncer', 'statement_cache_size', 'socket_timeout')
-  $queryAt = $Url.IndexOf('?')
-  if ($queryAt -lt 0) { return $Url }
-  $base = $Url.Substring(0, $queryAt)
-  $kept = @()
-  foreach ($pair in $Url.Substring($queryAt + 1).Split('&')) {
-    if ($pair -eq '') { continue }
-    $name = $pair.Split('=')[0]
-    if ($refused -contains $name) { continue }
-    $kept += $pair
-  }
-  if ($kept.Count -eq 0) { return $base }
-  return $base + '?' + ($kept -join '&')
-}
-
-function Get-DotEnvValue {
-  param([string]$Path, [string]$Key)
-  foreach ($line in [System.IO.File]::ReadAllLines($Path)) {
-    if ($line -match ('^' + [regex]::Escape($Key) + '=(.*)$')) { return $Matches[1].Trim() }
-  }
-  return ''
-}
+# The connection-string door and the psql invocation live in `psql-query.ps1`, one file for both, because this tree wrote each of them three times and one
+# of the three had the arguments the other way round. Its header carries the order rule; this file only calls it.
+. (Join-Path $PSScriptRoot 'psql-query.ps1')
 
 if (-not (Test-Path -LiteralPath $Package -PathType Container)) {
   Refuse ('there is no update package at ' + $Package) 3
@@ -169,6 +176,18 @@ if ($manifestSignature -eq 'manifest-signature-mismatch') {
   $state = @{ kind = 'manifest-signature-missing' }
 }
 
+# The verdict above is bound to the bytes it was computed over. The CLI recomputes this digest from the manifest in the package directory it was handed and
+# refuses when the two differ, so a verdict obtained for one package cannot be handed to the gate beside another. Hashed from the file rather than from a
+# value read earlier: the signature check and this hash have to describe the same bytes on disk.
+#
+# Only where the manifest exists, and the field is left out when it does not: a package with no manifest has nothing to bind a verdict to, and the refusal a
+# person should see for it is the CLI's own ("the update package has no manifest.json"). Hashing unconditionally put a raw PowerShell path error in front of
+# that refusal and made `test-gate-room.ps1` - which builds a manifest-less package on purpose, because the room rows do not need one - fail before it reached
+# the rows it exists to prove (#1096 review).
+if (Test-Path -LiteralPath $manifestPath) {
+  $state.manifestSha256 = (Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash.ToLowerInvariant()
+}
+
 # 3. The applied migration history, asked of the database rather than guessed from the files. It is read here and not in the CLI because it needs the
 #    installation's credentials, and `server/src/cli/update/` is not allowed a second way of talking to PostgreSQL.
 $psql = Join-Path $DataRoot 'Host\pgsql\bin\psql.exe'
@@ -187,10 +206,11 @@ if ($databaseUrl -eq '') {
 $query = 'select migration_name from _prisma_migrations where finished_at is not null order by started_at'
 # Flags first, the connection string last: Windows' psql does not permute its arguments, so anything after the dbname is ignored as an extra argument -
 # the history would come back empty and every package would be refused as "no applied migrations", a gate that says no for the wrong reason.
-$applied = & $psql -t -A -c $query $databaseUrl 2>$null
-if ($LASTEXITCODE -ne 0) {
-  Refuse 'this installation''s applied migrations could not be read from its database' 3
+$history = Invoke-PsqlQuery -Psql $psql -DatabaseUrl $databaseUrl -Query $query
+if ($history.Code -ne 0) {
+  Refuse ('this installation''s applied migrations could not be read from its database (psql exited ' + $history.Code + ')') 3
 }
+$applied = $history.Lines
 $appliedList = @()
 foreach ($row in $applied) {
   $name = ([string]$row).Trim()
@@ -244,6 +264,13 @@ try {
 
 # ---------------------------------------------------------------------------------------------------------------- the decision
 
+if ($Apply -and $Driver -eq '') {
+  Refuse 'the apply was not told which driver runs the platform steps, so nothing was touched' 2
+}
+if ($Apply -and -not (Test-Path -LiteralPath $Driver)) {
+  Refuse ('the apply driver is not there: ' + $Driver) 2
+}
+
 $node = Join-Path $InstallRoot 'Host\node\node.exe'
 $cli = Join-Path $InstallRoot 'Host\app\dist\cli\update\cli.js'
 if (-not (Test-Path -LiteralPath $node)) { Refuse ('the Node runtime is missing: ' + $node) 3 }
@@ -257,8 +284,12 @@ try {
   [System.IO.File]::WriteAllText($signatureFile, ($state | ConvertTo-Json -Compress), (New-Object System.Text.UTF8Encoding($false)))
   [System.IO.File]::WriteAllText($migrationsFile, (ConvertTo-Json -InputObject @($appliedList) -Compress), (New-Object System.Text.UTF8Encoding($false)))
 
+  # The command is the only thing `-Apply` changes here: the package, the installation, the signature verdict and the applied migrations are the same
+  # arguments either way, so the apply is gated by exactly the checks the verify answered.
+  $command = 'verify'
+  if ($Apply) { $command = 'apply' }
   $arguments = @(
-    $cli, 'verify',
+    $cli, $command,
     '--package', $Package,
     '--installation', (Join-Path $InstallRoot 'Host\app'),
     '--configuration', (Join-Path $DataRoot 'Configuration'),
@@ -266,6 +297,18 @@ try {
     '--migrations', $migrationsFile
   )
   if ($null -ne $freeSpaceBytes) { $arguments += @('--free-bytes', [string]$freeSpaceBytes) }
+  if ($Apply) {
+    $arguments += @('--driver', $Driver)
+    if ($Journal -ne '') { $arguments += @('--journal', $Journal) }
+  }
+
+  # A lane instrument, set only by the lane (#1096): a plain node started here, beside the CLI and with no role in the apply, so a run can tell whether
+  # whatever ends the apply reaches this process's children or only the apply itself. It writes a heartbeat and is read afterwards; nothing in the update
+  # depends on it, and with the variable unset this script behaves exactly as it did before the instrument existed.
+  if ($env:KELANCARE_PROBE_BESIDE_CLI) {
+    $probe = Start-Process -FilePath $node -ArgumentList @($env:KELANCARE_PROBE_BESIDE_CLI, $env:KELANCARE_PROBE_BESIDE_CLI_BEAT) -WindowStyle Hidden -PassThru
+    Write-Host ('the probe beside the CLI is pid ' + $probe.Id + ': it is a child of this script, as the CLI is, and no part of the apply')
+  }
 
   # The CLI's line is the answer, printed as it came: one line, and the code is the verdict. A stack trace is not a sentence, so anything the CLI
   # writes to stderr is kept off the line.

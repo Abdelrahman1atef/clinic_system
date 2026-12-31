@@ -143,9 +143,14 @@ export const promote = async (tx: Prisma.TransactionClient, input: PromotionInpu
     INSERT INTO installation_certificates (id, installation, thumbprint, is_current, transfer_id)
     VALUES (${randomUUID()}, ${input.installation}, ${thumbprint}, true, ${input.transferId})`;
 
+  // `fence_closed_at` is the moment the old host stopped being the authority, and this is that moment: the promotion is what takes the clinic
+  // over, so it is written here, by the database, in the same statement as `completed_at`. Nothing else writes it. Without it every promoted
+  // transfer carries a null fence, the activation refuses it for missing isolation evidence, and the downtime this slice exists to record stays
+  // null for every real move - the record would say "completed" and nothing would say how long the clinic was down.
   const completed = await tx.$executeRaw`
     UPDATE installation_transfers
-       SET state = 'completed', completed_at = now(), previous_thumbprint = ${previousThumbprint}, updated_at = now()
+       SET state = 'completed', completed_at = now(), fence_closed_at = now(),
+           previous_thumbprint = ${previousThumbprint}, updated_at = now()
      WHERE id = ${input.transferId}`;
   // A write that matched no row is the failure this module is about: the certificate would go current while the record stayed `approved`, and
   // the answer would still say `promoted`.

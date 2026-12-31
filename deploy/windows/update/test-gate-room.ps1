@@ -95,6 +95,7 @@ try {
     $gate = Join-Path $scratch 'verify-update.ps1'
     [System.IO.File]::WriteAllText($gate, $broken, (New-Object System.Text.UTF8Encoding($true)))
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'manifest-signature.ps1') -Destination $scratch
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'psql-query.ps1') -Destination $scratch
   }
 
   $measured = Get-RoomFrom $gate -1

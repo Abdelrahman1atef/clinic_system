@@ -54,6 +54,42 @@ describe('<PreviewTable> refused rows download', () => {
     vi.mocked(saveBlob).mockClear();
   });
 
+  it('labels the source file row and does not add a display position column', async () => {
+    vi.mocked(patientImportsApi.rows).mockResolvedValue({
+      items: [{ n: 2, incomplete: false, values: { first_name: 'Ahmed', last_name: 'Saleh', phone: '+966500000001' } }],
+      total: 1,
+    });
+    renderPage(<PreviewTable preview={summary()} ticked={new Set()} onToggleTick={() => undefined} />);
+
+    await screen.findByTestId('import-row-2');
+    expect(screen.queryByRole('columnheader', { name: '#' })).not.toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'File row' })).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: '2' })).toBeInTheDocument();
+  });
+
+  it('labels the source sheet row in Arabic without adding a display position column', async () => {
+    await switchLanguage('ar');
+    vi.mocked(patientImportsApi.rows).mockResolvedValue({
+      items: [{ n: 2, incomplete: false, values: { first_name: 'أحمد', last_name: 'صالح', phone: '+966500000001' } }],
+      total: 1,
+    });
+    renderPage(<PreviewTable preview={summary()} ticked={new Set()} onToggleTick={() => undefined} />);
+
+    await screen.findByTestId('import-row-2');
+    expect(screen.queryByRole('columnheader', { name: '#' })).not.toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'صف الملف' })).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: '2' })).toBeInTheDocument();
+  });
+
+  it('spans duplicate empty state across the manual columns without a display number', async () => {
+    vi.mocked(patientImportsApi.rows).mockResolvedValue({ items: [], total: 0 });
+    renderPage(<PreviewTable preview={summary({ duplicate_count: 1 })} ticked={new Set()} onToggleTick={() => undefined} />);
+    await userEvent.click(screen.getByRole('radio', { name: /Possible duplicates/ }));
+
+    expect(screen.queryByRole('columnheader', { name: '#' })).not.toBeInTheDocument();
+    expect((await screen.findByText('No rows in this group')).closest('td')).toHaveAttribute('colspan', '6');
+  });
+
   it('saves the refused rows as a CSV', async () => {
     const blob = new Blob(['row,reason']);
     vi.mocked(patientImportsApi.refusedRowsCsv).mockResolvedValue(blob);

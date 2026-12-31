@@ -152,7 +152,7 @@ function Get-PrincipalSid {
 #>
 function Get-InstanceAclGrants {
   param(
-    [Parameter(Mandatory = $true)][ValidateSet('Uploads', 'Logs', 'Configuration', 'EnvFile')][string]$Directory,
+    [Parameter(Mandatory = $true)][ValidateSet('Uploads', 'Logs', 'Configuration', 'EnvFile', 'Keys')][string]$Directory,
     [string[]]$ApiAccounts = @(),
     [string[]]$RecoveryAccounts = @(),
     # The gateway: Caddy behind WinSW. It writes nothing but its own log - it proxies the API and serves the app - and `Logs` is where its wrapper
@@ -188,6 +188,15 @@ function Get-InstanceAclGrants {
     }
     'Configuration' {
       foreach ($account in $ApiAccounts) { $grants += ($account + ':(OI)(CI)R') }
+      foreach ($account in $RecoveryAccounts) { $grants += ($account + ':(OI)(CI)R') }
+    }
+    'Keys' {
+      # T139/#1138: the installation's identity private key - the file that lets a restored copy prove which computer the clinic came from. Two readers,
+      # both named here rather than assumed: the installer mints it (Administrators and SYSTEM hold full control above, and the installer account when it
+      # is named), and the recovery service reads it while the clinic is down, in `verify-restore`. The API holds no grant: nothing that runs under
+      # `clinic-api` reads this file - the only importers of `shared/installation-identity` are `cli/installation-mint.ts` and `cli/verify-restore.ts` -
+      # and a read grant for a reader that does not exist is an account that can read the clinic's identity for no reason. Read only, and no service
+      # writes: the mint is the one writer, and a service that could write this file could forge an identity for a machine that is not this one.
       foreach ($account in $RecoveryAccounts) { $grants += ($account + ':(OI)(CI)R') }
     }
     'EnvFile' {
@@ -596,6 +605,29 @@ function Set-InstanceDirectoryAcl {
   `Uploads\images` is created here and given the same set explicitly, rather than left to inherit: the first upload is not the place to discover that a
   directory the product needs was never made, and an inherited set is the thing that turned out to be wrong.
 #>
+<#
+  T031-03 / #1138: the identity key file, granted read to the accounts that have to prove a restore came from this machine.
+
+  Additive on purpose. `hardenKeyFile` in `server/src/shared/installation-identity/installation-identity.acl.ts` writes the file's ACL with
+  `/inheritance:r`, which cuts every entry it inherited from its directory - so the directory grant `Repair-ServicePermissions` already writes never
+  reaches the file, and a restore fails with EPERM while the directory reads back correctly. This adds one read entry per account and replaces nothing.
+
+  A refusal throws: post-registration, this is the grant that makes a restore possible, and reporting it as done is how the proof passed at step 4 and
+  failed at step 7.
+#>
+function Grant-KeyFileReader {
+  param(
+    [Parameter(Mandatory = $true)][string]$Path,
+    [Parameter(Mandatory = $true)][string[]]$Accounts
+  )
+  if (-not (Test-Path -LiteralPath $Path)) { throw ('there is no ' + $Path + ' to grant read on') }
+  if ($Accounts.Count -eq 0) { throw ('no account was named to grant read on ' + $Path) }
+  foreach ($account in $Accounts) {
+    $granted = & icacls.exe $Path /grant ($account + ':R') 2>&1
+    if ($LASTEXITCODE -ne 0) { throw ('the account ' + $account + ' could not be granted read on ' + $Path + ': ' + (($granted | Out-String).Trim())) }
+  }
+}
+
 function Repair-ServicePermissions {
   param(
     [Parameter(Mandatory = $true)][string]$DataRoot,
@@ -640,6 +672,33 @@ function Repair-ServicePermissions {
     @{ Path = (Join-Path $DataRoot 'Logs'); Directory = 'Logs' },
     @{ Path = (Join-Path $DataRoot 'Configuration'); Directory = 'Configuration' }
   )
+  # The key file itself (#1138). `hardenKeyFile` runs `icacls /inheritance:r` on it when it is minted, so every entry the directory granted is cut
+  # from the file: the directory check passed at step 4 of the proof and the restore still failed with EPERM at step 7. The grant is added, never
+  # replaced - the mint's own set stays - and it is read only. The account is named here because this is the one place that runs after the recovery
+  # service exists, which is the earliest moment `icacls` can resolve it.
+  $identityKey = Join-Path (Join-Path $DataRoot 'keys') 'identity.key'
+  # The grant itself lives in one function so it can be run on its own - a temp file, a temp account - by `test-instance-acl.ps1`. Testing this through
+  # the whole repair needs a registered service and an installation; testing the function needs neither, and it is the function that has to be right.
+  # Two states that used to share one branch and mean opposite things: a machine that has not minted yet has no file to grant, and a machine whose
+  # recovery service is not registered has no account to grant it to. Reporting the second as "not there" is how a missing grant reads as a machine
+  # that never had a key.
+  if (-not (Test-Path -LiteralPath $identityKey)) {
+    & $report ('    ' + $identityKey + ': this machine has not minted an identity, so there is no file to grant')
+  }
+  elseif ($recovery.Count -eq 0) {
+    & $report ('    ' + $identityKey + ': the recovery service is not registered on this machine, so no entry was written for it - it is written when the service is')
+  }
+  else {
+    Grant-KeyFileReader -Path $identityKey -Accounts $recovery
+    & $report ('    ' + $identityKey + ': read for ' + ($recovery -join ', ') + ' on the file itself, not only its directory')
+  }
+
+  # The identity key's directory, when this machine has one: an installation that has not minted yet has no directory to give, and creating one here
+  # would be this function inventing an installation state rather than repairing one. It is its own condition and not the caller's: the keys grant is
+  # what makes a restore possible on a machine that has been running for months, and it must not be skipped because a directory this function does not
+  # need happens to be missing.
+  $keysDir = Join-Path $DataRoot 'keys'
+  if (Test-Path -LiteralPath $keysDir) { $targets += @{ Path = $keysDir; Directory = 'Keys' } }
   foreach ($target in $targets) {
     $grant = Set-InstanceDirectoryAcl -Path $target.Path -Directory $target.Directory -ApiAccounts $api -RecoveryAccounts $recovery -GatewayAccounts $gateway -InstallerAccount $InstallerAccount
     & $report ('    ' + $target.Path + ': ' + ($grant -join ', '))

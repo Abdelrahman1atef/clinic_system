@@ -54,30 +54,9 @@ $psql = Join-Path $DataRoot 'Host\pgsql\bin\psql.exe'
 
 # ---------------------------------------------------------------------------------------------------------------- what the machine has applied
 
-function Get-DotEnvValue {
-  param([string]$Path, [string]$Key)
-  foreach ($line in [System.IO.File]::ReadAllLines($Path)) {
-    if ($line -match ('^' + [regex]::Escape($Key) + '=(.*)$')) { return $Matches[1].Trim() }
-  }
-  return ''
-}
-
-# The same stripping `verify-update.ps1` does, for the same reason: libpq refuses Prisma's `?schema=public` outright.
-function Get-LibpqUrl {
-  param([string]$Url)
-  $refused = @('schema', 'connection_limit', 'pool_timeout', 'pgbouncer', 'statement_cache_size', 'socket_timeout')
-  $queryAt = $Url.IndexOf('?')
-  if ($queryAt -lt 0) { return $Url }
-  $base = $Url.Substring(0, $queryAt)
-  $kept = @()
-  foreach ($pair in $Url.Substring($queryAt + 1).Split('&')) {
-    if ($pair -eq '') { continue }
-    if ($refused -contains $pair.Split('=')[0]) { continue }
-    $kept += $pair
-  }
-  if ($kept.Count -eq 0) { return $base }
-  return $base + '?' + ($kept -join '&')
-}
+# The connection-string door and the psql invocation, from the one file that writes them: `psql-query.ps1`. This proof used to carry its own copy of both,
+# which is how the apply lane came to write a third - with the connection string first, where Windows' psql ignores it and runs nothing.
+. (Join-Path $PSScriptRoot 'psql-query.ps1')
 
 Say ('update gate proof: install ' + $InstallRoot)
 Say ('                    data    ' + $DataRoot)
@@ -85,10 +64,11 @@ Say ('                    data    ' + $DataRoot)
 if (-not (Test-Path -LiteralPath $psql)) { throw ('the database client is not there: ' + $psql) }
 if (-not (Test-Path -LiteralPath $envFile)) { throw ('the installation has no .env: ' + $envFile) }
 $databaseUrl = Get-LibpqUrl (Get-DotEnvValue $envFile 'DATABASE_URL')
-# Flags first, the connection string last: Windows' psql does not permute its arguments, so anything after the dbname is an "extra command-line argument"
-# and is ignored - which is how the first two runs of this file saw an empty migration history. `-t -A -c` as three flags, not `-tAc`, for the same reason.
-$rows = & $psql -t -A -c 'select migration_name from _prisma_migrations where finished_at is not null order by started_at' $databaseUrl
-if ($LASTEXITCODE -ne 0) { throw 'the database would not say which migrations it has applied' }
+# Flags first, the connection string last - `Invoke-PsqlQuery` says why in `psql-query.ps1`, which is also where `-t -A -c` is written as three flags rather
+# than `-tAc`.
+$history = Invoke-PsqlQuery -Psql $psql -DatabaseUrl $databaseUrl -Query 'select migration_name from _prisma_migrations where finished_at is not null order by started_at'
+if ($history.Code -ne 0) { throw ('the database would not say which migrations it has applied (psql exited ' + $history.Code + ')') }
+$rows = $history.Lines
 $applied = @()
 foreach ($row in $rows) { $name = ([string]$row).Trim(); if ($name -ne '') { $applied += $name } }
 if ($applied.Count -lt 2) { throw ('this database has applied ' + $applied.Count + ' migration(s); the table needs at least two to tell a prefix from a set') }

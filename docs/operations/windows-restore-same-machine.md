@@ -186,6 +186,16 @@ Remove-Item Env:\DATABASE_URL
 
 If the arming in step 5 failed, `restore.sh` already refused and said the data is restored but not armed. Start nothing until that is fixed.
 
+**Restore onto the machine you intend, because the data cannot tell you it is the right one.** Activation does not verify that a transfer's
+recorded destination is the computer it is running on: `to_installation` is an identifier with no binding to this machine's key, and after a
+restore both the transfer row and the identity row come from the archive, so there is nothing local to check it against. A restore onto the wrong
+computer activates there, as the clinic, and nothing in this path refuses it.
+
+**Exit code 3 is not a failed activation.** `recovery-activate` exits 3 when the activation **committed** and the command could not finish
+reporting it - the installation is live, and only the report failed. Do not restore again: read `installation_states` to see who activated it and
+when. Exit 1 is the refusal, and the clinic is still read-only.
+
+
 ## 9. Cut the documents over
 
 The restored documents are in `$Data\Uploads.restored-<stamp>`; the clinic reads `$Data\Uploads`. Swap the two names, so the old documents are still

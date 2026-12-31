@@ -86,6 +86,25 @@ export const readManifest = (packageDir: string): ManifestRead => {
   return { ok: true, manifest: manifest as UpdateManifest, installerPath };
 };
 
+/**
+ * The manifest's bytes, hashed: what a signature verdict has to be bound to.
+ *
+ * A detached signature proves that *some* manifest was signed by the trusted key. It says nothing about which manifest this machine is holding, and the
+ * verdict travels as a file of its own (`--signature`), so a verdict obtained for one package would otherwise verify any other package it was handed
+ * beside - the manifest in the second package never having been signed at all. The digest is computed here, from the bytes in the package directory the
+ * gate was actually pointed at, and compared with the one the verdict recorded.
+ */
+export const manifestDigest = (packageDir: string): { ok: true; sha256: string } | { ok: false; refusal: Refusal } => {
+  const manifestPath = path.join(packageDir, MANIFEST_FILE);
+  let bytes: Buffer;
+  try {
+    bytes = fs.readFileSync(manifestPath);
+  } catch {
+    return { ok: false, refusal: untrusted(`the update package's ${MANIFEST_FILE} could not be read, so the signature verdict cannot be bound to it`) };
+  }
+  return { ok: true, sha256: createHash('sha256').update(bytes).digest('hex') };
+};
+
 /** A well-formed manifest for another product: authentic, and simply not for this installation. */
 export const evaluateProduct = (manifest: UpdateManifest, installed: { product: string; version: string }): Refusal | null =>
   manifest.product === installed.product

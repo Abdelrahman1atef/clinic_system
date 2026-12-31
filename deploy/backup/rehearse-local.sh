@@ -251,10 +251,20 @@ if in_image -e "DATABASE_URL=$SRC_APP" "$IMAGE" node dist/cli/rls-check.js >/dev
 # 079 WP-04 T031-04: the drill's installation HAS an identity, minted before the recovery point so the dump carries the row and the manifest carries
 # its identifier. Without this the restored copy has no identity at all, the verdict is `no-identity`, and the drill cannot see what `verify-restore`
 # does to a machine that holds an identity and was given no key - which is exactly the state a clinic restores into. The key file goes into the keys
-# volume the restore container mounts read-only, so the restore below can hand it over.
+# volume the restore container mounts read-only, so the restore below can hand it over. It is minted at /app/keys/identity.key - the path the
+# product derives as the installation root's own - so step 7 finds it the way a clinic's machine does rather than being handed it.
+#
+# The mint's exit codes are a contract (#1138): 0 minted, 3 the identity and its key are both there, 4 a key without a row, 5 a row without a key.
+#
+# This step tests for non-zero, which means it reads 3 as a failure. That is a limitation rather than a decision: the container this runs in is fresh, so
+# it answers 0 today, and a drill ever pointed at a database that already has an identity would report a red step for a source that is correct - a false
+# red, not a false green, because the `pass` line above greps the identifier out of the output and a 3 would never reach it. Teaching this step the table
+# (pass on 0, pass with its own sentence on 3, fail on anything else) is its own change; until then, read a 3 here as "the source already had an identity"
+# and not as a broken mint.
+
 step "3a. the installation identity, before the recovery point (T031-04)"
-if OUT=$(in_image -v "$NAME-keys:/keys" -e "DATABASE_URL=$SRC_BYPASS" -e "INSTALLATION_ID=rehearsal-installation" "$IMAGE" \
-  node dist/cli/installation-mint.js /keys/identity.key 2>&1); then
+if OUT=$(in_image -v "$NAME-keys:/keys" -v "$NAME-keys:/app/keys" -e "DATABASE_URL=$SRC_BYPASS" -e "INSTALLATION_ID=rehearsal-installation" "$IMAGE" \
+  node dist/cli/installation-mint.js /app/keys/identity.key 2>&1); then
   pass "installation identity minted into the source: $(printf '%s' "$OUT" | sed -n 's/^installation identity \([0-9a-f]*\) minted.*/\1/p' | head -1)"
 else
   failed "installation-mint on the source: $(printf '%s' "$OUT" | tail -1)"
@@ -434,14 +444,27 @@ MODE=$(timeout "$DOCKER_TIMEOUT" docker exec "$NAME-dst" psql -U postgres -d "$T
 
 # Activation is the owner's local procedure: the same CLI a clinic runs, against the restored database.
 # The image's own COMMON_ENV carries the Redis this stack runs, so the session purge has somewhere to go; DATABASE_URL names the restored copy.
-if in_image -e "DATABASE_URL=$DST_OWNER" "$IMAGE" \
-  node /app/dist/cli/recovery-activate.js --operator rehearsal --reason "rehearsal-local.sh step 7" >"$REHEARSAL_LOG" 2>&1; then
+# T132: the key is the one the mint in step 3a produced, at the path the product derives, and activation is given neither the flag nor the
+# variable. The drill stages nothing: a copy here would prove that a restore finds a key the drill put there, which an ordinary installation
+# without a key would also pass. If the derived path and the installer's path ever disagree, this step is where it shows.
+# Exit 3 is this command's "the activation committed and the report failed": the installation is live, and only its reporting did not finish. It
+# is read the way restore.ts reads it - a pass, with the reason in the log - because the alternative is a drill that reports a failed recovery on
+# a machine that is already serving. `target-guard.sh` and the DACL step use 3 for their own meanings; they are different processes.
+ACTIVATION_RC=0
+in_image -v "$NAME-keys:/app/keys:ro" -e "DATABASE_URL=$DST_OWNER" "$IMAGE" \
+  node /app/dist/cli/recovery-activate.js --operator rehearsal --reason "rehearsal-local.sh step 7" >"$REHEARSAL_LOG" 2>&1 || ACTIVATION_RC=$?
+if [ "$ACTIVATION_RC" = "0" ] || [ "$ACTIVATION_RC" = "3" ]; then
+  [ "$ACTIVATION_RC" = "3" ] && pass "recovery-activate committed and could not finish reporting it (exit 3): the installation is live, only the report failed"
   ACTIVATED=$(timeout "$DOCKER_TIMEOUT" docker exec "$NAME-dst" psql -U postgres -d "$TARGET_DB" -X -A -t -c \
     "SELECT mode || '|' || coalesce(activated_by, '') FROM installation_states WHERE id = 'installation'" | tr -d '[:space:]')
+  # T132: the drill's data carries the identity minted in step 3a and this machine holds that key, so this is a same-host restore - nothing
+  # moved, no transfer is cited, and no downtime is recorded. A number here would be a measurement of nothing.
+  grep -q 'no downtime is recorded' "$REHEARSAL_LOG" && pass "the restore came home: no transfer cited, no downtime recorded" \
+    || failed "recovery-activate did not say this was a same-host restore: $(tail -3 "$REHEARSAL_LOG" 2>/dev/null)"
   [ "$ACTIVATED" = "live|rehearsal" ] && pass "recovery-activate turned it live and recorded who did it" \
     || failed "installation_states after activation: '$ACTIVATED' (expected live|rehearsal)"
 else
-  failed "recovery-activate did not run: $(tail -1 "$REHEARSAL_LOG" 2>/dev/null)"
+  failed "recovery-activate did not run (exit $ACTIVATION_RC): $(tail -1 "$REHEARSAL_LOG" 2>/dev/null)"
 fi
 
 step "8. the §19.4 record (T040-01): what this rehearsal measured, written down"

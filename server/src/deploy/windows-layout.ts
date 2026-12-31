@@ -38,6 +38,9 @@ export const DATA_DIRS: readonly WindowsDir[] = [
   { name: 'Backups', purpose: 'the encrypted local backup target', writableBy: 'backup-service' },
   { name: 'Logs', purpose: 'service logs', writableBy: 'all-services' },
   { name: 'Recovery', purpose: 'restore workspace and the recovery coordinator\'s state', writableBy: 'recovery-service' },
+  // #1138: the installation's private key, with the clinic's data rather than with the program - an update replaces the program and must not mint a
+  // second identity, and an uninstall that keeps the data keeps the key. Admins and SYSTEM write it, the api service reads it.
+  { name: 'keys', purpose: "the installation's identity private key", writableBy: 'installer' },
   { name: 'Updates', purpose: 'downloaded installers waiting to be applied', writableBy: 'installer' },
 ];
 

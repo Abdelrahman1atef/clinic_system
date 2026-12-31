@@ -159,7 +159,7 @@ $ErrorActionPreference = 'Stop'
 # registered and, before this, asked nothing about the account it started them under.
 . (Join-Path $PSScriptRoot '..\setup\service-account.ps1')
 if ($PostgresZipSha256 -eq '') { $PostgresZipSha256 = Get-PostgresZipPin }
-$script:Total = 9
+$script:Total = 10
 $script:Step = 1
 $script:LogFile = Join-Path $env:TEMP ('native-stack-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log')
 if ($RepoRoot -eq '') { $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path }
@@ -1152,7 +1152,9 @@ if ($NoSchema) {
   Say '    schema: not run here (-NoSchema): the update apply runs it as its own phase, and records it before it runs'
 }
 else {
-  $schema = Invoke-ClinicSchema -NodeExe $nodeExePath -AppDir $serverDir -OnLine { param($line) Say ('    ' + $line) }
+  # `-EnvFile` as well as the import above: the schema step now guarantees its own environment, and passing the file is what keeps this call and the
+  # update's call the same call.
+  $schema = Invoke-ClinicSchema -NodeExe $nodeExePath -AppDir $serverDir -EnvFile $envFile -OnLine { param($line) Say ('    ' + $line) }
   if (-not $schema.Ok) {
     if ($schema.Failed -eq 'prisma') { Fail 7 'the Prisma CLI to be installed' $schema.Detail 'Run npm ci in server\ first: the migrations are applied by the CLI that is in its node_modules.' }
     if ($schema.Failed -eq 'roles') { Fail 7 'the roles to be created' ('db-roles exited ' + $schema.Code) 'The message above is db-roles'' own; it names the role and the statement.' }
@@ -1614,6 +1616,65 @@ if (Test-Path -LiteralPath $markerFile) {
 else {
   Say ('    no trust record at ' + $markerFile + ': the certificate was not installed, and the shell''s page offers the button')
 }
+# 10 - this installation's identity (T031-02, #1138)
+# The row in `installation_identities` is what tells a restore which computer the clinic came from, and until now nothing on Windows ever wrote it:
+# `installation-mint` was called from the backup drill and from nowhere else, so every clinic carried an empty table into its backups and activation
+# refused the restored copy for a reason that was true.
+#
+# It is minted here, once, after the database and its roles exist and after the services are registered, so the key's directory can be granted to the
+# account that will read it. Two properties decide the shape:
+#   - the key lives with the clinic's DATA, not with the program: an update replaces the program and must not mint a second identity, and an uninstall
+#     that keeps the data keeps the key (the uninstall rule is recorded on the issue);
+#   - the mint is idempotent by the DATA, not by the file: an installation that already has a row is left alone, so an upgrade never mints a second
+#     identity and a restore of a backup that carries one keeps the identity it was taken under.
+Head 10 "this installation''s identity"
+$identityDir = Join-Path $DataRoot 'keys'
+$identityKey = Join-Path $identityDir 'identity.key'
+if (-not (Test-Path -LiteralPath $identityDir)) { New-Item -ItemType Directory -Path $identityDir -Force | Out-Null }
+# Who may read it is `instance-acl.ps1`'s answer, not this step's: one place that says who can read instance files, and the same set the recovery
+# installer applies once its own service exists. Here the recovery account may not exist yet - a service SID cannot be resolved before the service
+# object does, which is why `install-recovery-service.ps1` repairs this directory after it registers - so the set is written for the accounts that are
+# real now, and the repair adds the last one. No grant for `clinic-api`: nothing that runs under it reads this file (see the `Keys` case).
+$null = Set-InstanceDirectoryAcl -Path $identityDir -Directory 'Keys' -InstallerAccount $installerAccount
+# The mint decides its own connection - the bypass role, from the environment it already loads - so this step names no connection key: a script that names
+# them by hand is how one of them gets missed (#302), and `Update-DatabaseUrls` above is the one place they are rewritten.
+#
+# Its exit codes are the contract these sentences come from, and it is the component that can tell the four states apart:
+#   0 minted   3 identity and key both present   4 key without a row   5 row without a key
+$identityMint = Invoke-Native -Exe $nodeExePath -ArgList @((Join-Path $serverDir 'dist\cli\installation-mint.js'), $identityKey)
+switch ($identityMint.Code) {
+  0 {
+    Say ('    ' + ([string]$identityMint.Output).Trim())
+    Say ('    the key: ' + $identityKey + ' - with the clinic''s data, not with the program it can be replaced under')
+  }
+  3 {
+    Say ('    this installation already has an identity, and its key is at ' + $identityKey + ': nothing was minted, and both halves were checked rather than assumed')
+  }
+  4 {
+    Fail 10 "the identity key at $identityKey to belong to this database" ($identityMint.Output) 'The database was replaced under a key that was minted for it, or a mint wrote the key and failed before its row committed. This step cannot tell those apart, so the key has been left untouched rather than overwritten. If it is not this database''s key, move it aside deliberately and run the setup again.'
+  }
+  5 {
+    # Not a reason to stop the install. Nothing reads the key while the clinic runs - the mint and `verify-restore` are its only readers - so this machine
+    # works today; what it cannot do is prove itself in a restore. A warning that stopped an install over a file nothing has used yet would take a working
+    # machine down for the wrong reason. Making it visible to the person who takes backups is #1157.
+    Say ''
+    Say '    WARNING  this installation records an identity whose key is not on this machine.'
+    Say ('             expected at: ' + $identityKey)
+    Say '             A restore that lost its key leaves exactly this state. The clinic runs; a restore of its own backup cannot prove which computer'
+    Say '             it came from until the key is recovered. Keep this line with the installation''s records.'
+    Say ''
+  }
+  default {
+    Fail 10 "this installation''s identity" ($identityMint.Output) ('installation-mint writes the key at ' + $identityKey + ' and the row in the database the installer just created. A clinic with no identity cannot have its restores told apart from a move.')
+  }
+}
+
+# The directory and the permissions it actually carries, read back rather than described. A support call about the key should start from what the machine
+# says, not from what this script intended.
+$identityAcl = Invoke-Native -Exe 'icacls.exe' -ArgList @($identityDir) -Quiet
+Say ('    the keys directory: ' + $identityDir)
+Say ('    its permissions: ' + ((($identityAcl.Output -split "`n") | Where-Object { $_.Trim() -ne '' } | Select-Object -First 6) -join ' | '))
+
 Say ''
 if ($NoStart) {
   # The same sentence, without the claim it cannot make: nothing here started, so nothing here answers.
