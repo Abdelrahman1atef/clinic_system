@@ -250,12 +250,29 @@ export const openSupportSession = async (userId: string, claims: SupportTokenCla
   return session;
 };
 
-/** 028: what the client needs to hide tools and lock record modules (the permissions are already narrowed). */
-const entitlementPayload = (e: entitlementService.Entitlements) => ({
-  modules: e.modules,
-  read_only_modules: e.readOnlyModules,
-  features: e.features,
-});
+/**
+ * 028: what the client needs to hide tools and lock record modules (the permissions are already narrowed).
+ *
+ * 079 WP-24 T140-01: `withheld_modules` says why each read-only module is read-only, for the ones a purchase would not fix - the specialty, an override, a
+ * switch. The refusal a clinic meets on the dental chart has to say which of those it is; without the reason it can only say "not in your plan", which
+ * points a clinic that could never buy the module at a plan that would not grant it.
+ */
+const entitlementPayload = (e: entitlementService.Entitlements) => {
+  // The shape the client reads, not a bare reason: a reason alone cannot say whether a switch is off for ever or merely not in force, and a prerequisite
+  // refusal names the module it waits on. Both are on `sources[key]` already, so they travel with the reason rather than being fetched a second time.
+  const withheld: Record<string, { reason: entitlementService.WithheldReason; flag_state: entitlementService.FlagState | null; prerequisite: string | null }> = {};
+  for (const key of e.readOnlyModules) {
+    const reason = entitlementService.purchaseWithheldBy(e, key);
+    if (!reason) continue;
+    withheld[key] = { reason, flag_state: e.sources[key]?.flag_state ?? null, prerequisite: e.sources[key]?.prerequisite ?? null };
+  }
+  return {
+    modules: e.modules,
+    read_only_modules: e.readOnlyModules,
+    features: e.features,
+    withheld_modules: withheld,
+  };
+};
 
 /**
  * D5/R8: a sign-in guess counts against its address (successful sign-ins never count). Audit 2026-10-19 (AUD-22): the

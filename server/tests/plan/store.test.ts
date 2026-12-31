@@ -1,4 +1,4 @@
-import { compute, type Entitlements } from '../../src/modules/entitlement/entitlement.service';
+import { compute, purchaseWithheldBy, withheldReasonOf, type Entitlements } from '../../src/modules/entitlement/entitlement.service';
 import { MODULES, missingPrerequisites } from '../../src/config/modules';
 import { storeOf } from '../../src/modules/plan/store.service';
 
@@ -109,6 +109,28 @@ describe('the store read (079 WP-24 T140-01)', () => {
     const entry = storeOf(entitlements).find((candidate) => candidate.key === 'core.inventory');
     expect(entry?.state).toBe('withheld');
     expect(entry?.withheld_by).toBe('override');
+  });
+
+  it('answers what a purchase cannot fix, separately from the next step a refusal names', () => {
+    // The distinction the store and the refusal both read: `withheldReasonOf` names the next step, so for a module the plan lacks it answers `plan` even
+    // when the specialty would refuse that module too - true as a message, and false as an offer. A purchase-facing answer reads the facts instead.
+    const noDentistry = compute(inputs(), now);
+    expect(withheldReasonOf(noDentistry, 'dental.chart')).toBe('plan');
+    expect(purchaseWithheldBy(noDentistry, 'dental.chart')).toBe('specialty');
+
+    // The specialty runs and only the plan is missing: buying it would grant it, so nothing is withheld from a purchase.
+    const dentistryRuns = compute(inputs({ specialties: dentistry }), now);
+    expect(purchaseWithheldBy(dentistryRuns, 'dental.chart')).toBeNull();
+
+    const overridden = compute(inputs({ planKeys: ['core.inventory'], overrides: [{ key: 'core.inventory', enabled: false, ends_at: null }] }), now);
+    expect(purchaseWithheldBy(overridden, 'core.inventory')).toBe('override');
+
+    const flagged = compute(inputs({ planKeys: ['core.inventory'], flags: [{ key: 'core.inventory', default_enabled: false, starts_at: null }] }), now);
+    expect(purchaseWithheldBy(flagged, 'core.inventory')).toBe('flag');
+
+    // A module only a prerequisite stands in front of is buyable once that prerequisite is held - not withheld from a purchase.
+    const perio = compute(inputs({ planKeys: ['dental.chart'], specialties: dentistry }), now);
+    expect(purchaseWithheldBy(perio, 'dental.perio')).toBeNull();
   });
 
   it('names the same prerequisite the purchase path names, for every dependent module', () => {

@@ -10,6 +10,7 @@ export const useEntitlements = () => {
   const modules = user?.modules;
   const readOnly = user?.read_only_modules;
   const features = user?.features;
+  const withheldModules = user?.withheld_modules;
 
   /** The module is part of the plan (record modules that are read-only are not). */
   const hasModule = useCallback((key: string) => !modules || modules.includes(key), [modules]);
@@ -25,5 +26,11 @@ export const useEntitlements = () => {
    */
   const canOpen = useCallback((key: string) => hasFeature(key) || isReadOnly(key), [hasFeature, isReadOnly]);
 
-  return { hasModule, isReadOnly, hasFeature, canOpen, plan: user?.organization?.plan ?? null, trialEndsAt: user?.organization?.trial_ends_at ?? null };
+  /**
+   * 079 WP-24 T140-01: why a read-only module is read-only, when a purchase would not fix it. Null on an older session that carries no map - the refusal
+   * then keeps its general wording rather than guessing a reason.
+   */
+  const withheldReason = useCallback((key: string) => withheldModules?.[key] ?? null, [withheldModules]);
+
+  return { hasModule, isReadOnly, hasFeature, canOpen, withheldReason, plan: user?.organization?.plan ?? null, trialEndsAt: user?.organization?.trial_ends_at ?? null };
 };

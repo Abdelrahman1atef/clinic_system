@@ -6612,6 +6612,20 @@
     "ended": "The session was ended.",
     "view_activity": "View activity"
   },
+  "planStore": {
+    "title": "Module store",
+    "state_owned": "Included",
+    "state_eligible": "Available",
+    "state_dependent": "Needs another module first",
+    "state_withheld": "Not available to your clinic",
+    "requires": "Requires {{module}} first.",
+    "reason_plan": "Not in the clinic's plan yet.",
+    "reason_specialty": "Your clinic's specialty does not cover this module.",
+    "reason_override": "Switched off for this clinic.",
+    "reason_flag": "Switched off by the platform.",
+    "reason_flag_not_started": "Switched on, but not in force yet.",
+    "reason_prerequisite": "Needs the module it depends on first."
+  },
   "planUsage": {
     "title": "Plan and usage",
     "subtitle": "What your clinic's plan includes and how much of it you use.",
@@ -7143,6 +7157,16 @@
   },
   "plan": {
     "notInPlan": {
+      "specialty_title": "Your clinic's specialty does not cover this",
+      "specialty_body": "{{module}} belongs to a specialty your clinic does not run, so changes are off. Another plan would not turn it on.",
+      "override_title": "Switched off for this clinic",
+      "override_body": "{{module}} is switched off for your clinic, so changes are off. Your clinic's owner or the platform can switch it back on.",
+      "flag_title": "Switched off by the platform",
+      "flag_body": "{{module}} is switched off for every clinic right now, so changes are off. Nothing in your plan changes that.",
+      "not_started_title": "Switched on, but not in force yet",
+      "not_started_body": "{{module}} is switched on for a later date, so changes stay off until it starts. Nothing is broken.",
+      "prerequisite_title": "Needs another module first",
+      "prerequisite_body": "{{module}} needs {{prerequisite}} first, so changes are off until your clinic has it.",
       "title": "Included in a higher plan or another specialty",
       "body": "{{module}} is not part of your clinic plan or your clinic's specialties. You can still open existing records, but changes are turned off.",
       "screenTitle": "Not included in your clinic plan",

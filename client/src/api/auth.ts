@@ -1,3 +1,4 @@
+import type { ModuleWithheld } from './plan';
 import api, { API_BASE_URL, applySession, clearSession, enterSupportMode, withLock } from './client';
 import type { FactorChallenge } from './mfa';
 
@@ -62,6 +63,11 @@ export interface AuthUser {
   withheld_permissions?: string[];
   /** 028: record modules the plan does not include — existing records stay readable, changes are refused. */
   read_only_modules?: string[];
+  /**
+   * 079 WP-24 T140-01: why each read-only module is read-only, for the ones a purchase would not fix - the specialty, an override, a switch. Absent on an
+   * older session, and on a module withheld only by the plan.
+   */
+  withheld_modules?: Record<string, ModuleWithheld>;
   /** 028: entitled modules plus sub-features (e.g. `dental.perio.3d`). */
   features?: string[];
   /** 028 (§6 rule 22): whether this user has a second factor and whether one is required of them. */
@@ -276,6 +282,8 @@ export interface TenantStatusResult {
   organization: { id: string; status: TenantStatus; banner: TenantBanner | null; plan?: PlanBrief | null; trial_ends_at?: string | null; trial_days_left?: number | null };
   modules?: string[];
   read_only_modules?: string[];
+  /** 079 WP-24 T140-01: the same map the session carries - why each read-only module is read-only. */
+  withheld_modules?: Record<string, ModuleWithheld>;
   features?: string[];
   /** 028 US14: critical announcements that reach this user, in their language (the status bar shows them until the window ends). */
   announcements?: { id: string; title: string; body: string; ends_at: string }[];

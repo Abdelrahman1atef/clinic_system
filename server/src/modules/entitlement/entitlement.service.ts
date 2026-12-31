@@ -243,6 +243,23 @@ export const WITHHELD_MESSAGES: Record<WithheldReason, { message: string; cause:
 };
 
 /**
+ * 079 WP-24 T140-01 (G74): why a purchase would not grant this module - the clinic's specialty, a live override that is off, or a platform switch that is
+ * off or not yet in force. `null` when buying could still help, which includes a module the plan simply lacks and one waiting on a prerequisite.
+ *
+ * This is not `withheldReasonOf`: that answers "what should the clinic do next", so it names the plan for a module the plan lacks even when the specialty
+ * would refuse that module too - true as a refusal, false as an offer. A store that read it would promise a purchase that grants nothing, and a refusal
+ * that read it would point at a plan that cannot fix it.
+ */
+export const purchaseWithheldBy = (ent: Entitlements, key: string): WithheldReason | null => {
+  const source = ent.sources[key];
+  if (!source) return null;
+  if (source.override === 'off') return 'override';
+  if (source.specialty === false) return 'specialty';
+  if (source.flag_state === 'off' || source.flag_state === 'not_started') return 'flag';
+  return null;
+};
+
+/**
  * #115: the reason a module is not entitled, or null when it is. The order is the rule, because the sentence a clinic reads
  * decides its next step:
  *  - a live override that is off is the whole answer, and a live override that is on means the plan and the flag are not

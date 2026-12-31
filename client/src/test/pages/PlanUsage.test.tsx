@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import PlanUsage from '../../pages/PlanUsage';
 import * as planApi from '../../api/plan';
+import type { StoreEntry } from '../../api/plan';
 import { renderPage } from '../render';
 import { switchLanguage } from '../setup';
 import { adminUser, makeApiError } from '../mocks/api';
@@ -29,6 +30,17 @@ const usage = (over: Partial<planApi.PlanUsage> = {}): planApi.PlanUsage => ({
   ...over,
 });
 
+/** Built from the declared type, so a change to the store's shape breaks these fixtures rather than passing against an old one. */
+const storeEntry = (over: Partial<StoreEntry> & Pick<StoreEntry, 'key' | 'state'>): StoreEntry => ({
+  kind: 'records',
+  specialty: 'core',
+  name_key: `modules.${over.key}.name`,
+  missing_prerequisite: null,
+  withheld_by: null,
+  flag_state: null,
+  ...over,
+});
+
 const render = () => renderPage(<PlanUsage />, { route: '/admin/plan', path: '/admin/plan', user: { ...adminUser, permissions: [...adminUser.permissions, 'plan:read'] } });
 
 /** 028 T052 (FR-022, contracts/ui.md *Plan and usage*): the clinic's plan, modules, limits and where to ask for more. */
@@ -36,6 +48,7 @@ describe('<PlanUsage>', () => {
   beforeEach(async () => {
     await switchLanguage('en');
     vi.mocked(planApi.get).mockReset().mockResolvedValue(usage());
+    vi.mocked(planApi.store).mockReset().mockResolvedValue([]);
   });
 
   it('shows the plan name and the trial days left', async () => {
@@ -100,6 +113,64 @@ describe('<PlanUsage>', () => {
     vi.mocked(planApi.get).mockRejectedValue(makeApiError(500, 'Server down'));
     render();
     expect(await screen.findByRole('alert')).toHaveTextContent('Server down');
+  });
+
+  it('shows the store in the four states the server answered, with the prerequisite named', async () => {
+    vi.mocked(planApi.store).mockResolvedValue([
+      storeEntry({ key: 'core.patients', kind: 'essential', state: 'owned' }),
+      storeEntry({ key: 'core.followups', kind: 'tool', state: 'eligible' }),
+      storeEntry({ key: 'dental.perio', specialty: 'dentistry', state: 'dependent', missing_prerequisite: 'dental.chart' }),
+      storeEntry({ key: 'dental.chart', specialty: 'dentistry', state: 'withheld', withheld_by: 'specialty' }),
+    ]);
+    render();
+
+    const owned = await screen.findByTestId('store-group-owned');
+    expect(within(owned).getByText('Patients')).toBeInTheDocument();
+    const dependent = screen.getByTestId('store-group-dependent');
+    expect(within(dependent).getByText('Periodontal charting')).toBeInTheDocument();
+    expect(within(dependent).getByText('Requires Dental chart first.')).toBeInTheDocument();
+    const withheld = screen.getByTestId('store-group-withheld');
+    expect(within(withheld).getByText("Your clinic's specialty does not cover this module.")).toBeInTheDocument();
+    expect(screen.getByTestId('store-group-eligible')).toBeInTheDocument();
+  });
+
+  it('reads a switch that has not started as not yet in force, and an off one as off', async () => {
+    vi.mocked(planApi.store).mockResolvedValue([
+      storeEntry({ key: 'core.inventory', state: 'withheld', withheld_by: 'flag', flag_state: 'not_started' }),
+      storeEntry({ key: 'core.billing', state: 'withheld', withheld_by: 'flag', flag_state: 'off' }),
+    ]);
+    render();
+
+    const inventory = await screen.findByTestId('store-core.inventory');
+    expect(within(inventory).getByText('Switched on, but not in force yet.')).toBeInTheDocument();
+    const billing = screen.getByTestId('store-core.billing');
+    expect(within(billing).getByText('Switched off by the platform.')).toBeInTheDocument();
+    expect(within(billing).queryByText('Switched on, but not in force yet.')).not.toBeInTheDocument();
+  });
+
+  it('offers no purchase anywhere in the store, whatever the state', async () => {
+    // T141 owns the checkout and this slice has none: a state the clinic could buy still shows only its state, and nothing that reads as a button or a
+    // link to buy. A withheld module is the case that must never acquire one.
+    vi.mocked(planApi.store).mockResolvedValue([
+      storeEntry({ key: 'core.patients', kind: 'essential', state: 'owned' }),
+      storeEntry({ key: 'core.followups', kind: 'tool', state: 'eligible' }),
+      storeEntry({ key: 'dental.chart', specialty: 'dentistry', state: 'withheld', withheld_by: 'specialty' }),
+    ]);
+    render();
+
+    // Nothing clickable inside any group: a name regex would miss a "Learn more" link into a checkout, so the case asks the group itself for controls.
+    for (const state of ['owned', 'eligible', 'withheld'] as const) {
+      const group = await screen.findByTestId(`store-group-${state}`);
+      expect(within(group).queryAllByRole('button')).toEqual([]);
+      expect(within(group).queryAllByRole('link')).toEqual([]);
+    }
+  });
+
+  it('keeps the plan page working when the store cannot be read, which an older server answers', async () => {
+    vi.mocked(planApi.store).mockRejectedValue(makeApiError(404, 'Not found'));
+    render();
+    expect(await screen.findByText('Clinic')).toBeInTheDocument();
+    expect(screen.queryByTestId('store-group-owned')).not.toBeInTheDocument();
   });
 
   it('has a navigation entry for Plan Read holders', () => {

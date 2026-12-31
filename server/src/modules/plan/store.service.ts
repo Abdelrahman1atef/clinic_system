@@ -1,6 +1,6 @@
 import { MODULES, missingPrerequisites, type ModuleKind, type ModuleSpecialty } from '../../config/modules';
 import { env, type DeploymentProfile } from '../../config/env';
-import { resolve, type Entitlements, type FlagState, type WithheldReason } from '../entitlement/entitlement.service';
+import { purchaseWithheldBy, resolve, type Entitlements, type FlagState, type WithheldReason } from '../entitlement/entitlement.service';
 
 /**
  * 079 WP-24 T140-01 (G74, LIFE-02): what the clinic's store may show, and in which state.
@@ -39,29 +39,10 @@ export interface StoreEntry {
 }
 
 /**
- * Why a purchase would not grant this module: the reasons `Entitlements` carries as facts the resolver decided.
- *
- * Read from `sources[key]` rather than from `withheldReasonOf`, which answers a different question - it names the next step for a refusal, and for a
- * module the plan does not carry it answers `plan` even when the specialty would refuse that module too. True as a message, false as an offer.
- *
- * The order is the resolver's own, so the store and the refusal name the same thing: a live override that is off is the whole answer, then the specialty,
- * then the switch. `not_started` is withheld as well as `off`: the API refuses the module today, whatever it becomes when the date arrives, and T083 builds
- * `upcoming` from the `flag_state` this entry carries rather than from the state.
- */
-const withheldBy = (entitlements: Entitlements, key: string): WithheldReason | null => {
-  const source = entitlements.sources[key];
-  if (!source) return null;
-  if (source.override === 'off') return 'override';
-  if (source.specialty === false) return 'specialty';
-  if (source.flag_state === 'off' || source.flag_state === 'not_started') return 'flag';
-  return null;
-};
-
-/**
  * The store's state for a set of entitlements. Pure, so the agreement with the resolver is a unit test rather than an environment.
  *
- * `owned` is checked before `dependent` on purpose: the resolver withholds a module whose prerequisite is missing, so a key can appear in both
- * answers only if that rule changes - and when it does, the store should say the clinic has the module rather than that it is blocked on something.
+ * `owned` is checked before everything else on purpose: the resolver withholds a module whose prerequisite is missing, so a key can appear in both answers
+ * only if that rule changes - and when it does, the store should say the clinic has the module rather than that it is blocked on something.
  */
 export const storeOf = (entitlements: Entitlements): StoreEntry[] => {
   const owned = new Set(entitlements.modules);
@@ -69,7 +50,7 @@ export const storeOf = (entitlements: Entitlements): StoreEntry[] => {
   return MODULES.map((definition) => {
     // Owned first, then the reasons a purchase cannot fix, then the graph: a clinic refused a module for its specialty or a switch is not helped by being
     // told which prerequisite to buy first, and the resolver withholds every module of a specialty it does not run whether or not the plan carries it.
-    const withheld = owned.has(definition.key) ? null : withheldBy(entitlements, definition.key);
+    const withheld = owned.has(definition.key) ? null : purchaseWithheldBy(entitlements, definition.key);
     const state: StoreState = owned.has(definition.key)
       ? 'owned'
       : withheld

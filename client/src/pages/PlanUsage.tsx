@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import * as planApi from '../api/plan';
 import { isApiError } from '../api/client';
 import { contactLine, formatLimitValue, limitState, type LimitState } from '../components/plan/limits';
+import { ModuleStore } from '../components/plan/ModuleStore';
 import { Alert, Badge, Card, PageHeader, ProgressBar, Skeleton, type BadgeVariant } from '../components/ui';
 import { dateLocale } from '../utils/date';
 
@@ -18,6 +19,7 @@ const STATE_BADGE: Record<Exclude<LimitState, 'ok'>, BadgeVariant> = { near: 'wa
 export default function PlanUsage() {
   const { t, i18n } = useTranslation();
   const [data, setData] = useState<planApi.PlanUsage | null>(null);
+  const [store, setStore] = useState<planApi.StoreEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -36,6 +38,23 @@ export default function PlanUsage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // 079 WP-24 T140-01: the store is a second read, and it stays optional. A client newer than its server would 404 on this route, and the plan, its
+  // limits and its modules are the page a clinic signed in for - so a store that cannot be read leaves the section out rather than blanking the page.
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      try {
+        const entries = await planApi.store();
+        if (live) setStore(entries ?? []);
+      } catch {
+        if (live) setStore(null);
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, []);
 
   const ar = i18n.language === 'ar';
   const dateOf = (iso: string) => new Date(iso).toLocaleDateString(dateLocale(i18n.language));
@@ -108,6 +127,12 @@ export default function PlanUsage() {
               <ModuleGroup title={t('planUsage.modules_excluded')} variant="neutral" modules={excluded} />
             </div>
           </Card>
+
+          {store && store.length > 0 && (
+            <Card title={t('planStore.title')}>
+              <ModuleStore entries={store} />
+            </Card>
+          )}
 
           <Card title={t('planUsage.change_plan')}>
             {contact ? <p className="text-text">{t('planUsage.contact', { contact })}</p> : <p className="text-text-secondary">{t('planUsage.contact_none')}</p>}
