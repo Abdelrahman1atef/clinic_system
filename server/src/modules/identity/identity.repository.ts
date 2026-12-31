@@ -45,7 +45,10 @@ export const freeSignInName = async (email: string | null): Promise<string> => {
     const candidate = n === 1 ? stem : `${stem}-${n}`;
     if (!(await usernameTaken(candidate))) return candidate;
   }
-  return `user-${randomUUID()}`;
+  // The ladder is exhausted (twenty people already answer to the base): a random tail instead of a refusal, and it has to fit
+  // the column it is written to. A UUID without its dashes is 32 hex characters, so the whole name is 37 — inside the 40 of
+  // `identities.username`, `users.username` and the route's own cap. The full UUID would be 41 and the insert would refuse it.
+  return `user-${randomUUID().replace(/-/g, '')}`;
 };
 
 /** 064: whether a sign-in name is free anywhere on the platform (a name identifies a person on its own). */
