@@ -4,6 +4,7 @@ import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, loginAs, bearer, SeededContext } from '../setup/auth';
 import { MODULES } from '../../src/config/modules';
 import * as entitlementRepository from '../../src/modules/entitlement/entitlement.repository';
+import * as entitlementRepository from '../../src/modules/entitlement/entitlement.repository';
 
 /**
  * T139 (#1161): the switch is written, and so is its trail.
@@ -121,6 +122,34 @@ describe('entitlements: a switch and the audit row it writes (#1161)', () => {
     expect(back.narrowed_by).toBeNull();
     expect(back.set_by).toBe(admin.id);
     await prisma.tenantFeatureOverride.delete({ where: { id: back.id } });
+  });
+
+  it('clears the clinic\'s narrowing when the row is re-written by its author, so the restriction is a restriction again', async () => {
+    // #1178: the mark means "the clinic narrowed a row the platform wrote". A row the platform writes again is the platform's own row once more, and a
+    // stale mark would let the clinic switch on a restriction it had never touched - the hole the column exists to close. `narrowed_by = null` means
+    // "never narrowed", which is also what every row written before the column existed reads as.
+    const admin = await prisma.platformAdmin.create({
+      data: { name: 'lane admin', email: `lane-rewrite-${Date.now()}@example.test`, role: 'platform_owner' },
+      select: { id: true },
+    });
+    const row = { organization_id: ctx.organizationId, key: 'core.reports' };
+    await entitlementRepository.upsertOverride({ ...row, enabled: true, reason: 'platform pilot', set_by: admin.id });
+    expect((await switchModule('core.reports', false)).status).toBe(200);
+    expect((await prisma.tenantFeatureOverride.findFirstOrThrow({ where: row })).narrowed_by).toBe(ctx.userId);
+
+    // The platform writes the row again - a restriction this time.
+    await entitlementRepository.upsertOverride({ ...row, enabled: false, reason: 'platform restriction', set_by: admin.id });
+
+    const rewritten = await prisma.tenantFeatureOverride.findFirstOrThrow({ where: row });
+    expect(rewritten.set_by).toBe(admin.id);
+    expect(rewritten.narrowed_by).toBeNull();
+
+    // And the clinic may not switch on a restriction it has not narrowed.
+    expect((await switchModule('core.reports', true)).status).toBe(400);
+    const after = await prisma.tenantFeatureOverride.findFirstOrThrow({ where: row });
+    expect(after.enabled).toBe(false);
+    expect(after.set_by).toBe(admin.id);
+    await prisma.tenantFeatureOverride.delete({ where: { id: after.id } });
   });
 
   it('refuses to switch on a module the platform switched off', async () => {

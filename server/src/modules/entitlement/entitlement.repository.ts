@@ -175,8 +175,12 @@ export const upsertOverride = async (input: {
       reason: input.reason,
       set_by: input.set_by,
       ends_at: null,
+      narrowed_by: null,
     },
-    update: { enabled: input.enabled, reason: input.reason, set_by: input.set_by, ends_at: null },
+    // T139 (#1178): this is the write that is not the clinic's switch - an administrator's row, written with their own `set_by`. A row re-written by its
+    // author is the author's again: the clinic's earlier narrowing does not survive it, and leaving the mark behind would say the clinic had narrowed a
+    // restriction it never touched, which is exactly what would let it switch that restriction on.
+    update: { enabled: input.enabled, reason: input.reason, set_by: input.set_by, ends_at: null, narrowed_by: null },
   });
 };
 
