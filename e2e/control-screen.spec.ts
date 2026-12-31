@@ -4,15 +4,29 @@
 // here, where the stack is real: they sign in as the Owner, open the page, photograph the list in both states, and switch modules off and back on
 // through the same toggle an Owner presses.
 //
-// The screenshots are written into the test's own output directory, which the lane uploads - they are the evidence, not decoration.
-import type { Locator } from '@playwright/test';
+// **Every case leaves the clinic as it found it, even when it fails.** The suite is serial and the clinic is shared state: the first version of these
+// cases switched a module off, died, and left it off - so the retry failed on state the first attempt had caused, which makes the retry lie about what
+// is broken. Each case now sets the state it needs at the start and restores it in a `finally`.
+import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './helpers/fixtures';
 import { signIn } from './helpers/sign-in';
 
+/** The row of a module on the control screen. */
+const rowOf = (page: Page, name: string): Locator => page.getByRole('row').filter({ hasText: name }).first();
+
 /** Presses the switch the way a person presses it: the visible control is the label around the `sr-only` checkbox. */
 const press = async (row: Locator) => {
+  await row.getByRole('checkbox').locator('xpath=..').click();
+};
+
+/** Leaves a module in `on` state, whether or not it was: the setup and the restore are the same call. */
+const setModule = async (page: Page, name: string, on: boolean) => {
+  const row = rowOf(page, name);
+  await expect(row).toBeVisible();
   const box = row.getByRole('checkbox');
-  await box.locator('xpath=..').click();
+  if ((await box.isChecked()) !== on) await press(row);
+  await expect(box).toBeChecked({ checked: on });
+  return row;
 };
 
 test.describe.serial('the clinic control screen', () => {
@@ -25,54 +39,44 @@ test.describe.serial('the clinic control screen', () => {
     await expect(page.getByText('Specialties', { exact: true })).toBeVisible();
     await expect(page.getByText('Modules', { exact: true })).toBeVisible();
 
-    const reports = page.getByRole('row').filter({ hasText: 'Reports' }).first();
-    await expect(reports).toBeVisible();
-    await expect(reports).toContainText('On');
+    const reports = await setModule(page, 'Reports', true);
     await page.screenshot({ path: testInfo.outputPath('control-screen-before.png'), fullPage: true });
 
-    const toggle = reports.getByRole('checkbox');
-    await expect(toggle).toBeChecked();
-    await toggle.locator('xpath=..').click();
-    await expect(toggle).not.toBeChecked();
-    await expect(reports).toContainText('Off');
-    await page.screenshot({ path: testInfo.outputPath('control-screen-module-off.png'), fullPage: true });
-
-    // Back on, so the lane leaves the clinic exactly as it found it.
-    await toggle.locator('xpath=..').click();
-    await expect(toggle).toBeChecked();
-    await expect(reports).toContainText('On');
+    try {
+      await press(reports);
+      await expect(reports.getByRole('checkbox')).not.toBeChecked();
+      await expect(reports).toContainText('Off');
+      await page.screenshot({ path: testInfo.outputPath('control-screen-module-off.png'), fullPage: true });
+    } finally {
+      await setModule(page, 'Reports', true);
+    }
   });
 
   test('a tool module switched off leaves the menu and its address answers with a sentence', async ({ page, bootstrapInfo }, testInfo) => {
     await signIn(page, bootstrapInfo.ownerEmail, bootstrapInfo.ownerPassword, 'en');
     await page.goto('/admin/modules');
 
-    // `core.segmentation` is a tool module: switching it off takes its page away rather than making it read-only.
-    const segments = page.getByRole('row').filter({ hasText: 'Segments and campaigns' }).first();
-    await expect(segments).toBeVisible();
-    await expect(segments).toContainText('On');
-    // The marketing entry lives in the sidebar's second tier, which is collapsed until it is asked for - so it is opened here, and it stays open across
-    // the switch, because the sidebar is not remounted when the session is re-read.
+    // `core.segmentation` is a tool module: switching it off takes its pages away rather than making them read-only.
+    const segments = await setModule(page, 'Segments and campaigns', true);
+    // The marketing entry lives in the sidebar's second tier, collapsed until asked for; it stays open across the switch, because the sidebar is not
+    // remounted when the session is re-read.
     await page.getByTestId('nav-more').click();
-    const link = page.getByRole('link', { name: 'Segments', exact: true });
-    await expect(link.first()).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Segments', exact: true }).first()).toBeVisible();
 
-    await press(segments);
-    await expect(segments).toContainText('Off');
-    // No reload between the switch and this: the session is re-read when the switch lands, so the menu follows it on the same page. This is the
-    // assertion that would have caught the switch never reaching the session.
-    await expect(page.getByRole('link', { name: 'Segments', exact: true })).toHaveCount(0);
+    try {
+      await press(segments);
+      await expect(segments).toContainText('Off');
+      // No reload between the switch and this: the session is re-read when the switch lands, so the menu follows it on the same page.
+      await expect(page.getByRole('link', { name: 'Segments', exact: true })).toHaveCount(0);
 
-    // Typed, not followed: the route answers with one sentence rather than a page of refused requests.
-    await page.goto('/marketing/segments');
-    await expect(page.getByRole('heading', { name: 'Your clinic does not run this' })).toBeVisible();
-    await page.screenshot({ path: testInfo.outputPath('control-screen-refusal.png'), fullPage: true });
-
-    // Back on, so the lane leaves the clinic as it found it.
-    await page.goto('/admin/modules');
-    const again = page.getByRole('row').filter({ hasText: 'Segments and campaigns' }).first();
-    await press(again);
-    await expect(again).toContainText('On');
+      // Typed, not followed: the route answers with one sentence rather than a page of refused requests.
+      await page.goto('/marketing/segments');
+      await expect(page.getByRole('heading', { name: 'Your clinic does not run this' })).toBeVisible();
+      await page.screenshot({ path: testInfo.outputPath('control-screen-refusal.png'), fullPage: true });
+    } finally {
+      await page.goto('/admin/modules');
+      await setModule(page, 'Segments and campaigns', true);
+    }
   });
 
   test('a records module switched off stays readable and refuses its writes', async ({ page, bootstrapInfo }, testInfo) => {
@@ -80,25 +84,24 @@ test.describe.serial('the clinic control screen', () => {
     await page.goto('/admin/modules');
 
     // `core.inventory` is a records module: off means read-only, not gone (P33) - the screen's own subtitle says the records it holds stay readable.
-    const inventory = page.getByRole('row').filter({ hasText: 'Inventory' }).first();
-    await expect(inventory).toBeVisible();
-    await press(inventory);
-    await expect(inventory).toContainText('Off');
+    const inventory = await setModule(page, 'Inventory', true);
 
-    await page.goto('/billing/accounting/inventory');
-    await expect(page.getByRole('heading', { name: 'Your clinic does not run this' })).toHaveCount(0);
-    await expect(page.getByRole('heading').first()).toBeVisible();
-    await page.screenshot({ path: testInfo.outputPath('control-screen-records-read-only.png'), fullPage: true });
+    try {
+      await press(inventory);
+      await expect(inventory).toContainText('Off');
 
-    // The page is open; the write is what is refused, by the server, with the code the client already switches on.
-    const refused = await page.request.post('/api/v1/catalog/items', { data: { name: 'lane probe' } });
-    expect(refused.status()).toBe(403);
-    expect((await refused.json()).code).toBe('module_not_entitled');
+      await page.goto('/billing/accounting/inventory');
+      await expect(page.getByRole('heading', { name: 'Your clinic does not run this' })).toHaveCount(0);
+      await expect(page.getByRole('heading').first()).toBeVisible();
+      await page.screenshot({ path: testInfo.outputPath('control-screen-records-read-only.png'), fullPage: true });
 
-    // Back on, so the lane leaves the clinic as it found it.
-    await page.goto('/admin/modules');
-    const again = page.getByRole('row').filter({ hasText: 'Inventory' }).first();
-    await press(again);
-    await expect(again).toContainText('On');
+      // The page is open; the write is what is refused, by the server, with the code the client already switches on.
+      const refused = await page.request.post('/api/v1/catalog/items', { data: { name: 'lane probe' } });
+      expect(refused.status()).toBe(403);
+      expect((await refused.json()).code).toBe('module_not_entitled');
+    } finally {
+      await page.goto('/admin/modules');
+      await setModule(page, 'Inventory', true);
+    }
   });
 });

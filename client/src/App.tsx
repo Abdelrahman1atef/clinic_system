@@ -276,11 +276,14 @@ export function AppRoutes() {
         <Route path="billing/returns" element={<RequirePermission permission="invoices:update"><LazyPage><ProcedureReturns /></LazyPage></RequirePermission>} />
         <Route path="billing/collections" element={<RequirePermission permission="payments:read"><LazyPage><MyCollections /></LazyPage></RequirePermission>} />
         <Route path="billing/income" element={<RequirePermission permission="income:read"><LazyPage><MyIncome /></LazyPage></RequirePermission>} />
-        <Route path="marketing/segments" element={<RequirePermission permission="segmentation:read"><LazyPage><Segments /></LazyPage></RequirePermission>} />
-        <Route path="marketing/segments/new" element={<RequirePermission permission="segmentation:read"><LazyPage><SegmentBuilder key="new" /></LazyPage></RequirePermission>} />
-        <Route path="marketing/segments/:id" element={<RequirePermission permission="segmentation:read"><LazyPage><SegmentBuilder key="saved" /></LazyPage></RequirePermission>} />
-        <Route path="marketing/campaigns" element={<RequirePermission permission="segmentation:read"><LazyPage><Campaigns /></LazyPage></RequirePermission>} />
-        <Route path="marketing/campaigns/:id" element={<RequirePermission permission="segmentation:read"><LazyPage><Campaign /></LazyPage></RequirePermission>} />
+        {/* T139: the marketing workspace is a tool module, so a clinic that switches it off loses the pages as well as the menu entry - without the guard
+            the entry disappeared and a typed address still opened, which is the screen the guard exists to prevent. `canOpen` answers false for a tool
+            module that is off and true for a records module, which stays readable instead. */}
+        <Route path="marketing/segments" element={<RequireFeature feature="core.segmentation"><RequirePermission permission="segmentation:read"><LazyPage><Segments /></LazyPage></RequirePermission></RequireFeature>} />
+        <Route path="marketing/segments/new" element={<RequireFeature feature="core.segmentation"><RequirePermission permission="segmentation:read"><LazyPage><SegmentBuilder key="new" /></LazyPage></RequirePermission></RequireFeature>} />
+        <Route path="marketing/segments/:id" element={<RequireFeature feature="core.segmentation"><RequirePermission permission="segmentation:read"><LazyPage><SegmentBuilder key="saved" /></LazyPage></RequirePermission></RequireFeature>} />
+        <Route path="marketing/campaigns" element={<RequireFeature feature="core.segmentation"><RequirePermission permission="segmentation:read"><LazyPage><Campaigns /></LazyPage></RequirePermission></RequireFeature>} />
+        <Route path="marketing/campaigns/:id" element={<RequireFeature feature="core.segmentation"><RequirePermission permission="segmentation:read"><LazyPage><Campaign /></LazyPage></RequirePermission></RequireFeature>} />
         <Route path="admin/audit-logs" element={<RequirePermission permission="audit_logs:read"><LazyPage><AdminAuditLog /></LazyPage></RequirePermission>} />
         <Route path="admin/branch" element={<RequirePermission permission="branches:read"><LazyPage><AdminBranchSettings /></LazyPage></RequirePermission>} />
         {/* 079 WP-14 T095: what this person is told. Self-service like the bell, so no permission gate: the server answers for the caller. */}
