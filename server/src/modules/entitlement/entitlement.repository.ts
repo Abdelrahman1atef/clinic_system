@@ -89,6 +89,9 @@ export const findInputs = async (organization_id: string, now: Date) => {
       key: o.key,
       enabled: o.enabled,
       ends_at: o.ends_at,
+      // The row's author, which the narrowing rule reads: `actor` below says whether that author is a platform administrator, and this says who it is -
+      // the service keeps it as the row's `set_by` when the clinic narrows the row rather than taking the authorship over.
+      set_by: o.set_by,
       actor: authors.has(o.set_by) ? ('platform' as const) : ('customer' as const),
       // T139 (#1178): the clinic has narrowed a row the platform wrote. The author is still the platform; this says the clinic's hand is on it, which is
       // what makes "the clinic may put back what it narrowed" different from "the clinic may overrule a restriction".
