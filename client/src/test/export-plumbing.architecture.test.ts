@@ -155,7 +155,8 @@ const conditionalSites = (text: string): { name: string; index: number }[] => {
       const after = text.slice(index + name.length);
       if (/^\s*\(/.test(after)) continue; // an ordinary call, already found
       const before = text.slice(0, index);
-      if (/^\s*:\s*[\w.]+\s*\)\s*\(/.test(after) || (/\?\s*$/.test(before) && /^\s*\)\s*\(/.test(after))) found.push({ name, index });
+      // Either arm: `?` sits just before the first arm, `:` before the last, so both are read.
+      if (/^\s*:\s*[\w.]+\s*\)\s*\(/.test(after) || (/[?:]\s*$/.test(before) && /^\s*\)\s*\(/.test(after))) found.push({ name, index });
     }
   }
   return found;
@@ -245,11 +246,36 @@ const chainHandled = (text: string, index: number, name: string): boolean => {
  * Whether the call is made inside a wrapper that catches - `act('visit_ticket', async () => printPdf(...))` in the visits row, `saveTemplate(() =>
  * downloadXlsxTemplate(...))` in the import screen. The wrapper's own `try` is what catches, so the file has to hold one.
  */
+/**
+ * The body of a wrapper defined in this file (`const w = ... => { ... }`, `function w(...) { ... }`), or -1 when it is not defined here.
+ */
+const wrapperBody = (text: string, wrapper: string): [number, number] | null => {
+  const definition = new RegExp(`(?:(?:const|let|var)\\s+${wrapper}\\s*(?::[^=]+)?=|function\\s+${wrapper}\\s*\\()`).exec(text);
+  if (!definition) return null;
+  const open = text.indexOf('{', (definition.index ?? 0) + definition[0].length);
+  if (open === -1) return null;
+  const close = closingBrace(text, open);
+  return close === -1 ? null : [open, close];
+};
+
+/**
+ * Whether the wrapper is what catches the call. Two shapes count: a `try` inside the wrapper's own arguments at the call site, or - when the wrapper is
+ * defined in the same file - a handled `try` in its body around the work it runs. A `try` anywhere else in the file proves nothing about this call.
+ */
 const wrappedCall = (text: string, index: number, wrapper: string): boolean => {
+  const body = wrapperBody(text, wrapper);
   for (const match of text.matchAll(new RegExp(`\\b${wrapper}\\s*\\(`, 'g'))) {
     const open = (match.index ?? 0) + match[0].length - 1;
     const close = closingParen(text, open);
-    if (close !== -1 && index > open && index < close) return handledTryRanges(text).length > 0;
+    if (close === -1 || index <= open || index >= close) continue;
+    const inline = handledTryRanges(text).some(([tryOpen, tryClose]) => tryOpen > open && tryClose < close && index > tryOpen && index < tryClose);
+    if (inline) return true;
+    if (body) {
+      const inWrapper = handledTryRanges(text).some(
+        ([tryOpen, tryClose]) => tryOpen > body[0] && tryClose < body[1] && /\w+\s*\(/.test(text.slice(tryOpen, tryClose)),
+      );
+      if (inWrapper) return true;
+    }
   }
   return false;
 };
@@ -290,6 +316,28 @@ describe('export plumbing (062)', () => {
   it('has no private download link (an <a download> clicked outside the kit helper)', () => {
     const offenders = files.filter((f) => /\.download\s*=/.test(f.text)).map((f) => f.file);
     expect(offenders).toEqual([]);
+  });
+
+  it('sees the `:` arm of a conditional, which a discarded call hides in', () => {
+    // A snippet cannot prove this by expectation: a call the scan never finds looks handled. So check the scan itself.
+    const discarded = 'function f(a) {\n  (a ? other : printBlob)(blob);\n}\n';
+    expect(conditionalSites(discarded).map((site) => site.name)).toEqual(['printBlob']);
+    const site = conditionalSites(discarded)[0];
+    expect(promiseHandled(discarded, site.index, site.name)).toBe(false);
+    const awaited = 'async function f(a) {\n  await (a ? other : printBlob)(blob);\n}\n';
+    expect(promiseHandled(awaited, conditionalSites(awaited)[0].index, 'printBlob')).toBe(true);
+  });
+
+  it('requires the wrapper itself to catch, not another function in the same file', () => {
+    // The hole this closes: a wrapper entry used to pass on any handled `try` in the file, so a `try` that moved out of the wrapper kept it green.
+    const elsewhere =
+      'const act = async (fn) => {\n  await fn();\n};\nfunction other() {\n  try {\n    x();\n  } catch {\n    y();\n  }\n}\nact(() => printPdf(b));\n';
+    expect(wrappedCall(elsewhere, elsewhere.indexOf('printPdf'), 'act')).toBe(false);
+    const inBody =
+      'const act = async (fn) => {\n  try {\n    await fn();\n  } catch (err) {\n    show(err);\n  }\n};\nact(() => printPdf(b));\n';
+    expect(wrappedCall(inBody, inBody.indexOf('printPdf'), 'act')).toBe(true);
+    const atCallSite = 'act(() => {\n  try {\n    printPdf(b);\n  } catch (err) {\n    show(err);\n  }\n});\n';
+    expect(wrappedCall(atCallSite, atCallSite.indexOf('printPdf'), 'act')).toBe(true);
   });
 
   it('reads an assigned print as unhandled, and an awaited one as handled', () => {
