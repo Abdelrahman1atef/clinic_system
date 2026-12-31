@@ -62,7 +62,7 @@ export function PreviewTable({ preview, ticked, onToggleTick }: PreviewTableProp
   };
 
   const pageCount = Math.max(1, Math.ceil(page.total / TAKE));
-  const colSpan = group === 'duplicate' ? 5 : group === 'refused' ? 5 : 4;
+  const colSpan = group === 'duplicate' ? 6 : group === 'refused' ? 5 : 4;
 
   return (
     <div className="space-y-ds-4">
@@ -102,7 +102,7 @@ export function PreviewTable({ preview, ticked, onToggleTick }: PreviewTableProp
       </div>
 
       <TableCard>
-        <Table rowOffset={skip}>
+        <Table numbered={false}>
           <TableHead>
             <TableRow>
               {group === 'duplicate' && <TableHeaderCell aria-label={t('patient_import.include_row')} />}
