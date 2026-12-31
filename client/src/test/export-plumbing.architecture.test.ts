@@ -52,19 +52,74 @@ const REVOKE_ALLOWED: Record<string, string> = {
 };
 
 /**
- * Files that call an export helper without a `try` of their own: path -> who handles the failure instead. A helper that returns its promise is not a
- * hole - the caller decides - and `act()` in the visits row catches everything its callbacks throw, including a print.
+ * Files that call an export helper without a `try` of their own: path -> why, and the callers that do catch it. A helper that returns its promise is not
+ * a hole - the caller decides - and `act()` in the visits row catches everything its callbacks throw, including a print.
+ *
+ * Every entry names its handlers and each one is checked below: the file exists, it calls that helper, and the mechanism really catches there. An entry
+ * that names a caller which has stopped catching fails the rule - the first version of this list only proved the entry was still needed, which is the
+ * same shape of hole as `=` counting as handling.
  */
-const EXPORT_HANDS_OFF: Record<string, string> = {
-  'components/billing/reportHeaders.ts': 'printPdf hands printBlob\'s failure to its caller by design: it is the seam every print goes through',
-  'components/billing/cashCountSlipPdf.ts': 'returns printPdf(...) to its caller, which catches and shows the error',
-  'components/prescriptions/print.ts': 'the print helper returns its promise; the panel and the visits row catch it',
-  'components/visit-documents/print.ts': 'the print helpers return their promises; every caller catches and shows the error',
-  'components/appointments/useTodayActions.tsx': 'every print runs inside act(), which catches and shows printFailureKey',
-  'components/documents/documents.ts': 'downloadDocument only saves the file; both callers (PatientDocumentsSection, DocumentViewer) catch and show the error',
-  'components/exchange/buildXlsx.ts': 'builds the workbook and saves it; both callers (ExportMenu, AdminClinicalExport) catch and show the error',
-  'components/patient-import/template.ts': 'builds the template from the loaded columns; PatientImport wraps every call in saveTemplate (error toast)',
-  'pages/PerioExam.tsx': 'the stability report is a promise chain that ends in .catch; the save runs inside its .then, so a throw rejects the chain',
+interface HandOff {
+  reason: string;
+  handledBy: Array<{ file: string; call: string; how: 'try' | 'chain' | 'wrapper'; wrapper?: string }>;
+}
+
+const EXPORT_HANDS_OFF: Record<string, HandOff> = {
+  'components/billing/reportHeaders.ts': {
+    reason: "printPdf hands printBlob's failure to its caller by design: it is the seam every print goes through",
+    handledBy: [
+      { file: 'components/printing/PrintPreviewDialog.tsx', call: 'printBlob', how: 'try' },
+      { file: 'components/appointments/useTodayActions.tsx', call: 'printPdf', how: 'wrapper', wrapper: 'act' },
+    ],
+  },
+  'components/billing/cashCountSlipPdf.ts': {
+    reason: 'returns printPdf(...) to its caller, which catches and shows the error',
+    handledBy: [
+      { file: 'components/billing/CashCountDialog.tsx', call: 'printCashCountSlip', how: 'try' },
+      { file: 'components/billing/CashCountDetailDialog.tsx', call: 'printCashCountSlip', how: 'try' },
+    ],
+  },
+  'components/prescriptions/print.ts': {
+    reason: 'the print helper returns its promise; the panel and the visits row catch it',
+    handledBy: [
+      { file: 'components/prescriptions/PrescriptionEditor.tsx', call: 'printPrescription', how: 'try' },
+      { file: 'components/appointments/useTodayActions.tsx', call: 'printPrescription', how: 'wrapper', wrapper: 'act' },
+    ],
+  },
+  'components/visit-documents/print.ts': {
+    reason: 'the print helpers return their promises; every caller catches and shows the error',
+    handledBy: [
+      { file: 'components/visit-documents/MedicalReportDialog.tsx', call: 'downloadMedicalRest', how: 'try' },
+      { file: 'components/visit-documents/MedicalReportList.tsx', call: 'printMedicalReport', how: 'try' },
+      { file: 'components/visit-documents/ReviewNoticeDialog.tsx', call: 'printReviewNotice', how: 'try' },
+    ],
+  },
+  'components/appointments/useTodayActions.tsx': {
+    reason: 'every print runs inside act(), which catches and shows printFailureKey',
+    handledBy: [{ file: 'components/appointments/useTodayActions.tsx', call: 'printPdf', how: 'wrapper', wrapper: 'act' }],
+  },
+  'components/documents/documents.ts': {
+    reason: 'downloadDocument only saves the file; both callers catch and show the error',
+    handledBy: [
+      { file: 'components/documents/PatientDocumentsSection.tsx', call: 'downloadDocument', how: 'try' },
+      { file: 'components/documents/DocumentViewer.tsx', call: 'downloadDocument', how: 'try' },
+    ],
+  },
+  'components/exchange/buildXlsx.ts': {
+    reason: 'builds the workbook and saves it; its callers catch and show the error',
+    handledBy: [
+      { file: 'components/exchange/ExportMenu.tsx', call: 'buildXlsx', how: 'try' },
+      { file: 'pages/AdminClinicalExport.tsx', call: 'buildXlsx', how: 'try' },
+    ],
+  },
+  'components/patient-import/template.ts': {
+    reason: 'builds the template from the loaded columns; PatientImport wraps every call in saveTemplate (error toast)',
+    handledBy: [{ file: 'pages/PatientImport.tsx', call: 'downloadXlsxTemplate', how: 'wrapper', wrapper: 'saveTemplate' }],
+  },
+  'pages/PerioExam.tsx': {
+    reason: 'the stability report is a promise chain that ends in .catch; the save runs inside its .then, so a throw rejects the chain',
+    handledBy: [{ file: 'pages/PerioExam.tsx', call: 'saveBlob', how: 'chain' }],
+  },
 };
 
 /** Files that call an export helper without a `catch` of their own: path -> who handles the failure instead. */
@@ -75,27 +130,42 @@ const NO_CATCH_ALLOWED: Record<string, string> = {
 };
 
 /** The export helpers whose failure a person would otherwise never see. */
-const EXPORT_CALL = /\b(saveBlob|printBlob|printPdf|buildXlsx|openBlobInTab)\s*\(/g;
+const EXPORT_CALL = /\b(saveBlob|printBlob|printPdf|buildXlsx|buildXlsxFromCsv|openBlobInTab)\s*\(/g;
 
 /**
  * The helpers that answer with a promise, whose rejection a person would otherwise never see. `saveBlob` and `openBlobInTab` are not among them:
  * they hand the bytes to the browser and return nothing (`packages/ui/src/download.ts`), so what they can do is throw, and the `try` rule below is
  * what covers that. #1188's scan reported eighteen `saveBlob` calls as unawaited; the calls were fine, the rule was modelling the wrong thing.
  */
-const PROMISE_CALL = /\b(printBlob|printPdf|buildXlsx|buildXlsxFromCsv)\s*\(/g;
+const PROMISE_NAMES = ['printBlob', 'printPdf', 'buildXlsx', 'buildXlsxFromCsv'];
 
 /** Every call site of a promise helper, by the index of its name - the index is what the scans below are anchored on. */
-const promiseSites = (text: string): { name: string; index: number }[] => {
+const promiseSites = (text: string): { name: string; index: number }[] =>
+  callSites(text).filter((site) => PROMISE_NAMES.includes(site.name));
+
+/**
+ * A helper chosen by a conditional and called - `await (action === 'print' ? printReviewNotice : downloadReviewNotice)(notice, patientId)`. The name is
+ * not followed by `(`, so the pattern above cannot see it, and a call the scan cannot see is a call the rule cannot judge (#1188 review).
+ */
+const conditionalSites = (text: string): { name: string; index: number }[] => {
   const found: { name: string; index: number }[] = [];
-  for (const match of text.matchAll(PROMISE_CALL)) found.push({ name: match[1], index: match.index ?? 0 });
+  for (const name of ['saveBlob', 'printBlob', 'printPdf', 'buildXlsx', 'buildXlsxFromCsv', 'openBlobInTab']) {
+    for (const match of text.matchAll(new RegExp(`\\b${name}\\b`, 'g'))) {
+      const index = match.index ?? 0;
+      const after = text.slice(index + name.length);
+      if (/^\s*\(/.test(after)) continue; // an ordinary call, already found
+      const before = text.slice(0, index);
+      if (/^\s*:\s*[\w.]+\s*\)\s*\(/.test(after) || (/\?\s*$/.test(before) && /^\s*\)\s*\(/.test(after))) found.push({ name, index });
+    }
+  }
   return found;
 };
 
-/** Every call site of one of them, by the index of its name - the index is what the try scan below is anchored on. */
+/** Every call site of one of them, by the index of its name - the index is what the scans below are anchored on. */
 const callSites = (text: string): { name: string; index: number }[] => {
   const found: { name: string; index: number }[] = [];
   for (const match of text.matchAll(EXPORT_CALL)) found.push({ name: match[1], index: match.index ?? 0 });
-  return found;
+  return [...found, ...conditionalSites(text)].sort((a, b) => a.index - b.index);
 };
 
 /** The index just past the `}` that closes the block opened at `open`, or -1 when the braces do not balance. */
@@ -136,25 +206,65 @@ const insideHandledTry = (text: string, index: number): boolean =>
  * Assigning it is not handling it - `const pending = printBlob(...)` and then nothing is the abandoned promise this rule exists to catch - so the test
  * is on the two keywords, not on `=`. A call that is deliberately handed to someone else says so in `PRINT_HANDS_OFF`, with its reason.
  */
-const promiseHandled = (text: string, index: number, name: string): boolean => {
-  const before = text.slice(Math.max(0, index - 40), index);
-  if (/\bvoid\s*$/.test(before)) return false;
-  if (/(await|return)\s*$/.test(before)) return true;
-  // `.catch` / `.then` sits after the call's own closing paren, not after its first argument.
-  const open = index + name.length;
+/** The index just past the `)` that closes the paren opened at `open`, or -1 when they do not balance. */
+const closingParen = (text: string, open: number): number => {
   let depth = 0;
   for (let cursor = open; cursor < text.length; cursor += 1) {
     if (text[cursor] === '(') depth += 1;
     else if (text[cursor] === ')') {
       depth -= 1;
-      if (depth === 0) {
-        // The chain that follows, up to the end of the statement: a `.then` with no `.catch` after it is still a rejection nobody reads.
-        const chain = text.slice(cursor + 1).split(';')[0];
-        return /\.catch\s*\(/.test(chain);
-      }
+      if (depth === 0) return cursor + 1;
     }
   }
+  return -1;
+};
+
+/** Every occurrence of a name, for the hand-off check, which names callers the export-helper pattern knows nothing about. */
+const namedSites = (text: string, name: string): { name: string; index: number }[] => {
+  const found: { name: string; index: number }[] = [];
+  for (const match of text.matchAll(new RegExp(`\\b${name}\\b`, 'g'))) found.push({ name, index: match.index ?? 0 });
+  return found;
+};
+
+/**
+ * Whether the call's statement ends in `.catch`, directly or through the `.then` that encloses it - a `.then` with nothing after it is a rejection
+ * nobody reads.
+ */
+const chainHandled = (text: string, index: number, name: string): boolean => {
+  const end = closingParen(text, index + name.length);
+  if (end !== -1 && /\.catch\s*\(/.test(text.slice(end).split(';')[0])) return true;
+  for (const match of text.matchAll(/\.then\s*\(/g)) {
+    const open = (match.index ?? 0) + match[0].length - 1;
+    const close = closingParen(text, open);
+    if (close !== -1 && index > open && index < close && /\.catch\s*\(/.test(text.slice(close).split(';')[0])) return true;
+  }
   return false;
+};
+
+/**
+ * Whether the call is made inside a wrapper that catches - `act('visit_ticket', async () => printPdf(...))` in the visits row, `saveTemplate(() =>
+ * downloadXlsxTemplate(...))` in the import screen. The wrapper's own `try` is what catches, so the file has to hold one.
+ */
+const wrappedCall = (text: string, index: number, wrapper: string): boolean => {
+  for (const match of text.matchAll(new RegExp(`\\b${wrapper}\\s*\\(`, 'g'))) {
+    const open = (match.index ?? 0) + match[0].length - 1;
+    const close = closingParen(text, open);
+    if (close !== -1 && index > open && index < close) return handledTryRanges(text).length > 0;
+  }
+  return false;
+};
+
+const promiseHandled = (text: string, index: number, name: string): boolean => {
+  const start = Math.max(text.lastIndexOf(';', index), text.lastIndexOf('{', index), text.lastIndexOf('}', index)) + 1;
+  const before = text.slice(start, index);
+  // The keyword has to reach this call, so nothing but a conditional wrapper may sit between them.
+  const lead = before.match(/(?:^|[^.\w])(void|await|return)\s*([\w.$()?:, ]*)$/);
+  if (lead) {
+    if (lead[1] === 'void') return false;
+    const between = lead[2].trim();
+    return between === '' || /[?:]$/.test(between);
+  }
+  return chainHandled(text, index, name);
 };
 
 describe('export plumbing (062)', () => {
@@ -198,6 +308,9 @@ describe('export plumbing (062)', () => {
       // The same shape with no handler at the end of it.
       ['function f() {\n  printPdf(build)\n    .then(after);\n}\n', false],
       ['function f() {\n  printPdf(() => buildPdfBlob());\n}\n', false],
+      // Chosen by a conditional and called: the name is not followed by `(`, and the rule still has to see it.
+      ['async function f(a) {\n  await (a ? printPdf : printBlob)(build);\n}\n', true],
+      ['function f(a) {\n  (a ? printPdf : printBlob)(build);\n}\n', false],
     ];
     for (const [code, handled] of cases) {
       const [site] = promiseSites(code);
@@ -229,6 +342,29 @@ describe('export plumbing (062)', () => {
       .filter((f) => !(f.file in EXPORT_HANDS_OFF) && callSites(f.code).some((site) => !insideHandledTry(f.code, site.index)))
       .map((f) => f.file);
     expect(offenders).toEqual([]);
+  });
+
+  it('proves every hands-off entry: the named caller exists, calls the helper, and catches there', () => {
+    const problems: string[] = [];
+    for (const [exempt, entry] of Object.entries(EXPORT_HANDS_OFF)) {
+      for (const { file, call, how, wrapper } of entry.handledBy) {
+        const caller = files.find((f) => f.file === file);
+        if (!caller) {
+          problems.push(`${exempt}: ${file} does not exist`);
+          continue;
+        }
+        const sites = namedSites(caller.code, call);
+        if (sites.length === 0) {
+          problems.push(`${exempt}: ${file} does not call ${call}`);
+          continue;
+        }
+        const caught = sites.some((site) =>
+          how === 'try' ? insideHandledTry(caller.code, site.index) : how === 'chain' ? chainHandled(caller.code, site.index, site.name) : wrappedCall(caller.code, site.index, wrapper ?? ''),
+        );
+        if (!caught) problems.push(`${exempt}: ${file} does not catch ${call} (${how}${wrapper === undefined ? '' : ` via ${wrapper}`})`);
+      }
+    }
+    expect(problems).toEqual([]);
   });
 
   it('keeps every hands-off entry real', () => {
