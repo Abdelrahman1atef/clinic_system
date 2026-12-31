@@ -1,6 +1,6 @@
 import { MODULES, missingPrerequisites, type ModuleKind, type ModuleSpecialty } from '../../config/modules';
 import { env, type DeploymentProfile } from '../../config/env';
-import { resolve, type Entitlements, type WithheldReason } from '../entitlement/entitlement.service';
+import { resolve, type Entitlements, type FlagState, type WithheldReason } from '../entitlement/entitlement.service';
 
 /**
  * 079 WP-24 T140-01 (G74, LIFE-02): what the clinic's store may show, and in which state.
@@ -14,9 +14,10 @@ import { resolve, type Entitlements, type WithheldReason } from '../entitlement/
  * force), and the catalogue read they come from is WP-07's T083. This slice carries the states the clinic's own rights decide; the other two arrive
  * with that read rather than being guessed from the registry.
  *
- * `withheld` is not one of those catalogue states: it is a decision the resolver has already made and a purchase cannot change. `compute` gates every
- * specialty module on `specialtyOk`, so a clinic that does not run dentistry is refused `dental.chart` no matter what its plan carries - and a store
- * that called that module `eligible` would be offering what the request path denies, which is the one thing this read exists to prevent.
+ * `withheld` is not one of those catalogue states: it is a decision the resolver has already made, and the API refuses the module today. `compute` gates
+ * every specialty module on `specialtyOk`, so a clinic that does not run dentistry is refused `dental.chart` no matter what its plan carries; a live
+ * override that is off refuses a module its own plan grants; and a platform switch that is off - or that is on but has not started - refuses it too. A
+ * store that called any of those `eligible` would be offering what the request path denies, which is the one thing this read exists to prevent.
  */
 export type StoreState = 'owned' | 'eligible' | 'dependent' | 'withheld';
 
@@ -28,8 +29,13 @@ export interface StoreEntry {
   state: StoreState;
   /** The first prerequisite the clinic does not hold, when `state` is `dependent`. */
   missing_prerequisite: string | null;
-  /** Why the clinic cannot buy this module at all, when `state` is `withheld`: a purchase would not grant it. */
+  /** Why the clinic cannot buy this module at all, when `state` is `withheld`: a purchase would not grant it, and the API refuses it today. */
   withheld_by: WithheldReason | null;
+  /**
+   * The platform switch's own state, kept on the entry so the difference between a switch that is off for ever and one that has not started survives:
+   * both are `withheld` here, and the second is what T083 builds `upcoming` from.
+   */
+  flag_state: FlagState | null;
 }
 
 /**
@@ -38,15 +44,16 @@ export interface StoreEntry {
  * Read from `sources[key]` rather than from `withheldReasonOf`, which answers a different question - it names the next step for a refusal, and for a
  * module the plan does not carry it answers `plan` even when the specialty would refuse that module too. True as a message, false as an offer.
  *
- * The specialty: `compute` gates every specialty module on `specialtyOk`, so a clinic that does not run dentistry cannot buy the dental chart.
- * The flag: a switch that is off cannot be bought on. A switch that is on but not yet in force is `upcoming` - a catalogue fact T083 owns - so it is left
- * alone here, and the resolver's `flag_state` is what tells the two apart: `flag` alone cannot.
+ * The order is the resolver's own, so the store and the refusal name the same thing: a live override that is off is the whole answer, then the specialty,
+ * then the switch. `not_started` is withheld as well as `off`: the API refuses the module today, whatever it becomes when the date arrives, and T083 builds
+ * `upcoming` from the `flag_state` this entry carries rather than from the state.
  */
 const withheldBy = (entitlements: Entitlements, key: string): WithheldReason | null => {
   const source = entitlements.sources[key];
   if (!source) return null;
+  if (source.override === 'off') return 'override';
   if (source.specialty === false) return 'specialty';
-  if (source.flag_state === 'off') return 'flag';
+  if (source.flag_state === 'off' || source.flag_state === 'not_started') return 'flag';
   return null;
 };
 
@@ -78,6 +85,7 @@ export const storeOf = (entitlements: Entitlements): StoreEntry[] => {
       state,
       missing_prerequisite: state === 'dependent' ? (missing.get(definition.key) ?? null) : null,
       withheld_by: withheld,
+      flag_state: entitlements.sources[definition.key]?.flag_state ?? null,
     };
   });
 };

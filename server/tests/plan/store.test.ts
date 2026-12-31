@@ -70,7 +70,7 @@ describe('the store read (079 WP-24 T140-01)', () => {
     expect(dental.every((entry) => entry.state === 'withheld' && entry.withheld_by === 'specialty')).toBe(true);
   });
 
-  it('never offers a module a switch has turned off, and leaves a switch that is not yet in force to the catalogue', () => {
+  it('never offers a module a switch refuses, whether it is off or not yet in force', () => {
     // A plan that carries the module, and a platform switch that is off with no start date: the resolver refuses it for the flag, and buying the module
     // would not turn the switch on, so it is not for sale to this clinic.
     const off = storeOf(compute(inputs({ planKeys: ['core.inventory'], flags: [{ key: 'core.inventory', default_enabled: false, starts_at: null }] }), now));
@@ -89,16 +89,26 @@ describe('the store read (079 WP-24 T140-01)', () => {
     expect(offLaterEntry?.state).toBe('withheld');
     expect(offLaterEntry?.withheld_by).toBe('flag');
 
-    // On but not yet in force is a different fact - an offer not yet in force, which is T083's `upcoming` - so the store leaves it alone rather than calling
-    // it withheld. The resolver is what says which of the two it is, which is why the state is recorded rather than derived from the date here.
+    // On but not yet in force is refused today as well - the API says no now, whatever it becomes when the date arrives - so it is withheld for the same
+    // reason. The difference survives on the entry as `flag_state`, which is what T083 builds `upcoming` from rather than the state.
     const later = compute(
       inputs({ planKeys: ['core.inventory'], flags: [{ key: 'core.inventory', default_enabled: true, starts_at: new Date('2027-06-01T00:00:00Z') }] }),
       now
     );
     expect(later.sources['core.inventory'].flag_state).toBe('not_started');
     const upcoming = storeOf(later).find((entry) => entry.key === 'core.inventory');
-    expect(upcoming?.state).not.toBe('withheld');
-    expect(upcoming?.withheld_by).toBeNull();
+    expect(upcoming?.state).toBe('withheld');
+    expect(upcoming?.withheld_by).toBe('flag');
+    expect(upcoming?.flag_state).toBe('not_started');
+  });
+
+  it('never offers a module a live override has switched off', () => {
+    // The plan carries the module and the specialty runs; an active override with `enabled: false` refuses it, and a purchase would not lift that switch.
+    const entitlements = compute(inputs({ planKeys: ['core.inventory'], overrides: [{ key: 'core.inventory', enabled: false, ends_at: null }] }), now);
+    expect(entitlements.sources['core.inventory'].override).toBe('off');
+    const entry = storeOf(entitlements).find((candidate) => candidate.key === 'core.inventory');
+    expect(entry?.state).toBe('withheld');
+    expect(entry?.withheld_by).toBe('override');
   });
 
   it('names the same prerequisite the purchase path names, for every dependent module', () => {
