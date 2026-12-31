@@ -61,7 +61,11 @@ const REVOKE_ALLOWED: Record<string, string> = {
  */
 interface HandOff {
   reason: string;
-  handledBy: Array<{ file: string; call: string; how: 'try' | 'chain' | 'wrapper'; wrapper?: string }>;
+  /**
+   * Who handles the failure instead, named by file and call. `handed-to-caller` is for a site inside a function that is not exported itself: the named
+   * `call` is invoked by `via`, and `via` is one of the calls named here, so the failure reaches the caller that catches.
+   */
+  handledBy: Array<{ file: string; call: string; how: 'try' | 'chain' | 'wrapper' | 'handed-to-caller'; wrapper?: string; via?: string }>;
 }
 
 const EXPORT_HANDS_OFF: Record<string, HandOff> = {
@@ -92,11 +96,16 @@ const EXPORT_HANDS_OFF: Record<string, HandOff> = {
       { file: 'components/visit-documents/MedicalReportDialog.tsx', call: 'downloadMedicalRest', how: 'try' },
       { file: 'components/visit-documents/MedicalReportList.tsx', call: 'printMedicalReport', how: 'try' },
       { file: 'components/visit-documents/ReviewNoticeDialog.tsx', call: 'printReviewNotice', how: 'try' },
+      { file: 'components/visit-documents/ReviewNoticeDialog.tsx', call: 'downloadReviewNotice', how: 'try' },
+      { file: 'components/visit-documents/DetailedReportDialog.tsx', call: 'printDetailedReport', how: 'try' },
     ],
   },
   'components/appointments/useTodayActions.tsx': {
     reason: 'every print runs inside act(), which catches and shows printFailureKey',
-    handledBy: [{ file: 'components/appointments/useTodayActions.tsx', call: 'printPdf', how: 'wrapper', wrapper: 'act' }],
+    handledBy: [
+      { file: 'components/appointments/useTodayActions.tsx', call: 'printPdf', how: 'wrapper', wrapper: 'act' },
+      { file: 'components/appointments/useTodayActions.tsx', call: 'printReceipt', how: 'wrapper', wrapper: 'act' },
+    ],
   },
   'components/documents/documents.ts': {
     reason: 'downloadDocument only saves the file; both callers catch and show the error',
@@ -110,11 +119,16 @@ const EXPORT_HANDS_OFF: Record<string, HandOff> = {
     handledBy: [
       { file: 'components/exchange/ExportMenu.tsx', call: 'buildXlsx', how: 'try' },
       { file: 'pages/AdminClinicalExport.tsx', call: 'buildXlsx', how: 'try' },
+      // The save runs in a local `save`, awaited by `buildXlsx`, whose callers are the two above.
+      { file: 'components/exchange/buildXlsx.ts', call: 'save', how: 'handed-to-caller', via: 'buildXlsx' },
     ],
   },
   'components/patient-import/template.ts': {
     reason: 'builds the template from the loaded columns; PatientImport wraps every call in saveTemplate (error toast)',
-    handledBy: [{ file: 'pages/PatientImport.tsx', call: 'downloadXlsxTemplate', how: 'wrapper', wrapper: 'saveTemplate' }],
+    handledBy: [
+      { file: 'pages/PatientImport.tsx', call: 'downloadXlsxTemplate', how: 'wrapper', wrapper: 'saveTemplate' },
+      { file: 'pages/PatientImport.tsx', call: 'downloadCsvTemplate', how: 'wrapper', wrapper: 'saveTemplate' },
+    ],
   },
   'pages/PerioExam.tsx': {
     reason: 'the stability report is a promise chain that ends in .catch; the save runs inside its .then, so a throw rejects the chain',
@@ -183,6 +197,46 @@ const closingBrace = (text: string, open: number): number => {
 };
 
 /** Every `try { ... } catch` block, as the range between its braces. A `try` with only a `finally` handles nothing and is not a range. */
+/** The function a site sits in: the nearest definition above it, which is where the helper is really called. */
+const ownerOf = (text: string, index: number): string | null => {
+  let owner: string | null = null;
+  const definition = /^\s*(?:export\s+)?(?:default\s+)?(?:(?:const|let)\s+(\w+)\s*(?::[^=]+)?=\s*(?:async\s*)?(?:function\b|\((?!\s*await))|(?:async\s+)?function\s+(\w+)\s*\()/gm;
+  for (const match of text.matchAll(definition)) {
+    if ((match.index ?? 0) > index) break;
+    owner = match[1] ?? match[2];
+  }
+  return owner;
+};
+
+/** A site inside a function that is not exported itself: the named call is invoked by `via`, which the entry names and proves. */
+const handedToCaller = (text: string, call: string, via: string): boolean =>
+  [...text.matchAll(new RegExp(`\\b${call}\\s*\\(`, 'g'))].some((match) => ownerOf(text, match.index ?? 0) === via);
+
+/**
+ * Every export call site in an exempted file that no entry names. The exemption is per file; the proof is per named call, so a site the entry does not
+ * name is excused without being proven - which is what this direction catches.
+ */
+const unnamedSites = (code: string, entry: HandOff): string[] => {
+  const problems: string[] = [];
+  for (const site of callSites(code)) {
+    const owner = ownerOf(code, site.index);
+    const named = entry.handledBy.some(
+      (row) =>
+        (owner !== null && row.call === owner) ||
+        (row.call === site.name &&
+          (row.how === 'try'
+            ? insideHandledTry(code, site.index)
+            : row.how === 'chain'
+              ? chainHandled(code, site.index, site.name)
+              : row.how === 'wrapper'
+                ? wrappedCall(code, site.index, row.wrapper ?? '')
+                : false)),
+    );
+    if (!named) problems.push(`line ${code.slice(0, site.index).split('\n').length}: ${site.name} in ${owner ?? 'the module'}`);
+  }
+  return problems;
+};
+
 const handledTryRanges = (text: string): Array<[number, number]> => {
   const ranges: Array<[number, number]> = [];
   for (const match of text.matchAll(/\btry\s*\{/g)) {
@@ -395,10 +449,16 @@ describe('export plumbing (062)', () => {
   it('proves every hands-off entry: the named caller exists, calls the helper, and catches there', () => {
     const problems: string[] = [];
     for (const [exempt, entry] of Object.entries(EXPORT_HANDS_OFF)) {
-      for (const { file, call, how, wrapper } of entry.handledBy) {
+      for (const { file, call, how, wrapper, via } of entry.handledBy) {
         const caller = files.find((f) => f.file === file);
         if (!caller) {
           problems.push(`${exempt}: ${file} does not exist`);
+          continue;
+        }
+        if (how === 'handed-to-caller') {
+          // The named call is not a caller of anything: it runs inside `via`, and `via` is one of the calls this entry names.
+          if (via === undefined || !entry.handledBy.some((row) => row.call === via)) problems.push(`${exempt}: ${call} is handed to ${via ?? 'nothing named'}, which the entry does not name`);
+          else if (!handedToCaller(caller.code, call, via)) problems.push(`${exempt}: ${via} does not call ${call} in ${file}`);
           continue;
         }
         const sites = namedSites(caller.code, call);
@@ -407,12 +467,42 @@ describe('export plumbing (062)', () => {
           continue;
         }
         const caught = sites.some((site) =>
-          how === 'try' ? insideHandledTry(caller.code, site.index) : how === 'chain' ? chainHandled(caller.code, site.index, site.name) : wrappedCall(caller.code, site.index, wrapper ?? ''),
+          how === 'try'
+            ? insideHandledTry(caller.code, site.index)
+            : how === 'chain'
+              ? chainHandled(caller.code, site.index, site.name)
+              : wrappedCall(caller.code, site.index, wrapper ?? ''),
         );
         if (!caught) problems.push(`${exempt}: ${file} does not catch ${call} (${how}${wrapper === undefined ? '' : ` via ${wrapper}`})`);
       }
     }
     expect(problems).toEqual([]);
+  });
+
+  it('names every export call site in an exempted file (an exemption may not excuse a call it does not name)', () => {
+    const problems: string[] = [];
+    for (const [exempt, entry] of Object.entries(EXPORT_HANDS_OFF)) {
+      const file = files.find((f) => f.file === exempt);
+      if (!file) {
+        problems.push(`${exempt}: file does not exist`);
+        continue;
+      }
+      for (const site of unnamedSites(file.code, entry)) problems.push(`${exempt} ${site}`);
+    }
+    expect(problems).toEqual([]);
+  });
+
+  it('fails on an exempted file whose call no entry names', () => {
+    // This case has to fail on the shape it exists to catch, or it is the same hole it was written to close.
+    const code =
+      'export const downloadOne = async () => {\n  saveBlob(await build(), "a.pdf");\n};\nexport const downloadTwo = async () => {\n  saveBlob(await build(), "b.pdf");\n};\n';
+    const oneNamed: HandOff = { reason: 'x', handledBy: [{ file: 'a.tsx', call: 'downloadOne', how: 'try' }] };
+    expect(unnamedSites(code, oneNamed)).toHaveLength(1);
+    expect(unnamedSites(code, oneNamed)[0]).toContain('downloadTwo');
+    const bothNamed: HandOff = { ...oneNamed, handledBy: [...oneNamed.handledBy, { file: 'a.tsx', call: 'downloadTwo', how: 'try' }] };
+    expect(unnamedSites(code, bothNamed)).toEqual([]);
+    // And a file-level exemption is not a pass: the entry naming neither export leaves both sites unnamed.
+    expect(unnamedSites(code, { reason: 'x', handledBy: [] })).toHaveLength(2);
   });
 
   it('keeps every hands-off entry real', () => {
