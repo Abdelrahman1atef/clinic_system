@@ -224,12 +224,17 @@ export const createUser = async (body: Record<string, unknown>, actor: Actor, me
   data.username = username;
   if (await userRepository.findUsernameHolder(actor.organization_id, username)) throw signInNameTaken();
   if (email && (await userRepository.findByEmail(actor.organization_id, email))) throw conflict('errors.email_taken');
+  // 064 review (2026-12-31, security): a password is required at this boundary, not only at the route. `String(body.password)`
+  // turned an absent one into the literal string `undefined`, so a caller that reached the service without one created a member
+  // whose password anyone could guess. The route owns the strength policy (`strongPassword`); this is the service's own
+  // guarantee that there was something to hash at all. `inviteUser` needs none — it hashes a random value nobody holds.
+  if (typeof body.password !== 'string' || body.password === '') throw validationError([{ field: 'password', key: 'validation.required' }]);
   const role_ids = body.role_ids as string[];
   await resolveRoles(actor, role_ids);
   await checkStaffDetails(data, actor.organization_id);
   // 047 (MVP v1.45 §6 rule 35): the branches the new member works in — the default alone unless the admin chose more.
   const branchIds = await checkMemberBranches(actor.organization_id, Array.isArray(body.branch_ids) ? (body.branch_ids as string[]) : [data.branch_id], data.branch_id);
-  const password_hash = await bcrypt.hash(String(body.password), HASH_ROUNDS);
+  const password_hash = await bcrypt.hash(body.password as string, HASH_ROUNDS);
   // 028 (P36): an active user (and a provider) counts against the plan.
   const active = data.status === undefined || data.status === 'active';
   const needs = active ? [{ kind: 'users' as const, add: 1 }, { kind: 'providers' as const, add: data.is_provider === true ? 1 : 0 }] : [];
