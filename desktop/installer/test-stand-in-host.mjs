@@ -2,7 +2,7 @@
  * A stand-in for the clinic's host, for one job: what a workstation's setup joins when there is no clinic to join.
  *
  * T029 (079 WP-06). `join-host.ps1` on the joining machine does four things - the exchange, the fingerprint check, the record, the trust step - and
- * three of them need a host on the other end. This is that host, and nothing more: it answers `POST /api/v1/device/join` with an address and a
+ * three of them need a host on the other end. This is that host, and nothing more: it answers `POST /api/v1/devices/join` with an address and a
  * fingerprint, and serves the root at `/local-ca.crt`, which are the two things the real host hands out (`server/src/modules/device`).
  *
  * **The fingerprint is computed here, in Node, from the certificate this process serves** - `X509Certificate.fingerprint256`, which is the same
