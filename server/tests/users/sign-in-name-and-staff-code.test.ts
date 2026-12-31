@@ -192,34 +192,40 @@ describe('sign-in name and branch staff code (064)', () => {
     // 064 review (2026-12-31): the last resort used to return `user-<full uuid>`, 41 characters, against a VARCHAR(40) column and
     // a 40-character cap on the route — the branch that guarantees a name produced one the insert refused. Twenty people on the
     // base exhaust the ladder, which is the only way to reach it.
+    //
+    // The ladder lives in a clinic of its own: nothing else in this file reads it, so the case leaves no state in the shared
+    // fixture whether it passes or fails, and no order in this file can change its answer.
+    const ladder = await createClinic('Ladder Clinic');
     const password_hash = 'x';
     for (let n = 1; n <= 20; n += 1) {
       await prisma.user.create({
         data: {
-          organization_id: ctx.organizationId,
-          branch_id: ctx.branchId,
+          organization_id: ladder.organizationId,
+          branch_id: ladder.branchId,
           username: n === 1 ? 'ladder.person' : `ladder.person-${n}`,
           email: n === 1 ? 'ladder.person@test.clinic' : `ladder.person-${n}@test.clinic`,
           password_hash,
           first_name: 'Ladder',
           last_name: `Person ${n}`,
-          user_roles: { create: [{ role_id: ctx.roles.doctor }] },
+          user_roles: { create: [{ role_id: ladder.roles.doctor }] },
         },
       });
     }
     const fallback = await identityService.freeSignInName('ladder.person@test.clinic');
-    expect(fallback).toMatch(/^user-[0-9a-f]{35}$/);
+    // A UUID without its dashes is 32 hex characters, so the name is 37 — inside the 40 both columns and the route accept.
+    expect(fallback).toMatch(/^user-[0-9a-f]{32}$/);
+    expect(fallback.length).toBe(37);
     expect(fallback.length).toBeLessThanOrEqual(40);
     // And it is a name the column takes, rather than one the insert refuses.
     const made = await prisma.user.create({
       data: {
-        organization_id: ctx.organizationId,
-        branch_id: ctx.branchId,
+        organization_id: ladder.organizationId,
+        branch_id: ladder.branchId,
         username: fallback,
         password_hash,
         first_name: 'Fallback',
         last_name: 'Name',
-        user_roles: { create: [{ role_id: ctx.roles.doctor }] },
+        user_roles: { create: [{ role_id: ladder.roles.doctor }] },
       },
     });
     expect(made.username).toBe(fallback);
