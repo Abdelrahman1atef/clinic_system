@@ -19,7 +19,9 @@ import { WaitingFilters } from './WaitingFilters';
 import { ALERTS, OPEN_ARRIVALS, WAITING_GROUPS, byTicket, type WaitingFilter } from './waitingShared';
 
 const ROW_ACTIONS = ['call', 'open_visit', 'visit_ticket', 'close_visit', 'receipt', 'open_invoice', 'rx_print'] as const;
-const VISIBLE_ICONS = 3;
+/** How many of the row's actions are drawn as icons before the rest go under the menu: the whole list made the column wider
+ *  than the patient's, and reception's day is spent on the first few. */
+const VISIBLE_ICONS = 6;
 
 const staffLabel = (staff: appointmentsApi.StaffRef | null | undefined, language: string) => {
   if (!staff) return null;
@@ -43,9 +45,16 @@ export interface WaitingTableProps {
 }
 
 /**
- * 041 (MVP v1.40 §8 rule 27; spec US2–US4): the day's arrivals as one table ordered by ticket — ticket, actions (icons with
- * their names; the rest under *More*), file number, patient, doctor and room, visit date and time, waiting time,
- * payment, who checked in and — for payment readers — who took the fee. The actions are the card's (`useTodayActions`).
+ * 041 (MVP v1.40 §8 rule 27; spec US2–US4): the day's arrivals as one table ordered by ticket — ticket, actions, patient
+ * (with their file number and the visit's own badges), visit date and time with the waiting time, doctor and room, payment
+ * and the desk (who checked the patient in, and who took the fee for payment readers). The actions are the card's
+ * (`useTodayActions`).
+ *
+ * Owner 2026-12-31: the table had twelve columns and did not fit even his 32-inch screen — the action icons alone took the
+ * width of a data column, and the rest of the row ran off the edge behind a horizontal scrollbar. The icons are now one
+ * primary action beside a menu holding the rest, and the columns that repeated what a neighbouring cell already said (the
+ * file number beside the patient, the file type beside the payment, the two desk names) are folded into that cell. Nothing
+ * is lost from the row and nothing is left off the screen.
  */
 export function WaitingTable({ cards, filter, boardDate, clinicToday, now, readOnly = false, onChanged, onOpen }: WaitingTableProps) {
   const { t } = useTranslation();
@@ -73,22 +82,17 @@ export function WaitingTable({ cards, filter, boardDate, clinicToday, now, readO
           <TableRow>
             <TableHeaderCell className={STICKY_FIRST}>{t('waiting.columns.ticket')}</TableHeaderCell>
             <TableHeaderCell>{t('waiting.columns.actions')}</TableHeaderCell>
-            <TableHeaderCell className="max-sm:hidden">{t('waiting.columns.file')}</TableHeaderCell>
-            <TableHeaderCell className="max-sm:hidden">{t('waiting.columns.patient')}</TableHeaderCell>
+            <TableHeaderCell>{t('waiting.columns.patient')}</TableHeaderCell>
             <TableHeaderCell>{t('waiting.columns.visit_at')}</TableHeaderCell>
             <TableHeaderCell>{t('waiting.columns.provider')}</TableHeaderCell>
-            <TableHeaderCell>{t('waiting.columns.visit')}</TableHeaderCell>
-            <TableHeaderCell>{t('coverage.fields.file_type')}</TableHeaderCell>
-            {showFee && <TableHeaderCell>{t('waiting.columns.fee_taken_by')}</TableHeaderCell>}
-            <TableHeaderCell>{t('waiting.columns.waiting')}</TableHeaderCell>
             <TableHeaderCell>{t('waiting.columns.payment')}</TableHeaderCell>
-            <TableHeaderCell>{t('waiting.columns.checked_in_by')}</TableHeaderCell>
+            <TableHeaderCell>{t('waiting.columns.desk')}</TableHeaderCell>
           </TableRow>
         </TableHead>
         <TableBody>
           {shown.length === 0 ? (
             <TableRow>
-              <TableCell colSpan={showFee ? 12 : 11} className="text-center text-text-secondary">
+              <TableCell colSpan={7} className="text-center text-text-secondary">
                 {t(`waiting.empty_${selectedFilter}`)}
               </TableCell>
             </TableRow>
@@ -135,12 +139,14 @@ function WaitingRow({ card, boardDate, clinicToday, now, readOnly = false, onCha
   // 049 (MVP v1.47 §8 rule 22): a fee not set says why the row offers no *Check in*.
   const payment = chips.feeMissing ?? chips.einvoiceBlocker ?? chips.checkIn ?? chips.invoice ?? chips.billing;
 
+  // The row's actions, in the card's own order: the ones reception works with all day stay one click away, the tail of the
+  // list sits under *More*. They are drawn small (28px) because this column was as wide as a data column and the table ran
+  // off the screen behind it; nothing moved behind a second click that was one click before.
   const patientFile = actions.find((action) => action.key === 'patient');
   const rowActions = ROW_ACTIONS.flatMap((key) => actions.filter((action) => action.key === key));
   const extras = actions.filter((action) => action !== patientFile && !rowActions.includes(action));
-  const primaryExtras = extras.filter((action) => action.primary);
-  const icons = [...rowActions, ...primaryExtras.slice(0, Math.max(0, VISIBLE_ICONS - rowActions.length))];
-  const more = extras.filter((action) => !icons.includes(action));
+  const icons = [...rowActions, ...extras.filter((action) => action.primary)].slice(0, VISIBLE_ICONS);
+  const more = [...rowActions, ...extras].filter((action) => !icons.includes(action));
 
   return (
     <TableRow openOnClick className={cn(group === 'waiting' && calledAt && 'bg-warning-bg')}>
@@ -170,31 +176,38 @@ function WaitingRow({ card, boardDate, clinicToday, now, readOnly = false, onCha
             <ActionIcon key={action.key} action={action} />
           ))}
           {patientFile && <ActionIcon action={patientFile} />}
-          {more.length > 0 && <MoreActions actions={more} />}
+          {more.length > 0 && <MoreActions actions={more} label={t('waiting.columns.actions')} />}
         </div>
         {dialogs}
       </TableCell>
       <TableCell className="max-sm:hidden">
-        <span dir="ltr" className="whitespace-nowrap tabular-nums">{card.patient.patient_number}</span>
-      </TableCell>
-      <TableCell className="max-sm:hidden">
-        <div className="flex items-center gap-ds-2">
-          {onOpen ? (
-            <Button data-row-details variant="ghost" size="sm" className="h-auto whitespace-nowrap p-0 font-semibold text-text underline-offset-2 hover:underline" onClick={() => onOpen(card)}>
-              {cardPatientName(card, i18n.language)}
-            </Button>
-          ) : (
-            <span className="whitespace-nowrap font-semibold text-text">{name}</span>
-          )}
-          <span className="flex items-center gap-ds-1 text-danger">
-            {ALERTS.filter(({ key }) => card.patient.alert_flags[key]).map(({ key, icon: Icon }) => (
-              <Icon key={key} className="h-4 w-4" role="img" aria-label={t(`today.alerts.${key}`)} />
-            ))}
-          </span>
-          {card.has_intake && <CheckCircle2 className="h-4 w-4 text-success" role="img" aria-label={t('today.intake_recorded')} />}
+        <div className="flex flex-col gap-ds-1">
+          <div className="flex items-center gap-ds-2">
+            {onOpen ? (
+              <Button data-row-details variant="ghost" size="sm" className="h-auto whitespace-nowrap p-0 font-semibold text-text underline-offset-2 hover:underline" onClick={() => onOpen(card)}>
+                {cardPatientName(card, i18n.language)}
+              </Button>
+            ) : (
+              <span className="whitespace-nowrap font-semibold text-text">{name}</span>
+            )}
+            <span className="flex items-center gap-ds-1 text-danger">
+              {ALERTS.filter(({ key }) => card.patient.alert_flags[key]).map(({ key, icon: Icon }) => (
+                <Icon key={key} className="h-4 w-4" role="img" aria-label={t(`today.alerts.${key}`)} />
+              ))}
+            </span>
+            {card.has_intake && <CheckCircle2 className="h-4 w-4 text-success" role="img" aria-label={t('today.intake_recorded')} />}
+          </div>
+          <div className="flex flex-wrap items-center gap-ds-1 text-sm text-text-secondary">
+            <span dir="ltr" className="tabular-nums">{card.patient.patient_number}</span>
+            {category && <VisitCategoryBadge category={category} providerView={isProvider} />}
+            {isProvider && card.visit_category === 'pending_classification' && <Badge variant="warning">{t('visitCategory.review_needed')}</Badge>}
+            {isProvider && appointment.type === 'emergency' && <Badge variant="danger">{t('appointments.types.emergency')}</Badge>}
+            {showType && <Badge variant="secondary">{t(`appointments.types.${appointment.type}`)}</Badge>}
+            {chips.prescription && <Badge variant={chips.prescription.variant}>{chips.prescription.label}</Badge>}
+          </div>
         </div>
       </TableCell>
-      <TableCell className="whitespace-nowrap tabular-nums">
+      <TableCell className="whitespace-nowrap">
         {openedAt && Number.isFinite(openedAt.getTime()) ? (
           <><span className="block">{dayOf(openedAt)}</span><span className="block text-sm text-text-secondary">{timeOf(openedAt)}</span></>
         ) : (
@@ -203,30 +216,12 @@ function WaitingRow({ card, boardDate, clinicToday, now, readOnly = false, onCha
             <span className="block text-sm text-text-secondary">{fmt(appointment.start_time)}</span>
           </>
         )}
-      </TableCell>
-      <TableCell>
-        <span className="whitespace-nowrap">{cardProviderName(card.provider, i18n.language)}</span>
-        {card.room && <span className="block text-sm text-text-secondary">{card.room.name}</span>}
-      </TableCell>
-      <TableCell>
-        <div className="flex flex-wrap items-center gap-ds-1">
-          {category && <VisitCategoryBadge category={category} providerView={isProvider} />}
-          {isProvider && card.visit_category === 'pending_classification' && <Badge variant="warning">{t('visitCategory.review_needed')}</Badge>}
-          {isProvider && appointment.type === 'emergency' && <Badge variant="danger">{t('appointments.types.emergency')}</Badge>}
-          {showType && <Badge variant="secondary">{t(`appointments.types.${appointment.type}`)}</Badge>}
-          {chips.prescription && <Badge variant={chips.prescription.variant}>{chips.prescription.label}</Badge>}
+        {/* Design 2026-12-31: the elapsed wait moved out of its own column into this cell, so it carries its name - an
+            unlabelled `20 د` under the time reads as part of the date. The empty case keeps the same shape: a bare dash
+            where a labelled value would otherwise be reads as missing data. */}
+        <div className={cn('mt-1 text-sm text-text-secondary', timer?.warning && 'font-medium text-warning-text')}>
+          {t('waiting.waiting_value', { value: timer && timer.kind !== 'in_chair' ? t('waiting.minutes', { count: timer.minutes }) : '—' })}
         </div>
-      </TableCell>
-      <TableCell className="whitespace-nowrap">
-        {card.coverage === undefined ? '—' : t(`coverage.file_type.${card.coverage?.file_type ?? 'cash'}`)}
-      </TableCell>
-      {showFee && (
-        <TableCell className="whitespace-nowrap">
-          <FeeTakenBy payments={card.fee_payments ?? null} />
-        </TableCell>
-      )}
-      <TableCell className={cn('whitespace-nowrap', timer?.warning && 'font-medium text-warning-text')}>
-        {timer && timer.kind !== 'in_chair' ? t('waiting.minutes', { count: timer.minutes }) : '—'}
         {calledAt && (
           <div className="mt-1 flex items-center gap-ds-1 text-sm text-warning-text">
             <Megaphone className="h-3 w-3" aria-hidden="true" />
@@ -236,7 +231,11 @@ function WaitingRow({ card, boardDate, clinicToday, now, readOnly = false, onCha
         )}
       </TableCell>
       <TableCell>
-        <span className="flex flex-wrap items-center gap-ds-1">
+        <span className="whitespace-nowrap">{cardProviderName(card.provider, i18n.language)}</span>
+        {card.room && <span className="block text-sm text-text-secondary">{card.room.name}</span>}
+      </TableCell>
+      <TableCell>
+        <div className="flex flex-wrap items-center gap-ds-1">
           {payment ? <Badge variant={payment.variant}>{payment.label}</Badge> : followUp || chips.session ? null : '—'}
           {chips.session && (
             <Badge variant={chips.session.variant} title={chips.session.title} data-testid="session-chip">
@@ -248,9 +247,26 @@ function WaitingRow({ card, boardDate, clinicToday, now, readOnly = false, onCha
               {followUp.label}
             </Badge>
           )}
-        </span>
+          {card.coverage !== undefined && <Badge variant="neutral">{t(`coverage.file_type.${card.coverage?.file_type ?? 'cash'}`)}</Badge>}
+        </div>
       </TableCell>
-      <TableCell className="whitespace-nowrap"><bdi>{card.checked_in_by?.employee_number || '—'}</bdi></TableCell>
+      <TableCell>
+        {/* Design 2026-12-31: this is the last column, and at 1280 wide its nowrap content was cut by the table's edge -
+            `سجل الحضور: ٧` ran into the frame with the digit clipped. The label and the code wrap instead of holding one
+            line, so the cell fits whatever width the other six columns leave it. */}
+        <div className="flex flex-col gap-ds-1 text-sm">
+          <span className="flex flex-wrap items-baseline gap-x-ds-1">
+            <span>{t('waiting.columns.checked_in_by')}:</span>
+            <bdi className="tabular-nums">{card.checked_in_by?.employee_number || '—'}</bdi>
+          </span>
+          {showFee && (
+            <span className="flex flex-wrap items-baseline gap-x-ds-1">
+              <span>{t('waiting.columns.fee_taken_by')}:</span>
+              <FeeTakenBy payments={card.fee_payments ?? null} />
+            </span>
+          )}
+        </div>
+      </TableCell>
     </TableRow>
   );
 }
@@ -260,7 +276,7 @@ function ActionIcon({ action }: { action: TodayAction }) {
   const { label, icon: Icon, run, busy } = action;
   return (
     <span className="group relative inline-flex">
-      <Button variant={action.key === 'patient' ? 'ghost' : 'secondary'} size="sm" iconOnly aria-label={label} isLoading={busy} onClick={run}>
+      <Button variant={action.key === 'patient' ? 'ghost' : 'secondary'} size="sm" iconOnly aria-label={label} isLoading={busy} onClick={run} className="h-7 w-7">
         <Icon className="h-4 w-4" aria-hidden="true" />
       </Button>
       <span
@@ -273,17 +289,18 @@ function ActionIcon({ action }: { action: TodayAction }) {
   );
 }
 
-/** *More*: the row's remaining actions in a menu. */
-export function MoreActions({ actions }: { actions: TodayAction[] }) {
+/** The row's remaining actions in a menu, under the name of what it holds (`Actions` on the waiting table, *More* elsewhere). */
+export function MoreActions({ actions, label }: { actions: TodayAction[]; label?: string }) {
   const { t } = useTranslation();
   const anchor = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  const name = label ?? t('waiting.actions.more');
   return (
     <>
-      <Button ref={anchor} variant="ghost" size="sm" iconOnly aria-label={t('waiting.actions.more')} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+      <Button ref={anchor} variant="secondary" size="sm" iconOnly aria-label={name} title={name} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
       </Button>
-      <Popover open={open} onClose={() => setOpen(false)} anchor={anchor} label={t('waiting.actions.more')}>
+      <Popover open={open} onClose={() => setOpen(false)} anchor={anchor} label={name}>
         <div role="menu" className="flex min-w-[200px] flex-col py-ds-1">
           {actions.map(({ key, label, icon: Icon, run }) => (
             <Button

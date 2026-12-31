@@ -24,13 +24,16 @@ export function VisitPanelBar({ panels, active, onSelect, className }: { panels:
   return (
     <nav aria-label={t('encounter.panels.label')} data-testid="step-bar" className={className}>
       {/* Owner 2026-10-23: every button the same height whatever its text — equal rows (`auto-rows-fr`), each button
-          filling its cell, the label always two lines tall and the count line always reserved (hidden at 0); on wide screens
-          one row whatever the number of sections (Earlier visits, Skin). */}
-      <ul className="grid auto-rows-fr grid-cols-2 gap-ds-2 sm:grid-cols-4 xl:auto-cols-fr xl:grid-flow-col xl:grid-cols-none">
+          filling its cell, the count line always reserved (hidden at 0).
+          Owner 2026-12-31: the labels were being cut to "ال..." — nine sections in one row leave each label about five
+          characters. The name is never clipped now and never shrunk: it wraps between words inside its pill, the bar
+          keeps five to a row until there is room for all of them (2xl), and a pill too narrow for its longest word takes
+          the next row instead of breaking the word. */}
+      <ul className="grid auto-rows-fr grid-cols-2 gap-ds-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-flow-col 2xl:auto-cols-fr 2xl:grid-cols-none">
         {panels.map((panel) => {
           const pressed = panel.id === active;
           return (
-            <li key={panel.id} className="flex">
+            <li key={panel.id} className="flex min-w-0">
               <Button
                 variant={pressed ? 'primary' : 'secondary'}
                 aria-pressed={pressed}
@@ -39,15 +42,15 @@ export function VisitPanelBar({ panels, active, onSelect, className }: { panels:
                 onClick={() => onSelect(panel.id)}
                 className={cn('h-full w-full justify-center gap-ds-2 px-ds-3 py-ds-2 text-center', pressed && 'shadow-sm')}
               >
-                {/* Owner's request 2026-11-23: one line - icon, name and count - instead of a tall tile. Owner walk 2026-12-25: the count of a
-                    section carrying two indicators (its own icon and the completion tick) painted outside the pill, because every child of a flex
-                    line was as wide as its content and the button could not fit them. The label is the one that gives way now (`min-w-0 truncate`),
-                    so the count and the icons always stay inside the pill; both indicators are kept, they mean different things. */}
+                {/* Owner's request 2026-11-23: one line - icon, name and count. Owner walk 2026-12-25: the count of a
+                    section carrying two indicators (its own icon and the completion tick) painted outside the pill, because
+                    every child of a flex line was as wide as its content. The indicators and the count stay inside the pill;
+                    what gives way now is the line, which wraps (owner 2026-12-31), never the name. */}
                 <span className="flex shrink-0 items-center gap-ds-1 [&_svg]:h-4 [&_svg]:w-4" aria-hidden="true">
                   {panel.icon}
                   {panel.done && <CheckCircle2 className={cn('h-4 w-4', pressed ? 'text-on-primary' : 'text-success')} />}
                 </span>
-                <span className="min-w-0 truncate text-sm font-semibold leading-tight">{panel.label}</span>
+                <span className="min-w-0 text-sm font-semibold leading-tight [overflow-wrap:normal] [word-break:normal]">{panel.label}</span>
                 {panel.count ? <span className="shrink-0 text-sm tabular-nums opacity-80">{panel.count}</span> : null}
                 {panel.done && <span className="sr-only">{t('stepbar.completed')}</span>}
               </Button>

@@ -16,6 +16,13 @@ import { requireAnyPermission, requirePermission, requirePermissions } from '../
 import { validateRequest } from '../../middleware/validate.middleware';
 
 // Spec §9 endpoints, guarded per the §20 Encounters rows.
+//
+// Owner 2026-12-31 (recorded here because this is where the grant is checked): starting a visit is **not** the reception
+// desk's job. Any member holding `encounters:create` may register one, whoever they are, and the visit records who did
+// (`Encounter.created_by`, written from the authenticated actor in `encounter.service.createEncounter` and kept in the
+// audit trail). The care-episode assignment row may still read `responsible_receptionist_id = null` — that is a fact about
+// a desk handover nobody needed, never a fault to be chased. Do not reintroduce a "missing responsible person" state or a
+// prompt to resolve it on the back of it: the visit screen carried one until this date and the owner had it removed.
 const encounters = Router({ caseSensitive: true });
 encounters.use(authenticate);
 

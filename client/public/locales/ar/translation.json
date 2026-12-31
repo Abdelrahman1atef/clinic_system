@@ -5100,7 +5100,9 @@
         "returning": "مرضى عائدون",
         "registrations": "التسجيلات"
       },
-      "load_failed": "تعذّر تحميل النظرة العامة."
+      "load_failed": "تعذّر تحميل النظرة العامة.",
+      "show_details": "عرض التفاصيل",
+      "hide_details": "إخفاء التفاصيل"
     }
   },
   "exchange": {
@@ -8819,7 +8821,8 @@
       "checked_in_by": "سجّل الحضور",
       "visit_at": "تاريخ الزيارة ووقتها",
       "opened_by": "فتح الزيارة",
-      "fee_taken_by": "حصّل الرسوم"
+      "fee_taken_by": "حصّل الرسوم",
+      "desk": "الاستقبال"
     },
     "actions": {
       "call": "استدعاء المريض",
@@ -8834,6 +8837,7 @@
     "called_times": "×{{count}}",
     "called_toast": "تم استدعاء {{name}}",
     "minutes": "{{count}} د",
+    "waiting_value": "الانتظار {{value}}",
     "in_chair_for": "على الكرسي {{count}} دقيقة",
     "empty_all": "لم يحضر أحد بعد",
     "empty_waiting": "لا يوجد مرضى في قائمة الانتظار",

@@ -5020,7 +5020,9 @@
         "returning": "Returning patients",
         "registrations": "Registrations"
       },
-      "load_failed": "The overview could not be loaded."
+      "load_failed": "The overview could not be loaded.",
+      "show_details": "Show details",
+      "hide_details": "Hide details"
     }
   },
   "exchange": {
@@ -8603,7 +8605,8 @@
       "checked_in_by": "Checked in by",
       "visit_at": "Visit date and time",
       "opened_by": "Opened by",
-      "fee_taken_by": "Fee taken by"
+      "fee_taken_by": "Fee taken by",
+      "desk": "Desk"
     },
     "actions": {
       "call": "Call patient",
@@ -8618,6 +8621,7 @@
     "called_times": "×{{count}}",
     "called_toast": "{{name}} called",
     "minutes": "{{count}} min",
+    "waiting_value": "Waiting {{value}}",
     "in_chair_for": "In chair {{count}} min",
     "empty_all": "No arrivals yet",
     "empty_waiting": "No patients in the waiting list",

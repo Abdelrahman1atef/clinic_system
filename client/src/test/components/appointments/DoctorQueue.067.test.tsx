@@ -53,7 +53,9 @@ describe('Waiting table for doctors',  () => {
     expect(screen.getByRole('radio', { name: /Closed visits\s*1/ })).toBeInTheDocument();
     expect(screen.getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell')[0].firstElementChild?.textContent))
       .toEqual(['1', '2', '3', '4']);
-    expect(screen.getByRole('columnheader', { name: 'Checked in by' })).toBeInTheDocument();
+    // 2026-12-31: the two desk names share one column (checked in by, and the fee's collector for payment readers).
+    expect(screen.getByRole('columnheader', { name: 'Desk' })).toBeInTheDocument();
+    expect(within(screen.getAllByRole('row')[1]).getByText(/Checked in by/)).toBeInTheDocument();
   });
 
   it('shows call only where allowed and keeps payment collection out of the doctor actions', () => {
