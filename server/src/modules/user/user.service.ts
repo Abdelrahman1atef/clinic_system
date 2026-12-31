@@ -189,6 +189,8 @@ export const createUser = async (body: Record<string, unknown>, actor: Actor, me
   // 064 (owner 2026-12-30): a blank name is no name — a caller off the route must not turn `''` into a random one. Without
   // a name and without an address there is nothing to sign in with.
   const wanted = typeof data.username === 'string' && data.username.trim() !== '' ? data.username : null;
+  // 064 review (2026-12-31): this refusal is why an empty name with no address can never reach the derivation below — there is
+  // nothing to sign in with, so no name is invented for it. With an address, the derivation is the older-client path.
   if (!wanted && !email) throw validationError([{ field: 'username', key: 'validation.required' }]);
   // 035 (§6 rule 32) + finish plan D13 (account enumeration, audit C1-10 / C2-07): a person who already has an account (in another
   // clinic) is never told so - the request becomes an invitation, a pending membership of that person who accepts with their own
@@ -264,7 +266,12 @@ const mailInvitation = async (user: { id: string; email: string | null; first_na
  * nobody holds — and counts against the plan like an active user; the e-mail carries a 72-hour single-use link.
  */
 export const inviteUser = async (body: Record<string, unknown>, actor: InviteActor, meta: InviteMeta) => {
-  const email = String(body.email).trim().toLowerCase();
+  const email = String(body.email ?? '').trim().toLowerCase();
+  // 064 review (2026-12-31): an invitation is an e-mail. The link that lets the person set their password is sent to that
+  // address and to nothing else, so an invitation with no address would be a membership nobody can accept. The route already
+  // requires one; this is the refusal for a caller that reaches the service directly, and it comes before the address is
+  // used to derive anything (an absent one used to become the literal name `undefined`).
+  if (!email) throw validationError([{ field: 'email', key: 'validation.required' }]);
   // Already a member of this clinic (in any state): refused. 035 (§6 rule 32): a person with an account elsewhere is
   // invited as a further membership of that person — they accept by signing in with their own password.
   if (await userRepository.findByEmail(actor.organization_id, email)) throw conflict('errors.email_taken');

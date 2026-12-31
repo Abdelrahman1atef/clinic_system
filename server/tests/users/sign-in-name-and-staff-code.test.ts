@@ -171,6 +171,23 @@ describe('sign-in name and branch staff code (064)', () => {
     expect(((refusal as { details?: { field: string }[] }).details ?? [])[0]?.field).toBe('username');
   });
 
+  it('refuses an invitation with no address, and never names a person `undefined`', async () => {
+    // 064 review (2026-12-31): the invitation link is sent to the address and nowhere else. Off the route, an absent address
+    // used to become the literal string `undefined` and a person was created around it.
+    const refusal = await runAsOrganization(ctx.organizationId, () =>
+      userService
+        .inviteUser(
+          { first_name: 'No', last_name: 'Address', username: '', role_ids: [ctx.roles.doctor], branch_id: ctx.branchId },
+          { id: ctx.userId, organization_id: ctx.organizationId, branch_id: ctx.branchId },
+          { ip_address: null, user_agent: null }
+        )
+        .catch((error: unknown) => error)
+    );
+    expect((refusal as { status?: number }).status).toBe(400);
+    expect(((refusal as { details?: { field: string }[] }).details ?? [])[0]?.field).toBe('email');
+    expect(await prisma.user.findFirst({ where: { organization_id: ctx.organizationId, username: 'undefined' } })).toBeNull();
+  });
+
   it('derives a free sign-in name from an address, for the paths that create a person without naming them', async () => {
     // The console's first Owner, the CLI and seeds ask the identity module for one (a name is unique across the platform, so
     // only the module that owns the table can answer): the address's local part, numbered when it is taken.
