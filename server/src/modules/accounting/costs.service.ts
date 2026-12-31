@@ -6,7 +6,7 @@ import { captureAccountingSource } from './accounting.service';
 import { createCatalogItem } from '../catalog/catalog.service';
 import { ensureDefaults } from '../warehouse/warehouse.service';
 import { allocateLateVariance, issueFifo, issueMovingAverage } from './costing';
-import { placeHold, assertAvailable, openHoldsOf } from './stock-availability';
+import { placeHold, assertAvailable, openHoldsOf, availableFromHeld, OPEN_HOLD } from './stock-availability';
 
 type ReceiptLineInput = { item_id: string; quantity_milli: string; unit_cost_minor: string; lot_number?: string; expires_on?: string;
   /** 079 T101-01: the shelf it lands on. Absent means the branch's default location. */
@@ -114,9 +114,9 @@ export async function listStockItems(tx: Prisma.TransactionClient, organizationI
  * 079 WP-16 T102-02 (G59, FR-063, INV-03): the balances a screen reads, with what is held and what is actually available.
  *
  * `quantity_milli` keeps its meaning - how much the clinic holds - so every existing reader goes on reading the same fact. What is new is the second and
- * third figure: `held_milli` is the open holds under that balance and `available_milli` is the same subtraction `availableMilli` makes everywhere else, so
- * a screen that shows availability and a movement that refuses an issue are answering from one derivation instead of two that can drift. Available is not
- * clamped at zero: a hold larger than the balance is drift, and the reconciliation already reports it by name.
+ * third figure: `held_milli` is the open holds under that balance and `available_milli` is `availableFromHeld`, the same subtraction `availableMilli` makes
+ * for the refusal, so a screen that shows availability and a movement that refuses an issue answer from one derivation instead of two that can drift.
+ * Available is not clamped at zero: a hold larger than the balance is drift, and the reconciliation already reports it by name.
  */
 export async function listStockBalances(tx: Prisma.TransactionClient, organizationId: string, branchIds?: readonly string[]) {
   const book = await findStockBook(tx, organizationId);
@@ -128,13 +128,13 @@ export async function listStockBalances(tx: Prisma.TransactionClient, organizati
       include: { item: { select: { id: true, sku: true, name: true, unit: true } }, branch: { select: { id: true, name: true, name_ar: true } } },
       orderBy: [{ branch_id: 'asc' }, { item: { sku: 'asc' } }], take: 1000,
     }),
-    tx.accountingStockHold.groupBy({ by: ['item_id', 'branch_id'], where: { ...scope, released_at: null }, _sum: { quantity_milli: true } }),
+    tx.accountingStockHold.groupBy({ by: ['item_id', 'branch_id'], where: { ...scope, ...OPEN_HOLD }, _sum: { quantity_milli: true } }),
   ]);
   const onHold = new Map(held.map((row) => [`${row.branch_id}:${row.item_id}`, row._sum.quantity_milli ?? 0n]));
   return rows.map((row) => {
     const heldMilli = onHold.get(`${row.branch_id}:${row.item_id}`) ?? 0n;
     return { ...row, quantity_milli: row.quantity_milli.toString(), value_minor: row.value_minor.toString(),
-      held_milli: heldMilli.toString(), available_milli: (row.quantity_milli - heldMilli).toString() };
+      held_milli: heldMilli.toString(), available_milli: availableFromHeld(row.quantity_milli, heldMilli).toString() };
   });
 }
 
@@ -163,7 +163,7 @@ export async function reconcileStockAllocations(tx: Prisma.TransactionClient, or
   const [balances, allocated, held] = await Promise.all([
     tx.accountingStockBalance.findMany({ where: scope, select: { item_id: true, branch_id: true, quantity_milli: true } }),
     tx.accountingStockAllocation.groupBy({ by: ['item_id', 'branch_id'], where: scope, _sum: { quantity_milli: true } }),
-    tx.accountingStockHold.groupBy({ by: ['item_id', 'branch_id'], where: { ...scope, released_at: null }, _sum: { quantity_milli: true } }),
+    tx.accountingStockHold.groupBy({ by: ['item_id', 'branch_id'], where: { ...scope, ...OPEN_HOLD }, _sum: { quantity_milli: true } }),
   ]);
   const onShelf = new Map(allocated.map((row) => [`${row.branch_id}:${row.item_id}`, row._sum.quantity_milli ?? 0n]));
   const onHold = new Map(held.map((row) => [`${row.branch_id}:${row.item_id}`, row._sum.quantity_milli ?? 0n]));
@@ -555,6 +555,10 @@ export async function recordStockMovement(tx: Prisma.TransactionClient, input: {
     // hold a note rather than a claim - so the movement stops here, naming the hold rows, before any balance, layer or shelf has been touched. The item's
     // advisory lock is already held (78002, above), so the holds read here cannot change under the answer. A write-down is exempt because it moves value
     // and not quantity: it cannot turn held stock into available stock, so it cannot be the way around a hold.
+    //
+    // The guard owns both refusals, so this ordering is not load-bearing: `assertAvailable` answers `stock_insufficient` for a quantity beyond the balance
+    // and `stock_held` only for a quantity the clinic does hold. The check above stays for a balance that does not exist and for a quantity of zero or
+    // less, which are facts about the request rather than about holds.
     if (body.movement_kind !== 'write_down') {
       assertAvailable({ requestedMilli: quantity, balanceMilli: balance.quantity_milli,
         holds: await openHoldsOf(tx, { organizationId: input.organizationId, bookId: book.id, itemId: requested.item_id, branchId: branch.id }) });

@@ -47,6 +47,19 @@ it('a request inside the available quantity is allowed, and one milli past it is
   expect(refusalOf(7_001n, 10_000n, holds)).toMatchObject({ status: 409, messageKey: 'accounting.stock_held' });
 });
 
+it('answers stock_insufficient, not stock_held, when the clinic does not hold the quantity at all', () => {
+  // The case a caller's ordering used to hide: 11000 against a balance of 10000 with nothing held. The guard owns both answers now, so whoever reaches it
+  // is told the truth - the stock is not there - instead of "held" with a zero held quantity to prove it.
+  expect(refusalOf(11_000n, 10_000n, [])).toMatchObject({ status: 409, messageKey: 'accounting.stock_insufficient' });
+});
+
+it('tells the shortage and the hold apart when both are true of the same balance', () => {
+  const holds = [{ id: 'hold-1', storage_location_id: 'shelf-1', reason_code: 'inspection', quantity_milli: 4_000n }];
+  // 11000 is beyond the balance, so it is a shortage whatever is held; 7000 is inside the balance but past the 6000 available, so it is the hold.
+  expect(refusalOf(11_000n, 10_000n, holds)).toMatchObject({ status: 409, messageKey: 'accounting.stock_insufficient' });
+  expect(refusalOf(7_000n, 10_000n, holds)).toMatchObject({ status: 409, messageKey: 'accounting.stock_held' });
+});
+
 it('the refusal carries the arithmetic and the rows behind it, rather than a clamped number', () => {
   const holds = [
     { id: 'hold-1', storage_location_id: 'shelf-1', reason_code: 'inspection', quantity_milli: 3_000n },

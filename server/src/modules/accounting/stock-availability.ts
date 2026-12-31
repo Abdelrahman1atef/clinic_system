@@ -10,7 +10,7 @@
  * reports allocation drift reports this one the same way, with the rows named.
  */
 import type { Prisma } from '@prisma/client';
-import { AppError, notFound, validationError } from '../../shared/errors';
+import { AppError, conflict, notFound, validationError } from '../../shared/errors';
 import { recordWithin } from '../audit/audit.service';
 
 /** The reasons this release writes. Not a closed set: `reason_code` is a varchar so a clinic can name one this release has not thought of. */
@@ -24,11 +24,25 @@ export type StockKey = { organizationId: string; bookId: string; itemId: string;
 
 export type HoldQuantity = { quantity_milli: bigint };
 
+/**
+ * What makes a hold open, in one expression. Four queries ask the question - the balance read, `availabilityOf`, the reconciliation and the list a screen
+ * shows - and a hold that is open for one of them and closed for another is exactly the drift this file exists to prevent, so none of them spells the
+ * predicate out again.
+ */
+export const OPEN_HOLD = { released_at: null } as const;
+
 /** What the open holds add up to. A released hold is history, not availability, so the caller passes only the open ones. */
 export const heldMilli = (holds: readonly HoldQuantity[]): bigint => holds.reduce((sum, hold) => sum + hold.quantity_milli, 0n);
 
+/**
+ * The one subtraction. `availableFromHeld` takes a held quantity already summed, for a caller that grouped the holds instead of reading the rows
+ * (`listStockBalances` does, because a screen reads many balances in one go); `availableMilli` takes the rows. Both are this function, so the number a
+ * screen prints and the number a movement is refused on cannot be worked out two different ways.
+ */
+export const availableFromHeld = (balanceMilli: bigint, heldMilliTotal: bigint): bigint => balanceMilli - heldMilliTotal;
+
 /** Available = the balance minus the open holds. May be negative when the two facts disagree; see the note at the top of this file. */
-export const availableMilli = (balanceMilli: bigint, holds: readonly HoldQuantity[]): bigint => balanceMilli - heldMilli(holds);
+export const availableMilli = (balanceMilli: bigint, holds: readonly HoldQuantity[]): bigint => availableFromHeld(balanceMilli, heldMilli(holds));
 
 export type Availability = { balance_milli: bigint; held_milli: bigint; available_milli: bigint };
 
@@ -38,7 +52,7 @@ export type OpenHold = { id: string; storage_location_id: string; reason_code: s
 /** One balance's open holds, oldest first, so the same balance answers a refusal with the same rows in the same order. */
 export const openHoldsOf = async (tx: Prisma.TransactionClient, key: StockKey): Promise<OpenHold[]> =>
   tx.accountingStockHold.findMany({
-    where: { organization_id: key.organizationId, book_id: key.bookId, item_id: key.itemId, branch_id: key.branchId, released_at: null },
+    where: { organization_id: key.organizationId, book_id: key.bookId, item_id: key.itemId, branch_id: key.branchId, ...OPEN_HOLD },
     select: { id: true, storage_location_id: true, reason_code: true, quantity_milli: true },
     orderBy: [{ placed_at: 'asc' }, { id: 'asc' }],
   });
@@ -52,10 +66,16 @@ export type HeldRefusal = {
 /**
  * 079 WP-16 T102-02 (G59, FR-063, INV-03): the refusal a held balance earns, and the rows it names.
  *
- * A movement may take what is available and not what a hold has claimed. The two shortfalls are deliberately different answers, and the balance itself
- * is what tells them apart: more than the clinic holds is `stock_insufficient` - the stock is not there - while a quantity the clinic does hold but a
- * hold has claimed is `stock_held`, answered with the hold rows that claim it. The second one is not "not enough stock": a clerk told that goes looking
- * for stock that is already on the shelf, waiting for somebody to look at it.
+ * The guard owns both answers, so no caller can get the wrong one by asking in a different order. A quantity beyond the balance is not a hold's doing -
+ * the stock is not in the building - and answers `stock_insufficient`. Only a quantity the clinic does hold, that a hold has claimed, answers `stock_held`,
+ * with the rows that claimed it. The second one is not "not enough stock": a clerk told that goes looking for stock that is already on the shelf,
+ * waiting for somebody to look at it, which is the defect this task exists to prevent.
+ *
+ * **What a hold is against: the item at the branch, not the shelf.** The balance is the authority for how much the clinic holds and it is keyed on
+ * (organization, book, item, branch); a hold is the second fact that says how much of *that* is not available, so availability is a property of the
+ * balance - `available = balance - open holds`, the sentence the hold table was introduced with (master §14.2, and the model's own doc comment). The
+ * shelf a hold names is where the stock physically sits, which is why a release names it and why the allocation under it has to hold the quantity; it is
+ * not a second availability domain, and enforcing per shelf would let a caller reach the same held stock by naming a different shelf.
  *
  * The threshold is the same `availableMilli` the balance read and `availabilityOf` answer with, so a caller that read `available_milli` and then asks for
  * exactly that much succeeds, and one milli more is refused. A refusal here is neither clamped nor rounded - it names the rows.
@@ -64,9 +84,10 @@ export type HeldRefusal = {
  * make held stock available nor be the way around a hold.
  */
 export const assertAvailable = (input: { requestedMilli: bigint; balanceMilli: bigint; holds: readonly OpenHold[] }): void => {
-  const held = heldMilli(input.holds);
-  const available = input.balanceMilli - held;
+  const available = availableMilli(input.balanceMilli, input.holds);
   if (input.requestedMilli <= available) return;
+  if (input.requestedMilli > input.balanceMilli) throw conflict('accounting.stock_insufficient');
+  const held = heldMilli(input.holds);
   const refusal: HeldRefusal = {
     requested_milli: input.requestedMilli.toString(),
     available_milli: available.toString(),
@@ -123,7 +144,7 @@ export const releaseHold = async (tx: Prisma.TransactionClient, input: {
     ...(input.branchIds ? { branch_id: { in: [...input.branchIds] } } : {}) };
   // One statement, so two releases racing cannot both read the row open and the second cannot overwrite who released it. `count === 0` then means the
   // row was already released, not that it was missing - the read below is what tells those apart.
-  const updated = await tx.accountingStockHold.updateMany({ where: { ...scope, released_at: null },
+  const updated = await tx.accountingStockHold.updateMany({ where: { ...scope, ...OPEN_HOLD },
     data: { released_at: new Date(), released_by: input.actorId } });
   const hold = await tx.accountingStockHold.findFirst({ where: scope });
   if (!hold) throw notFound();
@@ -149,7 +170,7 @@ export const listOpenHolds = async (tx: Prisma.TransactionClient, input: {
 }) => {
   if (input.branchId && input.branchIds && !input.branchIds.includes(input.branchId)) throw notFound('errors.branch_not_found');
   return tx.accountingStockHold.findMany({
-    where: { organization_id: input.organizationId, released_at: null,
+    where: { organization_id: input.organizationId, ...OPEN_HOLD,
       ...(input.branchId ? { branch_id: input.branchId } : input.branchIds ? { branch_id: { in: [...input.branchIds] } } : {}) },
     orderBy: [{ placed_at: 'desc' }], skip: input.skip ?? 0, take: input.take ?? 50,
     select: { id: true, item_id: true, branch_id: true, storage_location_id: true, reason_code: true, quantity_milli: true,
