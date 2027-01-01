@@ -99,7 +99,7 @@ export const traceStockLot = async (tx: Prisma.TransactionClient, input: {
   // Where it is now: the lot detail under each shelf, which is the current state rather than a running total of the two above.
   const allocations = await tx.accountingStockLotAllocation.findMany({ where: { organization_id: input.organizationId, book_id: lot.book_id,
     item_id: lot.item_id, lot_id: lot.id, ...inScope }, select: { branch_id: true, storage_location_id: true, quantity_milli: true,
-    location: { select: { code: true, name: true } } } });
+    allocation: { select: { location: { select: { code: true, name: true } } } } } });
   // What is blocked: holds are placed on a shelf, so the batch is named only through the receipt line the hold came from.
   const holds = await tx.accountingStockHold.findMany({ where: { organization_id: input.organizationId, book_id: lot.book_id,
     item_id: lot.item_id, released_at: null, ...inScope }, select: { branch_id: true, storage_location_id: true, quantity_milli: true,
@@ -133,8 +133,8 @@ export const traceStockLot = async (tx: Prisma.TransactionClient, input: {
       by_kind: [...kinds.entries()].map(([movement_kind, movedMilli]) => ({ movement_kind, moved_milli: movedMilli.toString() })),
       shelves: allocations.filter((row) => row.branch_id === branchId).map((row) => ({
         storage_location_id: row.storage_location_id,
-        code: row.location.code,
-        name: row.location.name,
+        code: row.allocation.location.code,
+        name: row.allocation.location.name,
         quantity_milli: row.quantity_milli.toString(),
         shelf_holds_milli: branchHolds.filter((hold) => hold.storage_location_id === row.storage_location_id)
           .reduce((sum, hold) => sum + hold.quantity_milli, 0n).toString(),
