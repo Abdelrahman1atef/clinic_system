@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import ClinicLicence from '../../pages/ClinicLicence';
@@ -58,10 +58,13 @@ describe('<ClinicLicence>', () => {
     );
     renderScreen();
     await waitFor(() => expect(screen.getByText(/ends in less than a month/i)).toBeInTheDocument());
-    // The count appears once, in the clock row, and nowhere else: the banner's sentence keeps the date and drops the repeated parenthetical.
+    // One fact, said once, and each half scoped to its own section: the banner names the date and not the count, the card names the count. Scoped
+    // rather than counted alone, so a later edit that moves a line between them fails here instead of passing on the other one.
+    const banner = within(screen.getByRole('status'));
+    expect(banner.getByText(/paid period ends on 2028-01-01T23:59:59.999Z\./)).toBeInTheDocument();
+    expect(banner.queryByText(/21 days left/)).not.toBeInTheDocument();
+    expect(banner.queryByText(/\(21 days left\)/)).not.toBeInTheDocument();
     expect(screen.getAllByText(/21 days left/)).toHaveLength(1);
-    expect(screen.getByText(/paid period ends on 2028-01-01T23:59:59.999Z\./)).toBeInTheDocument();
-    expect(screen.queryByText(/\(21 days left\)/)).not.toBeInTheDocument();
   });
 
   it('warns in the last week with its own sentence', async () => {
