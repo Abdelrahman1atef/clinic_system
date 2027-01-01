@@ -61,6 +61,21 @@ export const refund = action(
   (req) => ({ amount: String(req.body.amount) })
 );
 
+/** T140-01 for the console: `GET /tenants/:id/store` - what the clinic holds, what it could buy, and what a purchase would not fix. */
+export const store = async (req: Request, res: Response) => successResponse(res, { modules: await service.store(idOf(req)) });
+
+/** T141-01: `POST /tenants/:id/store/sales` - the assisted sale. The audit entry carries who sold it, to whom, and for how much. */
+export const storeSale = action(
+  (req) => service.storeSale(idOf(req), matchedData(req, { locations: ['body'] }) as unknown as Parameters<typeof service.storeSale>[1], currentAdmin(req)),
+  (req) => ({ support_session_id: req.body.support_session_id, accepted_by: req.body.accepted_by, proof: req.body.proof, lines: req.body.lines })
+);
+
+/** T141-01: `POST /platform-invoice-lines/:id/refund` - one line's money back, and exactly that line's capability revoked. */
+export const refundLine = action(
+  (req) => service.refundLine(idOf(req), { reason: String(req.body.reason) }, currentAdmin(req)),
+  (req) => ({ reason: String(req.body.reason) })
+);
+
 /** `GET /revenue` (revenue:read) — the months and the latest MRR by plan (research R11). */
 export const revenue = async (req: Request, res: Response) =>
   successResponse(res, await revenueReport.report(matchedData(req, { locations: ['query'] }) as { from?: string; to?: string; plan?: string }));

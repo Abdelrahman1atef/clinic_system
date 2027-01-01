@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import * as controller from './platform-billing.controller';
 import {
-  validateBankTransfer, validateChangePlan, validateId, validateListInvoices, validateListSubscriptions, validateMarkPaid, validateReasonOnly, validateRefund, validateRevenue,
+  validateBankTransfer, validateChangePlan, validateId, validateListInvoices, validateListSubscriptions, validateMarkPaid, validateReasonOnly, validateRefund, validateRevenue, validateStoreSale,
 } from './platform-billing.validator';
 import { authenticatePlatform } from '../../middleware/platform-auth.middleware';
 import { requirePlatformPermission } from '../../middleware/platform-role.middleware';
@@ -31,6 +31,12 @@ router.post('/platform-invoices/:id/resend', ...write, validateReasonOnly, valid
 router.post('/platform-invoices/:id/einvoice-retry', ...write, validateReasonOnly, validateRequest, controller.retryEInvoice);
 
 router.post('/platform-payments/:id/refund', authenticatePlatform, requirePlatformPermission('billing:refund'), requireStepUp, validateRefund, validateRequest, controller.refund);
+
+// 079 WP-24 T141-01: the assisted sale and the refund that names one line. A sale is a support-session act (`billing:write` and a reason); a line refund is
+// money back and needs `billing:refund` and a fresh code, exactly like the payment refund above it.
+router.get('/tenants/:id/store', ...read, validateId, validateRequest, controller.store);
+router.post('/tenants/:id/store/sales', ...write, validateStoreSale, validateRequest, controller.storeSale);
+router.post('/platform-invoice-lines/:id/refund', authenticatePlatform, requirePlatformPermission('billing:refund'), requireStepUp, validateReasonOnly, validateRequest, controller.refundLine);
 
 // 032 US7 (rule B20): revenue — owner and finance.
 router.get('/revenue', authenticatePlatform, requirePlatformPermission('revenue:read'), validateRevenue, validateRequest, controller.revenue);
