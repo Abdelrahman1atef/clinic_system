@@ -95,22 +95,32 @@ jobs:
           git worktree add C:\old $old
           if ($LASTEXITCODE -ne 0) { throw ('git worktree add failed for ' + $old) }
           # Whether that tree can record which build took a backup, decided here rather than discovered forty minutes later at the restore. The backup's
-          # manifest takes its version from `APP_VERSION` (`deploy/backup/manifest.mjs`), and a local installation's `.env` sets it from the example file,
-          # where it is the literal `local`. A tree whose example carries a placeholder cannot stamp a version, and the lane says so before it installs
-          # anything, so accepting that is a decision with a reason in the evidence rather than a shrug at a string.
-          $stampValue = ''
+          # manifest takes its version from `APP_VERSION` (`deploy/backup/manifest.mjs`), and a local installation's `.env` sets it from the example file.
+          #
+          # Three cases, and the difference between the first two is the whole point: a line that carries a placeholder (`APP_VERSION=local`) means the
+          # backup stamps a string that is not a version; **no line at all** means the backup falls back to the installation record and stamps a real one.
+          # Reading both as "cannot stamp" would quietly switch the strict checks off on the first run whose older tree contains the fix that deletes the
+          # placeholder line, and a green run would then prove less than it says.
+          $stampValue = $null
           $example = 'C:\old\deploy\env.local.example'
           if (Test-Path -LiteralPath $example) {
             foreach ($line in [System.IO.File]::ReadAllLines($example)) {
               if ($line -match '^APP_VERSION=(.*)$') { $stampValue = $Matches[1].Trim() }
             }
           }
-          $canStamp = ($stampValue -match '^\d+\.\d+\.\d+')
-          Write-Host ('the older tree stamps APP_VERSION=' + $(if ($stampValue -eq '') { '(not in the example)' } else { $stampValue }) + ', so it ' + $(if ($canStamp) { 'can' } else { 'cannot' }) + ' record which build took a backup')
+          $stampCase = if ($null -eq $stampValue -or $stampValue -eq '') { 'absent' } elseif ($stampValue -match '^\d+\.\d+\.\d+') { 'version' } else { 'placeholder' }
+          $canStamp = ($stampCase -ne 'placeholder')
+          $stampSaid = switch ($stampCase) {
+            'placeholder' { 'carries APP_VERSION=' + $stampValue + ', a placeholder, so it cannot record the build that took a backup' }
+            'absent' { 'carries no APP_VERSION line, so the backup stamps the version from the installation record' }
+            default { 'carries APP_VERSION=' + $stampValue + ', a real version' }
+          }
+          Write-Host ('the older tree ' + $stampSaid + '; it ' + $(if ($canStamp) { 'can' } else { 'cannot' }) + ' record which build took a backup')
           "KELANCARE_OLD_CAN_STAMP=$(if ($canStamp) { 'true' } else { 'false' })" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "KELANCARE_OLD_STAMP_CASE=$stampCase" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           [pscustomobject]@{
             name = 'the older build and its version stamp'
-            detail = ('the older tree is ' + $old.Substring(0, 8) + ', one migration behind (' + $newest + ' is missing from it). Its example .env carries APP_VERSION=' + $(if ($stampValue -eq '') { '(nothing)' } else { $stampValue }) + ', so it ' + $(if ($canStamp) { 'can' } else { 'cannot' }) + ' record the build that took a backup: ' + $(if ($canStamp) { 'the lane requires the restore record to name the older build''s version and refuses a placeholder.' } else { 'the lane accepts a backup that records no version and relies on the migration pair for #1187, because the migration is what has never run on a machine and the version string is unit-tested.' }))
+            detail = ('the older tree is ' + $old.Substring(0, 8) + ', one migration behind (' + $newest + ' is missing from it). Its example .env ' + $stampSaid + ', so it ' + $(if ($canStamp) { 'can' } else { 'cannot' }) + ' record the build that took a backup: ' + $(if ($canStamp) { 'the lane requires the restore record to name the older build''s version and refuses a placeholder or an empty value.' } else { 'the lane accepts a backup that records no version and relies on the migration pair for #1187, because the migration is what has never run on a machine and the version string is unit-tested.' }))
           } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $env:TEMP 'evidence-preflight.json') -Encoding utf8
 
       # The PostgreSQL binaries, from the one place that pins them. The older tree carries the same helper, but this lane loads this tree's copy so a
@@ -552,7 +562,7 @@ jobs:
           Write-Host ('PASS  #1187: schema-migrating then schema-migrated, from the backup''s ' + $backupVersion + ' to this installation''s ' + $installedVersion)
           [pscustomobject]@{
             name = '#1187, the version skew'
-            detail = ('the restore took the migration branch, not the fast path: schema-migrating then schema-migrated, from the backup''s ' + $backupVersion + ' to this installation''s ' + $installedVersion + '; the record''s raw backup_version was "' + [string]$record.backup_version + '" and installed_version "' + [string]$record.installed_version + '"; schema-migrating said: ' + [string]$migrating[0].detail + '; schema-migrated said: ' + [string]$migrated[0].detail + '; the record''s steps were: ' + ($names -join ', '))
+            detail = ('the older tree''s version stamp was ' + $env:KELANCARE_OLD_STAMP_CASE + '; the restore took the migration branch, not the fast path: schema-migrating then schema-migrated, from the backup''s ' + $backupVersion + ' to this installation''s ' + $installedVersion + '; the record''s raw backup_version was "' + [string]$record.backup_version + '" and installed_version "' + [string]$record.installed_version + '"; schema-migrating said: ' + [string]$migrating[0].detail + '; schema-migrated said: ' + [string]$migrated[0].detail + '; the record''s steps were: ' + ($names -join ', '))
           } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $env:TEMP 'evidence-schema.json') -Encoding utf8
 
       - name: the clinic answers on the restored database, and the document came back
