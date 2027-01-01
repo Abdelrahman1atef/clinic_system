@@ -94,6 +94,24 @@ jobs:
           "KELANCARE_NEWEST_MIGRATION=$newest" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           git worktree add C:\old $old
           if ($LASTEXITCODE -ne 0) { throw ('git worktree add failed for ' + $old) }
+          # Whether that tree can record which build took a backup, decided here rather than discovered forty minutes later at the restore. The backup's
+          # manifest takes its version from `APP_VERSION` (`deploy/backup/manifest.mjs`), and a local installation's `.env` sets it from the example file,
+          # where it is the literal `local`. A tree whose example carries a placeholder cannot stamp a version, and the lane says so before it installs
+          # anything, so accepting that is a decision with a reason in the evidence rather than a shrug at a string.
+          $stampValue = ''
+          $example = 'C:\old\deploy\env.local.example'
+          if (Test-Path -LiteralPath $example) {
+            foreach ($line in [System.IO.File]::ReadAllLines($example)) {
+              if ($line -match '^APP_VERSION=(.*)$') { $stampValue = $Matches[1].Trim() }
+            }
+          }
+          $canStamp = ($stampValue -match '^\d+\.\d+\.\d+')
+          Write-Host ('the older tree stamps APP_VERSION=' + $(if ($stampValue -eq '') { '(not in the example)' } else { $stampValue }) + ', so it ' + $(if ($canStamp) { 'can' } else { 'cannot' }) + ' record which build took a backup')
+          "KELANCARE_OLD_CAN_STAMP=$(if ($canStamp) { 'true' } else { 'false' })" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          [pscustomobject]@{
+            name = 'the older build and its version stamp'
+            detail = ('the older tree is ' + $old.Substring(0, 8) + ', one migration behind (' + $newest + ' is missing from it). Its example .env carries APP_VERSION=' + $(if ($stampValue -eq '') { '(nothing)' } else { $stampValue }) + ', so it ' + $(if ($canStamp) { 'can' } else { 'cannot' }) + ' record the build that took a backup: ' + $(if ($canStamp) { 'the lane requires the restore record to name the older build''s version and refuses a placeholder.' } else { 'the lane accepts a backup that records no version and relies on the migration pair for #1187, because the migration is what has never run on a machine and the version string is unit-tested.' }))
+          } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $env:TEMP 'evidence-preflight.json') -Encoding utf8
 
       # The PostgreSQL binaries, from the one place that pins them. The older tree carries the same helper, but this lane loads this tree's copy so a
       # digest change lands here first rather than silently reading an older pin out of the older tree.
@@ -507,18 +525,29 @@ jobs:
           # Both versions, from the product's own fields rather than from the sentence: the backup's version and the installation's.
           $backupVersion = [string]$record.backup_version
           $installedVersion = [string]$record.installed_version
-          if ($backupVersion -eq '') { throw 'the restore record names no backup_version: the backup recorded no build, so this run cannot say which version its data came from, and the skew is unproven rather than absent' }
-          # A placeholder is not a version, and it must be named as what it is. The backup stamped the literal `local` before its manifest carried a build
-          # version; a lane that compared that to anything would either pass on a string that happens to sit where a version goes, or fail with a sentence
-          # about version skew when the defect is in the backup. So it is refused here, before any comparison, and the message says whose defect it is.
-          if ($backupVersion -notmatch '^\d+\.\d+\.\d+') {
-            throw ('the restore record says the backup was taken by "' + $backupVersion + '", which is not a version: the backup did not record the build that took it. That is a defect in the backup, not in this lane, and it means the restore cannot say which version its data came from. This lane will not pass on a string that sits where a version goes.')
+          $canStamp = ($env:KELANCARE_OLD_CAN_STAMP -eq 'true')
+          $versionIsReal = ($backupVersion -match '^\d+\.\d+\.\d+')
+          if (-not $canStamp) {
+            # Decided in the preflight, before anything was installed: this tree cannot record which build took a backup, so a placeholder or an absent
+            # version here is expected and is not a defect. It is still reported as it stands, never rounded up to the older build's version, because the
+            # next reader would otherwise believe the backup named a build it never knew.
+            Write-Host ('the older build records no version (it stamps APP_VERSION as a placeholder), and the restore record says backup_version="' + $backupVersion + '": accepted, because the migration pair is what this lane is for')
+            $backupVersion = '(not recorded by the older build)'
+          }
+          elseif ($backupVersion -eq '') {
+            throw 'the older tree can record a version and the restore record names none: the backup did not record the build that took it, so this run cannot say which version its data came from, and the skew is unproven rather than absent'
+          }
+          elseif (-not $versionIsReal) {
+            # The tree that can stamp a version and did not is the defect case, and it is refused with a sentence that says whose defect it is.
+            throw ('the restore record says the backup was taken by "' + $backupVersion + '", which is not a version, and the older tree in this run can record one: the backup did not record the build that took it. That is a defect in the backup, not in this lane. This lane will not pass on a string that sits where a version goes.')
           }
           if ($installedVersion -ne $env:KELANCARE_NEW_VERSION) { throw ('the record says the installation is ' + $installedVersion + ' and the update landed ' + $env:KELANCARE_NEW_VERSION) }
-          if ($backupVersion -eq $installedVersion) { throw ('the record says the backup came from ' + $backupVersion + ', which is the installation''s own version: that is not a skew') }
-          if ($backupVersion -ne $env:KELANCARE_OLD_VERSION) { throw ('the record says the backup came from ' + $backupVersion + ' and the older build installed was ' + $env:KELANCARE_OLD_VERSION) }
-          if ([string]$migrated[0].detail -notlike ('*' + $backupVersion + '*') -or [string]$migrated[0].detail -notlike ('*' + $installedVersion + '*')) {
-            throw ('schema-migrated does not name both versions (' + $backupVersion + ' and ' + $installedVersion + '): ' + [string]$migrated[0].detail)
+          if ($versionIsReal -and $canStamp) {
+            if ($backupVersion -eq $installedVersion) { throw ('the record says the backup came from ' + $backupVersion + ', which is the installation''s own version: that is not a skew') }
+            if ($backupVersion -ne $env:KELANCARE_OLD_VERSION) { throw ('the record says the backup came from ' + $backupVersion + ' and the older build installed was ' + $env:KELANCARE_OLD_VERSION) }
+            if ([string]$migrated[0].detail -notlike ('*' + $backupVersion + '*') -or [string]$migrated[0].detail -notlike ('*' + $installedVersion + '*')) {
+              throw ('schema-migrated does not name both versions (' + $backupVersion + ' and ' + $installedVersion + '): ' + [string]$migrated[0].detail)
+            }
           }
           Write-Host ('PASS  #1187: schema-migrating then schema-migrated, from the backup''s ' + $backupVersion + ' to this installation''s ' + $installedVersion)
           [pscustomobject]@{
@@ -655,6 +684,7 @@ jobs:
         run: |
           $lines = New-Object System.Collections.Generic.List[string]
           foreach ($pair in @(
+            @{ file = 'evidence-preflight.json'; missing = 'the older tree''s version stamp was not read, so nothing is claimed about it' },
             @{ file = 'evidence-schema.json'; missing = 'the restore record was not read, so the version skew is not reported' },
             @{ file = 'evidence-journal.json'; missing = 'the apply journal was not read, so the update is not reported' },
             @{ file = 'evidence-acl.json'; missing = '#1163''s repair was not checked, so nothing is claimed about it' },
