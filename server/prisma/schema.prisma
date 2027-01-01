@@ -731,6 +731,7 @@ model AccountingBook {
   stock_items                 AccountingStockItem[]
   stock_balances              AccountingStockBalance[]
   stock_layers                AccountingStockLayer[]
+  stock_lots                  AccountingStockLot[]
   stock_receipts              AccountingStockReceipt[]
   stock_movements             AccountingStockMovement[]
   stock_movement_lines        AccountingStockMovementLine[]
@@ -1060,6 +1061,7 @@ model AccountingStockItem {
   balances        AccountingStockBalance[]
   receipt_lines   AccountingStockReceiptLine[]
   stock_layers    AccountingStockLayer[]
+  lots            AccountingStockLot[]
 
   @@unique([organization_id, book_id, id])
   @@unique([organization_id, book_id, sku])
@@ -1100,6 +1102,8 @@ model AccountingStockAllocation {
   updated_at          DateTime              @default(now()) @updatedAt
   balance             AccountingStockBalance @relation(fields: [organization_id, book_id, item_id, branch_id], references: [organization_id, book_id, item_id, branch_id], onDelete: Cascade)
   location            StorageLocation       @relation(fields: [organization_id, storage_location_id], references: [organization_id, id], onDelete: Restrict)
+  /// 079 WP-16 T103-01: the lot detail under this shelf's total, one row per lot. Empty for stock no lot claims, which is what untracked stock is.
+  lot_allocations     AccountingStockLotAllocation[]
 
   @@id([organization_id, book_id, item_id, branch_id, storage_location_id])
   @@index([organization_id, storage_location_id])
@@ -1186,8 +1190,12 @@ model AccountingStockReceiptLine {
   value_minor     BigInt
   lot_number      String?                      @db.VarChar(100)
   expires_on      DateTime?                    @db.Date
+  /// 079 WP-16 T103-01: the lot this line is an instance of. Nullable, and null is a fact rather than a gap - stock received before an item was tracked
+  /// by lot is untracked, and nothing in this release manufactures a lot out of the printed text.
+  lot_id          String?                      @db.Uuid
   receipt         AccountingStockReceipt       @relation(fields: [organization_id, book_id, receipt_id], references: [organization_id, book_id, id], onDelete: Restrict)
   item            AccountingStockItem          @relation(fields: [organization_id, book_id, item_id], references: [organization_id, book_id, id], onDelete: Restrict)
+  lot             AccountingStockLot?          @relation(fields: [organization_id, book_id, lot_id], references: [organization_id, book_id, id], onDelete: Restrict, map: "stock_receipt_lines_lot_fkey")
   bill_lines      AccountingSupplierBillLine[]
   stock_layers    AccountingStockLayer[]
   holds           AccountingStockHold[]
@@ -1195,6 +1203,60 @@ model AccountingStockReceiptLine {
   @@unique([organization_id, book_id, id])
   @@unique([organization_id, book_id, receipt_id, line_number])
   @@map("accounting_stock_receipt_lines")
+}
+
+/// 079 WP-16 T103-01 (G59, FR-062, INV-04): the lot a supplier shipped, and the expiry that decides whether it may be issued. One row per lot number of
+/// one item in one clinic - the same number on two receipts is the same lot, because a recall has to find both of them - and the expiry is the fact FEFO
+/// orders by. It is nullable because an item need not have one; an item that does have one is tracked, and the flag that says so lives on the catalogue item.
+///
+/// Nothing writes this table in this slice. The migration adds it and leaves every existing row alone: stock received before today carries the printed lot
+/// number on its receipt line and no lot row behind it, which is exactly what "untracked" means here. The receipt path starts creating lots when tracking
+/// is switched on for an item, and the expiry starts refusing issues after that.
+model AccountingStockLot {
+  id              String     @id @default(uuid()) @db.Uuid
+  organization_id String     @db.Uuid
+  book_id         String     @db.Uuid
+  item_id         String     @db.Uuid
+  lot_number      String     @db.VarChar(100)
+  expires_on      DateTime?  @db.Date
+  created_at      DateTime   @default(now())
+  book            AccountingBook               @relation(fields: [organization_id, book_id], references: [organization_id, id], onDelete: Restrict, map: "stock_lots_book_fkey")
+  item            AccountingStockItem          @relation(fields: [organization_id, book_id, item_id], references: [organization_id, book_id, id], onDelete: Restrict, map: "stock_lots_item_fkey")
+  receipt_lines   AccountingStockReceiptLine[]
+  lot_allocations AccountingStockLotAllocation[]
+
+  /// One lot number per item per clinic: a supplier's number identifies the batch, not the delivery.
+  @@unique([organization_id, book_id, item_id, lot_number], map: "stock_lots_org_book_item_number_key")
+  /// The pair the receipt line's and the lot allocation's foreign keys point at, so neither can name another clinic's lot.
+  @@unique([organization_id, book_id, id], map: "stock_lots_org_book_id_key")
+  /// What FEFO reads: this item's lots in expiry order.
+  @@index([organization_id, book_id, item_id, expires_on], map: "stock_lots_expiry_idx")
+  @@map("accounting_stock_lots")
+}
+
+/// 079 WP-16 T103-01 (G59, FR-062, INV-04): how much of one lot sits on one shelf, beneath the shelf's own total. The allocation stays the quantity that
+/// agrees with the branch balance (T100-02, T101-01); this row is the lot detail under it, so a shelf holding two lots has one allocation and two rows here,
+/// and the quantity no lot claims is the untracked stock a clinic already had.
+///
+/// The same shape as the allocation beneath the balance, and for the same reason: the total stays authoritative and the detail can be reconciled against it.
+/// It is deliberately a separate table rather than a column on `accounting_stock_allocations` - a lot column there would have to join that table's primary
+/// key, which cannot hold a null, and "no lot" is the state most of a clinic's stock is in today.
+model AccountingStockLotAllocation {
+  organization_id     String   @db.Uuid
+  book_id             String   @db.Uuid
+  item_id             String   @db.Uuid
+  branch_id           String   @db.Uuid
+  storage_location_id String   @db.Uuid
+  lot_id              String   @db.Uuid
+  quantity_milli      BigInt   @default(0)
+  updated_at          DateTime @default(now()) @updatedAt
+  allocation AccountingStockAllocation @relation(fields: [organization_id, book_id, item_id, branch_id, storage_location_id], references: [organization_id, book_id, item_id, branch_id, storage_location_id], onDelete: Cascade, map: "stock_lot_allocations_shelf_fkey")
+  lot        AccountingStockLot        @relation(fields: [organization_id, book_id, lot_id], references: [organization_id, book_id, id], onDelete: Restrict, map: "stock_lot_allocations_lot_fkey")
+
+  @@id([organization_id, book_id, item_id, branch_id, storage_location_id, lot_id], map: "stock_lot_allocations_pkey")
+  @@index([organization_id, storage_location_id], map: "stock_lot_allocations_location_idx")
+  @@index([organization_id, book_id, lot_id], map: "stock_lot_allocations_lot_idx")
+  @@map("accounting_stock_lot_allocations")
 }
 
 /// Durable valuation layer created by a physical receipt. Remaining values are reduced atomically by issues.
@@ -8127,6 +8189,10 @@ model CatalogItem {
   name            String              @db.VarChar(255)
   name_ar         String?             @db.VarChar(255)
   base_unit       String              @db.VarChar(32)
+  /// 079 WP-16 T103-01: this item is tracked by lot. Off by default, so no existing item changes behaviour when the column arrives, and the receipt path
+  /// starts requiring a lot number and an expiry for a tracked item from the moment it is switched on. Stock received before then is untracked and stays
+  /// issuable; the flag is T103's own, and T137 may extend it for recalls rather than replacing it.
+  tracks_lots     Boolean             @default(false)
   active          Boolean             @default(true)
   created_at      DateTime            @default(now())
   updated_at      DateTime            @updatedAt
