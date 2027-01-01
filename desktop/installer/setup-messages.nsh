@@ -15,6 +15,18 @@
   LangString JoinWorkstationOption ${LANG_ENGLISH} "This computer joins a clinic on another computer"
   LangString JoinWorkstationOption ${LANG_ARABIC} "هذا الكمبيوتر ينضم إلى عيادة على كمبيوتر آخر"
 
+  ; The sentence under the two answers, one for each. The host's ends where its address goes, and the page appends the address the build carries
+  ; (`${CLINIC_ADDRESS}`): the address is not a question on the machine that holds the clinic, so the least the page can do is say what it will be.
+  LangString JoinHostNote ${LANG_ENGLISH} "This computer holds the clinic. It needs no pairing code, and it answers at"
+  LangString JoinHostNote ${LANG_ARABIC} "هذا الكمبيوتر يحتضن العيادة. لا يحتاج إلى رمز اقتران، ويستجيب على العنوان"
+
+  LangString JoinWorkstationNote ${LANG_ENGLISH} "This computer joins a clinic on another computer. The next page asks for that clinic's address and for the pairing code its Owner reads off it."
+  LangString JoinWorkstationNote ${LANG_ARABIC} "هذا الكمبيوتر ينضم إلى عيادة على كمبيوتر آخر. الصفحة التالية تطلب عنوان تلك العيادة ورمز الاقتران الذي يقرأه مالكها."
+
+  ; The workstation's own page, which a machine that holds the clinic never sees.
+  LangString JoinDetailsIntro ${LANG_ENGLISH} "The address the host serves, and the pairing code its Owner read off the host's devices page."
+  LangString JoinDetailsIntro ${LANG_ARABIC} "العنوان الذي يقدّمه الخادم، ورمز الاقتران الذي قرأه المالك من صفحة الأجهزة على الخادم."
+
   LangString JoinAddressLabel ${LANG_ENGLISH} "The clinic's address"
   LangString JoinAddressLabel ${LANG_ARABIC} "عنوان العيادة"
 
@@ -29,6 +41,11 @@
 
   LangString JoinCodeMissing ${LANG_ENGLISH} "Enter the pairing code the Owner read off the host."
   LangString JoinCodeMissing ${LANG_ARABIC} "أدخل رمز الاقتران الذي قرأه المالك من الخادم."
+
+  ; A box on the page rather than a refusal at the last step of the install, and it says what the address looks like instead of naming a rule: the
+  ; person typing it is copying what the host's screen shows, and a sentence about schemes and paths would not tell them where to look.
+  LangString JoinAddressBadShape ${LANG_ENGLISH} "That is not an address this computer can join a clinic at.$\r$\n$\r$\nIt has to start with https:// and be the clinic's address alone - no page after it, and no name and password before it. For example https://clinic.local, which is what the host's devices page shows."
+  LangString JoinAddressBadShape ${LANG_ARABIC} "هذا ليس عنوانًا يمكن لهذا الكمبيوتر الانضمام إلى عيادة عليه.$\r$\n$\r$\nيجب أن يبدأ بـ https:// وأن يكون عنوان العيادة وحده - بلا صفحة بعده، وبلا اسم وكلمة مرور قبله. مثال: https://clinic.local، وهو ما تعرضه صفحة الأجهزة على الخادم."
 
   ; #741: the first thing the setup says when Windows did not give it an administrator's token. It names the exact action, because "run as administrator"
   ; is a thing to do to a file, not a setting, and a person who has just double-clicked the setup needs to be told which click to use instead.

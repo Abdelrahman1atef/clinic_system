@@ -85,7 +85,10 @@ jobs:
             'desktop/installer/installer.nsh',
             'desktop/installer/setup-messages.nsh'
           )
-          function Build-And-Capture([string]$label, [string]$Language, [string]$ExpectFailure) {
+          # `-Define`, `-Pages` and `-NoUninstaller` are what make one function serve two shapes of arm: the backup page and the uninstaller's
+          # (T029's neighbours), and the two join pages added for T029 - the question that decides what this computer is, and the page a machine
+          # that joins another clinic answers after it. `-MinimumPictures` is the count that arm must reach before it counts as a run.
+          function Build-And-Capture([string]$label, [string]$Language, [string]$ExpectFailure, [string]$Define = 'CAPTURE_ONE_PAGE', [string]$Pages = 'backup', [switch]$NoUninstaller, [int]$MinimumPictures = 3) {
             $installPass = Join-Path $env:GITHUB_WORKSPACE 'desktop\installer\compile-check-install.exe'
             $uninstaller = Join-Path $env:GITHUB_WORKSPACE 'desktop\installer\compile-check-uninstaller.exe'
             Push-Location desktop
@@ -96,7 +99,7 @@ jobs:
               # No `-WX`: under `CAPTURE_ONE_PAGE` the two pages the wizard does not ask are still compiled and still warn that nothing
               # calls them, and a warning is not what this build is for - the gate that treats a warning as an error is the compile job in
               # `windows-installer.yml`, which builds the real setup.
-              $arguments = @('-V2', '-NOCD', '-DVERSION=0.0.0', '-DallowToChangeInstallationDirectory', '-DCAPTURE_ONE_PAGE')
+              $arguments = @('-V2', '-NOCD', '-DVERSION=0.0.0', '-DallowToChangeInstallationDirectory', ('-D' + $Define))
               & $compiler @arguments installer/harness.nsi
               if ($LASTEXITCODE -ne 0) { throw "the harness did not compile for $label" }
               Copy-Item installer/compile-check.exe $installPass -Force
@@ -113,7 +116,7 @@ jobs:
             # answer is given in the dialog, and `MUI_LANGDLL_SAVELANGUAGE` writes it into the registry the uninstaller reads it from - which
             # is the whole path a person's answer travels, instead of a variable this job set for them.
             $uninstallerArguments = @(
-              '-V2', '-NOCD', '-DVERSION=0.0.0', '-DallowToChangeInstallationDirectory', '-DCAPTURE_ONE_PAGE', '-DBUILD_UNINSTALLER'
+              '-V2', '-NOCD', '-DVERSION=0.0.0', '-DallowToChangeInstallationDirectory', ('-D' + $Define), '-DBUILD_UNINSTALLER'
             )
             $uninstallerArguments += 'installer/harness.nsi'
             # From `desktop`, where the install pass compiled: the script path in the arguments is relative to it, and running the same
@@ -133,8 +136,11 @@ jobs:
             # language it was not asked for, which is the fault #912 was filed for.
             Remove-ItemProperty -Path 'HKLM:\Software\KelanCare\Installer' -Name Language -ErrorAction SilentlyContinue
             $captureArguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'desktop\installer\capture-pages.ps1',
-              '-Exe', (Resolve-Path $installPass).Path, '-Out', "shots\$label", '-Prefix', $label, '-Pages', 'backup', '-Uninstaller', $uninstaller,
+              '-Exe', (Resolve-Path $installPass).Path, '-Out', "shots\$label", '-Prefix', $label, '-Pages', $Pages,
               '-Language', $Language)
+            # The uninstaller is the other page these arms photograph, and it is not one of the join pages: an arm that only walks the join pages
+            # is asked for its pictures and not for a second wizard.
+            if (-not $NoUninstaller) { $captureArguments += @('-Uninstaller', $uninstaller) }
             if ($ExpectFailure) {
               # The arm that has to fail, run through the same path as every other arm rather than a branch of its own: the probe must exit
               # non-zero, and it must be this reason. The previous head gave the red arm a separate `-ExpectDisabledBox` mode in which the probe
@@ -154,7 +160,7 @@ jobs:
             }
             $shots = @(Get-ChildItem "shots\$label" -Filter '*.png')
             Write-Host "$label`: $($shots.Count) pictures"
-            if ($shots.Count -lt 3) { throw "$label reached only $($shots.Count) of the three pictures (the language question, the backup page and the uninstaller's) - what is there is uploaded, and the text beside each picture says what the wizard showed" }
+            if ($shots.Count -lt $MinimumPictures) { throw "$label reached only $($shots.Count) of the $MinimumPictures pictures this arm asks for (the language question, then one per page it was given) - what is there is uploaded, and the text beside each picture says what the wizard showed" }
           }
 
           # Each arm on its own, and the failures collected: one arm that does not compile must not hide the other two, and a comparison
@@ -167,6 +173,23 @@ jobs:
           finally { git checkout HEAD -- $strings }
           try { Build-And-Capture -label 'arabic' -Language arabic } catch { $failures += "arabic: $_" }
           try { Build-And-Capture -label 'english' -Language english } catch { $failures += "english: $_" }
+          # T029 (079 WP-06): the two join pages, in both languages. The question draws no box at all - that is the assertion - and the page after
+          # it draws the address and the code, which the walk fills before it photographs them. Three pictures an arm: the language question and
+          # the two pages.
+          try { Build-And-Capture -label 'join-arabic' -Language arabic -Define 'CAPTURE_JOIN_PAGE' -Pages 'joinmode,join' -NoUninstaller } catch { $failures += "join-arabic: $_" }
+          try { Build-And-Capture -label 'join-english' -Language english -Define 'CAPTURE_JOIN_PAGE' -Pages 'joinmode,join' -NoUninstaller } catch { $failures += "join-english: $_" }
+          # And the arm that has to fail, in the same shape as #591's: the two boxes the owner met on the page that asks what this computer is,
+          # put back on it by one insertion. If the probe accepts this, the two green arms above are proving nothing.
+          $joinPath = 'desktop/installer/join-page.nsh'
+          $joinOriginal = Get-Content $joinPath -Raw
+          $joinMutated = $joinOriginal.Replace('  Pop $JoinWorkstationRadio', '  Pop $JoinWorkstationRadio' + [Environment]::NewLine + '  ${NSD_CreateText} 42% 64u 58% 13u ""' + [Environment]::NewLine + '  Pop $0' + [Environment]::NewLine + '  ${NSD_CreateText} 42% 78u 58% 13u ""' + [Environment]::NewLine + '  Pop $0')
+          if ($joinMutated -eq $joinOriginal) { throw 'the mutation did not apply: no Pop $JoinWorkstationRadio to put the two boxes back after' }
+          Set-Content -Path $joinPath -Value $joinMutated -NoNewline
+          try {
+            if (-not (Select-String -Path $joinPath -Pattern 'NSD_CreateText' -Quiet)) { throw 'the mutated page has no box on the page that asks what this computer is' }
+            Build-And-Capture -label 'before-join-fields' -Language english -Define 'CAPTURE_JOIN_PAGE' -Pages 'joinmode,join' -NoUninstaller -ExpectFailure 'offers 2 box'
+          } catch { $failures += "before-join-fields: $_" }
+          finally { git checkout HEAD -- $joinPath }
           # #591: and the arm that has to fail. The field was created disabled until `e382ee1a` (24 December), and the owner met exactly that build
           # on 23 December - so the same page with that one line back must be rejected by the probe. If it is accepted, the green arms above are
           # proving nothing and this arm says so.
