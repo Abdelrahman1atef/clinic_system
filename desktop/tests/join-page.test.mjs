@@ -97,6 +97,24 @@ test('the address rule on the page is the rule the join applies', () => {
   assert.match(lib, /if \(\$trimmed -notmatch '\^https:\/\/\[\^\/\\s@\]\+\$'\)/, 'join-lib.ps1 no longer applies the rule this page was written to match: change the page with it');
 });
 
+test("the photographed-page marker is the page's own opening line, in both languages", () => {
+  // The probe recognises the workstation's page by a sentence from it (`$PageMarkers['join']` in `capture-pages.ps1`). The two agree only because
+  // they are edited together, so this holds one to the other: a rewording that moves the page's line and not the marker would leave the arm
+  // failing on a page it never recognised, and a marker that no longer appears in the page would fail it just as loudly for the wrong reason.
+  const probe = readFileSync(new URL('../installer/capture-pages.ps1', import.meta.url), 'utf8');
+  const marker = /^\s*'join'\s*=\s*@\('([^']*)',\s*'([^']*)'\)/m.exec(probe);
+  assert.ok(marker, "capture-pages.ps1 has no 'join' marker");
+  const intro = body('JoinDetailsPageCreate');
+  const opening = /\$\(JoinDetailsIntro\)/.test(intro);
+  assert.ok(opening, "the workstation's page no longer draws $(JoinDetailsIntro), so the marker names a sentence the page does not say");
+  const strings = readFileSync(new URL('../installer/setup-messages.nsh', import.meta.url), 'utf8');
+  const declared = (language) => new RegExp(`LangString JoinDetailsIntro \\$\\{LANG_${language}\\} "([^"]*)"`).exec(strings)?.[1] ?? '';
+  const [arabic, english] = [declared('ARABIC'), declared('ENGLISH')];
+  assert.ok(arabic && english, 'JoinDetailsIntro is not declared in both languages');
+  assert.ok(arabic.includes(marker[1]), `the Arabic marker "${marker[1]}" is not in the Arabic line "${arabic}"`);
+  assert.ok(english.includes(marker[2]), `the English marker "${marker[2]}" is not in the English line "${english}"`);
+});
+
 test('a silent install that names half a join is refused rather than installed as a host', () => {
   const installer = code(readFileSync(new URL('../installer/installer.nsh', import.meta.url), 'utf8'));
   const silent = installer.slice(installer.indexOf('ReadEnvStr $ClinicJoinAddress "KELANCARE_JOIN_ADDRESS"'));

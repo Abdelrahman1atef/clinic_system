@@ -1034,14 +1034,14 @@ FunctionEnd
     ${If} $ClinicJoinAddress != ""
     ${AndIf} $ClinicJoinCode == ""
       !insertmacro AppendResultLine "mode: refused - KELANCARE_JOIN_ADDRESS was given with no KELANCARE_JOIN_CODE, so this machine was not installed at all; set both to join a clinic, or neither to install the computer that holds it"
-      DetailPrint "This silent install was given KELANCARE_JOIN_ADDRESS and no KELANCARE_JOIN_CODE. A machine joining a clinic needs both: the address the host serves, and the pairing code its Owner reads off the host's devices page."
+      DetailPrint "This silent install was given KELANCARE_JOIN_ADDRESS and no KELANCARE_JOIN_CODE. A machine joining a clinic needs both: the address it reaches the host at, and the pairing code its Owner reads off the host's devices page."
       SetErrorLevel 14
       Quit
     ${EndIf}
     ${If} $ClinicJoinCode != ""
     ${AndIf} $ClinicJoinAddress == ""
       !insertmacro AppendResultLine "mode: refused - KELANCARE_JOIN_CODE was given with no KELANCARE_JOIN_ADDRESS, so this machine was not installed at all; set both to join a clinic, or neither to install the computer that holds it"
-      DetailPrint "This silent install was given KELANCARE_JOIN_CODE and no KELANCARE_JOIN_ADDRESS. A machine joining a clinic needs both: the address the host serves, and the pairing code its Owner reads off the host's devices page."
+      DetailPrint "This silent install was given KELANCARE_JOIN_CODE and no KELANCARE_JOIN_ADDRESS. A machine joining a clinic needs both: the address it reaches the host at, and the pairing code its Owner reads off the host's devices page."
       SetErrorLevel 14
       Quit
     ${EndIf}
