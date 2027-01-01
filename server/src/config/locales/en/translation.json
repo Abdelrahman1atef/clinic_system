@@ -55,6 +55,8 @@
     "stock_insufficient": "There is not enough stock for this movement.",
     "stock_item_not_found": "The stock item does not exist.",
     "stock_layer_missing": "The stock layer this movement needs was not found.",
+    "stock_lot_insufficient": "This shelf does not hold that much of that lot.",
+    "stock_lot_restore_unavailable": "This movement has no record of the lots it took, so it cannot be reversed without losing which batches it used.",
     "receipt_supplier_required": "A purchase needs a supplier. Choose one, or record the stock as a gift or a sample.",
     "receipt_number_required": "A purchase needs the supplier's receipt number.",
     "receipt_supplier_not_allowed": "Only a purchase has a supplier. Remove the supplier, or record it as a purchase.",
