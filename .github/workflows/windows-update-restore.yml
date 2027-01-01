@@ -235,8 +235,24 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $data = 'C:\ProgramData\Kelancare'
           $queue = Join-Path $data 'Recovery\requests'
-          $results = Join-Path $data 'Recovery\results'
+          # The product answers inside the queue: the service writes `<id>.json` into `requests\results`, not beside the queue. `prove-recovery.ps1`
+          # sets the same two paths (`$queue = Recovery\requests`, `$resultsDir = Join-Path $queue 'results'`), and the first run of this lane waited
+          # fifteen minutes on `Recovery\results` - a directory nothing writes - while the service had already claimed the request and taken the backup.
+          $results = Join-Path $queue 'results'
+          # The destination the setup recorded, not the default this file assumes. The apply lane had to learn the same lesson (#1119): a default that
+          # exists on the page and not in a silent install is a value read from the installer's source instead of from the installation. A wrong guess
+          # here would read as "the backup wrote no dump", which is a false red about the recovery service.
+          $envFile = Join-Path $data 'Configuration\.env'
           $hourly = 'C:\ProgramData\Kelancare\Backups\hourly'
+          if (Test-Path -LiteralPath $envFile) {
+            foreach ($line in [System.IO.File]::ReadAllLines($envFile)) {
+              if ($line -match '^BACKUP_TARGET_DIR=(.*)$') {
+                $target = $Matches[1].Trim()
+                if ($target -ne '') { $hourly = Join-Path $target 'hourly' }
+              }
+            }
+          }
+          Write-Host ('the backup destination, read from the installation: ' + $hourly)
           if (-not (Test-Path -LiteralPath $queue)) { throw ('the installation has no recovery request queue at ' + $queue + ', so the product''s own backup path is not installed on this machine') }
           $before = @()
           if (Test-Path -LiteralPath $hourly) { $before = @(Get-ChildItem -LiteralPath $hourly -Filter '*.dump.age' | Select-Object -ExpandProperty Name) }
@@ -253,7 +269,9 @@ jobs:
           [System.IO.File]::WriteAllText($temporary, $request, (New-Object System.Text.UTF8Encoding($false)))
           Move-Item -LiteralPath $temporary -Destination (Join-Path $queue ($id + '.json'))
           $resultFile = Join-Path $results ($id + '.json')
-          $deadline = (Get-Date).AddMinutes(15)
+          # Ten minutes, not the fifteen the first run waited: the service answers in seconds once it claims a request, and `prove-recovery.ps1` allows
+          # five. A bound that is too generous does not make the lane more reliable, it makes a wrong path cost a quarter of an hour on every attempt.
+          $deadline = (Get-Date).AddMinutes(10)
           $answer = $null
           while ((Get-Date) -lt $deadline) {
             Start-Sleep -Seconds 5
