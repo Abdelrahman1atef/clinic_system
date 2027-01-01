@@ -20,6 +20,9 @@ vi.mock('../../api/public', async (importOriginal) => ({ ...(await importOrigina
 describe('<Login>', () => {
   beforeEach(() => {
     vi.mocked(authApi.login).mockReset();
+    // 079 (#531): the installation's answer is what decides which *forgot password* a person gets, so a case that sets it must not leave it set for the
+    // next one - `carries the typed email` follows the free-trial cases, which answer `local` and `hosted` on purpose.
+    vi.mocked(authApi.installation).mockReset();
     vi.mocked(publicApi.tenantHost).mockReset().mockResolvedValue({ main: true });
   });
 

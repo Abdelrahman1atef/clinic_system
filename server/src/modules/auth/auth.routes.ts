@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import crypto from 'crypto';
-import { login, refresh, logout, forgotPassword, resetPassword, changePassword, tenantStatus, installation, redeemHandoff, peekHandoff, choose, memberships, switchClinic } from './auth.controller';
-import { validateLogin, validateRefresh, validateLogout, validateForgotPassword, validateResetPassword, validateChangePassword, validateHandoff, validateChoose, validateSwitch } from './auth.validator';
+import { login, refresh, logout, forgotPassword, resetPassword, recoveryReset, changePassword, tenantStatus, installation, redeemHandoff, peekHandoff, choose, memberships, switchClinic } from './auth.controller';
+import { validateLogin, validateRefresh, validateLogout, validateForgotPassword, validateResetPassword, validateRecoveryReset, validateChangePassword, validateHandoff, validateChoose, validateSwitch } from './auth.validator';
 import { validateRequest } from '../../middleware/validate.middleware';
 import { authenticate } from '../../middleware/auth.middleware';
 import { requireJsonBody, requireOwnOrigin, requireSameSiteRequest } from '../../middleware/security.middleware';
@@ -27,6 +27,12 @@ const forgotEmailLimit = rateLimit({
   failOpen: false,
 });
 const resetLimit = rateLimit({ bucket: 'reset', limit: env.RATE_LIMIT_RESET, windowSeconds: 60 * 60, key: (req) => clientIp(req) ?? 'unknown', failOpen: false });
+/**
+ * 079 (#531): the recovery-code reset on a clinic's own machine. Five attempts an hour per address, failing closed like the other credential buckets:
+ * the code is a credential, and a screen that accepts guesses is a screen that shortens it. A clinic that mistypes five times waits out the window or
+ * uses the Start-menu shortcut, which is the same reset and is not rate-limited (the person is already an administrator at the machine).
+ */
+const recoveryLimit = rateLimit({ bucket: 'recovery', limit: 5, windowSeconds: 60 * 60, key: (req) => clientIp(req) ?? 'unknown', failOpen: false });
 const refreshLimit = rateLimit({ bucket: 'refresh', limit: env.RATE_LIMIT_REFRESH, windowSeconds: 60, key: (req) => clientIp(req) ?? 'unknown', failOpen: false, messageKey: 'errors.session_refresh_limited' });
 
 /** #754: the two Google legs - 20 per address per 15 minutes, failing closed like the other credential buckets. */
@@ -51,6 +57,9 @@ router.post('/logout', requireOwnOrigin, validateLogout, validateRequest, logout
 router.post('/forgot-password', forgotIpLimit, forgotEmailLimit, validateForgotPassword, validateRequest, forgotPassword);
 // Audit SEC-03 (finish plan B1): a reset signs the person in and sets the session cookie, so it is JSON only like the sign-in.
 router.post('/reset-password', requireJsonBody, resetLimit, validateResetPassword, validateRequest, resetPassword);
+// 079 (#531): the offline way back in, offered by the sign-in screen on a clinic's own machine. JSON only like the reset it replaces, and refused with
+// `errors.not_in_this_profile` on the hosted build, where there is a mail relay and the e-mail flow above is the way back.
+router.post('/recovery-code', requireJsonBody, recoveryLimit, validateRecoveryReset, validateRequest, recoveryReset);
 router.get('/status', authenticate, tenantStatus);
 // 028 (§25 P47): public by nature - the one-time hand-off code from the console is the credential, accepted only from a platform address; a support token ends its own session.
 router.post('/support-session', requireAllowedAddress, supportExchangeLimit, validateExchange, validateRequest, supportSession.exchange);

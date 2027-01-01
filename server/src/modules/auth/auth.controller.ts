@@ -9,6 +9,7 @@ import * as auditService from '../audit/audit.service';
 import { isHandoff } from './auth.handoff';
 import { capabilities, env, type DeploymentCapabilities, type DeploymentProfile } from '../../config/env';
 import { googleSignInSettings } from './google/google-signin.config';
+import { recoveryCodeFile, resetWithRecoveryCode } from '../../recovery/http';
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
@@ -178,7 +179,15 @@ export const installationFacts = (
 });
 
 export const installation = async (_req: Request, res: Response) =>
-  successResponse(res, installationFacts(env.DEPLOYMENT_PROFILE, capabilities));
+  successResponse(res, {
+    ...installationFacts(env.DEPLOYMENT_PROFILE, capabilities),
+    /**
+     * 079 (#531): on a clinic's own machine the sign-in screen's *forgot password* asks for the recovery code, and it has to say where that code is.
+     * The path is the server's to state, not the screen's to guess: the installer, the reset tool and this answer name one file, and an installation
+     * whose data folder moved (`RECOVERY_CODE_FILE`) says so here rather than showing a path that does not exist.
+     */
+    ...(env.DEPLOYMENT_PROFILE === 'local' ? { recovery_code_file: recoveryCodeFile() } : {}),
+  });
 
 export const tenantStatus = async (req: Request, res: Response) => successResponse(res, await authService.tenantStatusFor(currentUser(req), (req as Request & { language?: string }).language?.toLowerCase().startsWith('ar') ? 'ar' : 'en'));
 
@@ -186,6 +195,16 @@ export const forgotPassword = async (req: Request, res: Response) => {
   const t = (req as Request & { t: Translate }).t;
   await authService.forgotPassword(String(req.body.email), t);
   return successResponse(res, null, 'messages.forgot_password_sent');
+};
+
+/**
+ * 079 (#531): the offline reset on a clinic's own machine - the recovery code instead of the e-mailed link. Public by nature: the person using it cannot
+ * sign in, which is why they are on this screen. The route is refused on the hosted profile (`recovery/http.ts`), where the e-mail flow stays as it is.
+ */
+export const recoveryReset = async (req: Request, res: Response) => {
+  const { code, newPassword } = req.body as { code: string; newPassword: string };
+  const result = await resetWithRecoveryCode({ code, password: newPassword });
+  return successResponse(res, result, 'messages.recovery_password_reset');
 };
 
 export const resetPassword = async (req: Request, res: Response) => {

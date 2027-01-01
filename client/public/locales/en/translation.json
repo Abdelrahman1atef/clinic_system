@@ -1768,7 +1768,16 @@
     "cookies_blocked": "Cookies are blocked for this site — your session will not survive a reload until you allow them.",
     "session_ended": "Your session ended. Please sign in again.",
     "first_password_title": "Choose your own password",
-    "first_password_hint": "You signed in with a first-time password. Choose your own to continue — the first-time password then stops working."
+    "first_password_hint": "You signed in with a first-time password. Choose your own to continue — the first-time password then stops working.",
+    "recovery_title": "Reset your password on this machine",
+    "recovery_hint": "This clinic's machine has no mail server, so a reset link cannot be sent. Enter the recovery code that came with the installation, and choose a new password.",
+    "recovery_code": "Recovery code",
+    "recovery_code_where": "The code is on the install summary. If the summary is gone, it is in {{file}} on this machine.",
+    "recovery_button": "Set the new password",
+    "recovery_last_resort": "If the code is lost as well, the way back in is a restore from backup.",
+    "recovery_done": "The password for {{email}} was changed. Sign in with the new password.",
+    "recovery_new_code_title": "Your new recovery code",
+    "recovery_write_down": "Write this code down now. The code you used cannot be used again, and if this one is lost the way back in is a restore from backup."
   },
   "branch_settings": {
     "team": "Team",

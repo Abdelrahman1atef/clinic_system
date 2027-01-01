@@ -10819,6 +10819,81 @@
         }
       }
     },
+    "/api/v1/auth/recovery-code": {
+      "post": {
+        "operationId": "post_api_v1_auth_recovery_code",
+        "summary": "POST /api/v1/auth/recovery-code",
+        "description": "The offline way back in on a clinic's own machine: the installation's recovery code - printed in the install summary and written to Configuration\\recovery-code.txt, readable by administrators only - instead of the e-mailed reset link, which cannot arrive where the mail provider is `none`. The code is checked against the file on this machine (a hand-edited file is refused before the code is compared), the new password is written through the same path the Start-menu reset uses (rule 7, every session of the person ended, the clinic's own audit row), the code is rotated so the one used stops working, and every attempt is recorded on the platform trail. Five attempts an hour per address; the Start-menu shortcut is the same reset and is not limited, because the person running it is already an administrator at the machine. A hosted installation answers 404 `errors.not_in_this_profile`: there the reset link is the way back.",
+        "tags": [
+          "auth"
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "newPassword": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code",
+                  "newPassword"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "A field failed validation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not in this installation: this route exists on a clinic's own machine, where there is no mail relay; the hosted build sends a reset link instead (`errors.not_in_this_profile`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "2XX": {
+            "description": "Success - the response envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/refresh": {
       "post": {
         "operationId": "post_api_v1_auth_refresh",

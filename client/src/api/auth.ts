@@ -229,6 +229,19 @@ export const endSupportSession = async (): Promise<void> => {
   }
 };
 
+/**
+ * 079 (#531): the offline reset on a clinic's own machine - the installation's recovery code instead of an e-mailed link. Answers the code that replaced
+ * the one used, which the person has to write down: the used code stops working. The route exists on the local profile only.
+ */
+export interface RecoveryResetResult {
+  new_code: string;
+  code_file: string;
+  email: string;
+}
+
+export const resetWithRecoveryCode = async (code: string, newPassword: string): Promise<RecoveryResetResult> =>
+  (await api.post<RecoveryResetResult>('/auth/recovery-code', { code, newPassword })).data;
+
 export const forgotPassword = async (email: string): Promise<void> => {
   await api.post('/auth/forgot-password', { email });
 };
@@ -303,6 +316,11 @@ export interface InstallationFacts {
    * means the button is not offered, which is the same answer a clinic's own machine gives: its routes refuse Google there.
    */
   google_sign_in?: boolean;
+  /**
+   * 079 (#531): the local profile's recovery code file, so the *forgot password* screen can say where the code is. Absent on the hosted build, which
+   * sends a link instead.
+   */
+  recovery_code_file?: string;
 }
 
 export const installation = async (): Promise<InstallationFacts> => (await api.get<InstallationFacts>('/auth/installation')).data;

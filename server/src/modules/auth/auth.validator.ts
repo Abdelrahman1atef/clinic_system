@@ -33,6 +33,20 @@ export const validateLogout = [optionalBoolean('all')];
 
 export const validateForgotPassword = [requiredUserEmail('email')];
 
+/**
+ * 079 (#531): the offline reset a clinic's own machine offers in place of the e-mail link. The code is the credential, so it must be a string that is
+ * there - its alphabet and length are the recovery code's own business (`verifyRecoveryCode` normalises spaces, dashes and case), and a wrong code has
+ * to be answered as a wrong code rather than as a malformed field. The new password passes the same rule 7 the first Owner's had to pass.
+ */
+export const validateRecoveryReset = [
+  // Presence, then a shape, in that order, and the chain ends in a rule that names itself: `isString` contributes a stack entry whose `validator.name` is
+  // empty, so the OpenAPI generator cannot type a field from it (#1264), while `isLength` it can. The length is a sanity bound, not the rule - the code is
+  // twelve characters after normalisation, but the install summary prints it as `XXXX-XXXX-XXXX` and `verifyRecoveryCode` normalises case, spaces and
+  // dashes, so a fixed length here would refuse the printed form a person is reading off a sheet.
+  body('code').notEmpty().withMessage(msg('validation.required', 'code')).bail().isString().withMessage(msg('validation.invalid_value', 'code')).isLength({ min: 1, max: 64 }).withMessage(msg('validation.invalid_value', 'code')),
+  strongPassword('newPassword'),
+];
+
 export const validateResetPassword = [
   body('token').trim().notEmpty().withMessage(msg('validation.required', 'token')),
   strongPassword('newPassword'),
