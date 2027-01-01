@@ -1,7 +1,7 @@
 import type { Request, Response } from 'express';
 
 import * as controller from '../../src/modules/licence/licence.controller';
-import * as service from '../../src/shared/licence/licence.service';
+import * as service from '../../src/modules/licence/licence.service';
 
 /**
  * The two answers the Owner's screen gets, at the envelope rather than at the database.
@@ -9,7 +9,7 @@ import * as service from '../../src/shared/licence/licence.service';
  * The service is stubbed on purpose: what this file is about is the shape a screen can rely on - a state that always carries its gates and its
  * sentence, and a refusal that carries the sentence the file earned rather than a generic failure.
  */
-jest.mock('../../src/shared/licence/licence.service', () => ({
+jest.mock('../../src/modules/licence/licence.service', () => ({
   status: jest.fn(),
   importLicence: jest.fn(),
 }));

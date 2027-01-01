@@ -3,7 +3,7 @@ loadEnv();
 
 import { PrismaClient } from '@prisma/client';
 
-import { status, type LicenceStatus } from '../shared/licence/licence.service';
+import { status, type LicenceStatus } from '../modules/licence/licence.service';
 
 /**
  * What this installation's licence permits, for a caller that is not the server: the update gate, and a person at a command prompt.

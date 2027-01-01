@@ -1,9 +1,9 @@
 import { env } from '../../config/env';
-import * as audit from '../../modules/audit/audit.service';
-import * as identity from '../installation-identity/installation-identity.repository';
-import { publicKeyFingerprint, type LicenceAssessment, type LocalIdentity } from './licence.rules';
-import { evaluate, importLicence as writeImported, readPreviousPayload, type ImportResult } from './licence.store';
-import { hasVendorKey, vendorLicencePublicKey } from './licence.vendor-key';
+import * as audit from '../audit/audit.service';
+import * as identity from '../../shared/installation-identity/installation-identity.repository';
+import { publicKeyFingerprint, type LicenceAssessment, type LocalIdentity } from '../../shared/licence/licence.rules';
+import { evaluate, importLicence as writeImported, readPreviousPayload, type ImportResult } from '../../shared/licence/licence.store';
+import { hasVendorKey, vendorLicencePublicKey } from '../../shared/licence/licence.vendor-key';
 
 /**
  * What the rest of the server asks about this installation's licence.

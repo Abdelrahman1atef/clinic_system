@@ -3,7 +3,7 @@ import { matchedData } from 'express-validator';
 
 import { currentUser } from '../../middleware/auth.middleware';
 import { errorResponse, successResponse } from '../../utils/response';
-import * as service from '../../shared/licence/licence.service';
+import * as service from './licence.service';
 
 /**
  * The Owner's two answers about this installation's licence: what state it is in, and the import of a renewed one.

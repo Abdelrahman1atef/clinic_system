@@ -7,7 +7,7 @@ import { logger } from './config/logger';
 // 079 (licence): the watch that records the clock and gives the Owner's warnings, and the key it verifies with.
 import { startLicenceWatch, type LicenceWatch } from './shared/licence/licence.watch';
 import { vendorLicencePublicKey } from './shared/licence/licence.vendor-key';
-import { localIdentity, status as licenceStatus } from './shared/licence/licence.service';
+import { localIdentity, status as licenceStatus } from './modules/licence/licence.service';
 import { notifyLicenceWarning } from './shared/licence/licence.notify';
 import { licenceRecipients, singleOrganizationId } from './shared/licence/licence.recipients';
 import * as notificationService from './modules/notification/notification.service';

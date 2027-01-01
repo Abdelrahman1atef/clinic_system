@@ -6,7 +6,7 @@ import path from 'path';
 import { publicKeyFingerprint, type LocalIdentity } from '../../src/shared/licence/licence.rules';
 import { issue } from '../../src/shared/licence/licence.verify';
 import { licencePaths } from '../../src/shared/licence/licence.store';
-import { importLicence, status, type LicenceDeps } from '../../src/shared/licence/licence.service';
+import { importLicence, status, type LicenceDeps } from '../../src/modules/licence/licence.service';
 
 /**
  * The service the route, the screen and the watch will call: what it answers when there is no data root, what it answers when there is one, and what
