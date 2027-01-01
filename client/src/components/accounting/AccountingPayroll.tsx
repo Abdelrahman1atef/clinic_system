@@ -19,7 +19,7 @@ export default function AccountingPayroll() {
   const [providers, setProviders] = useState<providersApi.Provider[]>([]);
   const [batches, setBatches] = useState<accounting.PayrollBatch[]>([]);
   const [providerId, setProviderId] = useState('');
-  // The clinic's own day, not UTC's: a payroll period that started on the UTC month would open the wrong one for a clinic west of Greenwich on the 1st.
+  // The clinic's own day, not UTC's (#1221): at 00:30 on the 1st in Cairo, UTC is still the previous month, so a period taken from the UTC month opened the one before.
   const [period, setPeriod] = useState(localToday().slice(0, 7) + '-01');
   const [componentKey, setComponentKey] = useState('');
   const [amountMinor, setAmountMinor] = useState('');
