@@ -3,7 +3,7 @@ import type { Prisma } from '@prisma/client';
 import { disconnectDb, prisma, seedReferenceRows } from '../setup/db';
 import { runAsOrganization, setContextBranchAccess } from '../../src/shared/request-context';
 import { withRequestOrganization } from '../../src/config/db';
-import { createStockItem, createSupplier, receiveStock, recordStockMovement } from '../../src/modules/accounting/costs.service';
+import { createStockItem, createSupplier, receiveStock, recordStockMovement, setStockItemLotTracking } from '../../src/modules/accounting/costs.service';
 import { reverseStockMovement } from '../../src/modules/accounting/stock-reversal.service';
 import { allowedBranchIds } from '../../src/modules/branch/branch.service';
 import { traceStockLot } from '../../src/modules/accounting/stock-lot-trace.service';
@@ -43,6 +43,10 @@ const clinic = async (name: string) => {
   const supplier = await asClinic(organization.id, (tx) =>
     createSupplier(tx, { organizationId: organization.id, actorId: owner.id, code: 'SUP-1', name: 'Dental supply' }));
   const book = await prisma.accountingBook.findUniqueOrThrow({ where: { organization_id: organization.id } });
+  // Load-bearing, not decoration: `receiveStock` writes a lot only for an item the clinic tracks by lot, so without this line the receipts below carry lot
+  // numbers that nothing records, no lot row exists, and every case here would trace nothing. The tracking flag is what makes the batch real.
+  await asClinic(organization.id, (tx) => setStockItemLotTracking(tx, { organizationId: organization.id, actorId: owner.id, itemId: item.id,
+    tracksLots: true }));
 
   const receive = (quantity_milli: string, key: string, line: { branch_id: string; lot_number: string }) =>
     asClinic(organization.id, (tx) => receiveStock(tx, {
