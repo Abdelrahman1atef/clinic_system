@@ -163,7 +163,7 @@ describe('the watch', () => {
     expect(runOnce(root, '2028-12-06T00:00:00.000Z').seen).toEqual([]);
   });
 
-  it('warns again when the clinic renews during the window, because the old period's notice must not swallow the new one', () => {
+  it('warns again when the clinic renews during the window, because the notice given in the old period must not swallow the new one', () => {
     const root = dataRoot();
     write(root, payloadFor());
     // The ordinary renewal: the thirty-day notice is what tells a clinic to renew, so the renewal arrives while that period is still running. The
