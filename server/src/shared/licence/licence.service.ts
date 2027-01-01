@@ -91,9 +91,9 @@ export const status = async (now: Date = new Date(), deps: LicenceDeps = liveDep
   return { ...base, ...evaluate({ dataRoot: deps.dataRoot, identity: local, vendorPublicKey: deps.vendorPublicKey, now }), paidThrough };
 };
 
-export interface ImportOutcome extends ImportResult {
-  status: LicenceStatus;
-}
+// A type, not an interface: `ImportResult` is a union of an accepted and a refused import, and an interface cannot extend a union - it silently carries
+// nothing, so `outcome.ok` and `outcome.refusal` did not exist at the call site. An intersection keeps both arms, so narrowing still works.
+export type ImportOutcome = ImportResult & { status: LicenceStatus };
 
 /**
  * Importing a renewed licence, and recording who did it.
@@ -135,5 +135,10 @@ export const importLicence = async (input: {
     },
   });
 
-  return { ...result, status: await status(now, deps) };
+  // Written out per arm rather than spread: spreading a union produces an object whose arms no longer narrow, which is the same class of mistake as
+  // extending one with an interface, and it would put the error back at the call site.
+  const current = await status(now, deps);
+  return result.ok
+    ? { ok: true, payload: result.payload, previous: result.previous, shortened: result.shortened, status: current }
+    : { ok: false, refusal: result.refusal, status: current };
 };

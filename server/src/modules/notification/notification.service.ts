@@ -63,6 +63,8 @@ export interface NotificationParams {
   channel?: string;
   /** The daily summary's number (plural forms); a finished campaign's released messages. */
   count?: number;
+  /** 079 (licence): the advance notice's day count - its body reads "In {{days}} days, updates and cloud backup stop". Not a duration; the days left. */
+  days?: number;
   /** 024: the campaign's name (as typed — never translated). */
   campaign?: string;
   /** 024: a finished campaign's excluded recipients. */
