@@ -157,18 +157,19 @@ describe('a lot belongs to its item, not only to its clinic (079 WP-16 T103-01)'
     const theirLot = await c.newLot('SUP-LOT-B', '2027-06-30', otherItem.id);
     const line = await c.receiptLine();
 
-    // Same clinic, same book, same shelf - only the item differs, which is exactly the axis the foreign key has to carry. Without the item in the key this
-    // update succeeds and a recall that joins the lot to its lines answers with a product that was never in the batch.
-    await refusedBy(() => asClinic(c.organization.id, (tx) => tx.accountingStockReceiptLine.update({ where: { id: line.id },
-      data: { lot_id: theirLot.id } })), 'stock_receipt_lines_lot_fkey');
-
-    const unchanged = await c.receiptLine();
-    expect(unchanged.lot_id).toBeNull();
-
-    // The same link proved by an insert, which is the shape a receipt write takes: a new line of this item naming that lot cannot be stored.
+    // A receipt line is written once: a trigger refuses every UPDATE and every DELETE on the table ("Accounting cost source records are immutable",
+    // 20261205150000), so the item axis is enforced where the row is created and nowhere else. This is a second line on the same receipt, of this item,
+    // naming that lot - same clinic, same book, only the item differs - and it cannot be stored. Without the item in the key it would be, and a recall
+    // joining lots to lines would answer with a product that was never in the batch. The numbers are copied from the stored line so that nothing but the
+    // lot link can be what refuses it.
     await refusedBy(() => asClinic(c.organization.id, (tx) => tx.accountingStockReceiptLine.create({ data: {
       organization_id: c.organization.id, book_id: c.book.id, receipt_id: line.receipt_id, item_id: c.item.id, line_number: 99,
-      quantity_milli: 1000n, unit_cost_minor: 100n, value_minor: 100n, lot_id: theirLot.id } })), 'stock_receipt_lines_lot_fkey');
+      quantity_milli: line.quantity_milli, unit_cost_minor: line.unit_cost_minor, value_minor: line.value_minor, lot_id: theirLot.id } })),
+      'stock_receipt_lines_lot_fkey');
+
+    // The stored line is untouched: it was never the row under test, and a refused insert leaves nothing behind.
+    expect(await prisma.accountingStockReceiptLine.count({ where: { organization_id: c.organization.id } })).toBe(1);
+    expect((await c.receiptLine()).lot_id).toBeNull();
   });
 
   it('refuses a shelf lot detail that names another item\'s lot', async () => {
