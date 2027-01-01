@@ -88,6 +88,15 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'] },
     },
     {
+      // A person registering a patient is never told the installation is too busy: the form's own reading of the clinical catalogue stays a handful
+      // of requests per opening, and no request of the flow is answered 429. Runs after `viewport` because it registers its own patient through the
+      // same screen, and before the clinical journeys, which only read what the journeys before them left.
+      name: 'throttle',
+      testMatch: /throttle\.spec\.ts/,
+      dependencies: ['viewport'],
+      use: { ...devices['Desktop Chrome'] },
+    },
+    {
       // F2 (audit TST-01 follow-up): the doctor's journeys - dermatology (the console gives the clinic the specialty), prescriptions and the
       // bill hand-off. After `journeys` (the front desk has set the fees by then) and `platform` (entitlements restored the plan).
       name: 'clinical-journeys',
