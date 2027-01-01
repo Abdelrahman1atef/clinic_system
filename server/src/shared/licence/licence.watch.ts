@@ -18,7 +18,7 @@ import { evaluate, recordSeen, recordWarningGiven, readWarningsGiven } from './l
  *     the one that has to still mean something.
  *
  * What this deliberately does not do: it never closes anything. The gates come from `assess`, the state is reported, and the three things that read
- * the gates - updates, cloud backup, new features - decide what they do with them. A watcher that enforced would be a second enforcement point, and
+ * the two gates - updates and cloud backup - decide what they do with them. A watcher that enforced would be a second enforcement point, and
  * the two would drift.
  */
 
@@ -73,8 +73,12 @@ export const startLicenceWatch = (input: LicenceWatchInput): LicenceWatch => {
     const assessment = evaluate({ dataRoot: input.dataRoot, identity: input.identity, vendorPublicKey: input.vendorPublicKey, now });
     latest = assessment;
     input.logger?.(`licence: ${assessment.state} - ${assessment.reason}`);
-    if (assessment.warning !== 'none' && !readWarningsGiven(input.dataRoot).includes(assessment.warning)) {
-      recordWarningGiven(input.dataRoot, assessment.warning);
+    // One word per window, and the record is cleared when a renewal is imported - the store owns that, because the import is the moment a new period
+    // begins and the payload is the only thing that knows it. A renewal that did not clear would leave both windows spent for the rest of the
+    // installation's life, and the clinic would meet the end of its period in silence.
+    const windowKey = assessment.warning;
+    if (assessment.warning !== 'none' && !readWarningsGiven(input.dataRoot).includes(windowKey)) {
+      recordWarningGiven(input.dataRoot, windowKey);
       input.onWarning(assessment, assessment.warning);
     }
     input.onAssessment(assessment);

@@ -147,6 +147,33 @@ describe('the watch', () => {
     expect(runOnce(root, '2027-12-27T00:00:00.000Z').seen).toEqual([]);
   });
 
+  it('warns again after a renewal, because a new licence id clears what the old period was told', () => {
+    const root = dataRoot();
+    write(root, payloadFor());
+    expect(runOnce(root, '2027-12-05T00:00:00.000Z').seen).toEqual(['advance:27']);
+    // The same licence imported again is the same period: the Owner was told once and is not told twice.
+    const same = importLicence({ dataRoot: root, identity, vendorPublicKey: vendorPublic, now: new Date('2027-12-05T01:00:00.000Z'), text: JSON.stringify(issue(payloadFor(), vendorPrivate)) });
+    expect(same.ok).toBe(true);
+    expect(runOnce(root, '2027-12-05T02:00:00.000Z').seen).toEqual([]);
+    // A renewal, arriving the way a renewal arrives: a new licence, a new id, a later period. The record of the first period must not swallow it, or the
+    // clinic would meet the end of every later period in silence.
+    const renewed = importLicence({ dataRoot: root, identity, vendorPublicKey: vendorPublic, now: new Date('2028-12-01T00:00:00.000Z'), text: JSON.stringify(issue(payloadFor({ licence_id: 'lic-2029-0001', paid_through: '2029-01-01T00:00:00.000Z' }), vendorPrivate)) });
+    expect(renewed.ok).toBe(true);
+    expect(runOnce(root, '2028-12-05T00:00:00.000Z').seen).toEqual(['advance:27']);
+    expect(runOnce(root, '2028-12-06T00:00:00.000Z').seen).toEqual([]);
+  });
+
+  it('never calls a licence valid when this machine cannot prove it is its own', () => {
+    const root = dataRoot();
+    write(root, payloadFor());
+    // The import refuses this case; the assessment has to agree with it, or a machine with no identity would be shown a licence it cannot use.
+    const assessment = evaluate({ dataRoot: root, identity: null, vendorPublicKey: vendorPublic, now: new Date('2027-06-01T00:00:00.000Z') });
+    expect(assessment.state).toBe('unbound');
+    expect(assessment.state).not.toBe('valid');
+    expect(assessment.gates.updates).toBe(false);
+    expect(assessment.gates.localBackup).toBe(true);
+  });
+
   it('stops on request, and a stopped watch leaves the last answer readable', () => {
     const root = dataRoot();
     const watch = startLicenceWatch({

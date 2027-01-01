@@ -104,6 +104,22 @@ export const readWarningsGiven = (dataRoot: string): string[] => {
   return Array.isArray(parsed.warnings) ? parsed.warnings.filter((value): value is string => typeof value === 'string') : [];
 };
 
+/**
+ * Forgets which warnings have been given, keeping the clock record.
+ *
+ * Called when a renewal is imported. The record is keyed by the window's own name, and it lives on the disk, so a clinic that renewed would otherwise
+ * carry the old period's two notices for the rest of the installation's life and meet the end of every later period in silence.
+ */
+export const clearWarningsGiven = (dataRoot: string): void => {
+  const state = readState(dataRoot);
+  if (!Array.isArray(state.warnings) || state.warnings.length === 0) return;
+  const { state: statePath } = licencePaths(dataRoot);
+  mkdirSync(path.dirname(statePath), { recursive: true });
+  const temporary = `${statePath}.tmp`;
+  writeFileSync(temporary, JSON.stringify({ ...state, warnings: [] }), 'utf8');
+  renameSync(temporary, statePath);
+};
+
 /** Records a warning as given, alongside the last-seen moment rather than in place of it. */
 export const recordWarningGiven = (dataRoot: string, warning: string): void => {
   const state = readState(dataRoot);
@@ -211,6 +227,10 @@ export const importLicence = (input: EvaluateInput & { text: string }): ImportRe
   const temporary = `${licence}.tmp`;
   writeFileSync(temporary, input.text, 'utf8');
   renameSync(temporary, licence);
+  // A renewal is a licence with a new id, and the id is the only thing in the payload that says so: the assessment deliberately carries none. The record
+  // of warnings given is keyed by the window's name and lives on the disk, so without this the renewal inherited the old period's notices and the clinic
+  // was never warned again. The same id is the same period, and the Owner is not told a second time.
+  if (previous === null || previous.licence_id !== proven.payload.licence_id) clearWarningsGiven(input.dataRoot);
   const shortened = previous !== null && Date.parse(proven.payload.paid_through) < Date.parse(previous.paid_through);
   return { ok: true, payload: proven.payload, previous, shortened };
 };
@@ -222,7 +242,9 @@ export const importLicence = (input: EvaluateInput & { text: string }): ImportRe
  * licence, so its end date is not a period this clinic ever had, and comparing against it would report a renewal as a shortening.
  */
 const readPreviousPayload = (input: EvaluateInput): LicencePayload | null => {
-  const file = readLicenceFile(input.dataRoot);
+  // The same reader `evaluate` was given, so a caller that injected one sees one answer about what is on the disk: reading the real filesystem here
+  // made `shortened` a fact about a file the assessment never looked at.
+  const file = readLicenceFile(input.dataRoot, input.read);
   if (!file.present || file.text === null || input.identity === null) return null;
   const proven = readAndProve(file.text, input.vendorPublicKey);
   return proven.verified && bindsTo(proven.payload, input.identity) ? proven.payload : null;
