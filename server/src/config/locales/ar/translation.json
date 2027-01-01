@@ -375,6 +375,8 @@
     "module_not_in_specialty": "تحتاج هذه الميزة إلى تخصص غير مسجّل لعيادتك. اطلب من مزوّد الخدمة تفعيله",
     "module_switched_off": "هذه الميزة موقوفة لعيادتك",
     "feature_not_entitled": "هذا الخيار غير مضمّن في خطة عيادتك",
+    "licence_refused": "تعذّر استخدام هذا الترخيص",
+    "licence_not_configured": "هذا التنصيب لا يحمل ترخيصًا",
     "plan_limit_reached": "تسمح خطتك بـ {{allowed}} في $t(limits.{{limit}}) ولديك {{used}}. $t(upgrade_hint)",
     "override_not_found": "لا يوجد استثناء لهذا الحد",
     "plan_not_found": "لم يتم العثور على الخطة.",
