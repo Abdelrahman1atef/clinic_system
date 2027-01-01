@@ -122,12 +122,17 @@ test('after a retry that succeeds, the window holding the clinic is the one a cl
         if (!/closed|Target|crash/i.test(String(error))) throw error;
       });
 
-    // One window again, and it is the one a clean start opens: the certificate page, in the app's own package, on the address that was just read.
-    await expect.poll(() => application.windows().length).toBe(1);
-    const page = application.windows()[0];
+    // The window a clean start opens: the certificate page, in the app's own package, on the address that was just read. Found by what it is showing
+    // and not by its position or by a count - the count reaches one while the closed address page is still in `application.windows()`, so index 0 was
+    // the handle of the window that had just gone, and every assertion after it reported a closed target.
+    const certificatePage = () => application.windows().find((candidate) => !candidate.isClosed() && candidate.url().includes('index.html'));
+    await expect.poll(() => certificatePage() !== undefined).toBe(true);
+    const page = certificatePage();
     await page.waitForLoadState('domcontentloaded');
     await expect(page).toHaveTitle('كيلان كير: شهادة هذا الكمبيوتر');
     await expect(page.locator('#address')).toHaveText('https://clinic.local');
+    // And the address page is gone rather than hidden behind it: one window is what a clean start gives.
+    await expect.poll(() => application.windows().filter((candidate) => !candidate.isClosed()).length).toBe(1);
 
     // The opener is replaced before anything is navigated, so a hand-off is recorded rather than spawned - the same recorder the link test uses.
     const took = await application.evaluate(({ shell }) => {
@@ -143,6 +148,17 @@ test('after a retry that succeeds, the window holding the clinic is the one a cl
     });
     expect(took, 'the recorder must be the app\'s openExternal before the navigation').toBe(true);
 
+    // The rule is asserted where it is decided rather than where it lands: the app's own `will-navigate` listener was registered first, so by the time
+    // this one runs, `defaultPrevented` is the guard's answer. Where the navigation then *ends up* is no use here - the clinic's address has no server
+    // behind it in this test, and a failed load leaves the window on `about:blank`, which says nothing about whether it was allowed.
+    await application.evaluate(({ BrowserWindow }) => {
+      const events = [];
+      globalThis.__navigations = events;
+      for (const window of BrowserWindow.getAllWindows()) {
+        window.webContents.on('will-navigate', (event, url) => events.push({ url, prevented: event.defaultPrevented }));
+      }
+    });
+
     // Anything that is not the clinic goes to the system browser and the window stays where it is.
     const before = page.url();
     const outside = 'https://outside.test:8443/after-the-retry';
@@ -150,20 +166,23 @@ test('after a retry that succeeds, the window holding the clinic is the one a cl
       location.href = url;
     }, outside);
     await expect.poll(() => application.evaluate(() => globalThis.__handed)).toEqual([outside]);
+    await expect.poll(() => application.evaluate(() => globalThis.__navigations)).toEqual([{ url: outside, prevented: true }]);
     expect(page.url()).toBe(before);
 
-    // And the clinic's own origin is allowed: the window moves there. This is the assertion the reused window failed - it refused every navigation,
-    // so the clinic could never have loaded in it.
-    await page.evaluate(() => {
-      location.href = 'https://clinic.local/after-the-retry';
-    });
-    await expect.poll(() => {
-      try {
-        return new URL(page.url()).origin;
-      } catch {
-        return page.url();
-      }
-    }).toBe('https://clinic.local');
+    // And the clinic's own origin is not prevented. This is the assertion the reused window failed: it refused every navigation, so the clinic could
+    // never have loaded in it.
+    const clinicUrl = 'https://clinic.local/after-the-retry';
+    await page
+      .evaluate((url) => {
+        location.href = url;
+      }, clinicUrl)
+      // The window leaves this page as it starts navigating, and Playwright reports the context going away as an error; the event below is the
+      // assertion, and it has already been recorded by the time the context dies.
+      .catch((error) => {
+        if (!/context|closed|Target|crash|navigat/i.test(String(error))) throw error;
+      });
+    await expect.poll(() => application.evaluate(() => globalThis.__navigations.map((entry) => entry.url))).toEqual([outside, clinicUrl]);
+    await expect.poll(() => application.evaluate(() => globalThis.__navigations[1].prevented)).toBe(false);
   } finally {
     await application.close();
     fs.rmSync(programData, { recursive: true, force: true });
