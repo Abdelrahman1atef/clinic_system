@@ -74,7 +74,7 @@ for ($i = 0; $i -lt $lines.Count; $i++) {
 # The control for the parser: a case that cannot see the line it is about is green for the wrong reason.
 Check 'the installer still assigns $installedMarker' ($markerAssignment -gt 0) 'no line assigns $installedMarker, so every case below is about nothing'
 
-Check 'the marker is under published, the directory the API may read' ($markerText -match "\$publishedDir") ('it is assigned "' + $markerText + '"; a marker under $recoveryDir is a file the API may not stat, and it reads as no backup service at all')
+Check 'the marker is under published, the directory the API may read' ($markerText -match '\$publishedDir') ('it is assigned "' + $markerText + '"; a marker under $recoveryDir is a file the API may not stat, and it reads as no backup service at all')
 
 Check 'the settings key is set from the same variable' (($envKeyLine -gt 0) -and ($lines[$envKeyLine - 1] -match '-Value\s+\$installedMarker')) ('line ' + $envKeyLine + ' does not set RECOVERY_INSTALLED_FILE from $installedMarker, so the file written and the file read can drift apart')
 
