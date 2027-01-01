@@ -90,7 +90,7 @@ export default function ResetPassword() {
             </Alert>
           )}
           <Input
-            type="password"
+            type="password" revealable
             name="newPassword"
             autoComplete="new-password"
             required
@@ -105,7 +105,7 @@ export default function ResetPassword() {
             }}
           />
           <Input
-            type="password"
+            type="password" revealable
             name="confirmPassword"
             autoComplete="new-password"
             required

@@ -127,7 +127,7 @@ export function StepUpProvider({ children }: { children: ReactNode }) {
           {banner && <Alert variant="error">{banner}</Alert>}
           <Input
             name="password"
-            type="password"
+            type="password" revealable
             autoComplete="current-password"
             required
             label={t('stepup.password_label')}

@@ -53,7 +53,7 @@ export default function SignInEmailForm({ onDone }: { onDone: () => void }) {
         }}
       />
       <Input
-        type="password"
+        type="password" revealable
         name="current_password"
         autoComplete="current-password"
         required

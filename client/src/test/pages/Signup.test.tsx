@@ -10,7 +10,7 @@ import { AuthProvider } from '../../context/AuthContext';
 import { ToastProvider } from '../../components/ui/Toast';
 import { adminUser, makeApiError } from '../mocks/api';
 import { ApiError } from '../../api/client';
-import { switchLanguage } from '../setup';
+import { switchLanguage, t } from '../setup';
 
 /** 031 (MVP v1.26 §26 G21; spec US4): the clinic app's sign-up and the e-mailed link. */
 vi.mock('../../api/public', async (importOriginal) => {
@@ -220,5 +220,26 @@ describe('<SignupVerify>', () => {
     expect(await screen.findByRole('heading', { name: 'This link no longer works' })).toBeInTheDocument();
     expect(screen.queryByText('This link was already used')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Send a new link' })).toBeInTheDocument();
+  });
+});
+
+describe('<Signup> password visibility', () => {
+  beforeEach(async () => {
+    await switchLanguage('en');
+    vi.mocked(publicApi.specialties).mockResolvedValue(REGISTRY);
+    vi.mocked(publicApi.signupOptions).mockResolvedValue({ terms_version: '2026-10-19', link_hours: 24 });
+    vi.mocked(publicApi.solvedPow).mockResolvedValue(POW);
+  });
+
+  it('starts hidden and reveals the password with its own control', async () => {
+    renderAt('/signup');
+    await screen.findByLabelText(/^Specialty/);
+    const password = screen.getByLabelText(/^Password/) as HTMLInputElement;
+    expect(password.type).toBe('password');
+    await userEvent.type(password, 'Clinic-Pass9');
+    await userEvent.click(screen.getByRole('button', { name: t('ui.input.show_password') }));
+    expect(password.type).toBe('text');
+    expect(password.value).toBe('Clinic-Pass9');
+    expect(screen.getByRole('button', { name: t('ui.input.hide_password') })).toBeInTheDocument();
   });
 });

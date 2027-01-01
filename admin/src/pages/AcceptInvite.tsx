@@ -51,7 +51,7 @@ export default function AcceptInvite() {
         {!token && <Alert variant="error">{t('invite.missing')}</Alert>}
         {banner && <Alert variant="error">{banner}</Alert>}
         <Input
-          type="password"
+          type="password" revealable
           name="password"
           autoComplete="new-password"
           required
@@ -65,7 +65,7 @@ export default function AcceptInvite() {
           }}
         />
         <Input
-          type="password"
+          type="password" revealable
           name="confirm"
           autoComplete="new-password"
           required

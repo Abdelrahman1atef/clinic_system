@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Input } from '../src/Input';
@@ -66,5 +66,34 @@ describe('<Input>', () => {
     await switchLanguage('ar');
     render(<Input label="كلمة المرور" name="password" type="password" revealable />);
     expect(screen.getByRole('button', { name: 'إظهار كلمة المرور' })).toBeInTheDocument();
+  });
+
+  it('keeps the focus and the caret where they were when the toggle is pressed', async () => {
+    render(<Input label="Password" name="password" type="password" revealable defaultValue="Secret123" />);
+    const field = screen.getByLabelText('Password') as HTMLInputElement;
+    field.focus();
+    field.setSelectionRange(2, 2);
+    await userEvent.click(screen.getByRole('button', { name: 'Show password' }));
+    expect(field.type).toBe('text');
+    expect(document.activeElement).toBe(field);
+    expect(field.selectionStart).toBe(2);
+    expect(field.selectionEnd).toBe(2);
+  });
+
+  it('never submits the form it sits in', async () => {
+    const submitted = vi.fn();
+    render(
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          submitted();
+        }}
+      >
+        <Input label="Password" name="password" type="password" revealable defaultValue="Secret123" />
+      </form>
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Show password' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Hide password' }));
+    expect(submitted).not.toHaveBeenCalled();
   });
 });

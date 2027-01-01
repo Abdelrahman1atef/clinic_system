@@ -101,7 +101,7 @@ export default function AcceptInvitation() {
           <p className="text-md text-text-secondary">{t('invite.existing_hint', { clinic: clinicName })}</p>
           {banner && <Alert variant="error">{banner}</Alert>}
           <Input
-            type="password"
+            type="password" revealable
             name="password"
             autoComplete="current-password"
             required
@@ -128,7 +128,7 @@ export default function AcceptInvitation() {
         <p className="text-md text-text-secondary">{t('invite.hint')}</p>
         {banner && <Alert variant="error">{banner}</Alert>}
         <Input
-          type="password"
+          type="password" revealable
           name="password"
           autoComplete="new-password"
           required
@@ -144,7 +144,7 @@ export default function AcceptInvitation() {
           }}
         />
         <Input
-          type="password"
+          type="password" revealable
           name="confirm"
           autoComplete="new-password"
           required

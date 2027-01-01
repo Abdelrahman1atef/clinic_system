@@ -50,3 +50,23 @@ describe('<ChangePasswordDialog>', () => {
     expect(await screen.findAllByText('Current password is incorrect')).not.toHaveLength(0);
   });
 });
+
+describe('<ChangePasswordDialog> password visibility', () => {
+  const openDialog = () => renderPage(<ChangePasswordDialog open onClose={() => undefined} />);
+
+  it('gives all three password fields a control, hidden until it is pressed', async () => {
+    openDialog();
+    const current = screen.getByLabelText(new RegExp(t('auth.current_password'))) as HTMLInputElement;
+    const next = screen.getByLabelText(new RegExp(t('auth.new_password'))) as HTMLInputElement;
+    const confirm = screen.getByLabelText(new RegExp(t('auth.confirm_password'))) as HTMLInputElement;
+    expect([current.type, next.type, confirm.type]).toEqual(['password', 'password', 'password']);
+    expect(screen.getAllByRole('button', { name: t('ui.input.show_password') })).toHaveLength(3);
+
+    await userEvent.type(next, 'NewStrong1');
+    await userEvent.click(screen.getAllByRole('button', { name: t('ui.input.show_password') })[1]);
+    expect(next.type).toBe('text');
+    expect(next.value).toBe('NewStrong1');
+    expect(current.type).toBe('password');
+    expect(screen.getByRole('button', { name: t('ui.input.hide_password') })).toBeInTheDocument();
+  });
+});
