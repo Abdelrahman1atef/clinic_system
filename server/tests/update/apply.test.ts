@@ -1,6 +1,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { vi } from 'vitest';
 import {
   APPLY_PHASES, applyPackage, completed, HANDOVER_AFTER, HANDOVER_NOTE_PREFIX, handoverPending, handoverRecorded, handoverStalled, interruptedAt, journalPathFor,
   PHASES_AFTER_HANDOVER, readJournal, refusalFor, resumeAt, successorAction, writeJournal, type ApplyPhase, type Journal,
@@ -382,4 +383,61 @@ it('tells a handover that is still waiting from one that stalled, and from one t
   expect(handoverPending(failed)).toBe(false);
   expect(handoverStalled(failed)).toBe(false);
   expect(interruptedAt(failed)).toBe(null);
+});
+
+/**
+ * The journal is written by rename, and on Windows a rename over a destination another process holds open without `FILE_SHARE_DELETE` fails with
+ * `EPERM`. The reader is not the update's business - a status poller, a virus scanner, a backup agent - and the lane met it as the apply exiting 4 with
+ * "the update gate could not finish checking this package", which sends whoever reads it to the package, where nothing is wrong.
+ *
+ * Driven by making the rename refuse, because the alternative is a Windows-only fixture: the retry is the behaviour, and it is the same behaviour on
+ * every platform.
+ */
+describe('writing the journal while another process holds it', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('retries the rename and succeeds once the holder lets go', () => {
+    const file = journalAt(directory());
+    const real = fs.renameSync.bind(fs);
+    let refusals = 0;
+    vi.spyOn(fs, 'renameSync').mockImplementation((from: fs.PathLike, to: fs.PathLike) => {
+      if (refusals < 2) {
+        refusals += 1;
+        const error = new Error('EPERM: operation not permitted, rename');
+        (error as NodeJS.ErrnoException).code = 'EPERM';
+        throw error;
+      }
+      return real(from, to);
+    });
+    writeJournal(file, { package_version: '0.3.0', entries: [{ phase: 'backing_up', state: 'started', at: '2026-12-31T10:00:00.000Z' }] });
+    expect(refusals).toBe(2);
+    expect((readJournal(file) as Journal).package_version).toBe('0.3.0');
+  });
+
+  it('names the file that is holding it when the retries run out, and leaves no temporary behind', () => {
+    const file = journalAt(directory());
+    vi.spyOn(fs, 'renameSync').mockImplementation(() => {
+      const error = new Error('EPERM: operation not permitted, rename');
+      (error as NodeJS.ErrnoException).code = 'EPERM';
+      throw error;
+    });
+    expect(() => writeJournal(file, { package_version: '0.3.0', entries: [] })).toThrow(/is held open by another process \(EPERM after \d+ attempts/);
+    expect(fs.existsSync(`${file}.tmp`)).toBe(false);
+    expect(fs.existsSync(file)).toBe(false);
+  });
+
+  it('does not retry a failure that is not another process holding the file', () => {
+    const file = journalAt(directory());
+    let attempts = 0;
+    vi.spyOn(fs, 'renameSync').mockImplementation(() => {
+      attempts += 1;
+      const error = new Error('ENOSPC: no space left on device');
+      (error as NodeJS.ErrnoException).code = 'ENOSPC';
+      throw error;
+    });
+    expect(() => writeJournal(file, { package_version: '0.3.0', entries: [] })).toThrow(/ENOSPC/);
+    expect(attempts).toBe(1);
+  });
 });
