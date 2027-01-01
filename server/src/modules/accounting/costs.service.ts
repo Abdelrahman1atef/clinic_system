@@ -115,11 +115,13 @@ export async function listStockItems(tx: Prisma.TransactionClient, organizationI
   // there; an item whose book row predates the catalogue has no flag and answers `false`, which is what every item was before this release.
   const catalogueIds = items.map((item) => item.catalog_item_id).filter((id): id is string => Boolean(id));
   const flags = catalogueIds.length === 0 ? [] : await tx.catalogItem.findMany({ where: { organization_id: organizationId,
-    id: { in: catalogueIds } }, select: { id: true, tracks_lots: true, min_shelf_life_days: true } });
+    id: { in: catalogueIds } }, select: { id: true, tracks_lots: true, lot_tracking_choice: true, min_shelf_life_days: true } });
   const tracked = new Map(flags.map((row) => [row.id, row.tracks_lots]));
   // 079 WP-16 T103-02: the item's own minimum remaining shelf life, so the screen that receives stock can show the rule it will be held to.
   const shelfLife = new Map(flags.map((row) => [row.id, row.min_shelf_life_days]));
+  const choice = new Map(flags.map((row) => [row.id, row.lot_tracking_choice]));
   return items.map(({ catalog_item_id, ...item }) => ({ ...item, tracks_lots: catalog_item_id ? tracked.get(catalog_item_id) ?? false : false,
+    lot_tracking_choice: catalog_item_id ? choice.get(catalog_item_id) ?? null : null,
     min_shelf_life_days: catalog_item_id ? shelfLife.get(catalog_item_id) ?? null : null }));
 }
 
@@ -164,7 +166,7 @@ export async function setStockItemShelfLife(tx: Prisma.TransactionClient, input:
  * expired whatever the flag says.
  */
 export async function setStockItemLotTracking(tx: Prisma.TransactionClient, input: {
-  organizationId: string; actorId: string; itemId: string; tracksLots: boolean;
+  organizationId: string; actorId: string; itemId: string; tracksLots: boolean | null;
 }) {
   const book = await stockBook(tx, input.organizationId);
   const item = await tx.accountingStockItem.findFirst({ where: { id: input.itemId, organization_id: input.organizationId, book_id: book.id,
@@ -172,14 +174,21 @@ export async function setStockItemLotTracking(tx: Prisma.TransactionClient, inpu
   if (!item) throw notFound('accounting.stock_item_not_found');
   if (!item.catalog_item_id) throw conflict('accounting.stock_item_not_in_catalogue');
   const before = await tx.catalogItem.findUnique({ where: { organization_id_id: { organization_id: input.organizationId,
-    id: item.catalog_item_id } }, select: { tracks_lots: true } });
+    id: item.catalog_item_id } }, select: { tracks_lots: true, lot_tracking_choice: true } });
   if (!before) throw notFound('accounting.stock_item_not_found');
-  if (before.tracks_lots !== input.tracksLots) {
+  // 079 WP-16 T137-01: the clinic's answer, stored as the source of the value. `null` releases the pin and leaves the value where it is - the item goes on
+  // tracking, or not, until the default rule next acts on it - which is what "no choice" means. An explicit off is recorded even when the value is already
+  // off, because that is the case a silent boolean could not tell apart from nobody having decided.
+  const choice: 'explicit_on' | 'explicit_off' | null = input.tracksLots === null ? null : input.tracksLots ? 'explicit_on' : 'explicit_off';
+  const effective = input.tracksLots === null ? before.tracks_lots : input.tracksLots;
+  if (before.tracks_lots !== effective || before.lot_tracking_choice !== choice) {
     await tx.catalogItem.update({ where: { organization_id_id: { organization_id: input.organizationId, id: item.catalog_item_id } },
-      data: { tracks_lots: input.tracksLots } });
+      data: { tracks_lots: effective, lot_tracking_choice: choice } });
     await recordWithin(tx, { organization_id: input.organizationId, user_id: input.actorId, action: 'update', entity_type: 'catalog_item',
-      entity_id: item.catalog_item_id, description: `lot tracking ${input.tracksLots ? 'on' : 'off'} for ${item.sku}`,
-      changes: { tracks_lots: { before: before.tracks_lots, after: input.tracksLots } } });
+      entity_id: item.catalog_item_id,
+      description: `lot tracking ${choice === null ? 'back to the default' : choice === 'explicit_on' ? 'on' : 'off'} for ${item.sku}`,
+      changes: { tracks_lots: { before: before.tracks_lots, after: effective },
+        lot_tracking_choice: { before: before.lot_tracking_choice, after: choice } } });
   }
   // What the switch does not cover: the quantity with no lot behind it. Reported, not refused - it is the state the decision allows.
   const balances = await tx.accountingStockBalance.findMany({ where: { organization_id: input.organizationId, book_id: book.id,
@@ -190,7 +199,7 @@ export async function setStockItemLotTracking(tx: Prisma.TransactionClient, inpu
       item_id: item.id, branch_id: balance.branch_id }, _sum: { quantity_milli: true } });
     untracked += balance.quantity_milli - (detail._sum.quantity_milli ?? 0n);
   }
-  return { item_id: item.id, sku: item.sku, tracks_lots: input.tracksLots, untracked_milli: untracked.toString() };
+  return { item_id: item.id, sku: item.sku, tracks_lots: effective, lot_tracking_choice: choice, untracked_milli: untracked.toString() };
 }
 
 /**
@@ -479,13 +488,33 @@ export async function receiveStock(tx: Prisma.TransactionClient, input: {
 
   const itemIds = [...new Set(body.lines.map((line) => line.item_id))];
   const items = await tx.accountingStockItem.findMany({ where: { id: { in: itemIds }, organization_id: input.organizationId, book_id: book.id, active: true },
-    select: { id: true, catalog_item_id: true, catalog_item: { select: { min_shelf_life_days: true } } } });
+    select: { id: true, sku: true, catalog_item_id: true,
+      catalog_item: { select: { tracks_lots: true, lot_tracking_choice: true, min_shelf_life_days: true } } } });
   if (items.length !== itemIds.length) throw notFound('accounting.stock_item_not_found');
   // 079 WP-16 T103-01 (FR-062): an item the clinic tracks by lot cannot be received without a lot number and an expiry. This is the one situation that reads
   // as a refusal, and it is about the request: the operator has switched tracking on for this item and the line is missing the two facts the batch is.
   // Stock that predates lots is not this case and never reaches it - it is already on the shelf with no lot behind it, and it stays issuable and untracked.
   // The two must not share a message, because one is "type the batch number" and the other is a quantity the clinic already has.
+  // 079 WP-16 T137-01 (#1232): a line that carries only one of the batch fields is not refused - what was typed stays as receipt text, exactly as it did before
+  // this release, and nothing is activated by it. Refusing it would punish a clinic for writing a note on the delivery, and an item a clinic explicitly turned
+  // off is a clinic saying this item does not carry these fields at all; both are accepted and neither becomes a lot. What the fields decide is the default
+  // rule below, and that needs both.
+  // 079 WP-16 T137-01: the default rule. A line that carries both a batch number and an expiry turns tracking on for its item - unless the clinic has decided
+  // otherwise, because a default must never overwrite a person. The write itself happens below, inside this transaction, and it is recorded as automatic so a
+  // later reader cannot mistake a rule for a choice.
+  const autoTracked = new Set<string>();
+  for (const line of body.lines) {
+    const row = items.find((item) => item.id === line.item_id);
+    if (!row?.catalog_item) continue;
+    if (row.catalog_item.lot_tracking_choice !== null) continue;
+    if (row.catalog_item.tracks_lots) continue;
+    if (!line.lot_number?.trim() || !line.expires_on) continue;
+    autoTracked.add(row.id);
+  }
   const tracked = await trackedItemIds(tx, input.organizationId, items);
+  // The item the rule just turned on is judged as tracked by the guard below, so a second line of the same item that carries no batch is refused in the same
+  // breath rather than being accepted into an item that now demands one.
+  for (const itemId of autoTracked) tracked.add(itemId);
   const missingLotFields = body.lines.flatMap((line, index) => {
     if (!tracked.has(line.item_id)) return [];
     return [
@@ -507,6 +536,16 @@ export async function receiveStock(tx: Prisma.TransactionClient, input: {
       min_shelf_life_days: rule, remaining_days: remainingDays }];
   });
   if (missingLotFields.length > 0 || shelfLifeFields.length > 0) throw validationError([...missingLotFields, ...shelfLifeFields]);
+  // The automatic flag, written before the receipt lines so the item and the lines agree from the first statement. `automatic: true` is what keeps this out of
+  // the audit trail's evidence of a decision: the backfill in `20270101160000_lot_tracking_choice` reads the same log and skips exactly this marker.
+  for (const itemId of autoTracked) {
+    const row = items.find((item) => item.id === itemId)!;
+    await tx.catalogItem.update({ where: { organization_id_id: { organization_id: input.organizationId, id: row.catalog_item_id! } },
+      data: { tracks_lots: true } });
+    await recordWithin(tx, { organization_id: input.organizationId, user_id: input.actorId, action: 'update', entity_type: 'catalog_item',
+      entity_id: row.catalog_item_id!, description: `lot tracking on for ${row.sku}, automatically: a receipt carried a batch number and an expiry`,
+      changes: { tracks_lots: { before: false, after: true }, automatic: true } });
+  }
   const computed = body.lines.map((line, index) => {
     const quantity = BigInt(line.quantity_milli);
     const unitCost = BigInt(line.unit_cost_minor);

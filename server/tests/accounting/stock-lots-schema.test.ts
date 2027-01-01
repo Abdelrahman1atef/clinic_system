@@ -84,17 +84,20 @@ const clinic = async (name: string) => {
 };
 
 describe('the lot schema changes nothing about receiving (079 WP-16 T103-01)', () => {
-  it('keeps the printed lot number and expiry on the line, and manufactures no lot from them', async () => {
+  it('keeps the printed lot number and expiry on the line, and now records the batch the line names', async () => {
     const c = await clinic('Lots text clinic');
     await c.receive('5000', 'R-1', { lot_number: 'SUP-LOT-77', expires_on: '2027-06-30' });
 
     const line = await c.receiptLine();
 
-    // The text stays exactly what the supplier printed, and it stays text: no lot row was created out of it, which is the decision that the old free text
-    // is not trustworthy evidence for a recall.
-    expect(line).toMatchObject({ lot_number: 'SUP-LOT-77', lot_id: null });
+    // The text still stays exactly what the supplier printed. What the default rule changed (079 WP-16 T137-01) is what happens to it: a line carrying both
+    // fields turns tracking on for an item nobody has decided about, so the batch is recorded and the line names the lot it became, rather than being left as
+    // free text. The old answer - text kept, no lot manufactured - is still what a clinic gets when it explicitly turns tracking off for the item, and that
+    // case is pinned in `tests/accounting/lot-tracking-choice.test.ts`; the decision it protects has not been dropped, it has moved to where a clinic states it.
+    expect(line).toMatchObject({ lot_number: 'SUP-LOT-77' });
     expect(line.expires_on?.toISOString().slice(0, 10)).toBe('2027-06-30');
-    expect(await prisma.accountingStockLot.count({ where: { organization_id: c.organization.id } })).toBe(0);
+    expect(line.lot_id).not.toBeNull();
+    expect(await prisma.accountingStockLot.count({ where: { organization_id: c.organization.id } })).toBe(1);
   });
 
   it('arrives with every item untracked, so nothing a clinic already has changes behaviour', async () => {

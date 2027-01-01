@@ -135,9 +135,12 @@ export const reversalBody = (req: Request) => matchedData<{ reason: string }>(re
  */
 export const validateStockItemLotTracking = [
   uuidParam('id'),
-  body('tracks_lots').isBoolean().withMessage(msg('validation.invalid_value', 'tracks_lots')),
+  // 079 WP-16 T137-01: three answers, not two - on, off, and "no choice, follow the default" sent as an explicit null. Omitting the field is not the same as
+  // clearing the choice, so it is required and its absence is a refusal rather than a silent reset.
+  body('tracks_lots').exists().bail().custom((value: unknown) => value === null || typeof value === 'boolean')
+    .withMessage(msg('validation.invalid_value', 'tracks_lots')),
 ];
-export const stockItemLotTrackingBody = (req: Request) => matchedData<{ tracks_lots: boolean }>(req, { locations: ['body'] });
+export const stockItemLotTrackingBody = (req: Request) => matchedData<{ tracks_lots: boolean | null }>(req, { locations: ['body'] });
 
 /**
  * 079 WP-16 T103-02: an item's minimum remaining shelf life, in days. `null` clears the rule and is sent on purpose rather than omitted, so clearing is a
