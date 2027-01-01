@@ -1,6 +1,9 @@
 import { prisma, resetDb, disconnectDb } from '../setup/db';
+import * as os from 'os';
+import * as path from 'path';
 import { seedOrgBranchAdmin, type SeededContext } from '../setup/auth';
 import * as service from '../../src/modules/device/device.service';
+import { classifyRootError } from '../../src/modules/device/device.fingerprint';
 import * as repo from '../../src/modules/device/device.repository';
 import { runAsOrganization } from '../../src/shared/request-context';
 import { bustStatus } from '../../src/shared/tenant-status';
@@ -64,6 +67,51 @@ describe('079 WP-04 T132-01: pairing a second machine', () => {
     expect(joined.address).toBeTruthy();
     // And the device records what it was told to trust, so a rebuilt host is a visible change rather than a silent one.
     expect(joined.device.root_fingerprint).toBe(joined.fingerprint);
+  });
+
+  it('says the installation has no root when the setting is not there', async () => {
+    // The hosted case, and the one the installer now restarts a clinic for: no LOCAL_CA_ROOT in the API's environment at all.
+    const saved = process.env.LOCAL_CA_ROOT;
+    delete process.env.LOCAL_CA_ROOT;
+    try {
+      const refusal = await service.mintCode(ctx.organizationId, ctx.userId).catch((error) => error);
+      expect(refusal.messageKey).toBe('errors.pairing_unavailable');
+    } finally {
+      if (saved !== undefined) process.env.LOCAL_CA_ROOT = saved;
+    }
+  });
+
+  it('says the root is missing when the setting names a file that is not there', async () => {
+    // The gateway has not issued its authority, or the file was moved. The repair is the gateway, not a permission and not a restart.
+    const saved = process.env.LOCAL_CA_ROOT;
+    process.env.LOCAL_CA_ROOT = path.join(os.tmpdir(), `kelancare-no-root-${Date.now()}.pem`);
+    try {
+      const refusal = await service.mintCode(ctx.organizationId, ctx.userId).catch((error) => error);
+      expect(refusal.messageKey).toBe('errors.pairing_root_missing');
+    } finally {
+      if (saved !== undefined) process.env.LOCAL_CA_ROOT = saved;
+    }
+  });
+
+  it('says the certificate cannot be used when the setting names something that is not one', async () => {
+    // Readable and not a certificate. A directory stands in for it here because it is refused the same way on every account, root included.
+    const saved = process.env.LOCAL_CA_ROOT;
+    process.env.LOCAL_CA_ROOT = os.tmpdir();
+    try {
+      const refusal = await service.mintCode(ctx.organizationId, ctx.userId).catch((error) => error);
+      expect(refusal.messageKey).toBe('errors.pairing_root_invalid');
+    } finally {
+      if (saved !== undefined) process.env.LOCAL_CA_ROOT = saved;
+    }
+  });
+
+  it('keeps a refusal by the file system apart from a missing file, which is the one an ACL produces', () => {
+    // The Windows case this pair of sentences exists for: the certificate is there and `NT SERVICE\clinic-api` may not open it. A permission
+    // refusal must not be answered as a missing file, and neither may be answered as "this installation has no root of its own".
+    expect(classifyRootError(Object.assign(new Error('denied'), { code: 'EACCES' }))).toBe('denied');
+    expect(classifyRootError(Object.assign(new Error('denied'), { code: 'EPERM' }))).toBe('denied');
+    expect(classifyRootError(Object.assign(new Error('missing'), { code: 'ENOENT' }))).toBe('missing');
+    expect(classifyRootError(new Error('not a certificate'))).toBe('invalid');
   });
 
   it('stores the code as a hash, so a database read hands nobody a working key', async () => {

@@ -304,7 +304,33 @@ describe('the native Windows stack, as a file', () => {
     // started them again right after the fence stopped them, so the migration would run against a clinic that is answering - the state the fence
     // exists to prevent - with the new program on the old schema.
     expect(script).toContain('[switch]$NoStart');
-    expect([...script.matchAll(/if \(-not \$NoStart\) \{/g)].length).toBe(3);
+    // Four, and each one named rather than counted. The count of three was catching "a `-NoStart` block that starts or waits for nothing"; naming what
+    // each block is for catches the same thing and says which one. The fourth is 079's: the wait for the gateway to issue the root certificate the API
+    // reads, which is a wait, not a start, and belongs behind the same switch.
+    const guards = [...script.matchAll(/if \(-not \$NoStart\) \{/g)].map((match) => match.index ?? -1);
+    expect(guards.length).toBe(4);
+    // Each block is cut at its own closing brace, not at the next guard: the last one runs to the end of the file, and a slice that wide would contain
+    // half the script and pass whatever was asked of it.
+    const blockAt = (start: number): string => {
+      let depth = 0;
+      for (let i = start; i < script.length; i += 1) {
+        if (script[i] === '{') depth += 1;
+        else if (script[i] === '}') {
+          depth -= 1;
+          if (depth === 0) return script.slice(start, i + 1);
+        }
+      }
+      return script.slice(start);
+    };
+    // Each guard is named by what it is for, so a fifth one added for no reason, or one of these turned into a no-op, fails here and says which.
+    const named = [
+      /@\('start', \$service\.Name\)/, // step 8: the API and the worker
+      /\$gatewayStart = Invoke-Native/, // step 9: the gateway
+      /\$clinicUrl = /, // step 9: the wait for the clinic to answer with the certificate verified
+      /\$grantArguments \+= '-Wait'/, // step 9 (079): the grant waits for the gateway to issue the root the API reads
+    ];
+    const idle = guards.map(blockAt).filter((block) => !named.some((pattern) => pattern.test(block)));
+    expect(idle).toEqual([]);
     const guarded = at(script, 'if (-not $NoStart) {');
     // By the arguments, not by the variable: step 6 also starts something (`pg_ctl`), and the first `$start =` in the file is that one.
     expect(at(script, "@('start', $service.Name)")).toBeGreaterThan(guarded);

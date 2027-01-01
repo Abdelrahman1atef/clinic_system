@@ -1215,6 +1215,15 @@ FunctionEnd
     ${IfNot} ${Silent}
       MessageBox MB_ICONSTOP|MB_OK "$(MsgBackupKeyFailed)"
     ${EndIf}
+  ${ElseIf} $0 == 15
+    ; 079: the clinic is up and is still running the settings it had before this installation finished, so it cannot pair a second computer and
+    ; does not know that its backup service is installed. Its own sentence, because the clinic is neither missing nor damaged: it is a host that
+    ; cannot do the two things a host is for. The setup stops rather than finishing on a machine that looks ready.
+    DetailPrint "The clinic did not load this installation's settings: install-host.ps1 exited 15."
+    !insertmacro AppendResultLine "clinic settings: not loaded - install-host.ps1 exited 15"
+    ${IfNot} ${Silent}
+      MessageBox MB_ICONSTOP|MB_OK "$(MsgClinicStale)"
+    ${EndIf}
   ; #916/#1119: the payload's own codes stop at 12. Exit 13 belongs to the setup and is set before this point - a silent run with no backup answers is
   ; refused by name above - so a 13 read here is never install-host.ps1's. A run that does install without a destination says so in the result file and
   ; on the clinic's own screen, and the branch that once stopped the wizard for it is gone with the message it showed.
@@ -1256,6 +1265,17 @@ FunctionEnd
   nsExec::ExecToLog 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\trust-root.ps1"'
   Pop $0
   DetailPrint "trust-root.ps1 exited $0 (0 = trusted, 1 = could not read or add, 2 = not a certificate; the app will offer the button)"
+
+  ; 079: and the clinic itself is asked the two questions its screens ask - can it hand a second computer a root to trust, and does it know that
+  ; its backup service is installed. **The position is the point.** It runs after the Owner exists (the check signs in as them) and after the trust
+  ; step (it signs in over the clinic's own https address), and it runs before this setup says anything about being installed. A host install that
+  ; wrote every file and started every service, and that cannot do either of these two things, is the half-ready clinic this step refuses to finish on.
+  ; The guard is not decoration: the two answers this step needs live in the page's own variables (`$ClinicOwnerEmail`, `$ClinicPasswordFile`), and
+  ; `clinic-page.nsh` declares those under `!ifndef BUILD_UNINSTALLER`. This function is compiled in both passes, so without the guard the uninstaller's
+  ; compile reads a variable nothing declared - `warning 6000`, and electron-builder's compile treats a warning as an error.
+  !ifndef BUILD_UNINSTALLER
+  Call AssertClinicReady
+  !endif
 
   !insertmacro AppendResultLine "install-host.ps1 exit: $1"
   !insertmacro AppendResultLine "trust-root.ps1 exit: $0"
@@ -1721,11 +1741,15 @@ FunctionEnd
     ; the answer this wants. The native installation registers no task of its own.
     nsExec::ExecToStack 'schtasks /query /tn "Clinic System - start"'
     Pop $0
+    ; `ExecToStack` leaves the output on the stack as well, and this call and the one below it used to leave it there: two strings per uninstall that
+    ; nothing took, which is the stack the comment on `AskHasOwner` warns about. Popped and recorded, like every other captured call in this file.
+    Pop $2
     ${If} $0 == 0
       DetailPrint "Removing the scheduled task the older installation registered..."
       nsExec::ExecToStack 'schtasks /delete /tn "Clinic System - start" /f'
       Pop $0
-      FileWrite $9 "scheduled task Clinic System - start: delete exited $0$\r$\n"
+      Pop $2
+      FileWrite $9 "scheduled task Clinic System - start: delete exited $0 - $2$\r$\n"
       FileSeek $9 0 END
     ${EndIf}
     RMDir /r "C:\ProgramData\ClinicInstaller"
@@ -1796,3 +1820,54 @@ FunctionEnd
     StrCpy $R2 "$R2${WHAT}: ${PATH}$\r$\n"
   ${EndIf}
 !macroend
+
+; 079: the clinic asked the two questions its own screens ask - can it hand a second computer a root to trust, and does it know that its backup
+; service is installed - as its Owner, over its own address, once the Owner exists and this machine trusts the certificate.
+;
+; `assert-clinic-ready.ps1` exits 0 when both answer; 1 when the Owner's authority was not there, so neither question was answered - the sign-in was
+; refused, or the clinic did not accept the session it opened; 2 when the clinic refused to mint a pairing code because it has no root certificate;
+; 3 when it reports no backup service; 4 when it did not answer at all; 5 when the clinic cannot see a backup service the machine has on the layout
+; where it can read the record. Every non-zero answer is a setup that must not say it finished, and all of them stop here with one sentence and one
+; code, because from the person's side they are one thing: a clinic that is up and is not a host. The code is 15, the same one install-host uses for
+; a clinic still running settings older than its installation.
+;
+; `!ifndef BUILD_UNINSTALLER` for the same reason the call above carries it: this function reads `$ClinicOwnerEmail` and `$ClinicPasswordFile`, which
+; the page declares only in the setup's pass. Defined in both passes it is `warning 6000` in the uninstaller's, and that compile fails on a warning.
+!ifndef BUILD_UNINSTALLER
+Function AssertClinicReady
+  DetailPrint "The clinic is asked whether it can pair a computer and whether it knows its backup service..."
+  ; The Owner's password lives in a file, not in an argument: a process list would show an argument. If the file is gone by now there is nothing to
+  ; sign in with, and this step says so in the result file rather than failing an installation for a file in %TEMP%.
+  ${IfNot} ${FileExists} "$ClinicPasswordFile"
+    DetailPrint "The clinic was not asked: the Owner's password file is not there any more ($ClinicPasswordFile)."
+    !insertmacro AppendResultLine "the clinic was not asked whether it is ready - the Owner's password file is gone"
+    Return
+  ${EndIf}
+  nsExec::ExecToStack /TIMEOUT=300000 'powershell -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\resources\payload\deploy\windows\setup\assert-clinic-ready.ps1" -Address "${CLINIC_ADDRESS}" -Email "$ClinicOwnerEmail" -PasswordFile "$ClinicPasswordFile" -EnvFile "${CLINIC_ENV}"'
+  ; **Not `$0` or `$1`.** This function is called in the middle of the install, where `$1` holds install-host.ps1's exit code and `$0` holds
+  ; trust-root.ps1's - both are appended to the result file after this returns, and `$1 == 0` is what decides whether the version record is written at
+  ; all. Popping the stack into those two put this script's output where install-host's exit code belonged: the record said "install-host.ps1 exit:
+  ; <four lines of the check's output>", the record step below was skipped because that is not 0, and the update gate found no version and refused
+  ; every update - the #409 defect the comment above describes, reintroduced by two lines. `$R4` and `$R5` are free here: the parameter parsing that
+  ; uses them finished before the pages, and nothing after this call reads them.
+  Pop $R4
+  Pop $R5
+  DetailPrint "assert-clinic-ready.ps1 exited $R4"
+  ; **The script's words as well as its code.** The record kept the code and dropped the sentence, so a run that failed here left "2 = no root
+  ; certificate to pair with" for the next reader - who then went looking at a certificate the clinic had never opened, which is exactly what the
+  ; first run of this step did. A record that keeps the code and drops the sentence is worse than no record, because it looks complete.
+  !insertmacro AppendResultLine "assert-clinic-ready.ps1 exited $R4, and it said:"
+  !insertmacro AppendResultLine "$R5"
+  ${If} $R4 != 0
+    ; Which of the two did not answer is the exit code's own language: 1 is the Owner's authority, 2 is the root certificate, 3 is the backup service,
+    ; 4 is no answer at all, 5 is a clinic that cannot see a backup service the machine has. The record does not repeat that legend: the script's own
+    ; sentence is two lines above, in the same file, and it names the case in words a person can act on.
+    ${IfNot} ${Silent}
+      MessageBox MB_ICONSTOP|MB_OK "$(MsgClinicNotReady)"
+    ${EndIf}
+    SetErrorLevel 15
+    Quit
+  ${EndIf}
+  !insertmacro AppendResultLine "the clinic can pair a computer and knows its backup service is installed"
+FunctionEnd
+!endif

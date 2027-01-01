@@ -21,13 +21,28 @@ import * as repo from './device.repository';
 export const CODE_TTL_MS = 10 * 60 * 1000;
 
 const fingerprintOrRefuse = (): string => {
-  const fingerprint = rootFingerprint();
-  // A hosted installation has no local root, so it cannot hand one to a machine. Refusing here is the honest answer: pairing is a property of a
-  // clinic that serves itself.
-  if (!fingerprint) throw conflict('errors.pairing_unavailable');
-  return fingerprint;
+  const root = rootFingerprint();
+  if (root.ok) return root.fingerprint;
+  // Four refusals, because they are four repairs, and only one of them involves restarting anything. They used to be one sentence - "this
+  // installation has no root of its own to hand a machine" - which sent a clinic looking for a missing file that was present, and then to a restart
+  // that could not help, because the refusal was an ACL on the certificate.
+  //
+  //   unset    a hosted installation, which serves no root of its own and refuses on purpose; or an installed one whose API started before
+  //            `LOCAL_CA_ROOT` was written (the settings-order defect the installer now restarts for).
+  //   missing  the setting is there and no file is: the gateway has not issued its authority.
+  //   denied   the certificate is there and this account may not open it: the grant `deploy/windows/setup/grant-local-ca.ps1` writes.
+  //   invalid  readable and not a certificate.
+  switch (root.reason) {
+    case 'unset':
+      throw conflict('errors.pairing_unavailable');
+    case 'missing':
+      throw conflict('errors.pairing_root_missing');
+    case 'denied':
+      throw conflict('errors.pairing_root_unreadable');
+    default:
+      throw conflict('errors.pairing_root_invalid');
+  }
 };
-
 export const mintCode = async (organization_id: string, created_by: string, now: Date = new Date()) => {
   const fingerprint = fingerprintOrRefuse();
   const code = repo.generateCode();

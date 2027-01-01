@@ -736,6 +736,36 @@ jobs:
       # The expected Arabic name is written as escapes and unescaped at run time. As a literal it is at the mercy of how the step file is decoded - a
       # BOM-less UTF-8 script read as cp1252 turns it into mojibake, and the step then fails on a correct value with a message nobody can read. Escaped,
       # no encoding and no console code page can touch it, and the shell that runs it stops mattering.
+            # 079: the clinic, asked the two questions its own screens ask - can it hand a second computer a root to trust, and does it know that its backup
+      # service is installed - as the Owner the setup created, over the clinic's own address.
+      #
+      # **Where this step sits is the point.** It runs on the machine exactly as the setup left it, before anything in this job touches a service.
+      # Nothing above it may be changed to restart one: `clinic-api` and `clinic-worker` load the installation's `.env` once, at process start, and a
+      # restart here would reload the very settings whose absence this check exists to catch - which is how the defect reached a clinic's machine with
+      # every lane green. The setup asks the same two questions itself (`desktop/installer/installer.nsh`, after the Owner exists), so a build that fails
+      # here fails there too; this is the lane that proves it, on a machine with nothing on it.
+      - name: the clinic can pair a computer and knows its backup service is installed
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # The two files the setup reads are deleted by the setup once it has used them, and that is right: an Owner's password must not be left beside
+          # an installer. So this step cannot read them - it writes its own, from the values this job hands the setup two steps above, and deletes the
+          # password again the moment the check has run. Nothing secret goes on a command line, where a process list would show it, and the file lives
+          # for the length of one check.
+          $email = 'owner@elnasr.clinic'
+          $password = Join-Path $env:TEMP 'kelancare-owner-password.txt'
+          [System.IO.File]::WriteAllText($password, 'Nasr-Clinic-2026', (New-Object System.Text.UTF8Encoding($false)))
+          Write-Host ('asking the clinic as ' + $email)
+          $capture = Join-Path $env:TEMP 'step-clinic-ready.out'
+          & {
+            try {
+              $check = Join-Path $env:GITHUB_WORKSPACE 'deploy\windows\setup\assert-clinic-ready.ps1'
+              if (-not (Test-Path -LiteralPath $check)) { throw ('the check is not in the tree: ' + $check) }
+              & powershell -NoProfile -ExecutionPolicy Bypass -File $check -Email $email -PasswordFile $password
+              if ($LASTEXITCODE -ne 0) { throw ('the clinic did not answer ready: assert-clinic-ready.ps1 exited ' + $LASTEXITCODE + ' (1 = the clinic did not accept the Owner''s session, 2 = it has no root certificate to pair with, 3 = the machine''s backup service cannot be established, 4 = it did not answer, 5 = the clinic cannot see a backup service the machine has)') }
+            }
+            finally { Remove-Item -LiteralPath $password -Force -ErrorAction SilentlyContinue }
+          } *>&1 | Tee-Object -FilePath $capture
       - name: the clinic's name is stored as it was typed, in both languages
         shell: powershell
         run: |
