@@ -1224,6 +1224,7 @@ model AccountingStockLot {
   item            AccountingStockItem          @relation(fields: [organization_id, book_id, item_id], references: [organization_id, book_id, id], onDelete: Restrict, map: "stock_lots_item_fkey")
   receipt_lines   AccountingStockReceiptLine[]
   lot_allocations AccountingStockLotAllocation[]
+  movements       AccountingStockLotMovement[]
 
   /// One lot number per item per clinic: a supplier's number identifies the batch, not the delivery.
   @@unique([organization_id, book_id, item_id, lot_number], map: "stock_lots_org_book_item_number_key")
@@ -1258,6 +1259,36 @@ model AccountingStockLotAllocation {
   @@index([organization_id, storage_location_id], map: "stock_lot_allocations_location_idx")
   @@index([organization_id, book_id, lot_id], map: "stock_lot_allocations_lot_idx")
   @@map("accounting_stock_lot_allocations")
+}
+
+/// 079 WP-16 T103-01 (G59, FR-062, FR-064, INV-04): the lots one movement physically took from, or put on, one shelf.
+///
+/// A movement line is a *cost* line - one per layer under FIFO, one per item under moving average - and its quantity and value are what the movement total,
+/// the posting payload and every reader that sums movement lines are built from. The batches a movement touched are a second dimension and are recorded
+/// here instead, keyed on the movement, so nothing that counts or sums movement lines changes and the journal goes on reading the lines it always read.
+///
+/// `quantity_milli` is signed: negative is a quantity that left that shelf, positive is one that arrived on it. A transfer therefore writes both sides, and
+/// a reversal is the negation of the same rows - which is why a reversal can put back the exact batch and shelf a movement took, instead of putting the
+/// quantity back as stock with no lot behind it.
+model AccountingStockLotMovement {
+  organization_id     String   @db.Uuid
+  book_id             String   @db.Uuid
+  movement_id         String   @db.Uuid
+  /// The order within one movement, so the same movement answers the same rows in the same order twice.
+  sequence            Int
+  item_id             String   @db.Uuid
+  branch_id           String   @db.Uuid
+  storage_location_id String   @db.Uuid
+  lot_id              String   @db.Uuid
+  /// Signed: negative left that shelf, positive arrived on it.
+  quantity_milli      BigInt
+  movement            AccountingStockMovement @relation(fields: [organization_id, book_id, movement_id], references: [organization_id, book_id, id], onDelete: Cascade, map: "stock_lot_movements_movement_fkey")
+  lot                 AccountingStockLot     @relation(fields: [organization_id, book_id, item_id, lot_id], references: [organization_id, book_id, item_id, id], onDelete: Restrict, map: "stock_lot_movements_lot_fkey")
+  location            StorageLocation        @relation(fields: [organization_id, storage_location_id], references: [organization_id, id], onDelete: Restrict, map: "stock_lot_movements_location_fkey")
+
+  @@id([organization_id, book_id, movement_id, sequence], map: "stock_lot_movements_pkey")
+  @@index([organization_id, book_id, lot_id], map: "stock_lot_movements_lot_idx")
+  @@map("accounting_stock_lot_movements")
 }
 
 /// Durable valuation layer created by a physical receipt. Remaining values are reduced atomically by issues.
@@ -1311,6 +1342,7 @@ model AccountingStockMovement {
   reverses              AccountingStockMovement?       @relation("stock_movement_reversal", fields: [organization_id, book_id, reverses_movement_id], references: [organization_id, book_id, id], onDelete: Restrict)
   reversed_by           AccountingStockMovement?       @relation("stock_movement_reversal")
   lines                 AccountingStockMovementLine[]
+  lot_movements         AccountingStockLotMovement[]
 
   @@unique([organization_id, book_id, id])
   @@unique([organization_id, book_id, idempotency_key])
@@ -8493,8 +8525,9 @@ model StorageLocation {
   organization    Organization @relation(fields: [organization_id], references: [id], onDelete: Restrict)
   warehouse       Warehouse  @relation(fields: [warehouse_id], references: [id], onDelete: Cascade)
 
-  stock_allocations AccountingStockAllocation[]
-  stock_holds       AccountingStockHold[]
+  stock_allocations   AccountingStockAllocation[]
+  stock_holds         AccountingStockHold[]
+  stock_lot_movements AccountingStockLotMovement[]
 
   @@unique([organization_id, warehouse_id, code])
   /// The composite foreign key from an allocation needs this pair to be unique, and the pair is what makes a cross-tenant location unreachable.

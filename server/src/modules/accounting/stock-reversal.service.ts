@@ -4,6 +4,7 @@ import { conflict, notFound } from '../../shared/errors';
 import { recordWithin } from '../audit/audit.service';
 import { captureAccountingSource } from './accounting.service';
 import { allocate, locationsOf, stockBook } from './costs.service';
+import { addLotQuantity, lotMovementsOf, recordLotMovements, type LotMovement } from './stock-lots';
 
 /**
  * 079 (#927 follow-up, owner request 2026-12-27): undoing a movement that was a mistake.
@@ -71,6 +72,20 @@ export async function reverseStockMovement(tx: Prisma.TransactionClient, input: 
   const holdingBranchId = isTransfer ? original.target_branch_id! : original.branch_id;
   const returningBranchId = original.branch_id;
 
+  // 079 WP-16 T103-01: a reversal puts back the lots the movement took, from the record that movement wrote. A movement written before that record existed
+  // has none to put back, and putting the quantity back without its batch would turn tracked stock into untracked stock - on a loss, which is how expired
+  // stock leaves the building, it would put expired stock back where nothing can see that it is expired. So the whole reversal is refused, here, before a
+  // single row moves: half a reversal is worse than none.
+  const originalLotRows = await lotMovementsOf(tx, { organizationId: input.organizationId, bookId: book.id, movementId: original.id });
+  if (!isWriteDown) {
+    for (const line of original.lines) {
+      if (originalLotRows.some((row) => row.item_id === line.item_id)) continue;
+      const detail = await tx.accountingStockLotAllocation.count({ where: { organization_id: input.organizationId, book_id: book.id,
+        item_id: line.item_id, branch_id: returningBranchId } });
+      if (detail > 0) throw conflict('accounting.stock_lot_restore_unavailable');
+    }
+  }
+
   // One shelf lookup per branch for the whole reversal, the way a receipt or a movement does it (#863): the reversal
   // names no shelf, so each branch answers with its default and there is no second query per line.
   const locations = new Map<string, (id?: string) => string>();
@@ -103,6 +118,8 @@ export async function reverseStockMovement(tx: Prisma.TransactionClient, input: 
   const persistentLines: Array<{ organization_id: string; book_id: string; movement_id: string; item_id: string; layer_id: string | null;
     line_number: number; quantity_milli: bigint; value_minor: bigint }> = [];
   const postingLines: Array<{ item_id: string; quantity_milli: string; value_minor: string }> = [];
+  // 079 WP-16 T103-01: what this reversal did to the lots - the negation of the record it is undoing - written with it so the pair reads as one story.
+  const reversalLotRows: LotMovement[] = [];
 
   for (const line of original.lines) {
     const quantity = line.quantity_milli;
@@ -149,10 +166,25 @@ export async function reverseStockMovement(tx: Prisma.TransactionClient, input: 
       }
     }
 
+    // 079 WP-16 T103-01: the shelves this movement's lots moved on, when it recorded any. Putting the quantity back on the branch's default shelf while the
+    // lot detail goes back to the shelf it left would leave the lot detail above the allocation it belongs under - the invariant the reconciliation reports,
+    // manufactured by the reversal itself. A movement with no lot record keeps the default-shelf behaviour it had.
+    const recorded = originalLotRows.filter((row) => row.item_id === line.item_id);
+    const holdingShelf = recorded.find((row) => row.branch_id === holdingBranchId)?.storage_location_id ?? holdingLocation;
+    const returningShelf = recorded.find((row) => row.branch_id === returningBranchId)?.storage_location_id ?? returningLocation;
+
     if (isTransfer) await allocate(tx, { organizationId: input.organizationId, bookId: book.id, itemId: line.item_id,
-      branchId: holdingBranchId, locationId: holdingLocation }, -quantity);
+      branchId: holdingBranchId, locationId: holdingShelf }, -quantity);
     if (quantityBack > 0n) await allocate(tx, { organizationId: input.organizationId, bookId: book.id, itemId: line.item_id,
-      branchId: returningBranchId, locationId: returningLocation }, quantityBack);
+      branchId: returningBranchId, locationId: returningShelf }, quantityBack);
+    // The lots come back with the balance, the cost and the shelf: the negation of the record, on the shelves it names, so the same batch and its expiry
+    // are where they were before the movement.
+    for (const row of recorded) {
+      await addLotQuantity(tx, { organizationId: input.organizationId, bookId: book.id, itemId: row.item_id, branchId: row.branch_id,
+        locationId: row.storage_location_id, lotId: row.lot_id }, -row.quantity_milli);
+      reversalLotRows.push({ itemId: row.item_id, branchId: row.branch_id, locationId: row.storage_location_id, lotId: row.lot_id,
+        quantity: -row.quantity_milli });
+    }
 
     persistentLines.push({ organization_id: input.organizationId, book_id: book.id, movement_id: movement.id, item_id: line.item_id,
       layer_id: line.layer_id, line_number: persistentLines.length + 1, quantity_milli: quantity, value_minor: value });
@@ -160,6 +192,7 @@ export async function reverseStockMovement(tx: Prisma.TransactionClient, input: 
   }
 
   await tx.accountingStockMovementLine.createMany({ data: persistentLines });
+  await recordLotMovements(tx, { organizationId: input.organizationId, bookId: book.id, movementId: movement.id, rows: reversalLotRows });
   const total = postingLines.reduce((sum, line) => sum + BigInt(line.value_minor), 0n);
   if (book.activated_at) {
     const payload = { movement_id: movement.id, branch_id: holdingBranchId, destination_branch_id: isTransfer ? returningBranchId : null,
