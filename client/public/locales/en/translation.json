@@ -9042,5 +9042,41 @@
     "save_failed": "That switch could not be saved.",
     "not_in_clinic_title": "Your clinic does not run this",
     "not_in_clinic_body": "This page belongs to a module the clinic has switched off. An owner can turn it back on from What the clinic runs."
+  },
+  "licence": {
+    "title": "Licence",
+    "loading": "Reading this installation's licence…",
+    "unavailable": "The licence could not be read just now. Reloading the page asks again.",
+    "state": {
+      "absent": "No licence on this installation",
+      "valid": "Licensed",
+      "warning": "Licensed - the paid period is ending",
+      "lapsed": "The paid period has ended",
+      "tampered": "The licence file could not be verified",
+      "unbound": "This installation has no identity",
+      "clock-backwards": "This computer's date is behind"
+    },
+    "warning": {
+      "advance": "Your paid period ends in less than a month",
+      "final": "Your paid period ends in less than a week"
+    },
+    "days_left": "{{count}} days left in the paid period",
+    "still_works": "Clinical work and the backup on this computer keep working in every state. What a lapsed period closes is updates and cloud backup - and they resume the moment a renewed licence is imported.",
+    "import": {
+      "title": "Renew or replace the licence",
+      "help": "Open the licence file we sent you. The file is checked on this computer, with no internet, and the clinic carries on straight away.",
+      "choose": "Choose the licence file",
+      "working": "Checking the file…",
+      "failed": "The file could not be used. Check that it is the file we sent, and try again."
+    },
+    "installation": {
+      "title": "What to send us for a renewal",
+      "help": "Send these two values with your renewal and we issue a licence for this installation only. Neither of them is secret.",
+      "identifier": "Installation identifier",
+      "fingerprint": "Key fingerprint",
+      "copy": "Copy",
+      "copied": "Copied"
+    },
+    "vendor_key_missing": "This build cannot recognise a licence yet: it carries no vendor key. Tell us before you try to import one."
   }
 }
