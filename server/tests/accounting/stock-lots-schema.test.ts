@@ -30,8 +30,10 @@ const asClinic = <T>(organizationId: string, work: (tx: Prisma.TransactionClient
  */
 const refusedBy = async (work: () => Promise<unknown>, constraint: string) => {
   const error = await work().then(() => null, (thrown: unknown) => thrown as { code?: string; meta?: unknown; message?: string });
-  expect(error?.code).toBe('P2003');
-  expect(JSON.stringify(error?.meta ?? error?.message ?? '')).toContain(constraint);
+  const seen = error === null ? 'the write succeeded' : `${String(error.code)} ${String(error.message)} ${JSON.stringify(error.meta ?? '')}`;
+  if (error?.code !== 'P2003' || !JSON.stringify(error?.meta ?? error?.message ?? '').includes(constraint)) {
+    throw new Error(`${constraint} was expected to refuse this row; instead ${seen}`);
+  }
 };
 
 const makeClinic = async (name: string) => {
@@ -130,6 +132,23 @@ describe('what the two tables hold (079 WP-16 T103-01)', () => {
   });
 });
 
+describe('the lot links the database actually holds (079 WP-16 T103-01)', () => {
+  it('carries the clinic, the book and the item on both links', async () => {
+    const rows = await prisma.$queryRaw<{ conname: string; def: string }[]>`
+      SELECT c.conname, pg_get_constraintdef(c.oid) AS def
+      FROM pg_constraint c
+      WHERE c.conname IN ('stock_receipt_lines_lot_fkey', 'stock_lot_allocations_lot_fkey')
+      ORDER BY c.conname`;
+
+    // Read from the catalogue rather than from the migration file: this is the shape the running database enforces, which is the thing a recall depends on.
+    expect(rows.map((row) => row.conname)).toEqual(['stock_lot_allocations_lot_fkey', 'stock_receipt_lines_lot_fkey']);
+    for (const row of rows) {
+      expect(row.def).toContain('FOREIGN KEY (organization_id, book_id, item_id, lot_id)');
+      expect(row.def).toContain('REFERENCES accounting_stock_lots(organization_id, book_id, item_id, id)');
+    }
+  });
+});
+
 describe('a lot belongs to its item, not only to its clinic (079 WP-16 T103-01)', () => {
   it('refuses a receipt line that names another item\'s lot, in the same clinic and book', async () => {
     const c = await clinic('Lots item axis receipt clinic');
@@ -145,6 +164,11 @@ describe('a lot belongs to its item, not only to its clinic (079 WP-16 T103-01)'
 
     const unchanged = await c.receiptLine();
     expect(unchanged.lot_id).toBeNull();
+
+    // The same link proved by an insert, which is the shape a receipt write takes: a new line of this item naming that lot cannot be stored.
+    await refusedBy(() => asClinic(c.organization.id, (tx) => tx.accountingStockReceiptLine.create({ data: {
+      organization_id: c.organization.id, book_id: c.book.id, receipt_id: line.receipt_id, item_id: c.item.id, line_number: 99,
+      quantity_milli: 1000n, unit_cost_minor: 100n, value_minor: 100n, lot_id: theirLot.id } })), 'stock_receipt_lines_lot_fkey');
   });
 
   it('refuses a shelf lot detail that names another item\'s lot', async () => {
