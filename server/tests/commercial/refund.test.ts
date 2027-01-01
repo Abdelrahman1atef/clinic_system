@@ -45,9 +45,10 @@ describe('a refund and the capability behind it (T070-01)', () => {
     expect(writer).toMatch(/export const replaceGrant/);
     expect(writer).toMatch(/origin_ref\?: string \| null/);
 
-    // Nothing passes it anywhere in `src`. This is the assertion that fails the day #1219 is implemented: the purchase writes the link, and this case then
+    // Nothing passes it anywhere in `src`. The pattern is word-bounded: `origin_reference` is a different column (the log line's request reference) and must not
+    // count as a writer. This is the assertion that fails the day #1219 is implemented: the purchase writes the link, and this case then
     // becomes "a refund revokes only the line it names".
-    const mentioning = SOURCES.filter((file) => /origin_ref/.test(fs.readFileSync(file, 'utf8'))).map((file) => path.relative(SERVER, file));
+    const mentioning = SOURCES.filter((file) => /\borigin_ref\b/.test(fs.readFileSync(file, 'utf8'))).map((file) => path.relative(SERVER, file));
     expect(mentioning).toEqual(['src/modules/entitlement/entitlement.repository.ts']);
 
     // And the refund path reaches neither the grant table nor its writer, so a refund has nothing to name even if it wanted to.
