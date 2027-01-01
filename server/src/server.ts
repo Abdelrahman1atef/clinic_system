@@ -9,7 +9,7 @@ import { startLicenceWatch, type LicenceWatch } from './shared/licence/licence.w
 import { vendorLicencePublicKey } from './shared/licence/licence.vendor-key';
 import { localIdentity, status as licenceStatus } from './modules/licence/licence.service';
 import { notifyLicenceWarning } from './shared/licence/licence.notify';
-import { licenceRecipients, singleOrganizationId } from './shared/licence/licence.recipients';
+import { licenceRecipients, singleOrganizationId } from './modules/licence/licence.recipients';
 import * as notificationService from './modules/notification/notification.service';
 import { logEvent } from './shared/log/events';
 import { warmErrorTracking } from './shared/error-tracking';

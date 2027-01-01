@@ -1,3 +1,4 @@
+import prisma from '../../config/db';
 import * as identity from '../../shared/installation-identity/installation-identity.repository';
 import { publicKeyFingerprint, type LocalIdentity } from '../../shared/licence/licence.rules';
 
@@ -19,4 +20,26 @@ export const readIdentity = async (): Promise<LocalIdentity | null> => {
   } catch {
     return null;
   }
+};
+
+/** This installation's one clinic. A desktop install holds exactly one organisation; null means the database has none, which the caller reports. */
+export const readSingleOrganizationId = async (): Promise<string | null> => {
+  const organization = await prisma.organization.findFirst({ select: { id: true } });
+  return organization?.id ?? null;
+};
+
+/** Everyone who may write the organisation, with the owners marked. One query, so the two paths cannot see different sets of people. */
+export const readRecipientRows = async (organizationId: string): Promise<Array<{ user_id: string; is_owner: boolean }>> => {
+  const rows = await prisma.userRole.findMany({
+    where: {
+      organization_id: organizationId,
+      user: { status: 'active' },
+      OR: [
+        { role: { slug: 'owner' } },
+        { role: { role_permissions: { some: { permission: { resource: 'organization', action: 'write' } } } } },
+      ],
+    },
+    select: { user_id: true, role: { select: { slug: true } } },
+  });
+  return rows.map((row) => ({ user_id: row.user_id, is_owner: row.role.slug === 'owner' }));
 };
