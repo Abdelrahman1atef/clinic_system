@@ -46,7 +46,22 @@ const SELF_CHECK_MS = 1_500;
 /** RFC 6762 §8.3: an announcement is sent more than once, because a multicast datagram is allowed to be lost. */
 const ANNOUNCE_GAP_MS = 1_000;
 
-export type MdnsLogLevel = 'info' | 'warn';
+/**
+ * What the responder reports, as an event rather than a sentence: the sentences belong in `mdns.service.ts`, where each one is a literal first argument to
+ * the logger (FR-014 - the architecture test refuses a message that is built at run time).
+ */
+export type MdnsLogEvent =
+  | 'started'
+  | 'stopped'
+  | 'joined'
+  | 'join-failed'
+  | 'deaf'
+  | 'heard'
+  | 'address-changed'
+  | 'address-unreadable'
+  | 'announce-failed'
+  | 'answer-failed'
+  | 'socket-error';
 
 export interface MdnsResponderOptions {
   /** The clinic's name, as the certificate names it: `clinic.local`. */
@@ -64,7 +79,7 @@ export interface MdnsResponderOptions {
   resolveAddresses?: () => Promise<string[]>;
   /** A socket factory, so a test can bind without multicast and watch what is written. */
   socketFactory?: () => Socket;
-  log?: (level: MdnsLogLevel, message: string, fields?: Record<string, unknown>) => void;
+  log?: (event: MdnsLogEvent, fields?: Record<string, unknown>) => void;
 }
 
 export interface MdnsResponder {
@@ -87,7 +102,7 @@ export const createMdnsResponder = (options: MdnsResponderOptions): MdnsResponde
   const port = options.port ?? MDNS_PORT;
   const ttlSeconds = options.ttlSeconds ?? DEFAULT_TTL_SECONDS;
   const refreshMs = options.refreshMs ?? DEFAULT_REFRESH_MS;
-  const log = options.log ?? (() => undefined);
+  const log: (event: MdnsLogEvent, fields?: Record<string, unknown>) => void = options.log ?? (() => undefined);
   const name = options.name.replace(/\.$/, '').toLowerCase();
   // Announcing to the group is only meaningful when this is the group's own port. A test on an ephemeral port answers unicast and announces nothing.
   // The membership is read again on every refresh, because a machine that had no address at boot (no lease yet) has no interface to join on until it does.
@@ -120,14 +135,14 @@ export const createMdnsResponder = (options: MdnsResponderOptions): MdnsResponde
       selfCheckTimer = null;
       if (stopped) return;
       if (received === 0) {
-        log('warn', 'the name lookup heard none of its own announcement: this socket is not receiving on this machine', {
+        log('deaf', {
           group,
           interface: membership,
           bound_address: bound?.address ?? null,
           bound_port: bound?.port ?? null,
         });
       } else {
-        log('info', 'the name lookup heard its own announcement', { datagrams: received });
+        log('heard', { datagrams: received });
       }
     }, SELF_CHECK_MS);
     selfCheckTimer.unref?.();
@@ -136,7 +151,7 @@ export const createMdnsResponder = (options: MdnsResponderOptions): MdnsResponde
   const sendToGroup = (packet: Buffer) => {
     if (!socket || !canMulticast()) return;
     socket.send(packet, port, group, (error) => {
-      if (error) log('warn', 'the mDNS announcement could not be sent', { error: error.message });
+      if (error) log('announce-failed', { error: error.message });
     });
   };
 
@@ -175,7 +190,7 @@ export const createMdnsResponder = (options: MdnsResponderOptions): MdnsResponde
     if (from.port === port) sendToGroup(packet);
     else {
       socket.send(packet, from.port, from.address, (error) => {
-        if (error) log('warn', 'the mDNS answer could not be sent', { error: error.message, to: from.address });
+        if (error) log('answer-failed', { error: error.message, to: from.address });
       });
     }
   };
@@ -189,10 +204,10 @@ export const createMdnsResponder = (options: MdnsResponderOptions): MdnsResponde
     try {
       socket.addMembership(group, membership);
       joined = true;
-      log('info', 'the name lookup joined the mDNS group', { group, interface: membership });
+      log('joined', { group, interface: membership });
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code ?? null;
-      log('warn', 'the mDNS group could not be joined on this address', {
+      log('join-failed', {
         group,
         interface: membership,
         code,
@@ -207,7 +222,7 @@ export const createMdnsResponder = (options: MdnsResponderOptions): MdnsResponde
     try {
       next = options.resolveAddresses === undefined ? addresses : await options.resolveAddresses();
     } catch (error) {
-      log('warn', 'the clinic\'s own address could not be read', { error: error instanceof Error ? error.message : String(error) });
+      log('address-unreadable', { error: error instanceof Error ? error.message : String(error) });
       return;
     }
     if (next.length === addresses.length && next.every((address, index) => address === addresses[index])) return;
@@ -217,7 +232,7 @@ export const createMdnsResponder = (options: MdnsResponderOptions): MdnsResponde
     if (!joined && membership === null && next.length > 0) membership = next[0];
     join();
     if (previous.length > 0) sendToGroup(buildAddressAnswer({ id: 0, name, addresses: previous, ttl: 0 }));
-    log('info', 'the address the clinic publishes changed', { previous, current: next });
+    log('address-changed', { previous, current: next });
     announce();
   };
 
@@ -230,7 +245,7 @@ export const createMdnsResponder = (options: MdnsResponderOptions): MdnsResponde
         received += 1;
         answer(message, from);
       });
-      opened.on('error', (error) => log('warn', 'the mDNS socket reported an error', { error: error.message }));
+      opened.on('error', (error) => log('socket-error', { error: error.message }));
       await new Promise<void>((resolve, reject) => {
         const onError = (error: Error) => reject(error);
         opened.once('error', onError);
@@ -249,7 +264,7 @@ export const createMdnsResponder = (options: MdnsResponderOptions): MdnsResponde
       announce();
       refreshTimer = setInterval(() => void refresh(), refreshMs);
       refreshTimer.unref?.();
-      log('info', 'the clinic publishes its name on the local network', {
+      log('started', {
       name,
       addresses,
       // The socket's own answer, not the port this file was configured with: a bind that landed somewhere else has to be visible in the log line that
@@ -282,7 +297,7 @@ export const createMdnsResponder = (options: MdnsResponderOptions): MdnsResponde
         }
       }
       await new Promise<void>((resolve) => closing.close(() => resolve()));
-      log('info', 'the clinic stopped publishing its name', { name, datagrams_received: received, answers_sent: answered });
+      log('stopped', { name, datagrams_received: received, answers_sent: answered });
     },
     addresses: () => [...addresses],
     boundPort,

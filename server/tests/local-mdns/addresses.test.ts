@@ -1,6 +1,6 @@
 import type { NetworkInterfaceInfo } from 'node:os';
 
-import { ipv4ToInt, isAdvertisableIpv4, sameSubnet, selectAdvertisedAddresses } from '../../src/modules/local-mdns/mdns.addresses';
+import { ipv4ToInt, isAdvertisableIpv4, sameSubnet, selectAdvertisedAddresses } from '../../src/shared/local-mdns/mdns.addresses';
 
 /**
  * 079 (T029, WP-06): which address the clinic publishes. The owner's rule is one line - the adapter that holds the default route - and these are the

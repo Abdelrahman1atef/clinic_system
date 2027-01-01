@@ -12,7 +12,7 @@ import path from 'node:path';
 const root = path.join(__dirname, '..', '..');
 const read = (relative: string): string => fs.readFileSync(path.join(root, relative), 'utf8');
 
-const moduleDirectory = 'src/modules/local-mdns';
+const moduleDirectory = 'src/shared/local-mdns';
 const moduleFiles = fs.readdirSync(path.join(root, moduleDirectory)).filter((file) => file.endsWith('.ts'));
 
 describe('the clinic publishes its own name, and only on a clinic\'s own machine', () => {

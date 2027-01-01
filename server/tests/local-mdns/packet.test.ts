@@ -1,4 +1,4 @@
-import { buildAddressAnswer, buildEmptyAnswer, buildQuery, parseQuery } from '../../src/modules/local-mdns/mdns.packet';
+import { buildAddressAnswer, buildEmptyAnswer, buildQuery, parseQuery } from '../../src/shared/local-mdns/mdns.packet';
 
 /**
  * 079 (T029, WP-06): the bytes. No socket here - the responder's own test opens one. This file is about what the responder is willing to read and what

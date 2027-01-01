@@ -1,7 +1,7 @@
 import dgram from 'node:dgram';
 
-import { buildQuery } from '../../src/modules/local-mdns/mdns.packet';
-import { createMdnsResponder, type MdnsResponder } from '../../src/modules/local-mdns/mdns.responder';
+import { buildQuery } from '../../src/shared/local-mdns/mdns.packet';
+import { createMdnsResponder, type MdnsResponder } from '../../src/shared/local-mdns/mdns.responder';
 
 /**
  * 079 (T029, WP-06): the responder over a real socket, on loopback and an ephemeral port, so this runs on any machine with no network and no

@@ -25,7 +25,7 @@ import { claimResponsibilities, processOwnershipContext, type OwnershipClaim, ty
 import { startWorkerHealthServer } from './shared/worker-health';
 import { isDevClockEnabled } from './modules/dev/dev.constants';
 import { startDevClock } from './modules/dev/dev.clock';
-import { startLocalMdns, stopLocalMdns } from './modules/local-mdns/mdns.service';
+import { startLocalMdns, stopLocalMdns } from './shared/local-mdns/mdns.service';
 import { provisionAllOrganizations } from './modules/permission/permission.service';
 import { inconsistentSlugs } from './modules/specialty/specialty.service';
 import { auditQueue, closeAudit, startAuditWorker } from './modules/audit/audit.queue';
@@ -163,7 +163,7 @@ const startServer = async () => {
       startHeartbeat();
     }
     // 079 (T029, WP-06): the clinic publishes its own name on the clinic's network, so a workstation resolves it with nothing installed there and
-    // nothing to keep true. Local profile only, API process only, and a failure here is logged rather than fatal (see modules/local-mdns).
+    // nothing to keep true. Local profile only, API process only, and a failure here is logged rather than fatal (see shared/local-mdns).
     if (runsApi(env.PROCESS_ROLE)) await startLocalMdns();
     // 079 (WP-02 T018; §23): the responsibilities are claimed before anything is scheduled, and a second process that
     // would own one is refused here with a readable reason. The claim is a lease: a worker that dies stops renewing it,

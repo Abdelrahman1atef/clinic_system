@@ -18,9 +18,52 @@ import os from 'node:os';
 import { env } from '../../config/env';
 import { logger } from '../../config/logger';
 import { defaultRouteAddress, selectAdvertisedAddresses } from './mdns.addresses';
-import { createMdnsResponder, type MdnsResponder } from './mdns.responder';
+import { createMdnsResponder, type MdnsLogEvent, type MdnsResponder } from './mdns.responder';
 
 let responder: MdnsResponder | null = null;
+
+/**
+ * The responder's events, each written as a literal first argument to the logger. FR-014 and `tests/architecture/logging.test.ts` refuse a message assembled
+ * at run time, so the sentences live here and the responder reports events; one `case` per event, no fallthrough.
+ */
+const reportMdnsEvent = (event: MdnsLogEvent, fields?: Record<string, unknown>): void => {
+  const detail = fields ?? {};
+  switch (event) {
+    case 'started':
+      logger.info('The clinic publishes its name on the local network', detail);
+      return;
+    case 'stopped':
+      logger.info('The clinic stopped publishing its name', detail);
+      return;
+    case 'joined':
+      logger.info('The name lookup joined the mDNS group', detail);
+      return;
+    case 'join-failed':
+      logger.warn('The mDNS group could not be joined on this address', detail);
+      return;
+    case 'heard':
+      logger.info('The name lookup heard its own announcement', detail);
+      return;
+    case 'deaf':
+      logger.warn('The name lookup heard none of its own announcement: this socket is not receiving on this machine', detail);
+      return;
+    case 'address-changed':
+      logger.info('The address the clinic publishes changed', detail);
+      return;
+    case 'address-unreadable':
+      logger.warn('The clinic\'s own address could not be read', detail);
+      return;
+    case 'announce-failed':
+      logger.warn('The mDNS announcement could not be sent', detail);
+      return;
+    case 'answer-failed':
+      logger.warn('The mDNS answer could not be sent', detail);
+      return;
+    case 'socket-error':
+      logger.warn('The mDNS socket reported an error', detail);
+      return;
+  }
+};
 
 /**
  * The name to publish, or `null` when the clinic's address is not a name.
@@ -67,7 +110,7 @@ export const startLocalMdns = async (): Promise<void> => {
     addresses,
     membershipInterface: route ?? undefined,
     resolveAddresses: advertised,
-    log: (level, message, fields) => (level === 'warn' ? logger.warn(message, fields ?? {}) : logger.info(message, fields ?? {})),
+    log: reportMdnsEvent,
   });
   try {
     await started.start();
