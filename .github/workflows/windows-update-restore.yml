@@ -32,6 +32,11 @@ name: windows-update-restore
 #
 # Cost: about 45-60 minutes of Windows runner time. It is not path-filtered to nothing: it runs when the update path, the recovery path, the setup or
 # the installer changes, and on dispatch.
+#
+# A failure posts a redacted tail of its own logs as a pull request comment, in the first version rather than a later one, and for a reason that is about
+# this lane and not about taste: the author of it cannot read a job log (that needs a token this environment does not hold), so the pull request is the
+# only channel a failure has. A red tick with no log is worse than no lane, because the two failures this lane is most likely to hit look identical from
+# the outside and need opposite fixes.
 
 on:
   pull_request:
@@ -520,6 +525,85 @@ jobs:
           $bytes = [System.IO.File]::ReadAllBytes($env:KELANCARE_DOCUMENT)
           if ($bytes.Length -lt 10 -or $bytes[0] -ne 0xFF -or $bytes[1] -ne 0xD8) { throw ('the restored document is not the file that was written before the backup: ' + $bytes.Length + ' bytes') }
           Write-Host ('PASS  the document deleted after the update is back in the restored uploads: ' + $env:KELANCARE_DOCUMENT + ' (' + $bytes.Length + ' bytes)')
+
+      # The tails, posted where they can be read without a token. This is in the first version on purpose: the lane's author cannot open a job log, so
+      # without this a red run is a tick and nothing else. It redacts before anything leaves the runner, truncates rather than dumping, and reports
+      # rather than judges - a second red here would send the next reader after the reporter instead of the defect.
+      - name: the log, when it failed
+        if: failure()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # Nothing below is a secret by design, and the redaction is there for the day an edit prints something that is: values of anything named like a
+          # credential, connection strings with a password in them, age secret keys, and private key blocks.
+          function Redact {
+            param([string]$Text)
+            $Text = [regex]::Replace($Text, '(?i)\b(password|passwd|pwd|secret|token|apikey|api_key)\b\s*[=:]\s*[^\s;''"]+', '$1=***')
+            $Text = [regex]::Replace($Text, '(?i)postgres(ql)?://[^@\s]+@', 'postgresql://***@')
+            $Text = [regex]::Replace($Text, 'AGE-SECRET-KEY-1[0-9A-Z]+', 'AGE-SECRET-KEY-***')
+            $Text = [regex]::Replace($Text, '(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----', '[private key removed]')
+            return $Text
+          }
+          function Tail {
+            param([string]$Path, [int]$Lines = 120, [int]$Cap = 6000)
+            try { $text = (@(Get-Content -LiteralPath $Path -Tail $Lines -ErrorAction Stop) -join [Environment]::NewLine) } catch { return '' }
+            $text = Redact $text
+            if ($text.Length -gt $Cap) { $text = '[... truncated ...]' + [Environment]::NewLine + $text.Substring($text.Length - $Cap) }
+            return $text
+          }
+          $sections = New-Object System.Collections.Generic.List[string]
+          $sources = @(
+            @{ name = 'update-restore-apply.log'; path = (Join-Path $env:TEMP 'update-restore-apply.log') },
+            @{ name = 'update-restore-apply.err.log'; path = (Join-Path $env:TEMP 'update-restore-apply.err.log') },
+            @{ name = 'the restore record'; path = (Join-Path $env:TEMP 'update-restore-record.json') },
+            @{ name = 'apply-journal.json'; path = 'C:\ProgramData\Kelancare\apply-journal.json' },
+            @{ name = 'installation.json'; path = 'C:\ProgramData\Kelancare\Configuration\installation.json' },
+            @{ name = 'clinic-recovery.log'; path = 'C:\ProgramData\Kelancare\Logs\clinic-recovery.log' },
+            @{ name = 'clinic-recovery.err.log'; path = 'C:\ProgramData\Kelancare\Logs\clinic-recovery.err.log' },
+            @{ name = 'Recovery state'; path = 'C:\ProgramData\Kelancare\Recovery\state.json' }
+          )
+          foreach ($source in $sources) {
+            if (-not (Test-Path -LiteralPath $source.path)) { continue }
+            $tail = Tail -Path $source.path
+            if ($tail -eq '') { continue }
+            Write-Host ('===== ' + $source.name)
+            Write-Host $tail
+            $sections.Add('**' + $source.name + '**' + [Environment]::NewLine + '```' + [Environment]::NewLine + $tail + [Environment]::NewLine + '```')
+          }
+          if ($sections.Count -eq 0) {
+            Write-Host 'no log or record was found on the runner, so there is nothing to post: the failure is at a step before anything wrote one'
+            exit 0
+          }
+          $event = $null
+          try { $event = Get-Content -LiteralPath $env:GITHUB_EVENT_PATH -Raw | ConvertFrom-Json } catch { $event = $null }
+          if ($env:GITHUB_EVENT_NAME -ne 'pull_request' -or $null -eq $event -or $null -eq $event.pull_request) {
+            Write-Host 'not a pull request run, so the tails above are the only record of this failure'
+            exit 0
+          }
+          # The head the pull request carries, from the payload. `GITHUB_SHA` on a pull_request event is the synthetic merge commit, which names a sha
+          # nobody pushed.
+          $head = [string]$event.pull_request.head.sha
+          $runUrl = $env:GITHUB_SERVER_URL + '/' + $env:GITHUB_REPOSITORY + '/actions/runs/' + $env:GITHUB_RUN_ID
+          $body = @(
+            ('**windows-update-restore failed on `' + $head.Substring(0, 8) + '`.** The tails below are the update''s own log, the restore record, the two journals and the service log, whichever exist, redacted and truncated. They are posted here because a job log cannot be read without a token.')
+            ''
+            ('Run: ' + $runUrl)
+            ''
+          ) + $sections
+          $file = Join-Path $env:TEMP 'update-restore-failure-comment.md'
+          $text = ($body -join ([Environment]::NewLine + [Environment]::NewLine))
+          # A comment has a size limit and a truncated comment is better than a rejected one.
+          if ($text.Length -gt 60000) { $text = $text.Substring(0, 59000) + [Environment]::NewLine + '[... comment truncated ...]' }
+          Set-Content -LiteralPath $file -Value $text -Encoding utf8
+          try {
+            gh pr comment $event.pull_request.number --body-file $file
+            if ($LASTEXITCODE -eq 0) { Write-Host 'the tails above were posted to the pull request as a comment' }
+            else { Write-Host ('THE COMMENT COULD NOT BE POSTED (gh exited ' + $LASTEXITCODE + '): the tails above are the only record of this failure') }
+          }
+          catch { Write-Host ('THE COMMENT COULD NOT BE POSTED (' + $_.Exception.Message + '): the tails above are the only record of this failure') }
+          # This step reports, it does not judge. The job is already failing at the step that failed.
+          exit 0
 
       - name: what this run proved, and what it did not
         if: always()
