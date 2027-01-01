@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, CheckCircle2, Clock, FileUp, ShieldAlert } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Clock, ShieldAlert } from 'lucide-react';
 
 import * as licenceApi from '../api/licence';
 import { isApiError } from '../api/client';
-import { PageHeader } from '../components/ui';
+import { Button, FilePicker, PageHeader } from '../components/ui';
 
 /**
  * 079 (licence): the one screen the Owner has to be able to act on.
@@ -25,7 +25,6 @@ export default function ClinicLicence() {
   const [importing, setImporting] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     let live = true;
@@ -63,8 +62,8 @@ export default function ClinicLicence() {
       // file again - so it is shown as it comes. Only a failure with no sentence falls back to the screen's own wording.
       setRefusal(refusalFrom(err) ?? t('licence.import.failed'));
     } finally {
+      // The picker clears its own input, so choosing the same file twice still fires a change.
       setImporting(false);
-      if (fileInput.current) fileInput.current.value = '';
     }
   };
 
@@ -128,18 +127,16 @@ export default function ClinicLicence() {
       <section className="rounded-lg border border-border bg-surface p-ds-5">
         <h2 className="text-md font-semibold text-text">{t('licence.import.title')}</h2>
         <p className="mt-1 text-sm text-text-secondary">{t('licence.import.help')}</p>
-        <input
-          ref={fileInput}
-          type="file"
-          accept="application/json,.json"
-          className="sr-only"
-          aria-label={t('licence.import.choose')}
-          onChange={(event) => void onFile(event.target.files?.[0])}
-        />
-        <button type="button" className="mt-ds-3 inline-flex items-center gap-ds-2 rounded-md bg-primary px-ds-4 py-ds-2 text-sm font-medium text-on-primary disabled:opacity-60" disabled={importing} onClick={() => fileInput.current?.click()}>
-          <FileUp className="h-4 w-4" aria-hidden="true" />
-          {importing ? t('licence.import.working') : t('licence.import.choose')}
-        </button>
+        <div className="mt-ds-3">
+          <FilePicker
+            name="licence-file"
+            label={t('licence.import.choose')}
+            accept="application/json,.json"
+            disabled={importing}
+            onFiles={(files) => void onFile(files[0])}
+          />
+        </div>
+        {importing && <p className="mt-ds-2 text-sm text-text-secondary">{t('licence.import.working')}</p>}
         {refusal && (
           <p className="mt-ds-3 text-sm text-danger" role="alert">
             {refusal}
@@ -156,9 +153,9 @@ export default function ClinicLicence() {
               <p className="text-xs uppercase tracking-wide text-text-faint">{t(`licence.installation.${key}`)}</p>
               <div className="mt-1 flex items-center gap-ds-2">
                 <code className="break-all rounded bg-surface-subtle px-ds-2 py-1 text-xs text-text">{licence.installation?.[key]}</code>
-                <button type="button" className="text-xs text-primary hover:underline" onClick={() => void copy(licence.installation?.[key] ?? '', key)}>
+                <Button variant="ghost" size="sm" onClick={() => void copy(licence.installation?.[key] ?? '', key)}>
                   {copied === key ? t('licence.installation.copied') : t('licence.installation.copy')}
-                </button>
+                </Button>
               </div>
             </div>
           ))}
