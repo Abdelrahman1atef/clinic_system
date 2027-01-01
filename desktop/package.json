@@ -1,6 +1,6 @@
 {
   "name": "clinic-desktop",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "author": "KelanCare",
   "description": "The desktop shell for a clinic's installation: one window, one address, compiled in at build time.",
