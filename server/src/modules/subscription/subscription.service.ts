@@ -4,6 +4,7 @@ import { logger } from '../../config/logger';
 import { AppError, conflict, notFound } from '../../shared/errors';
 import { reportError } from '../../shared/error-tracking';
 import { withLock } from '../../shared/lock';
+import { BILLING_LOCK_MS, billingLockKey, withBillingLock } from './billing-lock';
 import { logEvent } from '../../shared/log/events';
 import { errorFields } from '../../shared/log/error-fields';
 import { open as openSecret, seal as sealSecret, type SecretBox } from '../../shared/secret-box';
@@ -83,8 +84,6 @@ const openToken = (organization_id: string, card: { token_sealed: string } | nul
  * gateway's callbacks never take it (a charge's own callback would wait on it); they reconcile through conditional
  * writes instead — whoever loses `markInvoicePaid` gives the money back.
  */
-const BILLING_LOCK_MS = 5 * 60 * 1000;
-const billingLockKey = (organization_id: string) => `billing:org:${organization_id}:lock`;
 
 /** Runs `fn` under the clinic's billing lock; `'busy'` when another step holds it (the run retries next hour). */
 const underBillingLock = async <T>(organization_id: string, fn: () => Promise<T>): Promise<T | 'busy'> => {
@@ -92,12 +91,9 @@ const underBillingLock = async <T>(organization_id: string, fn: () => Promise<T>
   return run.held ? run.value : 'busy';
 };
 
-/** The same for a person's request: 409 `errors.billing_busy` while another step for the clinic runs. */
-export const withBillingLock = async <T>(organization_id: string, fn: () => Promise<T>): Promise<T> => {
-  const run = await withLock(billingLockKey(organization_id), BILLING_LOCK_MS, fn);
-  if (!run.held) throw conflict('errors.billing_busy');
-  return run.value;
-};
+/** The same for a person's request: 409 `errors.billing_busy` while another step for the clinic runs. Defined beside the key so a second module can take the
+ * same lock without importing this one; re-exported here because that is where callers look for it. */
+export { withBillingLock };
 
 /**
  * Audit 2026-10-19 (AUD-11, rule B5): a succeeded payment that paid nothing — its invoice was paid by another payment or

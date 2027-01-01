@@ -200,11 +200,18 @@ export const applyUnpaid = async (sub: repo.SubscriptionRow, at: Date) => {
 };
 
 /** A cancellation reaching the period end, or an operator ending the subscription (rule B14). */
-export const applyCanceled = async (sub: repo.SubscriptionRow, at: Date, actor: Actor) => {
+export const applyCanceled = async (
+  sub: repo.SubscriptionRow,
+  at: Date,
+  actor: Actor,
+  options: { data?: object; skipClinicSync?: boolean } = {}
+) => {
   if (!(await repo.updateIfStatus(sub.id, { in: ['active', 'past_due', 'unpaid'] }, { status: 'canceled', canceled_at: at, next_retry_at: null }))) return false;
-  await addEvent(sub, 'canceled', sub.status, 'canceled', actor);
+  await addEvent(sub, 'canceled', sub.status, 'canceled', actor, options.data ?? {});
   if (sub.status !== 'unpaid' && sub.plan) await recordMovement(sub, 'churn', sub.plan_id, mrrOfSubscription(sub), 0, at);
-  await syncClinicFor(sub, 'cancelled', 'Subscription ended', at);
+  // #1218: an operator's cancellation moves the clinic itself, with its own reason and admin id - a history row the sync cannot write. The caller owns that
+  // transition and says so here; every other caller keeps the sync.
+  if (!options.skipClinicSync) await syncClinicFor(sub, 'cancelled', 'Subscription ended', at);
   return true;
 };
 
