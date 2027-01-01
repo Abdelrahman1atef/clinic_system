@@ -4,6 +4,7 @@ import { logger } from '../../config/logger';
 import { AppError, conflict, notFound } from '../../shared/errors';
 import { reportError } from '../../shared/error-tracking';
 import { withLock } from '../../shared/lock';
+import { BILLING_LOCK_MS, billingLockKey } from './billing-lock';
 import { logEvent } from '../../shared/log/events';
 import { errorFields } from '../../shared/log/error-fields';
 import { open as openSecret, seal as sealSecret, type SecretBox } from '../../shared/secret-box';
@@ -83,8 +84,6 @@ const openToken = (organization_id: string, card: { token_sealed: string } | nul
  * gateway's callbacks never take it (a charge's own callback would wait on it); they reconcile through conditional
  * writes instead — whoever loses `markInvoicePaid` gives the money back.
  */
-const BILLING_LOCK_MS = 5 * 60 * 1000;
-const billingLockKey = (organization_id: string) => `billing:org:${organization_id}:lock`;
 
 /** Runs `fn` under the clinic's billing lock; `'busy'` when another step holds it (the run retries next hour). */
 const underBillingLock = async <T>(organization_id: string, fn: () => Promise<T>): Promise<T | 'busy'> => {

@@ -26,6 +26,9 @@ import * as channelRepository from '../channel/channel.repository';
 import * as branchService from '../branch/branch.service';
 import * as serviceService from '../service/service.service';
 import * as roleRepository from '../role/role.repository';
+import * as subscriptionRepo from '../subscription/subscription.repository';
+import * as subscriptionState from '../subscription/subscription.state';
+import { withBillingLock } from '../subscription/billing-lock';
 import * as userRepository from '../user/user.repository';
 import * as identityService from '../identity/identity.service';
 import * as authService from '../auth/auth.service';
@@ -258,6 +261,34 @@ export interface LifecycleActor {
 }
 
 /**
+ * #1218: a cancellation ends the clinic's live subscription, under the clinic's billing lock and *before* the clinic's status moves.
+ *
+ * The order is the whole safety argument. If the status change fails after this, the clinic keeps access for a while and is charged nothing - a revenue leak
+ * an operator retry closes. If it ran the other way round, a failure would leave a clinic the operator cancelled still being invoiced, which is the bug this
+ * closes and the one that costs a customer money. `renew()` already skips any subscription that is not `active`, so ending the row is all it takes for the
+ * billing run to leave the clinic alone.
+ *
+ * Already ended is a success: a second cancel click must not fail, and the route answers a repeated status as a no-op before it gets here.
+ *
+ * The prepaid remainder is *recorded*, not computed: the period the clinic paid through and its plan go on the cancellation event, so whoever decides the
+ * credit or refund has the fact in front of them. Executing it is the platform's `billing:refund` path, not something a cancel route invents.
+ */
+const endSubscriptionForCancellation = async (id: string, reason: string, actor: LifecycleActor): Promise<void> => {
+  await withBillingLock(id, () =>
+    runAsOrganization(id, async () => {
+      const live = await subscriptionRepo.findLive(id);
+      if (!live) return;
+      const ended = await subscriptionState.applyCanceled(live, new Date(), { kind: 'operator', id: actor.id }, {
+        // The operator owns the clinic's transition: it has a required reason and a platform admin id, and the subscription's own sync has neither.
+        skipClinicSync: true,
+        data: { cancel_reason: reason, paid_through: live.current_period_end?.toISOString() ?? null, plan_id: live.plan_id },
+      });
+      if (!ended) logger.warn('Cancellation found a live subscription that could not be ended', { organization_id: id, status: live.status });
+    })
+  );
+};
+
+/**
  * `POST /tenants/:id/{suspend|reactivate|cancel}`: one transition with a required reason. The change and its history row
  * are one transaction; afterwards the status cache is cleared (open sessions follow within the next request), queued
  * messages are skipped, and a cancellation also ends every non-Owner session and cancels running campaigns. Reactivating
@@ -274,6 +305,8 @@ export const changeStatus = async (id: string, action: LifecycleAction, reason: 
   // 034 (§25 L7): a clinic whose content is being removed stays cancelled until the run ends.
   if (current === 'cancelled' && (await tenantDeletionService.isRunning(id))) throw new AppError(409, 'errors.deletion_running', { code: 'deletion_running' });
 
+  // #1218: end the subscription first, so a clinic the operator cancels stops being billed even if the status change then fails.
+  if (action === 'cancel') await endSubscriptionForCancellation(id, reason, actor);
   if (!(await moveStatus(id, current, target, reason, actor.id))) throw new AppError(409, 'errors.status_transition_invalid');
   return detail(id);
 };
