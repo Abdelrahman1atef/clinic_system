@@ -3,9 +3,9 @@ import { currentUser, type AuthRequest } from '../../middleware/auth.middleware'
 import { withRequestOrganization } from '../../config/db';
 import { allowedBranchIds } from '../branch/branch.service';
 import { successResponse } from '../../utils/response';
-import { createStockItem, createSupplier, issueSupplierBill, listStockBalances, listStockItems, listStockMovements, listSupplierBills, listSuppliers, receiveStock, reconcileStockAllocations, recordStockMovement, recordSupplierPayment, listReceiptsPendingBill } from './costs.service';
+import { createStockItem, createSupplier, issueSupplierBill, listStockBalances, listStockItems, listStockMovements, listSupplierBills, listSuppliers, receiveStock, reconcileStockAllocations, recordStockMovement, recordSupplierPayment, listReceiptsPendingBill, setStockItemLotTracking } from './costs.service';
 import { listOpenHolds, releaseHold } from './stock-availability';
-import { reversalBody, stockHoldQuery, stockItemBody, stockMovementBody, stockMovementQuery, stockReceiptBody, supplierBillBody, supplierBody, supplierPaymentBody } from './costs.validator';
+import { reversalBody, stockHoldQuery, stockItemBody, stockItemLotTrackingBody, stockMovementBody, stockMovementQuery, stockReceiptBody, supplierBillBody, supplierBody, supplierPaymentBody } from './costs.validator';
 import { reverseStockMovement } from './stock-reversal.service';
 import { matchedData } from 'express-validator';
 import { badRequest, forbidden } from '../../shared/errors';
@@ -38,6 +38,20 @@ export async function listAccountingStockItems(req: AuthRequest, res: Response) 
   rejectSupport(req);
   const { organization_id: organizationId } = currentUser(req);
   return successResponse(res, { items: await withRequestOrganization(organizationId, (tx) => listStockItems(tx, organizationId)) });
+}
+
+/**
+ * 079 WP-16 T103-01: switch lot tracking for one item. A decision about future receipts, so it answers with the flag and the untracked quantity it leaves alone.
+ * `req.params.id` is typed `string | string[]`; a route param is always one string, and the guard keeps the compiler honest rather than casting.
+ */
+export async function setAccountingStockItemLotTracking(req: AuthRequest, res: Response) {
+  rejectSupport(req);
+  const { id: actorId, organization_id: organizationId } = currentUser(req);
+  const body = stockItemLotTrackingBody(req);
+  const itemId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  return successResponse(res, await withRequestOrganization(organizationId, (tx) => setStockItemLotTracking(tx, {
+    organizationId, actorId, itemId, tracksLots: body.tracks_lots,
+  })));
 }
 
 export async function listAccountingStockBalances(req: AuthRequest, res: Response) {

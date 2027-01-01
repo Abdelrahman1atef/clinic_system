@@ -115,7 +115,9 @@ describe('every organisation is created with a currency and a country (#250)', (
     // stock it reads. One file, so the count moves by one - and it passes `currency` and `country`, which is what this case is for.
     // 162 -> 163: 079 WP-16 T103-01 (#1225) adds `tests/accounting/stock-lot-movements.test.ts`, which creates the clinics whose movements record the lots
     // they take and whose reversals restore them. One file, so the count moves by one - and it passes `currency` and `country`, which is what this case is for.
-    expect(sources.filter((source) => /[A-Za-z_$][\w$]*\.organization\.create\(\{\s*data:/.test(source)).length).toBe(163);
+    // 163 -> 164: 079 WP-16 T103-01 (#1226) adds `tests/accounting/stock-lots-behaviour.test.ts`, which creates the clinics whose tracked receipts, expired
+    // lots and untracked stock it reads. One file, so the count moves by one - and it passes `currency` and `country`, which is what this case is for.
+    expect(sources.filter((source) => /[A-Za-z_$][\w$]*\.organization\.create\(\{\s*data:/.test(source)).length).toBe(164);
     // 147 -> 148: 079 WP-16 T100-02 adds `tests/accounting/stock-allocations.test.ts`, which creates the clinics whose shelves hold the stock it
     // reconciles. One file, so the count moves by one - it counts files, not call sites, and this file creates several clinics.
     // 148 -> 149: 079 WP-14 T092-03 adds `tests/notifications/preferences.test.ts`, which creates the clinics whose preferences must not leak into
