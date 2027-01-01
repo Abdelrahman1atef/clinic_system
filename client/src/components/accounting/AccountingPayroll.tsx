@@ -6,6 +6,7 @@ import * as providersApi from '../../api/providers';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useConfirm } from '../../hooks/useConfirm';
 import { useCurrency } from '../../hooks/useCurrency';
+import { localToday } from '../../utils/date';
 import { hasAtMostDigits, toMinor } from '../../utils/currencyUnits';
 import { accountingCellText } from '../../utils/accountingCell';
 
@@ -18,7 +19,8 @@ export default function AccountingPayroll() {
   const [providers, setProviders] = useState<providersApi.Provider[]>([]);
   const [batches, setBatches] = useState<accounting.PayrollBatch[]>([]);
   const [providerId, setProviderId] = useState('');
-  const [period, setPeriod] = useState(new Date().toISOString().slice(0, 7) + '-01');
+  // The clinic's own day, not UTC's (#1221): at 00:30 on the 1st in Cairo, UTC is still the previous month, so a period taken from the UTC month opened the one before.
+  const [period, setPeriod] = useState(localToday().slice(0, 7) + '-01');
   const [componentKey, setComponentKey] = useState('');
   const [amountMinor, setAmountMinor] = useState('');
   const [rows, setRows] = useState<accounting.PayrollImportLine[]>([]);
