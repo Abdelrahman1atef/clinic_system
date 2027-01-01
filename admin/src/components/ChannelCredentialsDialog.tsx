@@ -92,14 +92,14 @@ export default function ChannelCredentialsDialog({ open, channel, current, onClo
           <>
             <Input name="phone_number_id" required dir="ltr" label={t('channels.phone_number_id')} value={text('phone_number_id')} onChange={set('phone_number_id')} />
             <Input name="waba_id" dir="ltr" label={t('channels.waba_id')} value={text('waba_id')} onChange={set('waba_id')} />
-            <Input type="password" name="access_token" required dir="ltr" label={t('channels.access_token')} hint={secretHint} value={text('access_token')} onChange={set('access_token')} autoComplete="new-password" />
-            <Input type="password" name="app_secret" required dir="ltr" label={t('channels.app_secret')} hint={t('channels.app_secret_hint')} error={missing ?? undefined} value={text('app_secret')} onChange={set('app_secret')} autoComplete="new-password" />
+            <Input type="password" revealable name="access_token" required dir="ltr" label={t('channels.access_token')} hint={secretHint} value={text('access_token')} onChange={set('access_token')} autoComplete="new-password" />
+            <Input type="password" revealable name="app_secret" required dir="ltr" label={t('channels.app_secret')} hint={t('channels.app_secret_hint')} error={missing ?? undefined} value={text('app_secret')} onChange={set('app_secret')} autoComplete="new-password" />
           </>
         )}
         {channel === 'sms' && (
           <>
             <Input name="api_url" required dir="ltr" label={t('channels.api_url')} hint={t('channels.api_url_hint')} value={text('api_url')} onChange={set('api_url')} />
-            <Input type="password" name="api_key" required dir="ltr" label={t('channels.api_key')} hint={secretHint} value={text('api_key')} onChange={set('api_key')} autoComplete="new-password" />
+            <Input type="password" revealable name="api_key" required dir="ltr" label={t('channels.api_key')} hint={secretHint} value={text('api_key')} onChange={set('api_key')} autoComplete="new-password" />
           </>
         )}
         {channel === 'email' && (
@@ -107,7 +107,7 @@ export default function ChannelCredentialsDialog({ open, channel, current, onClo
             <Input name="host" required dir="ltr" label={t('channels.smtp_host')} value={text('host')} onChange={set('host')} />
             <Input name="port" type="number" required dir="ltr" label={t('channels.smtp_port')} value={text('port')} onChange={set('port')} />
             <Input name="user" dir="ltr" label={t('channels.smtp_user')} value={text('user')} onChange={set('user')} autoComplete="off" />
-            <Input type="password" name="password" dir="ltr" label={t('channels.smtp_password')} hint={secretHint} value={text('password')} onChange={set('password')} autoComplete="new-password" />
+            <Input type="password" revealable name="password" dir="ltr" label={t('channels.smtp_password')} hint={secretHint} value={text('password')} onChange={set('password')} autoComplete="new-password" />
             <Input type="email" name="reply_to" dir="ltr" label={t('channels.reply_to')} value={text('reply_to')} onChange={set('reply_to')} />
           </>
         )}
