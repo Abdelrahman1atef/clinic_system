@@ -19,6 +19,13 @@ export interface UpdateManifest {
   trust_epoch: number;
   installer: { file: string; sha256: string };
   released_at: string;
+  /**
+   * 079 (licence): true when this package is a security fix, which a clinic whose paid period has ended may still take.
+   *
+   * Optional, so every package already built still parses. It is read after the signature verifies, like every other field, and it is honoured in
+   * exactly one place - the licence branch of the gate - where it can only ever widen what a lapsed clinic may take.
+   */
+  security?: boolean;
 }
 
 export const PRODUCT = 'kelancare';
@@ -61,6 +68,11 @@ export const readManifest = (packageDir: string): ManifestRead => {
   }
   if (typeof manifest.trust_epoch !== 'number' || !Number.isInteger(manifest.trust_epoch) || manifest.trust_epoch < 1) {
     return { ok: false, refusal: untrusted(`the update package's trust epoch is not one this product can read`) };
+  }
+  // A field that is present and is not a boolean is a manifest this reader will not guess about: a string "false" read as truthy would let a feature
+  // release through a lapsed clinic's gate on a typo.
+  if (manifest.security !== undefined && typeof manifest.security !== 'boolean') {
+    return { ok: false, refusal: untrusted(`the update package's security flag is not one this product can read`) };
   }
   const installer = manifest.installer;
   if (!installer || typeof installer.file !== 'string' || installer.file.length === 0 || typeof installer.sha256 !== 'string' || !/^[0-9a-f]{64}$/i.test(installer.sha256)) {

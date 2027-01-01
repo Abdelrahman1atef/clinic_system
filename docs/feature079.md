@@ -412,6 +412,11 @@ signed and the local server verifies it with a key it already holds.
 Nothing in the tree does this today: entitlement is database rows (`Plan`, `FeatureFlag` and per-organisation overrides), and no code
 verifies a signed licence. This is new work for the desktop container, not a configuration of what exists.
 
+**Decided by the owner on 1 January 2027:** a lapsed paid period closes updates and cloud backup, and nothing else. Clinical work, the
+clinic's data and the backup on its own machine never close, and a licence that cannot be renewed offline would be worse than none. A
+security fix still goes out after a lapse - he was asked directly whether that exception stands, and it does. It is his decision, dated,
+not a reading of the gates.
+
 ### 6.1.2 Decided: one build per customer
 
 **Decided by the owner on 17 December 2026:** a build per customer, containing only the features that customer ordered. If a customer needs

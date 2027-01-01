@@ -44,6 +44,8 @@ import { fenceCommand, type FenceOutcome } from './fence';
 import { performRelocation, relocatedArgs, relocationPlan, sweepStaleCopies } from './relocate';
 import { spawnSync } from 'child_process';
 
+import { evaluateLicence, type LicenceFact, type LicenceOverride } from './licence';
+
 export interface VerifyInputs {
   /** `...\Updates\<version>`: the package. */
   packageDir: string;
@@ -57,13 +59,28 @@ export interface VerifyInputs {
   appliedMigrations: readonly string[];
   /** Free space on the volume holding the package. Measured here when the platform did not measure it. */
   freeBytes?: number;
+  /**
+   * 079 (licence): what this installation's licence permits, passed in like `signature` so the decision never depends on a database. Undefined is
+   * "no opinion" - a hosted installation has no licence surface - and the desktop gate always states one, from `licence-status`.
+   */
+  licence?: LicenceFact;
 }
 
-export type Verdict = { code: 0 | 3 | 4; line: string };
+export type Verdict = {
+  code: 0 | 3 | 4;
+  line: string;
+  /** Set when a lapsed installation was let through because the package is a security fix. The journal records it, so the record says why. */
+  override?: LicenceOverride;
+};
 
-const accepted = (manifest: UpdateManifest): Verdict => ({
+const accepted = (manifest: UpdateManifest, override: LicenceOverride | null = null): Verdict => ({
   code: 0,
-  line: `ACCEPTED  ${manifest.product} ${manifest.version} can be applied to this installation`,
+  line: override === null
+    ? `ACCEPTED  ${manifest.product} ${manifest.version} can be applied to this installation`
+    // Named in the gate's own line as well as in the journal: the line is what a person pastes into a message, and "why did this clinic get an update
+    // it had stopped paying for" has to be answerable from it.
+    : `ACCEPTED  ${manifest.product} ${manifest.version} can be applied to this installation as a security fix, after the paid period ended (${override.reason})`,
+  ...(override === null ? {} : { override }),
 });
 
 const refused = (refusal: Refusal): Verdict => ({ code: refusal.code, line: `REFUSED  ${refusal.message}` });
@@ -98,11 +115,17 @@ export const verify = (inputs: VerifyInputs): Verdict => {
   const version = evaluateVersion(manifest, installed.version);
   if (version) return refused(version);
 
-  // 6. The database's applied history, as a set that must equal one the package names.
+  // 6. The licence: a lapsed paid period closes updates, and a security fix is the one thing it lets through. Placed after the package's own checks
+  // on purpose - a package that cannot be trusted, is for another product or cannot start from this schema is refused for that reason, and a lapse
+  // has nothing to say about it.
+  const licence = evaluateLicence(inputs.licence, manifest);
+  if ('refusal' in licence) return refused(licence.refusal);
+
+  // 7. The database's applied history, as a set that must equal one the package names.
   const schema = evaluateSchema(manifest, inputs.appliedMigrations);
   if (schema) return refused(schema);
 
-  // 7. Room to do it in.
+  // 8. Room to do it in.
   let freeBytes = inputs.freeBytes;
   if (freeBytes === undefined) {
     const measured = readFreeBytes(inputs.packageDir);
@@ -112,7 +135,7 @@ export const verify = (inputs: VerifyInputs): Verdict => {
   const space = evaluateFreeSpace(freeBytes);
   if (space) return refused(space);
 
-  return accepted(manifest);
+  return accepted(manifest, licence.override);
 };
 
 const USAGE =
