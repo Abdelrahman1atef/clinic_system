@@ -28,6 +28,12 @@ param(
   [ValidateSet('english', 'arabic')][string]$Language = 'english'
 )
 
+# `-Pages 'joinmode,join'` arrives here as ONE string. `powershell -File` binds a `[string[]]` parameter from a single token, so a comma-separated
+# list handed over that way is one element - and the walk then looks up `$PageMarkers['joinmode,join']`, finds nothing, and asserts an empty marker
+# list on the first page it meets. The arms that photograph the join pages pass two of them, so the list is split here rather than trusted, and the
+# empty entries a trailing comma would leave are dropped.
+$Pages = @($Pages | ForEach-Object { $_ -split ',' } | Where-Object { $_ -ne '' })
+
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
 Add-Type -AssemblyName System.Drawing

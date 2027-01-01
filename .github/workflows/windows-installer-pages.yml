@@ -186,7 +186,10 @@ jobs:
           if ($joinMutated -eq $joinOriginal) { throw 'the mutation did not apply: no Pop $JoinWorkstationRadio to put the two boxes back after' }
           Set-Content -Path $joinPath -Value $joinMutated -NoNewline
           try {
-            if (-not (Select-String -Path $joinPath -Pattern 'NSD_CreateText' -Quiet)) { throw 'the mutated page has no box on the page that asks what this computer is' }
+            # The mutation, read back before it is trusted: `42% 78u 58% 13u` is the geometry of the second box this arm inserts and of nothing
+            # else in the page, so this line failing means the arm would have compiled the unmutated page and the probe's rejection would have been
+            # about something else. `NSD_CreateText` alone cannot tell them apart - the workstation's page already carries two.
+            if (-not (Select-String -Path $joinPath -Pattern '42% 78u 58% 13u' -Quiet)) { throw 'the mutated page has no box on the page that asks what this computer is, so this arm would prove nothing' }
             Build-And-Capture -label 'before-join-fields' -Language english -Define 'CAPTURE_JOIN_PAGE' -Pages 'joinmode,join' -NoUninstaller -ExpectFailure 'offers 2 box'
           } catch { $failures += "before-join-fields: $_" }
           finally { git checkout HEAD -- $joinPath }
