@@ -1665,6 +1665,14 @@
     "retry_conflict": "This message was already sent with different text."
   },
   "notification": {
+    "licence_advance": {
+      "title": "Your clinic's paid period ends on {{date}}",
+      "body": "In {{days}} days, updates and cloud backup stop for this clinic. Clinical work and the backup on this computer keep working - nothing in the clinic's day stops. To carry on without a break, import the renewed licence on the Licence screen."
+    },
+    "licence_final": {
+      "title": "Your clinic's paid period ends in {{days}} days",
+      "body": "After {{date}}, updates and cloud backup stop for this clinic. Clinical work and the backup on this computer keep working. Import the renewed licence on the Licence screen and everything resumes at once - no internet and no reinstall."
+    },
     "type_not_switchable": "This notification cannot be switched off: someone has to act on it",
     "unpaid_admission": {
       "title": "Admitted before payment",

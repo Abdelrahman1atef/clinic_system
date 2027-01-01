@@ -8,7 +8,7 @@ import type { BillEvent } from '../../shared/billing-events';
 import * as auditService from '../audit/audit.service';
 import * as notificationRepository from './notification.repository';
 import {
-  BILL_KEYS, CAMPAIGN_CANCELLED_KEYS, CAMPAIGN_COMPLETED_KEYS, COUNT_TTL_SECONDS, DEFAULT_CHANNEL, DEFAULT_TAKE, FAILED_SUMMARY_KEYS,
+  BILL_KEYS, CAMPAIGN_CANCELLED_KEYS, CAMPAIGN_COMPLETED_KEYS, COUNT_TTL_SECONDS, DEFAULT_CHANNEL, DEFAULT_TAKE, FAILED_SUMMARY_KEYS, LICENCE_KEYS, licenceUrl,
   NOTIFICATION_ENTITY_TYPE, NOTIFICATION_TYPES, PREFERENCE_ENTITY_TYPE, RETENTION_DAYS, isSwitchable,
   billEventKey, billUrl, campaignEventKey, campaignUrl, countKey, failedMessagesUrl, failedSummaryKey,
 } from './notification.constants';
@@ -252,6 +252,29 @@ export const notifyFailedSummary = (user_ids: readonly string[], organization_id
  * 060 (MVP v1.60 §13 rule 23 (d)): a bill the desk should collect — one `payment` notification per desk member, once per event
  * and invoice (or arrival) through the per-user `event_key`, linked to the invoice (or the list of bills to collect).
  */
+/**
+ * 079 (licence): the Owner's warning that the clinic's paid period is ending - delivered, not merely logged.
+ *
+ * The rule it serves: a clear warning with a known period, never a silent cut. A log line is the machine's own record; this is the warning, and a
+ * clinic that never opens the licence screen still hears it. The wording says what has ended, what has not (clinical work and the backup on this
+ * machine keep working), the date and the one thing to do - because a clinic that thinks its patient data is at risk rings in a panic rather than
+ * renewing.
+ *
+ * `event_key` is per organisation and window, so the two windows can each arrive once and neither can arrive twice, whatever the watch does.
+ */
+export const notifyLicence = (
+  user_ids: readonly string[],
+  input: { organization_id: string; warning: 'advance' | 'final'; paid_through: string; days: number },
+): Promise<number> =>
+  createForUsers(user_ids, {
+    organization_id: input.organization_id,
+    type: 'licence',
+    ...LICENCE_KEYS[input.warning],
+    params: { date: input.paid_through, days: input.days },
+    action_url: licenceUrl(),
+    event_key: `licence:${input.organization_id}:${input.warning}`,
+  });
+
 export const notifyBill = (user_ids: readonly string[], event: BillEvent, patient: Names, doctor: Names | null): Promise<number> =>
   createForUsers(user_ids, {
     organization_id: event.organization_id,

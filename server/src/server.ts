@@ -7,7 +7,10 @@ import { logger } from './config/logger';
 // 079 (licence): the watch that records the clock and gives the Owner's warnings, and the key it verifies with.
 import { startLicenceWatch, type LicenceWatch } from './shared/licence/licence.watch';
 import { vendorLicencePublicKey } from './shared/licence/licence.vendor-key';
-import { localIdentity } from './shared/licence/licence.service';
+import { localIdentity, status as licenceStatus } from './shared/licence/licence.service';
+import { notifyLicenceWarning } from './shared/licence/licence.notify';
+import { licenceRecipients, singleOrganizationId } from './shared/licence/licence.recipients';
+import * as notificationService from './modules/notification/notification.service';
 import { logEvent } from './shared/log/events';
 import { warmErrorTracking } from './shared/error-tracking';
 import { onUncaughtException, onUnhandledRejection } from './shared/log/process';
@@ -278,7 +281,25 @@ const startServer = async () => {
         vendorPublicKey: vendorLicencePublicKey(),
         now: () => new Date(),
         onAssessment: () => undefined,
-        onWarning: (assessment, warning) => logger.warn(`licence: ${warning} warning - ${assessment.reason}`),
+        // 079 (licence): the warning is delivered, not only logged. A log line is the machine's own record; this is what the Owner hears, and a clinic
+        // that never opens the licence screen still hears it. Delivery is not allowed to hold up the watch: the record of the window has already been
+        // written by the time this runs, so a failed delivery is a log line rather than a repeated notification.
+        onWarning: (assessment, warning) => {
+          logger.warn(`licence: ${warning} warning - ${assessment.reason}`);
+          void (async () => {
+            const organization_id = await singleOrganizationId();
+            if (organization_id === null) {
+              logger.warn('licence: the warning has no organisation to be delivered to - this installation holds no clinic');
+              return;
+            }
+            await notifyLicenceWarning(
+              // The date comes from the licence file through `status`, not from the assessment: the review settled the assessment without a paid-through
+              // field, and the notification is the one place that has to name the date.
+              { organization_id, assessment, paidThrough: (await licenceStatus()).paidThrough ?? assessment.evaluatedAt, warning },
+              { recipients: licenceRecipients, notify: notificationService.notifyLicence, logger: (line) => logger.info(line) },
+            );
+          })().catch((error: unknown) => logger.error('licence: the warning could not be delivered', { error: error instanceof Error ? error.message : String(error) }));
+        },
         logger: (line) => logger.info(line),
       });
       logger.info('Licence watch started');
