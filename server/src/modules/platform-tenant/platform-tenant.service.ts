@@ -270,6 +270,10 @@ export interface LifecycleActor {
  *
  * Already ended is a success: a second cancel click must not fail, and the route answers a repeated status as a no-op before it gets here.
  *
+ * A live subscription in a status `applyCanceled` does not move (`incomplete`, say) is found, refused and logged, and the route carries on to cancel the clinic.
+ * That is deliberate: an `incomplete` subscription was never billed for a period, `renew()` skips anything that is not `active`, and refusing the operator's
+ * cancellation over a row that cannot charge anyone would be the wrong trade.
+ *
  * The prepaid remainder is *recorded*, not computed: the period the clinic paid through and its plan go on the cancellation event, so whoever decides the
  * credit or refund has the fact in front of them. Executing it is the platform's `billing:refund` path, not something a cancel route invents.
  */
