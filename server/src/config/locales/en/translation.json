@@ -60,7 +60,6 @@
     "stock_lot_restore_unavailable": "This movement has no record of the lots it took, so it cannot be reversed without losing which batches it used.",
     "lot_expired": "This shelf does not hold enough stock that is still in date. Use a batch that has not expired, or record the expired stock as a loss.",
     "lot_expiry_conflict": "That lot number is already recorded with a different expiry date. Check the date on the batch, or use a different lot number.",
-    "lot_number_required": "This item is tracked by lot, so the batch number is required.",
     "lot_expiry_required": "This item is tracked by lot, so the expiry date is required.",
     "lot_shelf_life_short": "This batch has less shelf life left than this item's minimum. Receive a batch with at least the minimum, or change the item's rule.",
     "lot_pair_required": "A batch needs both its number and its expiry: without the expiry it cannot be checked, and without the number it cannot be traced to a recall. Fill in the missing field, or clear the other one and record the stock without a batch.",

@@ -495,16 +495,10 @@ export async function receiveStock(tx: Prisma.TransactionClient, input: {
   // as a refusal, and it is about the request: the operator has switched tracking on for this item and the line is missing the two facts the batch is.
   // Stock that predates lots is not this case and never reaches it - it is already on the shelf with no lot behind it, and it stays issuable and untracked.
   // The two must not share a message, because one is "type the batch number" and the other is a quantity the clinic already has.
-  // 079 WP-16 T137-01 (#1232): the batch and its date belong together, so a line that names one and not the other is refused here - before anything is written,
-  // and whatever the item's tracking state is. Half a batch is worse than none: without the expiry the clinic cannot check the batch against anything, and
-  // without the number a recall cannot tie it to a receipt. A clinic whose supplier provides neither turns tracking off for the item and leaves both empty.
-  const partialLotFields = body.lines.flatMap((line, index) => {
-    const named = Boolean(line.lot_number?.trim());
-    const dated = Boolean(line.expires_on);
-    if (named === dated) return [];
-    return [named ? { field: `lines.${index}.expires_on`, key: 'accounting.lot_pair_required' }
-      : { field: `lines.${index}.lot_number`, key: 'accounting.lot_pair_required' }];
-  });
+  // 079 WP-16 T137-01 (#1232): a line that carries only one of the batch fields is not refused - what was typed stays as receipt text, exactly as it did before
+  // this release, and nothing is activated by it. Refusing it would punish a clinic for writing a note on the delivery, and an item a clinic explicitly turned
+  // off is a clinic saying this item does not carry these fields at all; both are accepted and neither becomes a lot. What the fields decide is the default
+  // rule below, and that needs both.
   // 079 WP-16 T137-01: the default rule. A line that carries both a batch number and an expiry turns tracking on for its item - unless the clinic has decided
   // otherwise, because a default must never overwrite a person. The write itself happens below, inside this transaction, and it is recorded as automatic so a
   // later reader cannot mistake a rule for a choice.
@@ -524,8 +518,8 @@ export async function receiveStock(tx: Prisma.TransactionClient, input: {
   const missingLotFields = body.lines.flatMap((line, index) => {
     if (!tracked.has(line.item_id)) return [];
     return [
-      ...(line.lot_number?.trim() ? [] : [{ field: `lines.${index}.lot_number`, key: 'accounting.lot_number_required' }]),
-      ...(line.expires_on ? [] : [{ field: `lines.${index}.expires_on`, key: 'accounting.lot_expiry_required' }]),
+      ...(line.lot_number?.trim() ? [] : [{ field: `lines.${index}.lot_number`, key: 'accounting.lot_pair_required' }]),
+      ...(line.expires_on ? [] : [{ field: `lines.${index}.expires_on`, key: 'accounting.lot_pair_required' }]),
     ];
   });
   // 079 WP-16 T103-02 (G59, FR-064): the item's own minimum remaining shelf life. Measured from the day the clinic received the line to the batch's expiry, so
@@ -541,9 +535,7 @@ export async function receiveStock(tx: Prisma.TransactionClient, input: {
     return [{ field: `lines.${index}.expires_on`, key: 'accounting.lot_shelf_life_short',
       min_shelf_life_days: rule, remaining_days: remainingDays }];
   });
-  if (partialLotFields.length > 0 || missingLotFields.length > 0 || shelfLifeFields.length > 0) {
-    throw validationError([...partialLotFields, ...missingLotFields, ...shelfLifeFields]);
-  }
+  if (missingLotFields.length > 0 || shelfLifeFields.length > 0) throw validationError([...missingLotFields, ...shelfLifeFields]);
   // The automatic flag, written before the receipt lines so the item and the lines agree from the first statement. `automatic: true` is what keeps this out of
   // the audit trail's evidence of a decision: the backfill in `20270101160000_lot_tracking_choice` reads the same log and skips exactly this marker.
   for (const itemId of autoTracked) {
