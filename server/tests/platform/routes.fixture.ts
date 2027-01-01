@@ -183,6 +183,11 @@ export const PLATFORM_ROUTES: PlatformRoute[] = [
   { method: 'post', path: `/subscriptions/${UNKNOWN}/change-plan`, key: 'billing:write', body: { plan_id: UNKNOWN, cycle: 'monthly', effective: 'renewal', reason: 'matrix probe' } },
   { method: 'post', path: `/subscriptions/${UNKNOWN}/retry`, key: 'billing:write', body: { reason: 'matrix probe' } },
   { method: 'put', path: `/tenants/${UNKNOWN}/subscription`, key: 'billing:write', body: { plan_id: UNKNOWN, cycle: 'yearly', method: 'bank_transfer', reason: 'matrix probe' } },
+  // 079 WP-24 T140-01/T141-01: the store read and the assisted sale. The sale answers 403 for every role because the probe names no live support session -
+  // that is the route being reached and refusing, which is what this matrix proves.
+  { method: 'get', path: `/tenants/${UNKNOWN}/store`, key: 'billing:read' },
+  { method: 'post', path: `/tenants/${UNKNOWN}/store/sales`, key: 'billing:write', reached: [403], body: { support_session_id: UNKNOWN, accepted_by: 'Matrix probe', proof: 'TRX-1', reason: 'matrix probe', lines: [{ module_key: 'core.reports', amount: '10.00' }] } },
+  { method: 'post', path: `/platform-invoice-lines/${UNKNOWN}/refund`, key: 'billing:refund', stepUp: true, body: { reason: 'matrix probe' } },
   { method: 'get', path: '/platform-invoices', key: 'billing:read' },
   { method: 'get', path: `/platform-invoices/${UNKNOWN}`, key: 'billing:read' },
   { method: 'post', path: `/platform-invoices/${UNKNOWN}/mark-paid`, key: 'billing:write', body: { reference: 'TRX-1', reason: 'matrix probe' } },

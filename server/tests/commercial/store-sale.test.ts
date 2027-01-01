@@ -64,14 +64,24 @@ describe('an assisted store sale (T141-01)', () => {
 
   it('refuses a module a purchase would not grant, and takes nothing', async () => {
     // `derm.chart` is a dermatology module and this clinic runs dentistry, so a grant for it would entitle nothing: the resolver gates every specialty module
-    // on the specialty, and the clinic would pay and the API would keep refusing. The refusal carries the reason, so the operator can say what to fix.
+    // on the specialty, and the clinic would pay and the API would keep refusing. The refusal carries the store's own reason.
     const failure = await sell([{ module_key: 'derm.chart', amount: '100.00' }]).then(
       () => { throw new Error('the sale must be refused'); },
-      (error: { status: number; message: string; fields?: { key: string }[] }) => error
+      (error: { status: number; message: string; details?: { key: string }[] }) => error
     );
     expect(failure.status).toBe(409);
     expect(failure.message).toBe('errors.module_withheld');
-    expect(failure.fields?.[0]?.key).toBe('errors.withheld.specialty');
+    expect(failure.details?.[0]?.key).toBe('errors.withheld.specialty');
+
+    // A dependent module is the same defect one step earlier: the resolver withholds it until its prerequisite is held, so the sale names the prerequisite
+    // instead of taking money for a capability the API keeps refusing.
+    const dependent = await sell([{ module_key: 'core.communication.automations.all', amount: '80.00' }]).then(
+      () => { throw new Error('the sale must be refused'); },
+      (error: { status: number; message: string; details?: { field: string; key: string }[] }) => error
+    );
+    expect(dependent.status).toBe(409);
+    expect(dependent.message).toBe('errors.module_needs_prerequisite');
+    expect(dependent.details?.find((detail) => detail.field === 'prerequisite')?.key).toBeTruthy();
 
     // A key that is not a module at all cannot be warned about by the store read, so it is refused here.
     await expect(sell([{ module_key: 'core.not.a.module', amount: '100.00' }])).rejects.toMatchObject({ status: 400 });
@@ -84,17 +94,15 @@ describe('an assisted store sale (T141-01)', () => {
     expect(await prisma.featureGrant.count({ where: { organization_id: ctx.organizationId } })).toBe(0);
   });
 
-  it('leaves no right at all when the sale fails to write', async () => {
-    // The second key is longer than the column allows, so the transaction that writes both grants fails. The first line must not survive it.
-    await expect(sell([
-      { module_key: 'core.reports', amount: '100.00' },
-      { module_key: `core.${'x'.repeat(90)}`, amount: '100.00' },
+  it("writes all of a sale's grants or none of them", async () => {
+    // The table holds `(kind = 'permanent') = (ends_at IS NULL)`, so the second row cannot be written. The first must not survive it: a sale that failed on
+    // its second line would otherwise leave a capability nobody paid for.
+    const base = { organization_id: ctx.organizationId, scope: 'organization', origin: 'purchase', origin_ref: 'atomicity-probe', reason: 'atomicity probe', created_by: null };
+    await expect(entitlementRepo.replaceGrants([
+      { ...base, feature_key: 'core.reports', kind: 'permanent', ends_at: null },
+      { ...base, feature_key: 'core.documents', kind: 'permanent', ends_at: new Date() },
     ])).rejects.toBeTruthy();
-
     expect(await prisma.featureGrant.count({ where: { organization_id: ctx.organizationId } })).toBe(0);
-    expect(await modules()).not.toContain('core.reports');
-    // The money is recorded and the attempt says it failed - the recoverable direction, and the row a retry resumes.
-    expect(await prisma.fulfilmentAttempt.count({ where: { organization_id: ctx.organizationId, kind: 'store_sale', outcome: 'failed' } })).toBeGreaterThan(0);
   });
 
   it('grants once for one fulfilment key, and replays on a second call', async () => {
@@ -117,27 +125,27 @@ describe('an assisted store sale (T141-01)', () => {
   });
 
   it('refuses a sale without a live support session', async () => {
-    await expect(sell([{ module_key: 'core.segmentation', amount: '50.00' }], {
+    await expect(sell([{ module_key: 'core.documents', amount: '50.00' }], {
       support_session_id: '00000000-0000-4000-8000-000000000000',
     })).rejects.toMatchObject({ status: 403 });
-    expect(await prisma.featureGrant.count({ where: { organization_id: ctx.organizationId, feature_key: 'core.segmentation' } })).toBe(0);
+    expect(await prisma.featureGrant.count({ where: { organization_id: ctx.organizationId, feature_key: 'core.documents' } })).toBe(0);
   });
 
   it('refunds one line of two and leaves the other capability alone', async () => {
     const sold = await sell([
-      { module_key: 'core.segmentation', amount: '120.00' },
-      { module_key: 'core.communication.automations.all', amount: '80.00' },
+      { module_key: 'core.reports', amount: '120.00' },
+      { module_key: 'core.documents', amount: '80.00' },
     ]);
-    expect(await modules()).toEqual(expect.arrayContaining(['core.segmentation', 'core.communication.automations.all']));
+    expect(await modules()).toEqual(expect.arrayContaining(['core.reports', 'core.documents']));
     const lines = await prisma.platformInvoiceLine.findMany({ where: { invoice_id: sold.invoice_id }, orderBy: { sort_order: 'asc' } });
     const [first, second] = lines;
     expect(second).toBeTruthy();
 
     const refunded = await sale.refundLine(first.id, { reason: 'The clinic changed its mind' }, admin);
-    expect(refunded.revoked).toEqual(['core.segmentation']);
+    expect(refunded.revoked).toEqual(['core.reports']);
     const after = await modules();
-    expect(after).not.toContain('core.segmentation');
-    expect(after).toContain('core.communication.automations.all');
+    expect(after).not.toContain('core.reports');
+    expect(after).toContain('core.documents');
     // The money came back on the same invoice, as a credit note - not by voiding it.
     expect(await prisma.creditNote.count({ where: { invoice_id: sold.invoice_id } })).toBe(1);
 

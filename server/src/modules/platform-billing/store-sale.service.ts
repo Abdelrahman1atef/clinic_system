@@ -97,6 +97,14 @@ export const assistedSale = async (organizationId: string, input: AssistedSaleIn
     if (entry.state === 'withheld') {
       throw new AppError(409, 'errors.module_withheld', [{ field: 'module_key', key: `errors.withheld.${entry.withheld_by ?? 'plan'}`, value: line.module_key }]);
     }
+    // A dependent module is the same defect one step earlier: the resolver withholds it on eligibility until its prerequisite is held, so a sale of it alone
+    // would take money for a capability the API keeps refusing. The store shows the prerequisite rather than a buy button, and so does this.
+    if (entry.state === 'dependent') {
+      throw new AppError(409, 'errors.module_needs_prerequisite', [
+        { field: 'module_key', key: 'errors.prerequisite_required', value: line.module_key },
+        { field: 'prerequisite', key: entry.missing_prerequisite ?? '' },
+      ]);
+    }
     // A zero or negative price is not a sale: it would record a paid invoice and a grant for nothing. Goodwill belongs in an override, which is a decision
     // with a reason and an end, not in a purchase that cannot be told apart from a mistake.
     if (line.minor <= 0) throw new AppError(400, 'errors.validation_error', [{ field: 'amount', key: 'errors.amount_required' }]);
