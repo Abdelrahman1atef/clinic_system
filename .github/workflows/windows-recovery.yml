@@ -105,6 +105,16 @@ jobs:
           powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\recovery\test-install-account.ps1
           if ($LASTEXITCODE -ne 0) { throw "test-install-account.ps1 failed at its case above" }
 
+      # The 2026-12-31 audit (`deploy\windows\install-artefacts.md`): the marker the API reads to answer "is a backup service installed here" was
+      # written at the root of `Recovery`, where the API is granted nothing - so `fs.existsSync` answered false and every installation reported no
+      # backup service on a machine that had one. The case holds where the marker lives and that its read-back can tell an openable file from one that
+      # is not, which is the difference the old marker passed every check without.
+      - name: the install marker is where the API can read it, and the read-back can tell
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\recovery\test-install-marker.ps1
+          if ($LASTEXITCODE -ne 0) { throw "test-install-marker.ps1 failed at its case above" }
+
       # 079 (#1042, #1109): the fence's grant as text, before a service exists to carry it - which ACEs count, and which one is left. Each of the three
       # further runs puts one defect back and requires the case it belongs to, by name, to fail.
       - name: the fence's grant is read whole and replaced whole

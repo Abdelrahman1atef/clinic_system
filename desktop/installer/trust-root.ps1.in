@@ -15,6 +15,10 @@
    4. exits 0 when the store holds it, 1 when it could not be read or added (the install continues; the app's page offers the button), 2 when
       what the server answered was not a certificate.
 
+  The record it writes at step 3 is read by the desktop app as the person who signed in to the machine, so the record carries a read entry for
+  `BUILTIN\Users` and the script reads that entry back. Write is deliberately not granted: the record is what tells the uninstaller which
+  certificate is this product's to remove.
+
   A root that replaces the one this product recorded last time replaces it in the store too: the previous thumbprint is removed before the new one
   is added, so a clinic whose server was rebuilt trusts exactly one authority - the one it is being served - instead of that one and a dead one.
 
@@ -263,5 +267,32 @@ $record = [ordered]@{
   by          = 'installer'
 }
 $record | ConvertTo-Json | Set-Content -LiteralPath $markerFile -Encoding UTF8
+
+# The record is read by the desktop app, which runs as whoever signed in to this machine - not as an administrator and not as a service account. The
+# data root is written for Administrators and SYSTEM alone (`native-stack.ps1` step 1), so a record created there inherits nothing a person can use:
+# `ca.js` catches the refusal, reports "no record", and the clinic's screen says the installer recorded nothing on a machine where this file says
+# otherwise. The app's own fallback install then cannot record what it added either, so a root it puts in the store is one the uninstaller will not
+# remove.
+#
+# Read, and deliberately not write: the record is what tells the uninstaller which certificate is this product's to take out of the machine's store,
+# so an account that could rewrite it could choose what the uninstaller removes. Nothing here is a secret - an address, a thumbprint and a SHA-256,
+# all of them served publicly at <address>/local-ca.crt.
+$grant = & icacls.exe $markerFile /grant '*S-1-5-32-545:(R)' 2>&1
+if ($LASTEXITCODE -ne 0) {
+  Write-Note ('the record was written but Users could not be given read on it: ' + (($grant | Out-String).Trim()) + ' - the app will report no record on this machine, and the uninstaller will not remove a root the app added')
+} else {
+  # Read back by SID rather than by name: a Windows machine names this group in its own language, and the SID is the same everywhere. The mask is
+  # `R` (0x120089), so an entry that gives less than read does not count as the entry this step meant to write.
+  $readable = $false
+  foreach ($rule in (Get-Acl -LiteralPath $markerFile).Access) {
+    if ($rule.AccessControlType -ne 'Allow') { continue }
+    $sid = ''
+    try { $sid = ($rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier])).Value } catch { $sid = '' }
+    if ($sid -eq 'S-1-5-32-545' -and (([int]$rule.FileSystemRights -band 0x120089) -eq 0x120089)) { $readable = $true }
+  }
+  if (-not $readable) {
+    Write-Note ('the record was written and its access list does not read back as readable by Users: ' + $markerFile + ' - the app will report no record on this machine')
+  }
+}
 Write-Note "trusted $thumbprint ($sha256)"
 exit 0

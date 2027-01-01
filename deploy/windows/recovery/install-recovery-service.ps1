@@ -230,7 +230,12 @@ $recoveryDir = Join-Path $DataRoot 'Recovery'
 # grant that has to be re-applied every time the service writes. `published` holds what the screen reads; `requests` is the queue the product posts to.
 $publishedDir = Join-Path $recoveryDir 'published'
 $requestsDir = Join-Path $recoveryDir 'requests'
-$installedMarker = Join-Path $recoveryDir 'installed.json'
+# The marker the API reads, inside `published` and not at the root of `Recovery` (the 2026-12-31 audit, `deploy\windows\install-artefacts.md`). At the
+# root it sat in the service's own set - administrators, SYSTEM, the service and the installing account - and the API has nothing on `Recovery` itself,
+# so `fs.existsSync` answered *false* for a file it may not stat and every installation reported "no backup service" on a machine whose service was
+# registered and running. The repair is not a grant on one file: it is the directory the API is already granted read on, so the entry is inherited and
+# the next script that writes a set cannot forget it.
+$installedMarker = Join-Path $publishedDir 'installed.json'
 $backupsDir = Join-Path $DataRoot 'Backups'
 $logsDir = Join-Path $DataRoot 'Logs'
 $configurationDir = Join-Path $DataRoot 'Configuration'
@@ -558,7 +563,31 @@ catch {
 try {
   $marker = @{ version = 1; installed_at = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'); service = 'clinic-recovery'; account = $account } | ConvertTo-Json -Compress
   [System.IO.File]::WriteAllText($installedMarker, $marker, (New-Object System.Text.UTF8Encoding($false)))
-  Say ('    ' + $installedMarker + '  (the product reads this to know the service exists)')
+  # Asked of the accounts that read it, not of this process: an administrator can open anything, so a check run as one says nothing about the API - and
+  # that is how the marker at the root of `Recovery` passed every check the installation made and still read as "no backup service" to the clinic. The
+  # entry is inherited from `published`, so this asks the file whether it arrived.
+  #
+  # Only the accounts this machine can resolve are asked about: `prove-recovery.ps1` installs this service on a machine with no clinic on it, and a
+  # reader that does not exist yet is not a reader whose access is missing. That is the same tolerance `Repair-ServicePermissions` has for the same
+  # reason, and the names it skipped are printed rather than swallowed.
+  if (@($ApiAccounts).Count -gt 0) {
+    $apiRead = @()
+    $unresolved = @()
+    foreach ($apiAccount in $ApiAccounts) {
+      if ((Get-PrincipalSid $apiAccount) -eq '') { $unresolved += $apiAccount } else { $apiRead += ($apiAccount + ':R') }
+    }
+    if ($apiRead.Count -gt 0) {
+      Assert-AclGrants -Path $installedMarker -Grant $apiRead -Because ' - the API reads this file to answer whether a backup service is installed here, and one it cannot open answers "none"'
+    }
+    if ($unresolved.Count -gt 0) { Say ('    ' + $installedMarker + ': ' + ($unresolved -join ', ') + ' is not registered on this machine, so there is no reader to prove it for') }
+  }
+  # And the file the previous version wrote, gone: two markers on one machine is a support call about which one the clinic reads.
+  $staleMarker = Join-Path $recoveryDir 'installed.json'
+  if (Test-Path -LiteralPath $staleMarker) {
+    Remove-Item -LiteralPath $staleMarker -Force -ErrorAction SilentlyContinue
+    Say ('    ' + $staleMarker + '  (the marker this version no longer writes: removed)')
+  }
+  Say ('    ' + $installedMarker + '  (the product reads this to know the service exists, and the accounts it runs as hold read on it)')
 }
 catch {
   Fail 4 'the install marker to be written' ($_.Exception.Message) 'Without it the screen says there is no backup service on a machine that has one.'

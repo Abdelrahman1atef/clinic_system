@@ -1618,7 +1618,12 @@ if (Test-Path -LiteralPath $markerFile) {
   }
   finally { $store.Close() }
   if (-not $held) { Fail 9 ('the machine''s Root store to hold ' + $record.thumbprint) 'the record names it and the store does not' ('The record is ' + $markerFile + '. A trust step that wrote a record without the store holding the root is the failure this check exists for.') }
-  Say ('    the machine trusts ' + $record.thumbprint + ' (' + $record.sha256 + ')')
+  # And the record has to be one a person can open. The reader is the desktop app, which runs as whoever signed in - not as this process, and not as
+  # an administrator - so `trust-root.ps1` gives the record a read entry for `BUILTIN\Users`. This asks the file whether the entry is there, because
+  # a record no person can open is the app reporting "the installer recorded nothing" on a machine where every check here passed.
+  try { Assert-AclGrants -Path $markerFile -Grant @('*S-1-5-32-545:R') -Because ' - the desktop app reads this record as the user who signed in' }
+  catch { Fail 9 'the trust record to be readable by the account the desktop app runs as' ($_.Exception.Message) ('The record is ' + $markerFile + '. `trust-root.ps1` gives it a read entry for BUILTIN\Users, and an installation whose record no person can open shows the clinic "the installer recorded nothing" on its own screen.') }
+  Say ('    the machine trusts ' + $record.thumbprint + ' (' + $record.sha256 + '), and the record is readable by the account the app runs as')
 }
 else {
   Say ('    no trust record at ' + $markerFile + ': the certificate was not installed, and the shell''s page offers the button')

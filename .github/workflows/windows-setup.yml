@@ -513,7 +513,10 @@ jobs:
           & {
           $ErrorActionPreference = 'Stop'
           $recovery = 'C:\ProgramData\Kelancare\Recovery'
-          $marker = Join-Path $recovery 'installed.json'
+          # The 2026-12-31 audit (`deploy\windows\install-artefacts.md`, row 13a): the marker lives in `published`, the one directory under `Recovery`
+          # the API is granted read on. At the root of `Recovery` it was a file the API could not stat, so the clinic reported no backup service on a
+          # machine that had one - and this step, which opens the file as an administrator, passed anyway.
+          $marker = Join-Path $recovery 'published\installed.json'
           if (-not (Test-Path -LiteralPath $marker)) { throw ('the installer did not record that it installed the service: ' + $marker + ' is not there') }
           Write-Host ('installed marker: ' + (Get-Content -LiteralPath $marker -Raw))
           $envFile = 'C:\ProgramData\Kelancare\Configuration\.env'

@@ -19,6 +19,10 @@ Two rules come out of it, and both are enforced by checks rather than by this ta
 2. **The install proves it as the account that reads it.** A file existing, or an `icacls` exit code of 0, is not proof: both were true on both
    machines above. The proof is the product doing the thing - the readiness check for a host, the app starting for a workstation - and where an
    artefact cannot be proved that way, this file says so and why.
+3. **A check that runs as an administrator proves nothing about the person who will use the clinic.** Every lane here runs as an administrator, so
+   every ACL on the machine is open to it, and a check written that way passes on CI and fails on a receptionist's account - which is exactly how
+   the joining machine's window case passed while the app died on launch. Where the reader is a person, the check reads the file as one: by the
+   entry the account holds, or by running the thing as a standard user.
 
 ## The accounts
 
@@ -52,13 +56,13 @@ Two rules come out of it, and both are enforced by checks rather than by this ta
 | 11 | `<data>\Secrets\caddy\**` - the authority and its **private key** | `clinic-gateway` | `Administrators`/`SYSTEM`/installer F, `clinic-gateway` M | gateway | yes |
 | 11a | `<data>\Secrets\caddy\pki\authorities\local\root.crt` | `clinic-gateway` (when it first serves) | as row 11 - **no entry for `clinic-api`** | `clinic-api`, when it mints a pairing code | **NO** - see defect A |
 | 12 | `<data>\Keys\identity.key` | `installation-mint` under the setup; then `hardenKeyFile` (`/inheritance:r`) | `Administrators`/`SYSTEM`/installer, plus `clinic-recovery` R added by `Grant-KeyFileReader` | `verify-restore` under `clinic-recovery` | yes |
-| 13 | `<data>\Recovery\` (root: `state.json`, `config.json`, `installed.json`) | `install-recovery-service.ps1`, elevated; then `clinic-recovery` | `Administrators`/`SYSTEM`/installer F, `clinic-recovery` F | `clinic-recovery` | yes |
-| 13a | `<data>\Recovery\installed.json` | `install-recovery-service.ps1`, elevated | as row 13 - **no entry for `clinic-api`** | `clinic-api` (`RECOVERY_INSTALLED_FILE`), to answer "is a backup service installed here" | **NO** - see defect B |
+| 13 | `<data>\Recovery\` (root: `state.json`, `config.json`) | `install-recovery-service.ps1`, elevated; then `clinic-recovery` | `Administrators`/`SYSTEM`/installer F, `clinic-recovery` F | `clinic-recovery` | yes |
+| 13a | `<data>\Recovery\published\installed.json` | `install-recovery-service.ps1`, elevated | inherits `published`, which grants `clinic-api`/`clinic-worker` R | `clinic-api` (`RECOVERY_INSTALLED_FILE`), to answer "is a backup service installed here" | yes - **was defect B, fixed** |
 | 14 | `<data>\Recovery\published\` (`status.json`, backup index, `backup-heartbeat`) | `clinic-recovery` | inherits row 13, plus `clinic-api`/`clinic-worker` R on `published` | `clinic-api` (readiness, the Clinic Data screen) | yes |
 | 15 | `<data>\Recovery\requests\` | `clinic-api` | inherits row 13, plus api/worker M on `requests` | `clinic-recovery` | yes |
 | 16 | `<data>\Backups\`, and the backup target on the other disk | `clinic-recovery` | recovery F (+ installing account, administrators, SYSTEM) | `clinic-recovery`, restore | yes |
 | 17 | `<data>\Updates\<version>\`, `<data>\apply-journal.json` | the operator or the update CLI, elevated | inherits row 2 | the update CLI and `apply-update.ps1`, elevated | yes |
-| 18 | `<data>\trusted-root.json` | `trust-root.ps1`, elevated | inherits row 2 - `Administrators`/`SYSTEM` only | **the desktop app, as the interactive user** (`ca.js`) | **NO** - see defect C |
+| 18 | `<data>\trusted-root.json` | `trust-root.ps1`, elevated | inherits row 2, plus `BUILTIN\Users` R on the file itself | the desktop app, as the interactive user (`ca.js`) | yes - **was defect C, fixed** |
 | 19 | `<data>\firewall-rule.json` | `firewall-rule.ps1`, elevated | inherits row 2 | `firewall-rule.ps1 -Remove`, at uninstall (elevated) | yes |
 | 20 | `%ProgramData%\ClinicInstaller\{state.json, logs, installation-record.md}` | the older Docker install path, elevated | inherits `C:\ProgramData` (Users read) | `qualify`/`measure` (elevated) | yes |
 | 21 | the hosts line `127.0.0.1 <clinic name>` | `native-stack` step 9, elevated | the hosts file's own ACL | the DNS resolver, in every process | yes |
@@ -97,6 +101,13 @@ Two rules come out of it, and both are enforced by checks rather than by this ta
 backup status. That exercises rows 11a and 13a as `clinic-api`, through the product, and it is the check this file expects every host install to
 end with. It cannot see rows that no screen reads.
 
+Two artefacts are proved by the install without a screen, because the product has no way to ask:
+
+- row 13a: `install-recovery-service.ps1` reads the API accounts' read back off the marker after writing it, and the install lane reads the marker
+  by the path its own `.env` names, asking the file for `clinic-api`'s entry rather than opening it as an administrator;
+- row 18: `native-stack.ps1` step 9 reads the record back for `BUILTIN\Users`, so an install whose record no person can open fails there instead
+  of at the app's first screen. What it still cannot prove is the app's own read - that is the app's, and it is row 18's remaining gap.
+
 **Join.** `desktop/installer/test-join-window.mjs` launches the installed shell and asserts it reaches the recorded origin. That exercises row 29
 as the app's user - but only when the user is not an administrator, which is why the check has to run as a standard user to be worth anything: on
 a runner whose account is in `Administrators`, row 29 passes while a clinic's receptionist gets `EPERM`. The check therefore has to run the app as
@@ -122,14 +133,17 @@ traverse on the four directories between the storage root and the certificate, r
 Reader: `clinic-api`, through `fs.existsSync` (`server/src/modules/backup/local-recovery.ts`), which answers *false* for a file it may not stat.
 So a machine with a registered, running backup service reports `not-installed`, and `assert-clinic-ready.ps1` (row 13a's check) fails the install
 with "THIS MACHINE HAS NO BACKUP SERVICE THE CLINIC CAN SEE" and tells the operator to restart the API - which changes nothing, because the cause
-is an ACL. **Not in flight.** The fix is the shape that cannot regress: the marker moves into `Recovery\published`, the one directory under
-`Recovery` the API is already granted read on, and the `.env` key follows it.
+is an ACL. **Fixed:** the marker moved into `Recovery\published`, the one directory under `Recovery` the API is already granted read on, and
+`RECOVERY_INSTALLED_FILE` follows it; the installer reads the API accounts' access back off the file, and the old file at the root of `Recovery`
+is removed. An installation made before the change picks it up on the next setup run, which rewrites the `.env` anyway.
 
 **C. `trusted-root.json` - the app cannot read the record the installer wrote.** Writer: `trust-root.ps1`, elevated. Reader: `ca.js`, as the
 user. The read failure is caught and treated as "no record", so the clinic's screen says the installer left no record on a machine where it did,
 and the app's own fallback install cannot record what it added (row 36), leaving a root in the store that the uninstaller will not remove.
-**Not in flight.** The fix is a read grant for `BUILTIN\Users` on that one file - it holds an address, a thumbprint and a SHA-256, no secret - and
-deliberately no write, because the marker is what tells the uninstaller which certificate is this product's to remove.
+**Fixed:** a read entry for `BUILTIN\Users` on that one file, written by the script that writes the record and read back by SID - it holds an
+address, a thumbprint and a SHA-256, no secret. Write is deliberately not granted, because the record is what tells the uninstaller which
+certificate is this product's to remove, and `native-stack.ps1` step 9 now refuses an install whose record a person cannot open. Row 36 is still
+open: recording an install the *app* performed needs the same elevation that adds the certificate, and that is its own change.
 
 **D. `clinic-address.json` - the app cannot read the address the join wrote.** Writer: `join-host.ps1`, elevated. Reader: `address.js`, as the
 user, which throws and takes the app down on launch. **In flight: a task fixing the join machine's address file and the crash.** The existing case
