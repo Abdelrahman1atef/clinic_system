@@ -163,6 +163,18 @@ describe('the watch', () => {
     expect(runOnce(root, '2028-12-06T00:00:00.000Z').seen).toEqual([]);
   });
 
+  it('warns again when the clinic renews during the window, because the old period's notice must not swallow the new one', () => {
+    const root = dataRoot();
+    write(root, payloadFor());
+    // The ordinary renewal: the thirty-day notice is what tells a clinic to renew, so the renewal arrives while that period is still running. The
+    // licence on the machine is the old payload and it proves, so the id is the only thing that can say this is a new period.
+    expect(runOnce(root, '2027-12-05T00:00:00.000Z').seen).toEqual(['advance:27']);
+    const renewed = importLicence({ dataRoot: root, identity, vendorPublicKey: vendorPublic, now: new Date('2027-12-05T00:00:00.000Z'), text: JSON.stringify(issue(payloadFor({ licence_id: 'lic-2029-0001', paid_through: '2029-01-01T00:00:00.000Z' }), vendorPrivate)) });
+    expect(renewed.ok).toBe(true);
+    expect(runOnce(root, '2028-12-05T00:00:00.000Z').seen).toEqual(['advance:27']);
+    expect(runOnce(root, '2028-12-06T00:00:00.000Z').seen).toEqual([]);
+  });
+
   it('never calls a licence valid when this machine cannot prove it is its own', () => {
     const root = dataRoot();
     write(root, payloadFor());
