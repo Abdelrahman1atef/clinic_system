@@ -101,22 +101,24 @@ try {
     $granted = Set-AddressRecordAcl -Path $aclFile -Directory (Split-Path -Parent $aclFile)
     $allow = @((Get-Acl -LiteralPath $aclFile).Access | Where-Object { $_.AccessControlType -eq 'Allow' })
     $sids = @($allow | ForEach-Object { Get-RecordRuleSid $_ } | Sort-Object -Unique)
-    # The owner is the fourth principal on a file an elevated process made, and it is allowed to write for the reason in `Set-AddressRecordAcl`'s
-    # header: it made the file, and an owner can take it back whatever the access list says. Everything else is refused, which is the assertion
-    # below - so the list is asserted as "these three, plus at most the owner", not as "anything".
+    # The account that ran the join may write the record - it made the file, and it can take it back whatever the access list says - and Windows
+    # reports it in two places: as the owner `Get-Acl` names (which can be `BUILTIN\Administrators` rather than the account) and as the rule the
+    # kernel stamps for the creator, which names the account this process runs as. Either may be on the list, and nothing else may be.
     $ownerSid = Get-RecordOwnerSid -Path $aclFile
+    $runnerSid = Get-RecordRunningAsSid
     $required = @('S-1-5-18', 'S-1-5-32-544', 'S-1-5-32-545')
     $missing = @($required | Where-Object { $sids -notcontains $_ })
     Check 'the record names SYSTEM, Administrators and Users' ($missing.Count -eq 0) ('it names ' + ($sids -join ', '))
-    $others = @($sids | Where-Object { $required -notcontains $_ })
-    Check 'and the only principal beyond those three is the account that ran the join, which owns the record' (($others.Count -eq 0) -or (($others.Count -eq 1) -and ($others[0] -eq $ownerSid))) ('it also names ' + ($others -join ', ') + ' and the owner is ' + $ownerSid)
+    $allowed = @($required + @($ownerSid, $runnerSid))
+    $others = @($sids | Where-Object { $allowed -notcontains $_ })
+    Check 'and the only principal beyond those three is the account that ran the join, as the owner or as the creator' ($others.Count -eq 0) ('it also names ' + ($others -join ', ') + ' (running as ' + $runnerSid + ', owner ' + $ownerSid + ')')
     $users = @($allow | Where-Object { (Get-RecordRuleSid $_) -eq 'S-1-5-32-545' })
     $usersRights = [Security.AccessControl.FileSystemRights]0
     foreach ($rule in $users) { $usersRights = $usersRights -bor $rule.FileSystemRights }
     Check 'Users may read it, because the shell that opens it runs as the person using this machine' (($users.Count -ge 1) -and (($usersRights -band [Security.AccessControl.FileSystemRights]::ReadData) -ne 0)) ('Users have ' + [Security.AccessControl.FileSystemRights]$usersRights)
     Check 'and Users may not rewrite it: a standard user is who this record is protected from' (($usersRights -band [Security.AccessControl.FileSystemRights]::WriteData) -eq 0) ('Users have ' + [Security.AccessControl.FileSystemRights]$usersRights)
     Check 'the record inherits nothing, so no other rule arrives later' ((Get-Acl -LiteralPath $aclFile).AreAccessRulesProtected) 'the record still inherits its folder'
-    Check 'the grant says what it wrote, for the join''s own line in the result file' (($granted.Writers.Count -eq 2) -and ($granted.Readers -contains 'BUILTIN\Users') -and ($granted.Owner -eq $ownerSid)) ('it reported ' + ($granted | ConvertTo-Json -Compress))
+    Check 'the grant says what it wrote, for the join''s own line in the result file' (($granted.Writers.Count -eq 2) -and ($granted.Readers -contains 'BUILTIN\Users') -and ($granted.Owner -eq $ownerSid) -and ($granted.Runner -eq $runnerSid)) ('it reported ' + ($granted | ConvertTo-Json -Compress))
 
     # The assertion doing the real work: a principal that is neither SYSTEM, nor Administrators, nor the owner, and can rewrite the record, has to fail
     # the readback. Granted by hand and then asked again, because the check is what is under test here - a grant that quietly widened would be the hole

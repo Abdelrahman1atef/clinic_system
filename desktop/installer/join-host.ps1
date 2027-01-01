@@ -186,7 +186,7 @@ try {
   } catch {
     Fail 4 'the record''s permissions to be set' $_.Exception.Message
   }
-  Say ('    the address is recorded at ' + $recordPath + ' (writable by ' + ($granted.Writers -join ', ') + ' and by the account that ran this, which owns it; readable by ' + ($granted.Readers -join ', ') + ')')
+  Say ('    the address is recorded at ' + $recordPath + ' (writable by ' + ($granted.Writers -join ', ') + ' and by the account that ran this (' + $granted.Runner + ', owner ' + $granted.Owner + '); readable by ' + ($granted.Readers -join ', ') + ')')
 
   # --- 4. the trust ------------------------------------------------------------------------------------------------------------------
   if (-not (Test-Path -LiteralPath $TrustRootScript)) { Fail 5 'the trust step to be where the installer staged it' $TrustRootScript }

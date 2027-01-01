@@ -286,14 +286,16 @@ try {
     }
     $fileRead = [Security.AccessControl.FileSystemRights]::ReadData
     $fileWrite = [Security.AccessControl.FileSystemRights]::WriteData
-    # The owner is the fourth principal on a record an elevated process made, and it may write it for the reason in `Set-AddressRecordAcl`'s header.
-    # Everything else is refused: the list is "these three, plus at most the owner", never "anything".
+    # The account that ran the join may write the record, for the reason in `Set-AddressRecordAcl`'s header, and Windows reports it twice - as the
+    # owner, and as the rule the kernel stamps for the creator. Either may appear; nothing else may.
     $ownerSid = Get-RecordOwnerSid -Path $recordPath
+    $runnerSid = Get-RecordRunningAsSid
     $required = @('S-1-5-18', 'S-1-5-32-544', 'S-1-5-32-545')
     $missing = @($required | Where-Object { $sids -notcontains $_ })
-    $others = @($sids | Where-Object { $required -notcontains $_ })
+    $allowed = @($required + @($ownerSid, $runnerSid))
+    $others = @($sids | Where-Object { $allowed -notcontains $_ })
     Check 'the record is writable by SYSTEM and Administrators and readable by Users' ($missing.Count -eq 0) ('it names ' + ($sids -join ', '))
-    Check 'and names nobody else but the account that ran the join, which owns the record' (($others.Count -eq 0) -or (($others.Count -eq 1) -and ($others[0] -eq $ownerSid))) ('it also names ' + ($others -join ', ') + ' and the owner is ' + $ownerSid)
+    Check 'and names nobody else but the account that ran the join, as the owner or as the creator' ($others.Count -eq 0) ('it also names ' + ($others -join ', ') + ' (running as ' + $runnerSid + ', owner ' + $ownerSid + ')')
     Check 'Users may read the record, and may not rewrite it' (($rights.ContainsKey('S-1-5-32-545')) -and ((($rights['S-1-5-32-545'] -band $fileRead) -ne 0)) -and ((($rights['S-1-5-32-545'] -band $fileWrite) -eq 0))) ('Users have ' + [Security.AccessControl.FileSystemRights]$rights['S-1-5-32-545'])
     Check 'the record inherits nothing, so no other rule arrives later' ((Get-Acl -LiteralPath $recordPath).AreAccessRulesProtected) 'the record still inherits its folder'
   }
