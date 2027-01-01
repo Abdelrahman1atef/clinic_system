@@ -162,7 +162,7 @@ without changing the digest - the bytes are content-addressed either way.
 
 ## Release record (REL-01 — while CI is switched off; moved here from the archived status report on 2026-11-10)
 
-One row per production deploy: the commit, the images built on the server from it, the gate log kept for that commit.
+One row per production deploy: the commit, the images built on the server from it, the gate log kept for that commit. What each release changes for the person running a clinic is in `docs/operations/pilot-notes.md`, in Arabic and English.
 
 | Date | Commit | Images (IMAGE ID) | Gate | Deployed by | Notes |
 |---|---|---|---|---|---|
