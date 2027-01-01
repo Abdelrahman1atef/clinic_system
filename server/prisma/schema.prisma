@@ -1195,7 +1195,7 @@ model AccountingStockReceiptLine {
   lot_id          String?                      @db.Uuid
   receipt         AccountingStockReceipt       @relation(fields: [organization_id, book_id, receipt_id], references: [organization_id, book_id, id], onDelete: Restrict)
   item            AccountingStockItem          @relation(fields: [organization_id, book_id, item_id], references: [organization_id, book_id, id], onDelete: Restrict)
-  lot             AccountingStockLot?          @relation(fields: [organization_id, book_id, lot_id], references: [organization_id, book_id, id], onDelete: Restrict, map: "stock_receipt_lines_lot_fkey")
+  lot             AccountingStockLot?          @relation(fields: [organization_id, book_id, item_id, lot_id], references: [organization_id, book_id, item_id, id], onDelete: Restrict, map: "stock_receipt_lines_lot_fkey")
   bill_lines      AccountingSupplierBillLine[]
   stock_layers    AccountingStockLayer[]
   holds           AccountingStockHold[]
@@ -1227,8 +1227,9 @@ model AccountingStockLot {
 
   /// One lot number per item per clinic: a supplier's number identifies the batch, not the delivery.
   @@unique([organization_id, book_id, item_id, lot_number], map: "stock_lots_org_book_item_number_key")
-  /// The pair the receipt line's and the lot allocation's foreign keys point at, so neither can name another clinic's lot.
-  @@unique([organization_id, book_id, id], map: "stock_lots_org_book_id_key")
+  /// The triple the receipt line's and the lot allocation's foreign keys point at: the clinic, the book and the item, so a line or a shelf detail cannot
+  /// name another clinic's lot and cannot name another item's lot either - a recall that joined them would put the wrong product in its answer.
+  @@unique([organization_id, book_id, item_id, id], map: "stock_lots_org_book_item_id_key")
   /// What FEFO reads: this item's lots in expiry order.
   @@index([organization_id, book_id, item_id, expires_on], map: "stock_lots_expiry_idx")
   @@map("accounting_stock_lots")
@@ -1251,7 +1252,7 @@ model AccountingStockLotAllocation {
   quantity_milli      BigInt   @default(0)
   updated_at          DateTime @default(now()) @updatedAt
   allocation AccountingStockAllocation @relation(fields: [organization_id, book_id, item_id, branch_id, storage_location_id], references: [organization_id, book_id, item_id, branch_id, storage_location_id], onDelete: Cascade, map: "stock_lot_allocations_shelf_fkey")
-  lot        AccountingStockLot        @relation(fields: [organization_id, book_id, lot_id], references: [organization_id, book_id, id], onDelete: Restrict, map: "stock_lot_allocations_lot_fkey")
+  lot        AccountingStockLot        @relation(fields: [organization_id, book_id, item_id, lot_id], references: [organization_id, book_id, item_id, id], onDelete: Restrict, map: "stock_lot_allocations_lot_fkey")
 
   @@id([organization_id, book_id, item_id, branch_id, storage_location_id, lot_id], map: "stock_lot_allocations_pkey")
   @@index([organization_id, storage_location_id], map: "stock_lot_allocations_location_idx")

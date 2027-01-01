@@ -11,8 +11,8 @@ import * as warehouse from '../../src/modules/warehouse/warehouse.service';
  *
  * This is the schema slice, and what it has to prove is that it changed nothing: a receipt that carries a lot number keeps the text and points at no
  * lot, no lot is manufactured from that text, every item arrives untracked, and issuing stock behaves exactly as it did before the tables existed.
- * The two invariants the tables themselves carry are proven here too - one lot number per item per clinic, and a lot allocation that cannot name another
- * clinic's lot - because they are the reason the columns are shaped this way.
+ * The two invariants the tables themselves carry are proven here too - one lot number per item per clinic, and a link that cannot name another clinic's lot or
+ * another item's lot - because they are the reason the columns are shaped this way.
  *
  * Needs the database.
  */
@@ -23,6 +23,16 @@ const meta = { ip_address: '127.0.0.1', user_agent: 'test' };
 
 const asClinic = <T>(organizationId: string, work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> =>
   runAsOrganization(organizationId, () => withRequestOrganization(organizationId, work));
+
+/**
+ * The database refused a write on a named foreign key. Naming the constraint matters: the lot allocation row carries three foreign keys, so a bare P2003
+ * would also be satisfied by the shelf link refusing the row and the case would prove nothing about the lot.
+ */
+const refusedBy = async (work: () => Promise<unknown>, constraint: string) => {
+  const error = await work().then(() => null, (thrown: unknown) => thrown as { code?: string; meta?: unknown; message?: string });
+  expect(error?.code).toBe('P2003');
+  expect(JSON.stringify(error?.meta ?? error?.message ?? '')).toContain(constraint);
+};
 
 const makeClinic = async (name: string) => {
   const organization = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', timezone: 'Africa/Cairo', name } });
@@ -62,11 +72,13 @@ const clinic = async (name: string) => {
   const receiptLine = () => prisma.accountingStockReceiptLine.findFirstOrThrow({
     where: { organization_id: organization.id, item_id: item.id }, orderBy: { line_number: 'asc' },
   });
+  const newItem = (sku: string) => asClinic(organization.id, (tx) =>
+    createStockItem(tx, { organizationId: organization.id, actorId: owner.id, sku, name: sku, unit: 'box' }));
   const newLot = (lot_number: string, expires_on: string | null, itemId = item.id) => asClinic(organization.id, (tx) =>
     tx.accountingStockLot.create({ data: { organization_id: organization.id, book_id: book.id, item_id: itemId, lot_number,
       expires_on: expires_on ? new Date(`${expires_on}T00:00:00.000Z`) : null } }));
 
-  return { organization, branch, owner, item, supplier, store, shelf, book, receive, move, receiptLine, newLot };
+  return { organization, branch, owner, item, supplier, store, shelf, book, receive, move, receiptLine, newItem, newLot };
 };
 
 describe('the lot schema changes nothing about receiving (079 WP-16 T103-01)', () => {
@@ -100,8 +112,7 @@ describe('what the two tables hold (079 WP-16 T103-01)', () => {
     await expect(c.newLot('SUP-LOT-1', '2027-07-31')).rejects.toMatchObject({ code: 'P2002' });
 
     // The number belongs to the item, not to the clinic: a second item may carry the same supplier number and is a different lot.
-    const other = await asClinic(c.organization.id, (tx) => createStockItem(tx, { organizationId: c.organization.id, actorId: c.owner.id,
-      sku: 'MASK-M', name: 'Mask, medium', unit: 'box' }));
+    const other = await c.newItem('MASK-M');
     await expect(c.newLot('SUP-LOT-1', null, other.id)).resolves.toMatchObject({ lot_number: 'SUP-LOT-1' });
   });
 
@@ -111,11 +122,42 @@ describe('what the two tables hold (079 WP-16 T103-01)', () => {
     await mine.receive('5000', 'R-1');
     const theirLot = await theirs.newLot('SUP-LOT-9', '2027-06-30');
 
-    // The foreign key is (organization_id, book_id, lot_id), so a row naming this clinic and that lot cannot exist: the database refuses what a service
-    // could only refuse by remembering to check.
-    await expect(asClinic(mine.organization.id, (tx) => tx.accountingStockLotAllocation.create({ data: {
+    // The foreign key carries the clinic, so a row naming this clinic and that lot cannot exist: the database refuses what a service could only refuse by
+    // remembering to check.
+    await refusedBy(() => asClinic(mine.organization.id, (tx) => tx.accountingStockLotAllocation.create({ data: {
       organization_id: mine.organization.id, book_id: mine.book.id, item_id: mine.item.id, branch_id: mine.branch.id,
-      storage_location_id: mine.shelf.id, lot_id: theirLot.id, quantity_milli: 1000n } }))).rejects.toMatchObject({ code: 'P2003' });
+      storage_location_id: mine.shelf.id, lot_id: theirLot.id, quantity_milli: 1000n } })), 'stock_lot_allocations_lot_fkey');
+  });
+});
+
+describe('a lot belongs to its item, not only to its clinic (079 WP-16 T103-01)', () => {
+  it('refuses a receipt line that names another item\'s lot, in the same clinic and book', async () => {
+    const c = await clinic('Lots item axis receipt clinic');
+    await c.receive('5000', 'R-1');
+    const otherItem = await c.newItem('MASK-M');
+    const theirLot = await c.newLot('SUP-LOT-B', '2027-06-30', otherItem.id);
+    const line = await c.receiptLine();
+
+    // Same clinic, same book, same shelf - only the item differs, which is exactly the axis the foreign key has to carry. Without the item in the key this
+    // update succeeds and a recall that joins the lot to its lines answers with a product that was never in the batch.
+    await refusedBy(() => asClinic(c.organization.id, (tx) => tx.accountingStockReceiptLine.update({ where: { id: line.id },
+      data: { lot_id: theirLot.id } })), 'stock_receipt_lines_lot_fkey');
+
+    const unchanged = await c.receiptLine();
+    expect(unchanged.lot_id).toBeNull();
+  });
+
+  it('refuses a shelf lot detail that names another item\'s lot', async () => {
+    const c = await clinic('Lots item axis shelf clinic');
+    await c.receive('5000', 'R-1');
+    const otherItem = await c.newItem('MASK-M');
+    const theirLot = await c.newLot('SUP-LOT-C', '2027-06-30', otherItem.id);
+
+    // The shelf allocation is this item's and the lot is another item's; the foreign key is what refuses it, not the service remembering to check.
+    await refusedBy(() => asClinic(c.organization.id, (tx) => tx.accountingStockLotAllocation.create({ data: {
+      organization_id: c.organization.id, book_id: c.book.id, item_id: c.item.id, branch_id: c.branch.id,
+      storage_location_id: c.shelf.id, lot_id: theirLot.id, quantity_milli: 1000n } })), 'stock_lot_allocations_lot_fkey');
+    expect(await prisma.accountingStockLotAllocation.count({ where: { organization_id: c.organization.id } })).toBe(0);
   });
 });
 
