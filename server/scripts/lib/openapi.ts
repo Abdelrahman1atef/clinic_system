@@ -114,6 +114,8 @@ const platformPermissionOf = (handlers: Function[]): string | undefined =>
  */
 /** A route whose contract is not visible from its name, its parameters and its gates. Keyed `METHOD path`, the same shape as `DEPRECATED_QUERY`. */
 const OPERATION_NOTES: Record<string, string> = {
+  'POST /api/v1/auth/recovery-code':
+    'The offline way back in on a clinic\'s own machine: the installation\'s recovery code - printed in the install summary and written to Configuration\\recovery-code.txt, readable by administrators only - instead of the e-mailed reset link, which cannot arrive where the mail provider is `none`. The code is checked against the file on this machine (a hand-edited file is refused before the code is compared), the new password is written through the same path the Start-menu reset uses (rule 7, every session of the person ended, the clinic\'s own audit row), the code is rotated so the one used stops working, and every attempt is recorded on the platform trail. Five attempts an hour per address; the Start-menu shortcut is the same reset and is not limited, because the person running it is already an administrator at the machine. A hosted installation answers 404 `errors.not_in_this_profile`: there the reset link is the way back.',
   'POST /api/v1/accounting/stock-movements/:id/reversal':
     'Reverses one stock movement by writing the compensating movement that points at it (`reverses_movement_id`). The original is never edited or deleted, and a movement can be reversed once: the unique index refuses the second attempt as `accounting.stock_already_reversed`, so two writers racing cannot both succeed. A `return` is refused (`accounting.stock_return_not_reversible`), a reversal cannot itself be reversed, and a receipt cannot be reversed here at all - a receipt\'s cost lives in a layer only a receipt can create, and the way back is a supplier return or a loss correction. On the movement log this affects: its `movement_kind` filter excludes receipts, and since the query\'s kind list has no `receipt` member there is no filter that asks for receipts alone - a caller that wants them reads the unfiltered log.',
   'GET /api/v1/notifications':
@@ -127,6 +129,11 @@ const OPERATION_NOTES: Record<string, string> = {
  * hand-written.
  */
 const DECLARED_RESPONSES: Record<string, Record<string, string>> = {
+  // 079 (#531): the offline way back in exists on a clinic's own machine and nowhere else. The route refuses a hosted installation by name, which is
+  // a refusal a screen branches on rather than one the route's shape implies (no path parameter, no session), so it is declared here.
+  'POST /api/v1/auth/recovery-code': {
+    '404': 'Not in this installation: this route exists on a clinic\'s own machine, where there is no mail relay; the hosted build sends a reset link instead (`errors.not_in_this_profile`).',
+  },
   'GET /api/v1/reports/overview/drill': {
     '422':
       'The figure is not one of the composed figures (`validation.invalid_value`), or the report behind it carries it as a single number with no breakdown or rows (`figure_has_no_depth`).',

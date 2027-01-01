@@ -256,3 +256,77 @@ describe('<ResetPassword> password visibility', () => {
     expect(password.value).toBe('Strong123');
   });
 });
+
+/**
+ * 079 (#531): which *forgot password* a person gets is the installation's answer, not a guess.
+ *
+ * The defect this catches: a 0.1.1 clinic build showed the hosted flow - "we will send you a link" - on a machine with no mail provider and often no
+ * internet, where no link can ever arrive and the recovery code that would work was never asked for. The first case below fails if the e-mail form is
+ * what a `local` installation is shown; the second fails if the recovery form leaks onto the hosted build, which keeps its e-mail flow unchanged.
+ */
+describe('forgot password — the installation decides (079 #531)', () => {
+  const localFacts: authApi.InstallationFacts = {
+    profile: 'local',
+    trial: false,
+    signup: false,
+    recovery_code_file: 'C:\\ProgramData\\Kelancare\\Configuration\\recovery-code.txt',
+  };
+
+  beforeEach(async () => {
+    await switchLanguage('en');
+    vi.mocked(authApi.forgotPassword).mockReset();
+    vi.mocked(authApi.resetWithRecoveryCode).mockReset();
+    vi.mocked(authApi.installation).mockReset();
+  });
+
+  it('offers the recovery code on a clinic\'s own machine, and never the e-mail flow', async () => {
+    vi.mocked(authApi.installation).mockResolvedValue(localFacts);
+    vi.mocked(authApi.resetWithRecoveryCode).mockResolvedValue({
+      new_code: 'K7QM-3XTP-9RWD',
+      code_file: localFacts.recovery_code_file ?? '',
+      email: 'owner@elnasr.clinic',
+    });
+    renderAnonymous(<ForgotPassword />, '/forgot-password');
+
+    // The setup is the assertion: if the facts have not arrived the screen is the e-mail one, and this line is where that shows.
+    expect(await screen.findByRole('heading', { name: "Reset your password on this machine" })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Send reset link' })).not.toBeInTheDocument();
+    expect(screen.getByText(/C:\\ProgramData\\Kelancare\\Configuration\\recovery-code\.txt/)).toBeInTheDocument();
+    expect(screen.getByText(/the way back in is a restore from backup/)).toBeInTheDocument();
+
+    await userEvent.type(screen.getByLabelText(/^Recovery code/), 'ABCD-EFGH-JKLM');
+    await userEvent.type(screen.getByLabelText(/^New password/), 'Strong123');
+    await userEvent.type(screen.getByLabelText(/^Confirm new password/), 'Strong123');
+    await userEvent.click(screen.getByRole('button', { name: 'Set the new password' }));
+
+    await waitFor(() => expect(authApi.resetWithRecoveryCode).toHaveBeenCalledWith('ABCD-EFGH-JKLM', 'Strong123'));
+    expect(authApi.forgotPassword).not.toHaveBeenCalled();
+    // The rotated code is shown once, with the sentence that says the used one is spent.
+    expect(await screen.findByText('K7QM-3XTP-9RWD')).toBeInTheDocument();
+    expect(screen.getByText(/Write this code down now/)).toBeInTheDocument();
+  });
+
+  it('shows the reason a wrong code is refused, and stays on the form', async () => {
+    vi.mocked(authApi.installation).mockResolvedValue(localFacts);
+    vi.mocked(authApi.resetWithRecoveryCode).mockRejectedValue(makeApiError(400, 'That is not the recovery code for this installation.'));
+    renderAnonymous(<ForgotPassword />, '/forgot-password');
+
+    await screen.findByRole('heading', { name: 'Reset your password on this machine' });
+    await userEvent.type(screen.getByLabelText(/^Recovery code/), 'AAAA-BBBB-CCCC');
+    await userEvent.type(screen.getByLabelText(/^New password/), 'Strong123');
+    await userEvent.type(screen.getByLabelText(/^Confirm new password/), 'Strong123');
+    await userEvent.click(screen.getByRole('button', { name: 'Set the new password' }));
+
+    expect(await screen.findByText(/not the recovery code for this installation/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Set the new password' })).toBeInTheDocument();
+  });
+
+  it('keeps the e-mail flow on the hosted build', async () => {
+    vi.mocked(authApi.installation).mockResolvedValue({ profile: 'hosted', trial: true, signup: true });
+    renderAnonymous(<ForgotPassword />, '/forgot-password');
+
+    expect(await screen.findByRole('heading', { name: 'Reset your password' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Send reset link' })).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Recovery code/)).not.toBeInTheDocument();
+  });
+});

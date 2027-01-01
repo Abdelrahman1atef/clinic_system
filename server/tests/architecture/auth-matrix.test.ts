@@ -22,6 +22,10 @@ const PUBLIC: Route[] = [
   { method: 'post', path: '/api/v1/auth/logout' },
   { method: 'post', path: '/api/v1/auth/forgot-password' },
   { method: 'post', path: '/api/v1/auth/reset-password' },
+  // 079 (#531): the offline way back in on a clinic's own machine. The person using it cannot sign in - that is the situation it exists for - so the
+  // installation's recovery code is the credential: a file readable by administrators on that machine, rotated on every use, five attempts an hour,
+  // and refused outright on the hosted build (which keeps the e-mail link above).
+  { method: 'post', path: '/api/v1/auth/recovery-code' },
   // 028 (rule 22): the second step of a sign-in — the challenge token is the credential (setup / confirm also accept a session).
   { method: 'post', path: '/api/v1/auth/factor/verify' },
   { method: 'post', path: '/api/v1/auth/factor/setup' },

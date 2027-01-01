@@ -42,6 +42,10 @@ const SELF_SERVICE: Record<string, string> = {
   'GET /api/v1/auth/memberships': 'the caller\'s own clinics (their identity)',
   'POST /api/v1/auth/switch': 'moves the caller to another of their own memberships',
   'POST /api/v1/auth/change-password': 'the caller\'s own password, proved with the current one',
+  // 079 (#531): the offline way back in on a clinic's own machine. There is no session to gate it with - the person using it cannot sign in, which is
+  // the whole reason it exists - so the recovery code is the credential: a secret file readable by administrators on that machine, rotated on every
+  // use, refused on the hosted build, and limited to five attempts an hour.
+  'POST /api/v1/auth/recovery-code': 'the installation\'s recovery code is the credential, for someone who cannot sign in: five attempts an hour, local profile only',
   'POST /api/v1/auth/support-session/end': 'ends the caller\'s own support session',
   'PUT /api/v1/users/me/sign-in-email': 'the caller\'s own sign-in e-mail, proved with the password',
   'GET /api/v1/users/me/preferences': 'the caller\'s own preferences',

@@ -300,6 +300,12 @@ export const env = {
    */
   DEPLOYMENT_PROFILE: oneOf<'hosted' | 'local'>('DEPLOYMENT_PROFILE', ['hosted', 'local'] as const, 'hosted'),
   /**
+   * 079 (#531): where the installer wrote this installation's recovery code. Empty means the place the installer, the reset tool and the docs name -
+   * `%ProgramData%\Kelancare\Configuration\recovery-code.txt`. An installation whose data folder was moved sets it; the tests point it at a temporary
+   * file, which is the only way the screen's offline reset can be exercised without a clinic's machine.
+   */
+  RECOVERY_CODE_FILE: optional('RECOVERY_CODE_FILE', ''),
+  /**
    * Local profile only: force the operator console on. It exists so the capability and its guards cannot drift apart —
    * a local installation that asks for the console must hold the console's secrets, exactly as hosted does.
    */

@@ -8,6 +8,8 @@
   "DELETE /api/v1/subscription/scheduled-change": "recorded by the subscription service as `subscription` (subscription_events as well)",
   "DELETE /api/v1/users/me/document-assets/:kind": "provider-assets service records the asset removal without storing image contents",
   "DELETE /api/v1/users/me/factor": "recorded by the mfa service as an update of the user",
+  "PATCH /api/v1/accounting/stock-items/:id/lot-tracking": "Recorded by the accounting costs service as `catalog_item` in the same transaction as the flag - the route names a stock item, not the catalogue row it changes, and the record carries the before and after of the flag",
+  "PATCH /api/v1/accounting/stock-items/:id/shelf-life": "Recorded by the accounting costs service as `catalog_item` in the same transaction as the rule - the route names a stock item, not the catalogue row it changes, and the record carries the rule before and after",
   "PATCH /api/v1/data-requests/:id": "recorded by the data-request service as `data_subject_request`",
   "PATCH /api/v1/users/me/preferences": "the user's own preferences - recorded by the user service (014, validated keys)",
   "PATCH /api/v1/warehouses/:id": "recorded by the warehouse service as a `warehouse` update, and only when a field actually changed - an unchanged patch writes no row",
@@ -32,8 +34,6 @@
   "POST /api/v1/accounting/periods/reopen": "Recorded by the accounting period close service in the reopen transaction.",
   "POST /api/v1/accounting/processor-fees": "Recorded by the accounting service when processor fee configuration is saved.",
   "POST /api/v1/accounting/receipts": "Recorded by the accounting receipt service in the receipt transaction.",
-  "PATCH /api/v1/accounting/stock-items/:id/lot-tracking": "Recorded by the accounting costs service as `catalog_item` in the same transaction as the flag - the route names a stock item, not the catalogue row it changes, and the record carries the before and after of the flag",
-  "PATCH /api/v1/accounting/stock-items/:id/shelf-life": "Recorded by the accounting costs service as `catalog_item` in the same transaction as the rule - the route names a stock item, not the catalogue row it changes, and the record carries the rule before and after",
   "POST /api/v1/accounting/stock-holds/:id/release": "Recorded by the hold release service as `accounting_stock_hold` in the release transaction - the route names a hold, not a resource the middleware can derive, and a release changes what may be issued",
   "POST /api/v1/accounting/stock-items": "Recorded by the accounting costs service when the stock item is created.",
   "POST /api/v1/accounting/stock-movements": "Recorded by the accounting costs service in the stock movement transaction.",
@@ -58,6 +58,7 @@
   "POST /api/v1/auth/handoff/peek": "reads who a hand-over code signs in; changes nothing and spends nothing",
   "POST /api/v1/auth/handoff/redeem": "opens a session on the clinic address - recorded as a login entry by the auth service",
   "POST /api/v1/auth/logout": "recorded by the auth controller from the cookie (`logout`)",
+  "POST /api/v1/auth/recovery-code": "recorded by runSetPassword as an update of the Owner user in each clinic they own ('owner password reset (offline, from this machine)'), and on the platform trail as `recovery.admin_reset` with the outcome and the rotated code's fingerprint",
   "POST /api/v1/auth/refresh": "a token rotation, not a change to any record",
   "POST /api/v1/auth/reset-password": "a password reset - recorded by the auth service and ends every session",
   "POST /api/v1/auth/support-session": "the support-session exchange - recorded in both audit logs by the support-session service",
@@ -117,6 +118,8 @@
   "POST /api/v1/encounters/:encounterId/invoice": "recorded by the invoice service (`invoice` create)",
   "POST /api/v1/encounters/:encounterId/no-charge": "Waiver service records manual no-charge changes inside its transaction, including legacy mode.",
   "POST /api/v1/encounters/:id/finding-suggestions/dismiss": "recorded by the encounter service as `finding_suggestion_dismissal`",
+  "POST /api/v1/entitlements/modules/:key": "recorded by the entitlement service as `feature_override` and `organization_specialty` - the switch writes the entry itself, with the state either side of it",
+  "POST /api/v1/entitlements/specialties/:slug": "recorded by the entitlement service as `feature_override` and `organization_specialty` - the switch writes the entry itself, with the state either side of it",
   "POST /api/v1/entitlements/transitions": "The switch records its own entry inside the transaction (recordWithin in transition.service.ts): the entry has to carry the before/after comparison and the revision the switch produced, and the middleware runs before the route so it cannot know either.",
   "POST /api/v1/insurer-payments/:id/allocation-requests": "Recorded transactionally by insurer-payment approval service against the care episode",
   "POST /api/v1/insurer-payments/:id/reversal-requests": "Records the exact reversal request in the care-episode audit trail",
@@ -249,7 +252,5 @@
   "PUT /api/v1/users/me/document-assets/:kind": "provider-assets service records issuer asset changes without image contents",
   "PUT /api/v1/users/me/sign-in-email": "recorded by the auth service in every clinic of the person (the old address is told)",
   "PUT /api/v1/visit-document-templates/:kind": "recorded by the visit-document service as `visit_document_template` (v1.63.14, §29 VD7)",
-  "PUT /api/v1/visit-document-templates/medical-rest-recommendation/selection": "visit-document service audits the selected template wording",
-  "POST /api/v1/entitlements/modules/:key": "recorded by the entitlement service as `feature_override` and `organization_specialty` - the switch writes the entry itself, with the state either side of it",
-  "POST /api/v1/entitlements/specialties/:slug": "recorded by the entitlement service as `feature_override` and `organization_specialty` - the switch writes the entry itself, with the state either side of it"
+  "PUT /api/v1/visit-document-templates/medical-rest-recommendation/selection": "visit-document service audits the selected template wording"
 }

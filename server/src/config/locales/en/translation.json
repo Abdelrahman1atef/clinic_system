@@ -443,8 +443,8 @@
     "subscription_not_active": "Only an active subscription can be changed or cancelled.",
     "subscription_not_a_plan": "This subscription is not a plan subscription, so it has no plan to change.",
     "pairing_unavailable": "Pairing is available only on a clinic that serves itself. This installation has no root of its own to hand a machine.",
-    "pairing_code_invalid": "That code is not valid any more. Ask for a new one on the clinic\u2019s main machine.",
-    "device_not_found": "That machine is not on this clinic\u2019s list, or it was already removed.",
+    "pairing_code_invalid": "That code is not valid any more. Ask for a new one on the clinic’s main machine.",
+    "device_not_found": "That machine is not on this clinic’s list, or it was already removed.",
     "subscription_suspended_operator": "This clinic was suspended by the service operator. Please contact support.",
     "subscription_cancelled_operator": "This clinic was cancelled by the service operator. Please contact support.",
     "billing_busy": "A payment for this clinic is being processed — try again in a minute.",
@@ -566,7 +566,13 @@
     "notification_cursor_expired": "This notification cursor is older than the retention window. Ask for the first page again.",
     "figure_has_no_depth": "The report behind this figure carries it as a single number, with no breakdown or rows behind it.",
     "figure_not_on_answer": "The report behind this figure answered nothing for it, so it is not on the answer to open.",
-    "expected_version_required": "This record has to say which version it was read at. Reload it, then save again."
+    "expected_version_required": "This record has to say which version it was read at. Reload it, then save again.",
+    "recovery_code_wrong": "That is not the recovery code for this installation. Check the code on the install summary, or in C:\\ProgramData\\Kelancare\\Configuration\\recovery-code.txt on this machine.",
+    "recovery_code_missing": "This installation has no recovery code file, so a password cannot be reset from this screen. The way back in is a restore from backup.",
+    "recovery_code_tampered": "The recovery code file on this machine has been changed, so it cannot authorise a reset. The way back in is a restore from backup.",
+    "recovery_code_unreadable": "The recovery code file is there but could not be read, so nothing was changed. Open the Start-menu shortcut \"Reset the administrator password\" as an administrator.",
+    "recovery_code_rotate_failed": "The password was changed, but the new recovery code could not be written. The way back in now is a restore from backup.",
+    "recovery_password_refused": "The new password was refused: it must be at least 8 characters with upper and lower case letters and a number, and it must not contain the account name."
   },
   "messages": {
     "care_episode_taken_over": "Visit responsibility transferred successfully.",
@@ -854,7 +860,8 @@
     "credit_requested": "Credit note requested",
     "procurement_order_created": "Order created",
     "installation_registered": "Installation registered",
-    "installation_unregistered": "Installation unregistered"
+    "installation_unregistered": "Installation unregistered",
+    "recovery_password_reset": "Your password was changed. Write down the new recovery code."
   },
   "validation": {
     "required": "{{field}} is required",

@@ -43,6 +43,9 @@ const NOT_AUTHENTICATED = new Set([
   'POST /api/v1/auth/logout',
   'POST /api/v1/auth/forgot-password',
   'POST /api/v1/auth/reset-password',
+  // 079 (#531): the offline reset, for someone who cannot sign in. The recovery code is the credential; a suspended clinic's Owner can still get back
+  // into their own machine, which is the point of a way back that does not go through the platform.
+  'POST /api/v1/auth/recovery-code',
   // 028: the second step of a sign-in — the challenge token is the credential (set-up / confirm also accept a session).
   'POST /api/v1/auth/factor/verify',
   'POST /api/v1/auth/factor/setup',
