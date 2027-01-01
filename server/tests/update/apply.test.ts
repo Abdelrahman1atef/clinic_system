@@ -1,7 +1,6 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { vi } from 'vitest';
 import {
   APPLY_PHASES, applyPackage, completed, HANDOVER_AFTER, HANDOVER_NOTE_PREFIX, handoverPending, handoverRecorded, handoverStalled, interruptedAt, journalPathFor,
   PHASES_AFTER_HANDOVER, readJournal, refusalFor, resumeAt, successorAction, writeJournal, type ApplyPhase, type Journal,
@@ -391,38 +390,39 @@ it('tells a handover that is still waiting from one that stalled, and from one t
  * "the update gate could not finish checking this package", which sends whoever reads it to the package, where nothing is wrong.
  *
  * Driven by making the rename refuse, because the alternative is a Windows-only fixture: the retry is the behaviour, and it is the same behaviour on
- * every platform.
+ * every platform. The cast is what keeps the stub assignable to `renameSync`'s overloads under the type checker; jest's globals are the suite's own.
  */
+const refuseRename = (times: number, code = 'EPERM'): { attempts: () => number } => {
+  const real = fs.renameSync;
+  let attempts = 0;
+  jest.spyOn(fs, 'renameSync').mockImplementation(((...args: Parameters<typeof fs.renameSync>) => {
+    attempts += 1;
+    if (attempts <= times) {
+      const error = new Error(`${code}: operation not permitted, rename`);
+      (error as NodeJS.ErrnoException).code = code;
+      throw error;
+    }
+    return (real as (...inner: Parameters<typeof fs.renameSync>) => void)(...args);
+  }) as unknown as typeof fs.renameSync);
+  return { attempts: () => attempts };
+};
+
 describe('writing the journal while another process holds it', () => {
   afterEach(() => {
-    vi.restoreAllMocks();
+    jest.restoreAllMocks();
   });
 
   it('retries the rename and succeeds once the holder lets go', () => {
     const file = journalAt(directory());
-    const real = fs.renameSync.bind(fs);
-    let refusals = 0;
-    vi.spyOn(fs, 'renameSync').mockImplementation((from: fs.PathLike, to: fs.PathLike) => {
-      if (refusals < 2) {
-        refusals += 1;
-        const error = new Error('EPERM: operation not permitted, rename');
-        (error as NodeJS.ErrnoException).code = 'EPERM';
-        throw error;
-      }
-      return real(from, to);
-    });
+    const stub = refuseRename(2);
     writeJournal(file, { package_version: '0.3.0', entries: [{ phase: 'backing_up', state: 'started', at: '2026-12-31T10:00:00.000Z' }] });
-    expect(refusals).toBe(2);
+    expect(stub.attempts()).toBe(3);
     expect((readJournal(file) as Journal).package_version).toBe('0.3.0');
   });
 
   it('names the file that is holding it when the retries run out, and leaves no temporary behind', () => {
     const file = journalAt(directory());
-    vi.spyOn(fs, 'renameSync').mockImplementation(() => {
-      const error = new Error('EPERM: operation not permitted, rename');
-      (error as NodeJS.ErrnoException).code = 'EPERM';
-      throw error;
-    });
+    refuseRename(Number.MAX_SAFE_INTEGER);
     expect(() => writeJournal(file, { package_version: '0.3.0', entries: [] })).toThrow(/is held open by another process \(EPERM after \d+ attempts/);
     expect(fs.existsSync(`${file}.tmp`)).toBe(false);
     expect(fs.existsSync(file)).toBe(false);
@@ -430,14 +430,8 @@ describe('writing the journal while another process holds it', () => {
 
   it('does not retry a failure that is not another process holding the file', () => {
     const file = journalAt(directory());
-    let attempts = 0;
-    vi.spyOn(fs, 'renameSync').mockImplementation(() => {
-      attempts += 1;
-      const error = new Error('ENOSPC: no space left on device');
-      (error as NodeJS.ErrnoException).code = 'ENOSPC';
-      throw error;
-    });
+    const stub = refuseRename(Number.MAX_SAFE_INTEGER, 'ENOSPC');
     expect(() => writeJournal(file, { package_version: '0.3.0', entries: [] })).toThrow(/ENOSPC/);
-    expect(attempts).toBe(1);
+    expect(stub.attempts()).toBe(1);
   });
 });
