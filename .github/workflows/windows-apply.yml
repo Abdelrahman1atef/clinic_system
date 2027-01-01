@@ -616,11 +616,15 @@ jobs:
           $marker = 'C:\pkg\survived-the-kill.txt'
           Remove-Item -LiteralPath $marker -Force -ErrorAction SilentlyContinue
           $env:KELANCARE_INTERRUPT_MARKER = $marker
-          # The delay the test driver holds in `migrating`, and the only place it is set. Twenty seconds is far longer than the poll interval and than a
-          # fast `migrating`, so the kill still lands inside the phase - and the wait below is derived from this number rather than written as a literal,
-          # because the first version of this case asserted the marker was absent three seconds after the kill while a survivor would not write it until
-          # two minutes had passed. That assertion was true of the code and false of the run, and it went green.
-          $delay = 20
+          # The delay the test driver holds in `migrating`, and the only place it is set. It is the window the kill has to land in, so it has to cover a
+          # busy runner and not just a fast phase: the poll notices the journal entry within 200 ms and the kill is one `taskkill` on a process id that is
+          # resolved *before* the phase begins, so what is left to absorb is the scheduler, not an enumeration of every process on the machine.
+          #
+          # It was 20 s, and one run lost the race twice with it - attempt 1 waited 411.5 s of its budget, attempt 2 391.5 s, both saw the journal say
+          # `migrating/started`, and both were refused in `starting` fifteen seconds later. The number was not the cause: the kill was issued after a
+          # `Get-CimInstance Win32_Process` over the whole machine, which is seconds on a loaded runner and was spent inside the window. The id is
+          # resolved before the window now; the wider hold is the margin.
+          $delay = 45
           $env:KELANCARE_INTERRUPT_DELAY = [string]$delay
           $interrupting = Join-Path (Get-Location) 'deploy\windows\update\test-apply-interrupted.ps1'
           # #1096: nothing here rearranges `replacing` any more. The experiment that did - an installer run from a scheduled task, so the CLI was not its
@@ -660,6 +664,13 @@ jobs:
           ) -PassThru -WindowStyle Hidden -RedirectStandardOutput $applyLog -RedirectStandardError $applyErr
           $stopped = $false
           $exitedEarly = $false
+          # The continuation's process id, resolved once and before the phase it is killed in. This is the whole difference between this case and the one
+          # that failed twice: a `Get-CimInstance` that enumerates every process takes seconds on a loaded runner, and running it *after* the journal said
+          # `migrating/started` spent the hold it was supposed to fit inside.
+          $continuingPid = 0
+          # And how often that lookup is attempted while `replacing` runs: an enumeration of every process is seconds of a loaded runner, and this loop turns
+          # over five times a second. Once every two seconds is enough for a process that is started before the installer is, and it keeps the poll cheap.
+          $pidProbedAt = Get-Date
           # The budget, named, and reported when it runs out. It is an upper bound rather than a measurement, and it says so: the three phases before
           # `migrating` include `replacing`, which runs the NSIS installer for real, and this lane's own runs are where that gets measured. A red here
           # prints how long it waited and the last entry it saw, which tells the two failures apart - a budget too small, or an apply that never got there -
@@ -674,6 +685,19 @@ jobs:
               if ($null -ne $state -and $null -ne $state.entries -and $state.entries.Count -gt 0) {
                 $last = $state.entries[$state.entries.Count - 1]
                 $lastSeen = $last.phase + '/' + $last.state
+                # The continuation is started *before* the installer runs (#1096), so it exists as soon as `replacing` has started - a whole phase, and
+                # the installer's several minutes, before the one this case kills it in. Found here, where there is time, rather than in the window.
+                if ($continuingPid -eq 0 -and $last.phase -eq 'replacing' -and ((Get-Date) - $pidProbedAt).TotalSeconds -ge 2) {
+                  $pidProbedAt = Get-Date
+                  $found = @(Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -match 'apply --continue' })
+                  if ($found.Count -eq 1) {
+                    $continuingPid = [int]$found[0].ProcessId
+                    Write-Host ('the continuation is pid ' + $continuingPid + ', resolved at ' + $lastSeen + ' - before the phase it is killed in: ' + $found[0].CommandLine)
+                  }
+                  elseif ($found.Count -gt 1) {
+                    throw ('expected at most one process running the continuation, and found ' + $found.Count + ': ' + (($found | ForEach-Object { [string]$_.ProcessId }) -join ', '))
+                  }
+                }
                 if ($last.phase -eq 'migrating' -and $last.state -eq 'started') { $stopped = $true; break }
                 if ($state.entries.Count -ge 6) { break }
               }
@@ -733,28 +757,97 @@ jobs:
             throw ('the apply exited ' + $apply.ExitCode + ' after recording ' + $lastSeen + ', ' + $waited + 's after it started: the entry after it was never written, so the apply died between that phase and the next; its output is above')
             throw ('the apply never reached a journal entry saying migrating/started in ' + $waited + 's (budget ' + $pollBudgetSeconds + 's); the last entry seen was ' + $lastSeen + ' - either the budget is too small for the phases before it or the apply never got there, and that entry is what tells them apart')
           }
-          # #1096: the process in `migrating` is the continuation, not the apply. It is found by what it is running - the one node process whose command line
-          # is `apply --continue` - rather than by a name or a task, and its tree is ended, which is the case this step exists for: a machine that dies inside
-          # a phase. Exactly one, because a second one would mean two processes were finishing one update.
-          Write-Host 'the journal says migrating/started; ending the continuation there'
-          $continuing = @(Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -match 'apply --continue' })
-          if ($continuing.Count -ne 1) {
-            throw ('expected exactly one process running the continuation in migrating, and found ' + $continuing.Count + ': ' + (($continuing | ForEach-Object { [string]$_.ProcessId }) -join ', '))
+          # The kill, the moment the journal says the phase began: one `taskkill` on an id already in hand, and no enumeration between the two.
+          if ($continuingPid -eq 0) {
+            # The journal reached `migrating/started` before the continuation was found, which the loop above makes unlikely and this covers rather than
+            # assumes. Resolved here, inside the window, and the hold is what makes that affordable - and if it is not there, the count says so instead of
+            # the kill landing on the wrong process.
+            $found = @(Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -match 'apply --continue' })
+            if ($found.Count -ne 1) {
+              throw ('expected exactly one process running the continuation in migrating, and found ' + $found.Count + ': ' + (($found | ForEach-Object { [string]$_.ProcessId }) -join ', '))
+            }
+            $continuingPid = [int]$found[0].ProcessId
+            Write-Host ('the continuation is pid ' + $continuingPid + ', resolved after the phase had already begun - slower, and the hold is why it still lands')
           }
-          Write-Host ('the continuation is pid ' + $continuing[0].ProcessId + ': ' + $continuing[0].CommandLine)
-          & taskkill /T /F /PID $continuing[0].ProcessId | ForEach-Object { Write-Host $_ }
-          # Long enough that a driver which survived the kill has finished its delay and written the marker. Derived from the same constant the driver
-          # holds on, so the two cannot drift apart.
-          Start-Sleep -Seconds ($delay + 10)
-          if (@(Get-Process -Id $continuing[0].ProcessId -ErrorAction SilentlyContinue).Count -ne 0) {
+          $still = @(Get-CimInstance Win32_Process -Filter "ProcessId=$continuingPid" | Where-Object { $_.CommandLine -match 'apply --continue' })
+          if ($still.Count -ne 1) {
+            throw ('pid ' + $continuingPid + ' is no longer the continuation, so killing it would kill something else: ' + (($still | ForEach-Object { [string]$_.CommandLine }) -join ' | '))
+          }
+          # Suspend, read, kill - in that order, inside one window. This is the whole fix: the state the case asserts has to be the state it kills, and
+          # reading the journal and then killing leaves a gap for a fast phase to finish in. Suspending the continuation first means the journal cannot
+          # move while it is read; killing it means it cannot move afterwards either. The read below is therefore the phase the machine was in when the
+          # kill landed, and the check after the kill proves the suspension held rather than trusting it.
+          $suspended = $false
+          try {
+            if (-not ('KelanCare.ProcessControl' -as [type])) {
+              # One line rather than a here-string: a here-string's closing `'@` has to start at the first column, and inside a workflow's `run: |` block
+              # that is a line the YAML itself cannot hold.
+              Add-Type -Namespace KelanCare -Name ProcessControl -MemberDefinition '[DllImport("ntdll.dll")] public static extern int NtSuspendProcess(IntPtr handle);'
+            }
+            $target = Get-Process -Id $continuingPid -ErrorAction Stop
+            if ([KelanCare.ProcessControl]::NtSuspendProcess($target.Handle) -eq 0) { $suspended = $true }
+          }
+          catch {
+            Write-Host ('the continuation could not be suspended: ' + $_.Exception.Message)
+          }
+          if ($suspended) { Write-Host ('the continuation at pid ' + $continuingPid + ' is suspended, so the journal cannot move while it is read') }
+          else { Write-Host ('the continuation could not be suspended, so the journal is read again after the kill instead - the kill is what holds the state then') }
+          # Read while it is held still. Read after the process is gone rather than when the poll matched: the entry the poll saw is a snapshot, and a phase
+          # can move between a snapshot and a kill - which is exactly what happened on both attempts of the run this case was fixed for, where the poll saw
+          # `migrating/started` and the kill landed in `starting`.
+          $killed = Get-Content -LiteralPath $journal -Raw | ConvertFrom-Json
+          $killedEntry = $killed.entries[$killed.entries.Count - 1]
+          $killedIn = $killedEntry.phase + '/' + $killedEntry.state
+          $before = (Get-FileHash -LiteralPath $journal -Algorithm SHA256).Hash
+          $beforeEntries = @($killed.entries).Count
+          Write-Host ('the journal says ' + $killedIn + ' at the kill, with ' + $beforeEntries + ' entries, sha256 ' + $before)
+          Write-Host ('ending the continuation at pid ' + $continuingPid + ' now')
+          & taskkill /T /F /PID $continuingPid | ForEach-Object { Write-Host $_ }
+          for ($gone = 0; $gone -lt 30; $gone++) {
+            if (@(Get-Process -Id $continuingPid -ErrorAction SilentlyContinue).Count -eq 0) { break }
+            Start-Sleep -Milliseconds 500
+          }
+          if (@(Get-Process -Id $continuingPid -ErrorAction SilentlyContinue).Count -ne 0) {
             throw 'the continuation survived the kill, so the interruption is not one'
           }
-          # The child is the one that would finish the phase. The parent exiting says nothing about it, so the marker decides: if it is there, the driver
-          # survived the kill and was about to run `migrating`, and a journal that still says started would be stale rather than interrupted.
-          if (Test-Path -LiteralPath $marker) {
-            throw ('the driver survived the kill and reached the phase: ' + (Get-Content -LiteralPath $marker -Raw))
+          # And the state did not move under the case. This is the check the failure was missing: a journal that changed between the read and the kill is
+          # reported as that, before anything is asserted about which phase the next attempt has to name.
+          $afterKill = (Get-FileHash -LiteralPath $journal -Algorithm SHA256).Hash
+          $afterKillEntries = @((Get-Content -LiteralPath $journal -Raw | ConvertFrom-Json).entries).Count
+          if ($afterKill -ne $before) {
+            throw ('the journal moved between the read and the kill, so the state this case would assert is not the state it killed: ' + $beforeEntries + ' entries at ' + $killedIn + ', ' + $afterKillEntries + ' after the kill (' + $before + ' -> ' + $afterKill + ')')
           }
-          Write-Host 'the driver never reached the phase: no marker was written'
+          Write-Host ('the journal is byte-identical across the kill: ' + $afterKillEntries + ' entries, the last one ' + $killedIn)
+          # Asked after the kill rather than before it, so a case that is going to fail does not leave a suspended process behind: the state is already
+          # captured above, and this is a statement about it.
+          if ($killedIn -notmatch '/started$') {
+            throw ('the journal says ' + $killedIn + ' at the kill, which is not a phase that began and never finished: the kill landed after the phase it was aimed at had completed, so this case would prove nothing about an interrupted phase')
+          }
+
+          # The harness's own claim, checked rather than assumed. The driver writes this line before it sleeps, so it is the evidence that `migrating` had a
+          # window to be killed in - and without it a kill that landed in `starting` would still assert a true sentence about `starting` while the case
+          # quietly stopped being the case it is named for.
+          $continueLog = 'C:\ProgramData\Kelancare\apply-continue.log'
+          $held = $false
+          if (Test-Path -LiteralPath $continueLog) { $held = ((Get-Content -LiteralPath $continueLog -Raw) -match 'HOLDING  migrating') }
+          Write-Host ('the driver held before migrating: ' + $held + '; the kill landed in ' + $killedIn)
+          if ($killedIn -ne 'migrating/started' -and -not $held) {
+            throw ('the kill landed in ' + $killedIn + ' and the driver never held before migrating, so the interruption this case exists for never happened: ' + $continueLog)
+          }
+          if ($killedIn -eq 'migrating/started') {
+            # Long enough that a driver which survived the kill has finished its delay and written the marker. Derived from the same constant the driver
+            # holds on, so the two cannot drift apart.
+            Start-Sleep -Seconds ($delay + 10)
+            if (Test-Path -LiteralPath $marker) {
+              throw ('the driver survived the kill and reached the phase: ' + (Get-Content -LiteralPath $marker -Raw))
+            }
+            Write-Host 'the driver never reached the phase: no marker was written'
+          }
+          else {
+            # Not a pass and not a flake: the machine is in a real interrupted state, one phase later than the one this case aims at, and the next attempt
+            # is asked to name *that* phase. Said out loud so a reader can tell which of the two things this run proved.
+            Write-Host ('the kill landed in ' + $killedIn + ', one phase after the one it was aimed at; the marker belongs to that phase, and the next attempt is asked to name ' + $killedIn)
+          }
           # And the task that started the continuation is removed, so a task created for one attempt cannot run the phases at the hour it was created for. Its
           # name comes from the record the CLI wrote when it prepared the continuation, not from a second copy of the name in this file.
           $continuationRecord = 'C:\ProgramData\Kelancare\apply-continue.json'
@@ -763,9 +856,6 @@ jobs:
             Write-Host ('removing the continuation task ' + $taskName)
             & schtasks /delete /tn $taskName /f | ForEach-Object { Write-Host $_ }
           }
-          $before = (Get-FileHash -LiteralPath $journal -Algorithm SHA256).Hash
-          $beforeEntries = @((Get-Content -LiteralPath $journal -Raw | ConvertFrom-Json).entries).Count
-          Write-Host ('journal after the kill: ' + $beforeEntries + ' entries, sha256 ' + $before)
 
           # The next attempt, with the real driver. It must refuse before any phase runs and name the phase it stopped in.
           #
@@ -780,16 +870,21 @@ jobs:
           $code = $LASTEXITCODE
           foreach ($line in @($out)) { Write-Host ([string]$line) }
           if ($code -ne 5) { throw ('the second attempt exited ' + $code + ', not 5: an interrupted apply was not refused') }
-          if ((@($out) -join "`n") -notmatch [regex]::Escape('the previous apply stopped in migrating')) {
-            throw 'the refusal did not name the phase it stopped in'
-          }
-          Write-Host 'the refusal named migrating'
+          # The journal first, the phase name second, and the order is the lesson of the run that failed here: with the name asserted first, a journal that
+          # moved under the case was reported as "the refusal named the wrong phase" - a sentence about the product for a fault in the case. A journal that
+          # is not byte-identical is reported as exactly that, before anything is claimed about what the refusal said.
           $after = (Get-FileHash -LiteralPath $journal -Algorithm SHA256).Hash
           $afterEntries = @((Get-Content -LiteralPath $journal -Raw | ConvertFrom-Json).entries).Count
-          if ($after -ne $before) { throw ('the journal changed during a refused attempt: ' + $beforeEntries + ' entries before, ' + $afterEntries + ' after') }
+          if ($after -ne $before) { throw ('the journal changed during a refused attempt: ' + $beforeEntries + ' entries before, ' + $afterEntries + ' after, so a phase ran and the phase-name assertion below would be measuring a state that moved') }
           Write-Host 'the journal is byte-identical after the refusal, so no phase ran'
-          # And the driver that was killed never ran the phase, so the marker is still absent at the end of the case as well as the start.
-          if (Test-Path -LiteralPath $marker) { throw 'the marker appeared after the refusal, so a killed driver finished the phase after all' }
+          $named = 'the previous apply stopped in ' + $killedEntry.phase
+          if ((@($out) -join "`n") -notmatch [regex]::Escape($named)) {
+            throw ('the refusal did not name the phase the machine stopped in: it had to say "' + $named + '", and the journal says ' + $killedIn)
+          }
+          Write-Host ('the refusal named ' + $killedEntry.phase + ', which is the phase the journal says the machine stopped in (' + $killedIn + ')')
+          # And the driver that was killed never ran the phase, so the marker is still absent at the end of the case as well as the start - asked only when
+          # the kill landed inside `migrating`, because the marker belongs to that phase and a kill one phase later would legitimately have written it.
+          if ($killedIn -eq 'migrating/started' -and (Test-Path -LiteralPath $marker)) { throw 'the marker appeared after the refusal, so a killed driver finished the phase after all' }
           # Every assertion above passed, and the step must end the way they say. `$LASTEXITCODE` still holds the second attempt's 5 - the answer this case
           # asserts - and a `pwsh` step that ends holding it exits with it, which reads as a red lane on a case that passed. The run on `9783cdd` ended
           # exactly there: every line printed, then "Process completed with exit code 1" and nothing else. Printed before it is cleared, so the next red

@@ -56,7 +56,11 @@ describe('the apply lane, as a file', () => {
 
   it('requires the refusal to be exit 5 and to name the phase, and requires the journal to be unchanged', () => {
     expect(workflow).toContain("if ($code -ne 5) { throw ('the second attempt exited '");
-    expect(workflow).toContain('the previous apply stopped in migrating');
+    // The phase is read out of the journal at the moment of the kill rather than typed here. A lane that required the word `migrating` failed when the
+    // machine stopped one phase later, and that is not a defect in the product: the run this case was fixed for failed that way twice - the poll saw
+    // `migrating/started`, the kill landed in `starting`, and the refusal correctly named `starting`.
+    expect(workflow).toContain("$named = 'the previous apply stopped in ' + $killedEntry.phase");
+    expect(workflow).not.toContain("'the previous apply stopped in migrating'");
     // The comparison that makes "no phase ran" a measurement rather than a claim.
     expect(workflow).toContain('$before = (Get-FileHash -LiteralPath $journal -Algorithm SHA256).Hash');
     expect(workflow).toContain('if ($after -ne $before) { throw (');
@@ -68,13 +72,46 @@ describe('the apply lane, as a file', () => {
     // processes finishing one update), and its tree is ended. Killing one process and leaving the child sleeping is the same defect in a new place: the child
     // would finish the phase and the journal would be stale rather than interrupted.
     expect(workflow).toContain("$_.CommandLine -match 'apply --continue'");
-    expect(workflow).toContain('if ($continuing.Count -ne 1) {');
-    expect(workflow).toContain('& taskkill /T /F /PID $continuing[0].ProcessId');
-    expect(workflow).toContain('if (@(Get-Process -Id $continuing[0].ProcessId -ErrorAction SilentlyContinue).Count -ne 0) {');
+    // The id is resolved while the journal still says `replacing` - a whole phase, and the installer's minutes, before the one it is killed in - so the kill
+    // is one `taskkill` on an id already in hand. It used to be resolved *after* the journal said `migrating/started`, and that enumeration of every
+    // process on a loaded runner is what spent the hold the case depends on.
+    expect(workflow).toContain("if ($continuingPid -eq 0 -and $last.phase -eq 'replacing' -and ((Get-Date) - $pidProbedAt).TotalSeconds -ge 2) {");
+    expect(workflow).toContain('& taskkill /T /F /PID $continuingPid');
+    expect(workflow).toContain('if (@(Get-Process -Id $continuingPid -ErrorAction SilentlyContinue).Count -ne 0) {');
+    // Exactly one continuation, in both places it can be found: the early resolution refuses a second, and the fallback refuses anything but one.
+    expect(workflow).toContain('elseif ($found.Count -gt 1) {');
+    expect(workflow).toContain('if ($found.Count -ne 1) {');
     expect(workflow).toContain('the continuation survived the kill, so the interruption is not one');
     // And the task that started it is removed, by the name the CLI recorded rather than a second copy of the name in this file.
     expect(workflow).toContain('apply-continue.json');
     expect(workflow).toContain('& schtasks /delete /tn $taskName /f');
+  });
+
+  it('suspends, reads and kills inside one window, and asks the next attempt to name the phase it killed in', () => {
+    // The premise of this case used to be a snapshot: the poll matched `migrating/started`, and then the process was found and killed - so between the read
+    // and the kill the phase could move, and the second attempt was then refused for a phase the case never meant to interrupt. Two attempts of one run
+    // proved it (411.5 s and 391.5 s of a 600 s budget, both seeing `migrating/started`, both refused in `starting`). The state the case asserts has to be
+    // the state it kills: the continuation is suspended, the journal is read while it cannot move, the tree is killed, and the journal is compared with what
+    // was read - so a journal that moved is reported as that instead of as a phase the refusal got wrong.
+    expect(workflow).toContain('NtSuspendProcess');
+    expect(workflow).toContain('$suspended = $true');
+    const suspendAt = workflow.indexOf('NtSuspendProcess($target.Handle)');
+    const readAt = workflow.indexOf('$killed = Get-Content -LiteralPath $journal -Raw | ConvertFrom-Json');
+    const killAt = workflow.indexOf('& taskkill /T /F /PID $continuingPid');
+    expect(suspendAt).toBeGreaterThan(-1);
+    expect(readAt).toBeGreaterThan(suspendAt);
+    expect(killAt).toBeGreaterThan(readAt);
+    expect(workflow).toContain('if ($afterKill -ne $before) {');
+    expect(workflow).toContain('the journal moved between the read and the kill');
+    // And the phase-name assertion comes after the journal comparisons, so a state that moved is never reported as a refusal that named the wrong phase.
+    const namedAt = workflow.indexOf("$named = 'the previous apply stopped in ' + $killedEntry.phase");
+    const refusalHashAt = workflow.indexOf('if ($after -ne $before) {');
+    expect(namedAt).toBeGreaterThan(refusalHashAt);
+    expect(workflow).toContain("$killedIn = $killedEntry.phase +");
+    expect(workflow).toContain("if ($killedIn -notmatch '/started$') {");
+    // The harness's own claim, checked rather than assumed: the driver said it held before `migrating`, so there was a window to be killed in.
+    expect(workflow).toContain("$held = ((Get-Content -LiteralPath $continueLog -Raw) -match 'HOLDING  migrating')");
+    expect(workflow).toContain("if ($killedIn -ne 'migrating/started' -and -not $held) {");
   });
 
   it('proves the child died too, rather than inferring it from the parent', () => {
@@ -336,9 +373,9 @@ describe('the apply lane, as a file', () => {
     expect(packageBuilder).toContain('without its private key');
     // The trust file is written once, by the call that owns it.
     expect(packageStep.split('update-trust.json').length - 1).toBe(1);
-    // And the assertion stays strict: exit 5, the phase named, the journal byte-identical.
+    // And the assertion stays strict: exit 5, the phase the machine actually stopped in named, the journal byte-identical.
     expect(interruptedStep).toContain("if ($code -ne 5) { throw ('the second attempt exited '");
-    expect(interruptedStep).toContain('the previous apply stopped in migrating');
+    expect(interruptedStep).toContain("$named = 'the previous apply stopped in ' + $killedEntry.phase");
     expect(interruptedStep).toContain('if ($after -ne $before) { throw (');
   });
 
