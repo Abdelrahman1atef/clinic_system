@@ -286,7 +286,14 @@ try {
     }
     $fileRead = [Security.AccessControl.FileSystemRights]::ReadData
     $fileWrite = [Security.AccessControl.FileSystemRights]::WriteData
-    Check 'the record is writable by SYSTEM and Administrators, readable by Users, and names nobody else' ((($sids -join ',') -eq 'S-1-5-18,S-1-5-32-544,S-1-5-32-545')) ('it names ' + ($sids -join ', '))
+    # The owner is the fourth principal on a record an elevated process made, and it may write it for the reason in `Set-AddressRecordAcl`'s header.
+    # Everything else is refused: the list is "these three, plus at most the owner", never "anything".
+    $ownerSid = Get-RecordOwnerSid -Path $recordPath
+    $required = @('S-1-5-18', 'S-1-5-32-544', 'S-1-5-32-545')
+    $missing = @($required | Where-Object { $sids -notcontains $_ })
+    $others = @($sids | Where-Object { $required -notcontains $_ })
+    Check 'the record is writable by SYSTEM and Administrators and readable by Users' ($missing.Count -eq 0) ('it names ' + ($sids -join ', '))
+    Check 'and names nobody else but the account that ran the join, which owns the record' (($others.Count -eq 0) -or (($others.Count -eq 1) -and ($others[0] -eq $ownerSid))) ('it also names ' + ($others -join ', ') + ' and the owner is ' + $ownerSid)
     Check 'Users may read the record, and may not rewrite it' (($rights.ContainsKey('S-1-5-32-545')) -and ((($rights['S-1-5-32-545'] -band $fileRead) -ne 0)) -and ((($rights['S-1-5-32-545'] -band $fileWrite) -eq 0))) ('Users have ' + [Security.AccessControl.FileSystemRights]$rights['S-1-5-32-545'])
     Check 'the record inherits nothing, so no other rule arrives later' ((Get-Acl -LiteralPath $recordPath).AreAccessRulesProtected) 'the record still inherits its folder'
   }

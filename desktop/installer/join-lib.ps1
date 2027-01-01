@@ -86,7 +86,18 @@ function Get-RecordRuleSid {
 }
 
 <#
-  The record's permissions, applied and read back: SYSTEM and Administrators may rewrite it, and **Users may read it**.
+  The account that owns the file, as a SID - the one principal besides SYSTEM and Administrators that may rewrite the record, and for the reason
+  written above `Set-AddressRecordAcl`: it made the file, Windows keeps a rule for it, and an owner can take it back whatever the access list says.
+#>
+function Get-RecordOwnerSid {
+  param([string]$Path)
+  $owner = (Get-Acl -LiteralPath $Path).Owner
+  try { return ([System.Security.Principal.NTAccount]::new($owner)).Translate([System.Security.Principal.SecurityIdentifier]).Value } catch { return $owner }
+}
+
+<#
+  The record's permissions, applied and read back: SYSTEM, Administrators and the account that owns the file may rewrite it, and **Users may read
+  it**.
 
   The second half is the fix for #1244, and it is not a nicety. The join's first version granted only SYSTEM and Administrators - the two accounts the
   rest of `Configuration` is written for - which is right for a file that only services read and wrong for this one: the shell that opens it is the
@@ -95,9 +106,16 @@ function Get-RecordRuleSid {
   people who are not administrators, so the record has to be readable by them.
 
   What this deliberately does not do: grant anything on the tree. Read is granted on the file, and `RX` on the directory itself only when the
-  directory does not already let Users reach it - which the inherited rule from `%ProgramData%` normally does. Nobody but SYSTEM and
-  Administrators may write it, which is the property the trust argument rests on, and the readback asserts that too: a grant that quietly widened to
-  a principal that can rewrite the file would be the hole this file exists to avoid.
+  directory does not already let Users reach it - which the inherited rule from `%ProgramData%` normally does.
+
+  **Who may write it**, which is the property the trust argument rests on: SYSTEM, Administrators, and the one account that owns the file. The owner
+  is not an oversight - a file made by an elevated process carries a full-control rule for the account that made it, so the record names the
+  administrator who ran the join by their own SID, and Windows gives an owner `WRITE_DAC` regardless of what the access list says: they can take the
+  file back whenever they like. A check that refused the owner would therefore be asserting something the operating system does not enforce, and the
+  alternative - removing the creator's rule after the grant - is undone by the next administrator who looks at the file. So the owner is named and
+  everything else is refused: a principal that is neither SYSTEM, nor Administrators, nor the owner, and can rewrite the record, is the hole this
+  file exists to avoid, and the readback fails on it. What that leaves is the property a clinic actually needs: **no standard user can rewrite the
+  record**, because a standard user is in neither group and does not own the file.
 
   Returns the principals it read back, for the join's own line in the result file. Throws when the grant is not what it should be - the join treats
   that as its step 4 failure, because a record the shell cannot read is a workstation that installs and cannot start.
@@ -135,14 +153,18 @@ function Set-AddressRecordAcl {
     throw ('the permissions of ' + $Path + ' do not let Users read it, and the shell that opens it runs as the person using this machine: it names ' + (($rights.Keys | Sort-Object) -join ', '))
   }
   if (($rights[$script:UsersSid] -band $read) -eq 0) { throw ('the permissions of ' + $Path + ' do not give Users read') }
-  if (($rights[$script:UsersSid] -band $write) -ne 0) { throw ('the permissions of ' + $Path + ' let Users rewrite it, and only SYSTEM and Administrators may') }
+  if (($rights[$script:UsersSid] -band $write) -ne 0) { throw ('the permissions of ' + $Path + ' let Users rewrite it, and a standard user is who this record is protected from') }
+  # The owner is the one other account allowed to write it, for the reason in this function's header: it made the file, and it can take the file back
+  # whatever the access list says. Named rather than ignored, so a fourth principal that is not the owner still fails here.
+  $ownerSid = Get-RecordOwnerSid -Path $Path
   foreach ($sid in $rights.Keys) {
-    if ($sid -eq $script:SystemSid -or $sid -eq $script:AdministratorsSid) { continue }
-    if (($rights[$sid] -band $write) -ne 0) { throw ('the permissions of ' + $Path + ' let ' + $sid + ' rewrite it, and only SYSTEM and Administrators may') }
+    if ($sid -eq $script:SystemSid -or $sid -eq $script:AdministratorsSid -or $sid -eq $ownerSid) { continue }
+    if (($rights[$sid] -band $write) -ne 0) { throw ('the permissions of ' + $Path + ' let ' + $sid + ' rewrite it, and only SYSTEM, Administrators and the account that ran the join (which owns the record) may') }
   }
 
   return [pscustomobject]@{
     Writers = @('NT AUTHORITY\SYSTEM', 'BUILTIN\Administrators')
+    Owner = $ownerSid
     Readers = @('BUILTIN\Users')
     Principals = @($rights.Keys | Sort-Object)
   }

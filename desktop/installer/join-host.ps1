@@ -17,13 +17,14 @@
                       fingerprint is the one value in the exchange that a hijacked name cannot fake;
     3. the record     `<DataRoot>\clinic-address.json`, which `desktop/src/address.js` opens, writable by SYSTEM and Administrators - the same two
                       accounts the rest of Configuration is written for, because this file decides which server the shell's one unverified read
-                      is pointed at - and readable by `Users`, because the shell that opens it runs as the person using the machine (#1244);
+                      is pointed at - and by the account that ran the join, which owns the file, and readable by `Users`, because the shell that
+                      opens it runs as the person using the machine (#1244);
     4. the trust      `trust-root.ps1 -Address <address>`, the same script the host's own install runs, with the address the workstation was told
                       rather than the one compiled into the build.
 
   Exit codes name the step: 1 not an administrator, or the exchange could not be made at all; 2 the exchange refused the code; 3 the root served is
-  not the root the code named; 4 the record could not be written, or its permissions are not what the shell needs (writable by SYSTEM and
-  Administrators, readable by Users); 5 the trust step refused. A failure after step 2 leaves the record as it was, because a record written for a
+  not the root the code named; 4 the record could not be written, or its permissions are not what the shell needs (writable by SYSTEM,
+  Administrators and the account that ran the join, readable by Users); 5 the trust step refused. A failure after step 2 leaves the record as it was, because a record written for a
   root that was never accepted is a machine pointed at the wrong server.
 
 .EXAMPLE
@@ -185,7 +186,7 @@ try {
   } catch {
     Fail 4 'the record''s permissions to be set' $_.Exception.Message
   }
-  Say ('    the address is recorded at ' + $recordPath + ' (writable by ' + ($granted.Writers -join ', ') + '; readable by ' + ($granted.Readers -join ', ') + ')')
+  Say ('    the address is recorded at ' + $recordPath + ' (writable by ' + ($granted.Writers -join ', ') + ' and by the account that ran this, which owns it; readable by ' + ($granted.Readers -join ', ') + ')')
 
   # --- 4. the trust ------------------------------------------------------------------------------------------------------------------
   if (-not (Test-Path -LiteralPath $TrustRootScript)) { Fail 5 'the trust step to be where the installer staged it' $TrustRootScript }

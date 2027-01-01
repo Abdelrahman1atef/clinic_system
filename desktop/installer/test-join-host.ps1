@@ -101,14 +101,31 @@ try {
     $granted = Set-AddressRecordAcl -Path $aclFile -Directory (Split-Path -Parent $aclFile)
     $allow = @((Get-Acl -LiteralPath $aclFile).Access | Where-Object { $_.AccessControlType -eq 'Allow' })
     $sids = @($allow | ForEach-Object { Get-RecordRuleSid $_ } | Sort-Object -Unique)
-    Check 'the record names SYSTEM, Administrators and Users, and nobody else' (($sids -join ',') -eq 'S-1-5-18,S-1-5-32-544,S-1-5-32-545') ('it names ' + ($sids -join ', '))
+    # The owner is the fourth principal on a file an elevated process made, and it is allowed to write for the reason in `Set-AddressRecordAcl`'s
+    # header: it made the file, and an owner can take it back whatever the access list says. Everything else is refused, which is the assertion
+    # below - so the list is asserted as "these three, plus at most the owner", not as "anything".
+    $ownerSid = Get-RecordOwnerSid -Path $aclFile
+    $required = @('S-1-5-18', 'S-1-5-32-544', 'S-1-5-32-545')
+    $missing = @($required | Where-Object { $sids -notcontains $_ })
+    Check 'the record names SYSTEM, Administrators and Users' ($missing.Count -eq 0) ('it names ' + ($sids -join ', '))
+    $others = @($sids | Where-Object { $required -notcontains $_ })
+    Check 'and the only principal beyond those three is the account that ran the join, which owns the record' (($others.Count -eq 0) -or (($others.Count -eq 1) -and ($others[0] -eq $ownerSid))) ('it also names ' + ($others -join ', ') + ' and the owner is ' + $ownerSid)
     $users = @($allow | Where-Object { (Get-RecordRuleSid $_) -eq 'S-1-5-32-545' })
     $usersRights = [Security.AccessControl.FileSystemRights]0
     foreach ($rule in $users) { $usersRights = $usersRights -bor $rule.FileSystemRights }
     Check 'Users may read it, because the shell that opens it runs as the person using this machine' (($users.Count -ge 1) -and (($usersRights -band [Security.AccessControl.FileSystemRights]::ReadData) -ne 0)) ('Users have ' + [Security.AccessControl.FileSystemRights]$usersRights)
-    Check 'and Users may not rewrite it: only SYSTEM and Administrators may' (($usersRights -band [Security.AccessControl.FileSystemRights]::WriteData) -eq 0) ('Users have ' + [Security.AccessControl.FileSystemRights]$usersRights)
+    Check 'and Users may not rewrite it: a standard user is who this record is protected from' (($usersRights -band [Security.AccessControl.FileSystemRights]::WriteData) -eq 0) ('Users have ' + [Security.AccessControl.FileSystemRights]$usersRights)
     Check 'the record inherits nothing, so no other rule arrives later' ((Get-Acl -LiteralPath $aclFile).AreAccessRulesProtected) 'the record still inherits its folder'
-    Check 'the grant says what it wrote, for the join''s own line in the result file' (($granted.Writers.Count -eq 2) -and ($granted.Readers -contains 'BUILTIN\Users')) ('it reported ' + ($granted | ConvertTo-Json -Compress))
+    Check 'the grant says what it wrote, for the join''s own line in the result file' (($granted.Writers.Count -eq 2) -and ($granted.Readers -contains 'BUILTIN\Users') -and ($granted.Owner -eq $ownerSid)) ('it reported ' + ($granted | ConvertTo-Json -Compress))
+
+    # The assertion doing the real work: a principal that is neither SYSTEM, nor Administrators, nor the owner, and can rewrite the record, has to fail
+    # the readback. Granted by hand and then asked again, because the check is what is under test here - a grant that quietly widened would be the hole
+    # this file exists to avoid, and a check nobody has seen fail is not a check.
+    $null = & icacls $aclFile /grant '*S-1-1-0:(M)' 2>&1
+    $refused = $false
+    $said = ''
+    try { Set-AddressRecordAcl -Path $aclFile -Directory (Split-Path -Parent $aclFile) | Out-Null } catch { $refused = $true; $said = $_.Exception.Message }
+    Check 'a fourth principal that can rewrite the record fails the readback' ($refused -and ($said -match 'S-1-1-0')) ('it ' + $(if ($refused) { 'threw: ' + $said } else { 'returned without throwing' }))
   }
   # --- the hosts decision, and the line it writes ---------------------------------------------------------------
   $none = Resolve-JoinHosts -Typed 'https://clinic.local' -Clinic 'https://clinic.local' -HostsText ''
