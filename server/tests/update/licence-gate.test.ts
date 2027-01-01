@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import { mkdtempSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
@@ -47,7 +48,10 @@ describe('the licence branch of the update gate', () => {
 describe('the manifest\'s security flag', () => {
   const packageWith = (extra: Record<string, unknown>) => {
     const dir = mkdtempSync(path.join(tmpdir(), 'update-package-'));
-    writeFileSync(path.join(dir, 'installer.exe'), 'binary', 'utf8');
+    // The bytes the manifest describes: `readManifest` hashes the installer and refuses a package whose digest does not match, so a fixture with a
+    // made-up digest never reaches the flag it is testing.
+    const installer = 'binary';
+    writeFileSync(path.join(dir, 'installer.exe'), installer, 'utf8');
     writeFileSync(
       path.join(dir, 'manifest.json'),
       JSON.stringify({
@@ -55,7 +59,7 @@ describe('the manifest\'s security flag', () => {
         version: '1.4.2',
         schema: { from: [['0_init']], to: '20270101000000_licence' },
         trust_epoch: 1,
-        installer: { file: 'installer.exe', sha256: 'a'.repeat(64) },
+        installer: { file: 'installer.exe', sha256: createHash('sha256').update(installer).digest('hex') },
         released_at: '2027-01-01T00:00:00.000Z',
         ...extra,
       }),

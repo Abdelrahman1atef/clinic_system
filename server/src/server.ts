@@ -285,7 +285,7 @@ const startServer = async () => {
         // that never opens the licence screen still hears it. Delivery is not allowed to hold up the watch: the record of the window has already been
         // written by the time this runs, so a failed delivery is a log line rather than a repeated notification.
         onWarning: (assessment, warning) => {
-          logger.warn(`licence: ${warning} warning - ${assessment.reason}`);
+          logger.warn('licence: warning due', { warning, state: assessment.state, reason: assessment.reason });
           void (async () => {
             const organization_id = await singleOrganizationId();
             if (organization_id === null) {
@@ -296,11 +296,11 @@ const startServer = async () => {
               // The date comes from the licence file through `status`, not from the assessment: the review settled the assessment without a paid-through
               // field, and the notification is the one place that has to name the date.
               { organization_id, assessment, paidThrough: (await licenceStatus()).paidThrough ?? assessment.evaluatedAt, warning },
-              { recipients: licenceRecipients, notify: notificationService.notifyLicence, logger: (line) => logger.info(line) },
+              { recipients: licenceRecipients, notify: notificationService.notifyLicence, logger: (line) => logger.info('licence: warning delivery', { detail: line }) },
             );
           })().catch((error: unknown) => logger.error('licence: the warning could not be delivered', { error: error instanceof Error ? error.message : String(error) }));
         },
-        logger: (line) => logger.info(line),
+        logger: (event) => logger.info('licence: assessment', event),
       });
       logger.info('Licence watch started');
     }

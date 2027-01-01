@@ -38,7 +38,7 @@ export interface LicenceWatchInput {
   /** A warning window the Owner has not been shown yet. */
   onWarning: (assessment: LicenceAssessment, warning: Exclude<LicenceWarning, 'none'>) => void;
   /** One line per look, for the log a clinic's machine keeps in `Logs\`. */
-  logger?: (line: string) => void;
+  logger?: (event: { state: LicenceAssessment['state']; reason: string }) => void;
   /** Injected in tests; the process's own timers in production. */
   schedule?: (run: () => void, intervalMs: number) => () => void;
 }
@@ -72,7 +72,7 @@ export const startLicenceWatch = (input: LicenceWatchInput): LicenceWatch => {
     recordSeen(input.dataRoot, now);
     const assessment = evaluate({ dataRoot: input.dataRoot, identity: input.identity, vendorPublicKey: input.vendorPublicKey, now });
     latest = assessment;
-    input.logger?.(`licence: ${assessment.state} - ${assessment.reason}`);
+    input.logger?.({ state: assessment.state, reason: assessment.reason });
     // One word per window, and the record is cleared when a renewal is imported - the store owns that, because the import is the moment a new period
     // begins and the payload is the only thing that knows it. A renewal that did not clear would leave both windows spent for the rest of the
     // installation's life, and the clinic would meet the end of its period in silence.

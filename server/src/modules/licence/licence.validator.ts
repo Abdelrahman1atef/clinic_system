@@ -1,4 +1,5 @@
 import { body } from 'express-validator';
+import { msg } from '../../shared/validation';
 
 /**
  * The imported file, as text.
@@ -8,5 +9,11 @@ import { body } from 'express-validator';
  * route cannot be used to push a document through the audit path.
  */
 export const validateImport = [
-  body('text').isString().withMessage('errors.validation').notEmpty().withMessage('errors.validation').isLength({ max: 20000 }).withMessage('errors.validation'),
+  body('text')
+    .isString()
+    .withMessage(msg('validation.invalid_value', 'text'))
+    .notEmpty()
+    .withMessage(msg('validation.required', 'text'))
+    .isLength({ max: 20000 })
+    .withMessage(msg('validation.invalid_value', 'text')),
 ];

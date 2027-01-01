@@ -77,7 +77,8 @@ describe('notification preferences (079 WP-14 T092-03)', () => {
     const listed = await asOrg(ctx.organizationId, () => notificationService.listPreferences(ctx.organizationId, ctx.userId));
     const byType = new Map(listed.items.map((item) => [item.type, item]));
 
-    expect(listed.items).toHaveLength(4);
+    // Derived, not written down: the list is every type, and a type added tomorrow is covered without editing this line.
+    expect(listed.items).toHaveLength(SWITCHABLE_TYPES.length + NON_SWITCHABLE_TYPES.length);
     for (const type of SWITCHABLE_TYPES) expect(byType.get(type)).toMatchObject({ enabled: true, switchable: true });
     for (const type of NON_SWITCHABLE_TYPES) expect(byType.get(type)).toMatchObject({ switchable: false });
   });
@@ -123,7 +124,7 @@ describe('notification preferences (079 WP-14 T092-03)', () => {
   it('answers the two routes for the caller, and a fixed type through the route is the same refusal', async () => {
     const token = await loginAs(app);
     const listed = await request(app).get('/api/v1/notifications/preferences').set(bearer(token)).expect(200);
-    expect(listed.body.data.items).toHaveLength(4);
+    expect(listed.body.data.items).toHaveLength(SWITCHABLE_TYPES.length + NON_SWITCHABLE_TYPES.length);
 
     const refused = await request(app).put('/api/v1/notifications/preferences/payment').set(bearer(token)).send({ enabled: false }).expect(400);
     expect(refused.body.error[0]).toMatchObject({ field: 'type' });
