@@ -89,6 +89,13 @@ $script:failuresFile = $script:scratch + '-failures.txt'
 [System.IO.File]::WriteAllText($script:failuresFile, '', (New-Object System.Text.UTF8Encoding($false)))
 
 function Say { param([string]$Text) Write-Host $Text }
+# A recorded failure line, normalised the way the gate compares it. What it strips, and why: a leading byte-order mark and surrounding whitespace on the
+# line. Both are artefacts of writing text to a file and reading it back, and neither is part of a case's name - a byte-order mark in front of the first
+# line is invisible in a log and would make the first case of a run look like a different case.
+function Normalise-CaseLine {
+  param([string]$Text)
+  return $Text.TrimStart([char]0xFEFF).Trim()
+}
 function Bad {
   param([string]$Text)
   $script:failures = $script:failures + 1
@@ -287,12 +294,28 @@ if ($ProveItBites) {
   if ($Mutant -eq 'record') { $expected = 'the uninstaller left the rule behind for a data root on another disk' }
   if ($Mutant -eq 'silent') { $expected = 'an uninstall with no record did not say so for the default data root' }
   if ($Mutant -eq 'mdns') { $expected = 'the name lookup is on 5353' }
-  $seen = ''
-  if (Test-Path -LiteralPath $script:failuresFile) { $seen = [System.IO.File]::ReadAllText($script:failuresFile) }
-  if ($seen -notmatch ('(?m)^' + [regex]::Escape($expected))) {
-    Say ('the cases do not see the defect "' + $Mutant + '" they exist for: ' + $failures + ' failed, and none of them begins "' + $expected + '"')
-    # Both sides of a mismatch, so the next run does not have to guess which one is wrong.
-    if ($seen -ne '') { Say ('what they did record: ' + ($seen.Trim() -replace "`r?`n", ' | ')) }
+  # The comparison, on both sides normalised the same way, and it is still a prefix of a whole recorded line: a case that failed for another reason does
+  # not pass it. The file is read with a fresh handle - `AppendAllText` closes after every call - so there is nothing to flush and no writer open.
+  $expectedNormalised = Normalise-CaseLine -Text $expected
+  $recorded = @()
+  if (Test-Path -LiteralPath $script:failuresFile) {
+    $recorded = @([System.IO.File]::ReadAllText($script:failuresFile) -split "`r?`n" | ForEach-Object { Normalise-CaseLine -Text $_ } | Where-Object { $_ -ne '' })
+  }
+  $matched = $false
+  foreach ($line in $recorded) {
+    if ($line.StartsWith($expectedNormalised, [System.StringComparison]::Ordinal)) { $matched = $true; break }
+  }
+  if (-not $matched) {
+    Say ('the cases do not see the defect "' + $Mutant + '" they exist for: ' + $failures + ' failed, and none of them begins "' + $expectedNormalised + '"')
+    # Both sides, and then both sides as code points: an invisible difference is the one thing a printed line cannot show, and this is the last place a
+    # comparison can be wrong without saying why.
+    if ($recorded.Count -gt 0) {
+      Say ('what they did record: ' + ($recorded -join ' | '))
+      $left = (($expectedNormalised.ToCharArray() | Select-Object -First 12) | ForEach-Object { [int]$_ }) -join ','
+      $right = (($recorded[0].ToCharArray() | Select-Object -First 12) | ForEach-Object { [int]$_ }) -join ','
+      Say ('expected, as code points: ' + $left)
+      Say ('recorded, as code points: ' + $right)
+    }
     Remove-Item -LiteralPath $script:failuresFile -Force -ErrorAction SilentlyContinue
     exit 1
   }
