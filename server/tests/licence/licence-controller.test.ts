@@ -35,6 +35,8 @@ const assessment = {
   daysRemaining: 21,
   warning: 'advance' as const,
   evaluatedAt: '2027-12-11T00:00:00.000Z',
+  // The date the warning names: the status carries it, read from the licence file, and a fixture that leaves it out is not a status.
+  paidThrough: '2028-01-01T00:00:00.000Z',
   reason: 'this installation\'s paid period ends on 2028-01-01.',
 };
 

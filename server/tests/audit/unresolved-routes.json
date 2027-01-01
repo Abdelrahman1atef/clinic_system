@@ -149,6 +149,7 @@
   "POST /api/v1/invoices/:id/issue": "recorded by the invoice service (`invoice` issue)",
   "POST /api/v1/invoices/:id/refresh": "recorded by the invoice service (`invoice` update)",
   "POST /api/v1/invoices/:id/settlements": "recorded once by the settlement service after the accounting transaction commits",
+  "POST /api/v1/licence/import": "recorded by the licence service as `licence` - it knows whether the file proved and why it did not, which the middleware could only guess at",
   "POST /api/v1/messages/:id/resend": "recorded by the message service as `message`",
   "POST /api/v1/messages/preview": "a read despite the method (renders a message without sending)",
   "POST /api/v1/messages/send": "recorded by the message service as `message` (without the text)",

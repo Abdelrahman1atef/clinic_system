@@ -83,7 +83,9 @@ describe('<ClinicLicence>', () => {
   });
 
   it('shows the refusal the server gave for the file, not a generic failure', async () => {
-    vi.mocked(licenceApi.importLicence).mockRejectedValue(new ApiError(422, 'errors.licence_refused', { refusal: 'the licence signature does not match its contents.' }));
+    // The server sends the refusal in the error payload, which `ApiError` keeps as `details` - the fourth argument. Passing it as the third put it in
+    // `fieldErrors`, where the screen never looks, so the case was exercising the fallback while claiming to prove the sentence.
+    vi.mocked(licenceApi.importLicence).mockRejectedValue(new ApiError(422, 'errors.licence_refused', {}, { refusal: 'the licence signature does not match its contents.' }));
     renderScreen();
     await waitFor(() => expect(screen.getByText('Licensed')).toBeInTheDocument());
 
