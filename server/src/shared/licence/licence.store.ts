@@ -3,6 +3,7 @@ import path from 'path';
 
 import {
   assess,
+  bindsTo,
   type LicenceAssessment,
   type LicencePayload,
   type LocalIdentity,
@@ -34,22 +35,38 @@ export const licencePaths = (dataRoot: string): { licence: string; state: string
   };
 };
 
-export type LicenceFileRead = { present: true; text: string } | { present: false; text: null };
+export type LicenceFileRead =
+  | { present: true; text: string }
+  | { present: false; text: null }
+  /**
+   * There is a file and this process may not read it - `EACCES` on a clinic's machine, which is a grant that does not name the account the service runs
+   * as. It is carried as its own state with its own sentence: reporting it as "not JSON" told the Owner to download the file again, when the file was
+   * fine and the fix was a permission.
+   */
+  | { present: true; text: null; unreadable: string };
 
 /**
  * The file as it is, without an opinion about whether it is any good.
  *
- * A directory that cannot be read is not an absent licence: `EACCES` here is a clinic whose data root belongs to another account, which is a
- * different fault with a different fix, and answering "no licence" would send them to buy one they already have. It is reported as present with
- * unreadable text, and the assessment calls it `tampered` - the state that closes the three gates and tells the Owner the file could not be read.
+ * A file that cannot be read is not an absent licence: `EACCES` here is a clinic whose data root belongs to another account, which is a different
+ * fault with a different fix, and answering "no licence" would send them to buy one they already have. It is reported as present and unreadable, with
+ * the error code carried, and the assessment calls it `tampered` with that reason - so the Owner is told the file could not be read rather than that it
+ * was not JSON, which is the sentence that sent them to download a file that was already correct.
  */
-export const readLicenceFile = (dataRoot: string): LicenceFileRead => {
+export const readLicenceFile = (
+  dataRoot: string,
+  /** Injected so the permission branch can be read on a machine where the test user is refused nothing, as the identity code does for `probe`. */
+  read: (file: string) => string = (file) => readFileSync(file, 'utf8'),
+): LicenceFileRead => {
   try {
-    return { present: true, text: readFileSync(licencePaths(dataRoot).licence, 'utf8') };
+    return { present: true, text: read(licencePaths(dataRoot).licence) };
   } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code;
-    if (code === 'ENOENT') return { present: false, text: null };
-    return { present: true, text: '' };
+    const error = err as NodeJS.ErrnoException;
+    // Not there, or a path component that is not a directory: both mean this machine has no licence file.
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return { present: false, text: null };
+    // Everything else is a file that exists and could not be read, and the reason travels: a permission is fixed by a grant, a corrupt read by a
+    // different one, and a sentence that named neither sent the Owner to download a file that was already correct.
+    return { present: true, text: null, unreadable: error.code ?? error.message };
   }
 };
 
@@ -124,6 +141,8 @@ export interface EvaluateInput {
   /** The vendor's public key, compiled into the build. */
   vendorPublicKey: string;
   now: Date;
+  /** Injected for the same reason `readLicenceFile`'s is: the unreadable-file sentence has to be provable where permissions refuse nothing. */
+  read?: (file: string) => string;
 }
 
 /**
@@ -133,8 +152,18 @@ export interface EvaluateInput {
  * stop agreeing is by each assembling the facts slightly differently.
  */
 export const evaluate = (input: EvaluateInput): LicenceAssessment => {
-  const file = readLicenceFile(input.dataRoot);
-  const proven = file.present ? readAndProve(file.text, input.vendorPublicKey) : { verified: false as const, payload: null, refusal: 'no licence file' };
+  const file = readLicenceFile(input.dataRoot, input.read);
+  const proven =
+    file.present && file.text !== null
+      ? readAndProve(file.text, input.vendorPublicKey)
+      : {
+          verified: false as const,
+          payload: null,
+          refusal:
+            file.present && file.text === null
+              ? `the licence file is on this machine and could not be read (${file.unreadable}). That is a permission on the data folder, not a damaged file: the account the clinic's server runs as has to be allowed to read it.`
+              : 'no licence file',
+        };
   return assess({
     present: file.present,
     payload: proven.verified ? proven.payload : null,
@@ -166,6 +195,15 @@ export const importLicence = (input: EvaluateInput & { text: string }): ImportRe
   if (input.identity === null) {
     return { ok: false, refusal: 'this installation has no identity, so no licence can be proven to belong to it. The setup mints one; a restore that lost the key is the usual cause.' };
   }
+  // The binding, before the file is written. Without this a validly signed licence sold to another clinic imported with `ok: true`, was written, and only
+  // failed at the next assessment - so the Owner was told the import had worked and the gates then closed, which is the worst order for the two facts to
+  // arrive in. Refusing here means the answer the Owner sees is the answer that is true.
+  if (!bindsTo(proven.payload, input.identity)) {
+    return {
+      ok: false,
+      refusal: 'this licence was issued to a different installation, so it cannot be used on this one. Send us the identifier and key fingerprint shown on this screen and we will issue one for this machine.',
+    };
+  }
   const before = evaluate(input);
   const previous = before.state === 'valid' || before.state === 'warning' ? readPreviousPayload(input) : null;
   const { licence } = licencePaths(input.dataRoot);
@@ -177,10 +215,15 @@ export const importLicence = (input: EvaluateInput & { text: string }): ImportRe
   return { ok: true, payload: proven.payload, previous, shortened };
 };
 
-/** The payload already on the machine, when it proves and binds - used only to say whether an import shortened the period. */
+/**
+ * The payload already on the machine, when it proves **and binds** - used only to say whether an import shortened the period.
+ *
+ * The binding is checked here too, and for the same reason it is checked above: a licence that names another installation is not this machine's
+ * licence, so its end date is not a period this clinic ever had, and comparing against it would report a renewal as a shortening.
+ */
 const readPreviousPayload = (input: EvaluateInput): LicencePayload | null => {
   const file = readLicenceFile(input.dataRoot);
-  if (!file.present) return null;
+  if (!file.present || file.text === null || input.identity === null) return null;
   const proven = readAndProve(file.text, input.vendorPublicKey);
-  return proven.verified ? proven.payload : null;
+  return proven.verified && bindsTo(proven.payload, input.identity) ? proven.payload : null;
 };
