@@ -177,6 +177,7 @@ export const PLATFORM_AUDIT_REGISTRY: Record<string, PlatformAuditRule> = {
   'POST /platform-invoices/:id/resend': { action: 'billing.resend', targetType: 'platform_invoice', targetParam: 'id' },
   'POST /platform-invoices/:id/einvoice-retry': { action: 'billing.einvoice_retry', targetType: 'platform_invoice', targetParam: 'id' },
   // 079 WP-24 T141-01: the assisted sale records who sold it and to whom; the line refund names the line and the reason.
+  'GET /tenants/:id/store': { action: 'billing.store_read', targetType: 'organization', targetParam: 'id', skip: true },
   'POST /tenants/:id/store/sales': { action: 'billing.store_sale', targetType: 'organization', targetParam: 'id', fields: ['support_session_id', 'accepted_by', 'proof', 'reason', 'lines'] },
   'POST /platform-invoice-lines/:id/refund': { action: 'billing.line_refund', targetType: 'platform_invoice_line', targetParam: 'id', fields: ['reason'] },
   'POST /platform-payments/:id/refund': { action: 'billing.refund', targetType: 'platform_payment', targetParam: 'id' },
