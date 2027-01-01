@@ -11,18 +11,24 @@
   Three assertions, and the third is the one that matters most:
 
     1. **the join records the address** - `%ProgramData%\KelanCare\clinic-address.json` exists, holds the address the installer was given and the
-       fingerprint of the root that was served, and its ACL names SYSTEM and Administrators and nothing else;
+       fingerprint of the root that was served, and its permissions are writable by SYSTEM and Administrators, readable by `Users`, and nobody else;
     2. **a fingerprint that does not match is refused before anything is written** - the stand-in serves one root and names another, the join exits 3,
        and the record is not there afterwards;
     3. **a host install still takes the host path** - asserted in `windows-installer.yml`'s own host install, which reads `mode: host` out of the same
        result file. It is not repeated here: a second host install would prove the same thing twice and take half an hour to do it.
 
+  Two of the cases are the ones #1244 needed and did not have. **A standard user has to be able to read the record and launch the shell from it**:
+  every other check in this file runs as the runner, which is an administrator, so a record only administrators could read passed all of them and a
+  clinic's workstation died on launch with `EPERM` on a file its user could see. `runas /trustlevel:0x20000` drops the administrator group from the
+  token, which is the token a standard user has. And **a record that cannot be read has to be a page, not a crash**: the app is launched with the
+  record replaced by a folder of the same name, and has to show the app's own sentence instead of dying before a window exists.
+
   The fingerprint is not computed by the product. `test-stand-in-host.mjs` reads it from the certificate it serves with Node's
   `X509Certificate.fingerprint256` - the call the real host makes - so a passing run is two implementations agreeing.
 
-  What this cannot prove, said here rather than implied: the ACL is read back on a runner, so it proves the two names and the refusal of a third, not
-  that a domain-joined machine with other principals behaves the same. And a run with no compiled address cannot be produced on a runner, because the
-  build always compiles one in.
+  What this cannot prove, said here rather than implied: the permissions are read back on a runner, so they prove the three principals and the refusal
+  of a fourth, not that a domain-joined machine with other principals behaves the same. And a run with no compiled address cannot be produced on a
+  runner, because the build always compiles one in.
 
   Exits 0 when every case holds, 1 otherwise. Needs an elevated shell, which a runner is.
 #>
@@ -51,6 +57,7 @@ function Check {
 
 $address = 'https://' + $HostName + ':' + $Port
 if ($DesktopRoot -eq '') { $DesktopRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path }
+. (Join-Path $PSScriptRoot 'join-lib.ps1')
 $compiledOrigin = $CompiledAddress.Trim().TrimEnd('/')
 $windowCheck = Join-Path $PSScriptRoot 'test-join-window.mjs'
 $app = Join-Path $env:ProgramFiles 'KelanCare\KelanCare.exe'
@@ -117,9 +124,10 @@ function Stop-StandIn {
 # and its output is read from files rather than through a pipe - `2>&1` on a native command under `$ErrorActionPreference = 'Stop'` is a terminating
 # error in Windows PowerShell 5.1, which is a trap this lane has already paid for once.
 function Invoke-WindowCheck {
-  param([string]$Mode, [string]$ExpectOrigin, [string]$ForbidOrigin, [string]$ExpectSelector = '')
-  $stdout = Join-Path $work ('window-' + $Mode + '.out.txt')
-  $stderr = Join-Path $work ('window-' + $Mode + '.err.txt')
+  param([string]$Mode, [string]$ExpectOrigin, [string]$ForbidOrigin, [string]$ExpectSelector = '', [switch]$AsStandardUser)
+  $suffix = if ($AsStandardUser) { '-' + $Mode + '-standard' } else { '-' + $Mode }
+  $stdout = Join-Path $work ('window' + $suffix + '.out.txt')
+  $stderr = Join-Path $work ('window' + $suffix + '.err.txt')
   $env:APP = $app
   $env:MODE = $Mode
   $env:EXPECT_ORIGIN = $ExpectOrigin
@@ -135,10 +143,43 @@ function Invoke-WindowCheck {
   $said = ''
   $err = ''
   try {
-    $process = Start-Process -FilePath 'node' -ArgumentList @($windowCheck) -WorkingDirectory $DesktopRoot -PassThru -Wait -NoNewWindow -RedirectStandardOutput $stdout -RedirectStandardError $stderr
-    if (Test-Path -LiteralPath $stdout) { $said = [System.IO.File]::ReadAllText($stdout) }
-    if (Test-Path -LiteralPath $stderr) { $err = [System.IO.File]::ReadAllText($stderr) }
-    if ($null -ne $process) { $code = [int]$process.ExitCode }
+    if ($AsStandardUser) {
+      # #1244: the runner's account is an administrator, so every check that launches the app with `Start-Process` is asking whether an administrator
+      # can read the record - and an administrator can read a record only administrators were granted. `runas /trustlevel:0x20000` starts the same
+      # account with its administrator group deny-only, which is the token a clinic's standard user has, and that is the account this case is about.
+      # The child's settings go into the command file rather than through the environment: `runas` starts a new console, and what it passes on is not
+      # worth assuming.
+      $command = Join-Path $work ('window' + $suffix + '.cmd')
+      $codeFile = Join-Path $work ('window' + $suffix + '.code.txt')
+      Remove-Item -LiteralPath $codeFile -Force -ErrorAction SilentlyContinue
+      $lines = @(
+        '@echo off',
+        ('set "APP=' + $env:APP + '"'),
+        ('set "MODE=' + $env:MODE + '"'),
+        ('set "EXPECT_ORIGIN=' + $env:EXPECT_ORIGIN + '"'),
+        ('set "FORBID_ORIGIN=' + $env:FORBID_ORIGIN + '"'),
+        ('set "EXPECT_SELECTOR=' + $env:EXPECT_SELECTOR + '"'),
+        ('set "PAGE_TEXT=' + $env:PAGE_TEXT + '"'),
+        ('set "TIMEOUT_MS=' + $env:TIMEOUT_MS + '"'),
+        ('"' + (Get-Command node).Source + '" "' + $windowCheck + '" > "' + $stdout + '" 2> "' + $stderr + '"'),
+        ('echo %ERRORLEVEL%> "' + $codeFile + '"')
+      )
+      [System.IO.File]::WriteAllText($command, ($lines -join "`r`n"), (New-Object System.Text.UTF8Encoding($false)))
+      $null = & runas.exe /trustlevel:0x20000 ('cmd.exe /c \"' + $command + '\"')
+      # A window check is a launch and a ninety-second wait at most; five minutes is the point at which something did not start at all.
+      for ($i = 0; $i -lt 600; $i++) {
+        if (Test-Path -LiteralPath $codeFile) { break }
+        Start-Sleep -Milliseconds 500
+      }
+      if (Test-Path -LiteralPath $stdout) { $said = [System.IO.File]::ReadAllText($stdout) }
+      if (Test-Path -LiteralPath $stderr) { $err = [System.IO.File]::ReadAllText($stderr) }
+      if (Test-Path -LiteralPath $codeFile) { $code = [int](([System.IO.File]::ReadAllText($codeFile)).Trim()) } else { $code = 98 }
+    } else {
+      $process = Start-Process -FilePath 'node' -ArgumentList @($windowCheck) -WorkingDirectory $DesktopRoot -PassThru -Wait -NoNewWindow -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+      if (Test-Path -LiteralPath $stdout) { $said = [System.IO.File]::ReadAllText($stdout) }
+      if (Test-Path -LiteralPath $stderr) { $err = [System.IO.File]::ReadAllText($stderr) }
+      if ($null -ne $process) { $code = [int]$process.ExitCode }
+    }
   } catch {
     Write-Host ('  the window check itself failed: ' + $_.Exception.Message)
     Write-Host ('  at: ' + $_.ScriptStackTrace)
@@ -147,6 +188,36 @@ function Invoke-WindowCheck {
   Write-Host ('  ' + $said.Trim())
   if ($err.Trim() -ne '') { Write-Host ('  stderr: ' + $err.Trim()) }
   return @{ Code = $code; Said = $said }
+}
+
+# One command, run as the same account with the administrator group deny-only - the token a clinic's standard user has. Used for the plain read of
+# the record, which is the shortest statement of #1244: the shell reads that file as the person using the machine, and a standard user has to be able
+# to open it.
+function Invoke-AsStandardUser {
+  param([string]$Name, [string]$Command)
+  $stdout = Join-Path $work ($Name + '.out.txt')
+  $stderr = Join-Path $work ($Name + '.err.txt')
+  $codeFile = Join-Path $work ($Name + '.code.txt')
+  $script = Join-Path $work ($Name + '.cmd')
+  Remove-Item -LiteralPath $codeFile -Force -ErrorAction SilentlyContinue
+  $lines = @(
+    '@echo off',
+    ($Command + ' > "' + $stdout + '" 2> "' + $stderr + '"'),
+    ('echo %ERRORLEVEL%> "' + $codeFile + '"')
+  )
+  [System.IO.File]::WriteAllText($script, ($lines -join "`r`n"), (New-Object System.Text.UTF8Encoding($false)))
+  $null = & runas.exe /trustlevel:0x20000 ('cmd.exe /c \"' + $script + '\"')
+  for ($i = 0; $i -lt 120; $i++) {
+    if (Test-Path -LiteralPath $codeFile) { break }
+    Start-Sleep -Milliseconds 500
+  }
+  $code = 98
+  $out = ''
+  $err = ''
+  if (Test-Path -LiteralPath $codeFile) { $code = [int](([System.IO.File]::ReadAllText($codeFile)).Trim()) }
+  if (Test-Path -LiteralPath $stdout) { $out = [System.IO.File]::ReadAllText($stdout) }
+  if (Test-Path -LiteralPath $stderr) { $err = [System.IO.File]::ReadAllText($stderr) }
+  return @{ Code = $code; Out = $out; Err = $err }
 }
 
 function Invoke-SilentInstall {
@@ -204,8 +275,20 @@ try {
     $record = Get-Content -LiteralPath $recordPath -Raw | ConvertFrom-Json
     Check 'the record holds the address the installer was given' ($record.address -eq $live.Address) ('it holds ' + $record.address)
     Check 'the record holds the fingerprint of the root that was served' ((($record.fingerprint -replace ':', '').ToUpperInvariant()) -eq (($live.Served -replace ':', '').ToUpperInvariant())) ('it holds ' + $record.fingerprint + ', the root is ' + $live.Served)
-    $principals = @((Get-Acl -LiteralPath $recordPath).Access | ForEach-Object { $_.IdentityReference.Value } | Sort-Object -Unique)
-    Check 'the record is readable by SYSTEM and Administrators alone' ((($principals -join ',') -eq 'BUILTIN\Administrators,NT AUTHORITY\SYSTEM')) ('it names ' + ($principals -join ', '))
+    # #1244: read as a structure, by SID, and not as `icacls` text - the path contains the account names. The third principal is the fix: the shell
+    # that opens this record runs as the person using the machine, and a standard user is in neither of the other two groups.
+    $allow = @((Get-Acl -LiteralPath $recordPath).Access | Where-Object { $_.AccessControlType -eq 'Allow' })
+    $sids = @($allow | ForEach-Object { Get-RecordRuleSid $_ } | Sort-Object -Unique)
+    $rights = @{}
+    foreach ($rule in $allow) {
+      $sid = Get-RecordRuleSid $rule
+      if ($rights.ContainsKey($sid)) { $rights[$sid] = $rights[$sid] -bor $rule.FileSystemRights } else { $rights[$sid] = $rule.FileSystemRights }
+    }
+    $fileRead = [Security.AccessControl.FileSystemRights]::ReadData
+    $fileWrite = [Security.AccessControl.FileSystemRights]::WriteData
+    Check 'the record is writable by SYSTEM and Administrators, readable by Users, and names nobody else' ((($sids -join ',') -eq 'S-1-5-18,S-1-5-32-544,S-1-5-32-545')) ('it names ' + ($sids -join ', '))
+    Check 'Users may read the record, and may not rewrite it' (($rights.ContainsKey('S-1-5-32-545')) -and ((($rights['S-1-5-32-545'] -band $fileRead) -ne 0)) -and ((($rights['S-1-5-32-545'] -band $fileWrite) -eq 0))) ('Users have ' + [Security.AccessControl.FileSystemRights]$rights['S-1-5-32-545'])
+    Check 'the record inherits nothing, so no other rule arrives later' ((Get-Acl -LiteralPath $recordPath).AreAccessRulesProtected) 'the record still inherits its folder'
   }
   $rootThumbprint = $ca1.Thumbprint
   Check 'the served root is in the machine store, so the address is trusted' ($null -ne (Get-ChildItem 'Cert:\LocalMachine\Root' | Where-Object { $_.Thumbprint -eq $rootThumbprint })) 'the root the join accepted is not in LocalMachine\Root'
@@ -223,6 +306,19 @@ try {
     if ($null -eq $window) { $window = @{ Code = 99 } }
     Say ('  window check returned: ' + ($window | ConvertTo-Json -Compress))
     Check 'the installed shell opens the address the join recorded' ($window.Code -eq 0) ('the window check exited ' + $window.Code)
+
+    # --- 1c. the same record, as the account the shell actually runs as ---------------------------------------------------------
+    # #1244, and the case that would have caught it. Everything above runs as the runner, which is an administrator; a record granted to SYSTEM and
+    # Administrators alone therefore passed every one of those checks while a clinic's workstation - used by people who are not administrators -
+    # installed and then died on launch with `EPERM` on this file. `runas /trustlevel:0x20000` drops the administrator group from the token, which is
+    # the token a standard user has, and asks both halves of the question: can that token read the record, and can the shell start and open the clinic
+    # from it.
+    $read = Invoke-AsStandardUser -Name 'standard-read' -Command ('type "' + $recordPath + '"')
+    Check 'a standard user can read the record the join wrote' (($read.Code -eq 0) -and ($read.Out -match [regex]::Escape($recordedOrigin))) ('it exited ' + $read.Code + ' and read: ' + $read.Out + ' ' + $read.Err)
+    $asUser = Invoke-WindowCheck -Mode 'reach' -ExpectOrigin $recordedOrigin -ForbidOrigin $compiledOrigin -AsStandardUser
+    if ($null -eq $asUser) { $asUser = @{ Code = 99 } }
+    Say ('  the window check as a standard user returned: ' + ($asUser | ConvertTo-Json -Compress))
+    Check 'the shell, started as a standard user, opens the address the join recorded' ($asUser.Code -eq 0) ('the window check exited ' + $asUser.Code + '; 98 means it never finished, 99 means the check itself failed')
   }
 
   Say '=== what the stand-in host was asked'
@@ -253,7 +349,6 @@ try {
   # The trust property, and the one a clinic would feel: a workstation whose clinic is unreachable must not quietly open a different clinic's address.
   # The record is written with the product's own writer, so its shape is the shape the shell parses, and it names a port nothing is listening on.
   if (Test-Path -LiteralPath $app) {
-    . (Join-Path $PSScriptRoot 'join-lib.ps1')
     $deadAddress = 'https://' + $HostName + ':9443'
     Write-AddressRecord -Path $recordPath -Address $deadAddress -Fingerprint $live.Served | Out-Null
     # The app's own marker for "I cannot reach the clinic": the same one `desktop/windows/unreachable.spec.mjs` asserts, so a person seeing a blank
@@ -262,6 +357,19 @@ try {
     if ($null -eq $fellBack) { $fellBack = @{ Code = 99 } }
     Check 'a recorded address that answers nothing does not fall back to the compiled one, and the window says so' ($fellBack.Code -eq 0) ('the window check exited ' + $fellBack.Code)
     Remove-Item -LiteralPath $recordPath -Force -ErrorAction SilentlyContinue
+
+    # --- 3b. a record that cannot be read is a page, not a crash -----------------------------------------------------
+    # #1244's other half. The record is replaced by a folder of the same name: it is there, and nothing can read it as a file - which is the shape the
+    # join's own permissions produced for a standard user, and which no account on the machine can work around. The app has to show the sentence it
+    # writes for this state, in its own window, and must not fall back to the address this build compiled in.
+    New-Item -ItemType Directory -Path $recordPath -Force | Out-Null
+    try {
+      $plain = Invoke-WindowCheck -Mode 'avoid' -ForbidOrigin $compiledOrigin -ExpectSelector '#address-problem'
+      if ($null -eq $plain) { $plain = @{ Code = 99 } }
+      Check 'a record that cannot be read shows the plain page instead of dying' ($plain.Code -eq 0) ('the window check exited ' + $plain.Code)
+    } finally {
+      Remove-Item -LiteralPath $recordPath -Recurse -Force -ErrorAction SilentlyContinue
+    }
   }
 } finally {
   foreach ($process in $processes) { if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue } }

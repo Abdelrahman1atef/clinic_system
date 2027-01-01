@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>كيلان كير: تعذّر قراءة العيادة</title>
+    <!--
+      T029 (079 WP-06), #1244: the page a clinic reads when the shell cannot tell which clinic this computer belongs to.
+
+      It exists because the other answer was an "Uncaught Exception" box: the address used to be resolved while Electron was starting, so a record
+      this machine could not read - an ACL from an older join, a profile restored from another machine - killed the app before a window existed, and
+      showed a stack trace to somebody standing at a reception desk. A missing or unreadable record is a state a machine can reach, so it gets a page.
+
+      Arabic first, English underneath, the same as `index.html`: the person this page is written for is standing at a clinic machine in Egypt, most
+      likely does not read English, and the English is a support layer for whoever helps them, never the only place a fact appears.
+
+      The page decides nothing. The two facts it shows come from the shell: `code` and `detail` in the query string (the reason the shell resolved,
+      and the file and filesystem code behind it), and its one button asks `window.clinic.retryAddress()` - the only bridge this page has.
+    -->
+    <style>
+      :root {
+        color-scheme: light dark;
+        --ink: #10202b;
+        --muted: #5b6b76;
+        --line: #d7dee3;
+        --paper: #fbfcfd;
+        --accent: #0b6e6e;
+        --warn: #8a4b00;
+        --warn-bg: rgba(138, 75, 0, 0.07);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --ink: #e9eef2;
+          --muted: #9fb0bb;
+          --line: #2a3a45;
+          --paper: #10181e;
+          --accent: #5ec8c8;
+          --warn: #e0a45e;
+          --warn-bg: rgba(224, 164, 94, 0.08);
+        }
+      }
+      * { box-sizing: border-box; }
+      /* A `display` on a class beats the browser's own `[hidden]` rule, so the attribute is the state and nothing here may overrule it. */
+      [hidden] { display: none !important; }
+      body {
+        margin: 0;
+        padding: 40px 24px;
+        background: var(--paper);
+        color: var(--ink);
+        font: 17px/1.85 "Segoe UI", "Tahoma", system-ui, -apple-system, sans-serif;
+      }
+      main { max-width: 760px; margin: 0 auto; }
+      header { border-bottom: 1px solid var(--line); padding-bottom: 16px; margin-bottom: 28px; }
+      header .product { font-size: 15px; letter-spacing: 0.06em; color: var(--muted); }
+      h1 { font-size: 27px; line-height: 1.5; margin: 8px 0 6px; }
+      h2 { font-size: 19px; margin: 34px 0 10px; }
+      p { margin: 0 0 14px; }
+      .en { direction: ltr; text-align: left; color: var(--muted); }
+      .muted { color: var(--muted); }
+      .note { background: var(--warn-bg); border-inline-start: 3px solid var(--warn); padding: 12px 16px; border-radius: 4px; }
+      .label { font-size: 14px; letter-spacing: 0.04em; color: var(--muted); margin-bottom: 6px; }
+      code { font: 14px/1.7 ui-monospace, "Cascadia Mono", Consolas, monospace; }
+      code.block {
+        display: block;
+        direction: ltr;
+        text-align: left;
+        white-space: pre-wrap;
+        word-break: break-word;
+        background: rgba(11, 110, 110, 0.06);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 12px 14px;
+        margin: 8px 0 18px;
+      }
+      ol { padding-inline-start: 22px; }
+      ol li { margin-bottom: 12px; }
+      .actions { display: flex; gap: 12px; margin: 26px 0 10px; }
+      button {
+        font: inherit;
+        font-size: 16px;
+        padding: 10px 20px;
+        border-radius: 8px;
+        border: 1px solid var(--accent);
+        background: var(--accent);
+        color: #fff;
+        cursor: pointer;
+      }
+      button:disabled { opacity: 0.55; cursor: default; }
+      button .en { display: block; font-size: 13px; color: rgba(255, 255, 255, 0.85); }
+      .error { color: #a11; }
+      @media (prefers-color-scheme: dark) { .error { color: #f28b82; } }
+      footer { margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); }
+      footer .en { display: block; margin-top: 8px; font-size: 14px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="product">كيلان كير · هذا الكمبيوتر</div>
+      </header>
+
+      <section id="address-problem">
+        <h1>هذا الكمبيوتر لم يستطع قراءة العيادة التي ينتمي إليها</h1>
+        <p class="en">This computer could not read which clinic it belongs to</p>
+
+        <p>
+          البرنامج يفتح عنوان العيادة من سجل على هذا الكمبيوتر، وهذا السجل غير موجود أو لا يمكن فتحه. لذلك لا يعرف البرنامج أي عيادة يفتح، ولم يفتح
+          شيئًا بدلًا منها.
+        </p>
+        <p class="en">
+          The program opens the clinic's address from a record on this computer, and that record is missing or cannot be opened. So the program does
+          not know which clinic to open, and it has not opened anything in its place.
+        </p>
+        <p>
+          <strong>العيادة نفسها وبياناتها لم تُمسّ.</strong> المشكلة في هذا الجهاز وحده، ولا شيء من بيانات المرضى أو الفواتير أو النسخ الاحتياطية
+          تغيّر.
+        </p>
+        <p class="en">
+          <strong>The clinic itself and its data are untouched.</strong> The problem is on this computer alone: no patient record, invoice or backup
+          has changed.
+        </p>
+
+        <h2>ما العمل</h2>
+        <p class="en">What to do</p>
+        <ol>
+          <li>
+            <p>
+              إن كان هذا الكمبيوتر جهازًا داخل العيادة (لا الكمبيوتر الذي عليه قاعدة البيانات)، فشغّل ملف الإعداد مرة أخرى، واختر أن هذا الكمبيوتر
+              ينضم إلى عيادة قائمة، ثم أدخل عنوان العيادة ورمز الاقتران اللذين يعطيهما لك صاحب العيادة.
+            </p>
+            <p class="en">
+              If this computer is a workstation in the clinic (not the computer that holds the database), run the setup again, choose that this
+              computer joins an existing clinic, and enter the clinic's address and the pairing code the clinic's owner gives you.
+            </p>
+          </li>
+          <li>
+            <p>أو افتح العيادة من المتصفح على العنوان الذي أُعطي لك، ما دام هذا الكمبيوتر يثق بشهادة العيادة.</p>
+            <p class="en">Or open the clinic in your browser at the address you were given, as long as this computer trusts the clinic's certificate.</p>
+          </li>
+          <li>
+            <p>إن لم ينجح ذلك، اتصل بمن أعدّ لك البرنامج وأعطه السطر الظاهر أسفل الصفحة.</p>
+            <p class="en">If that does not work, call whoever set the program up for you and give them the line at the bottom of this page.</p>
+          </li>
+        </ol>
+
+        <div class="actions">
+          <button onclick="retry()">أعد المحاولة<span class="en">Try again</span></button>
+        </div>
+        <p class="note" id="retry-note" hidden></p>
+        <p class="en note" id="retry-note-en" hidden></p>
+
+        <h2>لمن يساعدك</h2>
+        <p class="en">For whoever helps you</p>
+        <p class="label">السبب كما سجّله البرنامج</p>
+        <p class="label en">The reason the program recorded</p>
+        <code class="block" id="detail"></code>
+        <p class="error" id="error" hidden></p>
+      </section>
+
+      <footer>
+        هذه الصفحة جزء من تطبيق سطح المكتب، وليست موقع العيادة. تظهر فقط عندما لا يستطيع البرنامج معرفة العيادة التي ينتمي إليها هذا الكمبيوتر.
+        <span class="en">
+          This page is part of the desktop app, not the clinic's website. It is shown only when the program cannot tell which clinic this computer
+          belongs to.
+        </span>
+      </footer>
+    </main>
+
+    <script>
+      // The two facts the shell passed with the page, and the one command it exposes through `src/preload.js`. There is nothing else this page can
+      // ask for: it has no channel name to pass, no file to read, and no address of its own to open.
+      const el = (id) => document.getElementById(id);
+      const params = new URLSearchParams(location.search);
+      const show = (code, detail) => {
+        el('detail').textContent = [code, detail].filter((part) => typeof part === 'string' && part !== '').join(' · ') || 'no detail was recorded';
+      };
+      show(params.get('code') ?? '', params.get('detail') ?? '');
+
+      async function retry() {
+        el('error').hidden = true;
+        el('retry-note').hidden = true;
+        el('retry-note-en').hidden = true;
+        const button = document.querySelector('button');
+        button.disabled = true;
+        try {
+          if (!window.clinic || typeof window.clinic.retryAddress !== 'function') {
+            throw new Error('this page was opened outside the app, so it cannot read the record again');
+          }
+          const answer = await window.clinic.retryAddress();
+          // Success moves this window to the certificate page, which is the only route to the clinic. Anything else is said here, with the
+          // reason it failed now rather than the one it failed with at start-up.
+          if (answer && answer.ok) return;
+          show(answer?.code ?? '', answer?.message ?? '');
+          el('retry-note').textContent = 'لم يتغيّر شيء بعد: السجل ما زال غير مقروء. أصلح السبب أولًا، ثم أعد المحاولة.';
+          el('retry-note-en').textContent = 'Nothing has changed yet: the record still cannot be read. Fix the cause first, then try again.';
+          el('retry-note').hidden = false;
+          el('retry-note-en').hidden = false;
+        } catch (failure) {
+          el('error').textContent = String(failure?.message ?? failure);
+          el('error').hidden = false;
+        } finally {
+          button.disabled = false;
+        }
+      }
+    </script>
+  </body>
+</html>

@@ -49,8 +49,8 @@ function Test-FingerprintMatch {
   The record the shell reads (`desktop/src/address.js`): the address, the fingerprint it was accepted at, and when.
 
   Written with the two accounts the rest of `Configuration` is written for - SYSTEM and Administrators, no person - because this file is a trust
-  input: whoever can rewrite it chooses which server the one unverified certificate read is pointed at. The ACL is applied by the caller with
-  `icacls`, which is what the other installation steps use, and it is read back rather than assumed.
+  input: whoever can rewrite it chooses which server the one unverified certificate read is pointed at. The permissions are applied by
+  `Set-AddressRecordAcl` below, which is what the other installation steps use, and they are read back rather than assumed.
 #>
 function Write-AddressRecord {
   param([string]$Path, [string]$Address, [string]$Fingerprint, [datetime]$JoinedAt = (Get-Date))
@@ -68,6 +68,84 @@ function Read-AddressRecord {
   param([string]$Path)
   if (-not (Test-Path -LiteralPath $Path)) { return $null }
   return (Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json)
+}
+
+# The three principals, by SID: a clinic's Windows may be Arabic, and `icacls` and `Get-Acl` print group names in the machine's language.
+$script:SystemSid = 'S-1-5-18'
+$script:AdministratorsSid = 'S-1-5-32-544'
+$script:UsersSid = 'S-1-5-32-545'
+
+<#
+  The account a rule names, as a SID: a rule written by name and a rule written by SID are the same rule to this file, and a machine whose group
+  names are Arabic is not a machine where every rule is unrecognised. An identity that cannot be translated (an orphaned SID from another machine)
+  is its own string, so it never matches an account this file is looking for.
+#>
+function Get-RecordRuleSid {
+  param($Rule)
+  try { return $Rule.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } catch { return [string]$Rule.IdentityReference.Value }
+}
+
+<#
+  The record's permissions, applied and read back: SYSTEM and Administrators may rewrite it, and **Users may read it**.
+
+  The second half is the fix for #1244, and it is not a nicety. The join's first version granted only SYSTEM and Administrators - the two accounts the
+  rest of `Configuration` is written for - which is right for a file that only services read and wrong for this one: the shell that opens it is the
+  desktop app, started by whoever is using the machine, and a standard user is in neither group. Windows answered `EPERM` on a file the person could
+  see in Explorer, `src/address.js` refused rather than fall back, and the app died before a window existed. A clinic's workstation is used by
+  people who are not administrators, so the record has to be readable by them.
+
+  What this deliberately does not do: grant anything on the tree. Read is granted on the file, and `RX` on the directory itself only when the
+  directory does not already let Users reach it - which the inherited rule from `%ProgramData%` normally does. Nobody but SYSTEM and
+  Administrators may write it, which is the property the trust argument rests on, and the readback asserts that too: a grant that quietly widened to
+  a principal that can rewrite the file would be the hole this file exists to avoid.
+
+  Returns the principals it read back, for the join's own line in the result file. Throws when the grant is not what it should be - the join treats
+  that as its step 4 failure, because a record the shell cannot read is a workstation that installs and cannot start.
+#>
+function Set-AddressRecordAcl {
+  param([string]$Path, [string]$Directory = '')
+  $grant = & icacls $Path /inheritance:r /grant:r ('*' + $script:SystemSid + ':(F)') ('*' + $script:AdministratorsSid + ':(F)') ('*' + $script:UsersSid + ':(R)') 2>&1
+  if ($LASTEXITCODE -ne 0) { throw ('icacls could not set the permissions of ' + $Path + ': ' + (($grant | Out-String).Trim())) }
+
+  # The file is reachable only if the folder is: traversal is granted on the directory object itself, never inherited by what is inside it, and only
+  # when the folder does not already allow it (it does, through the rule `%ProgramData%` passes down).
+  if ($Directory -ne '' -and (Test-Path -LiteralPath $Directory)) {
+    $reaches = @((Get-Acl -LiteralPath $Directory).Access | Where-Object { $_.AccessControlType -eq 'Allow' -and (Get-RecordRuleSid $_) -eq $script:UsersSid })
+    if ($reaches.Count -eq 0) {
+      $reached = & icacls $Directory /grant ('*' + $script:UsersSid + ':(RX)') 2>&1
+      if ($LASTEXITCODE -ne 0) { throw ('the folder ' + $Directory + ' does not let Users reach the record, and the grant failed: ' + (($reached | Out-String).Trim())) }
+    }
+  }
+
+  # Read back as a structure, not as `icacls` text: the path contains the account names, so text is the wrong thing to search for them in.
+  $allow = @((Get-Acl -LiteralPath $Path).Access | Where-Object { $_.AccessControlType -eq 'Allow' })
+  $rights = @{}
+  foreach ($rule in $allow) {
+    $sid = Get-RecordRuleSid $rule
+    if ($rights.ContainsKey($sid)) { $rights[$sid] = $rights[$sid] -bor $rule.FileSystemRights } else { $rights[$sid] = $rule.FileSystemRights }
+  }
+  $read = [Security.AccessControl.FileSystemRights]::ReadData
+  $write = [Security.AccessControl.FileSystemRights]::WriteData
+
+  foreach ($owner in @($script:SystemSid, $script:AdministratorsSid)) {
+    if (-not $rights.ContainsKey($owner)) { throw ('the permissions of ' + $Path + ' do not name ' + $owner + ' after the grant') }
+    if (($rights[$owner] -band $write) -eq 0) { throw ('the permissions of ' + $Path + ' let ' + $owner + ' read but not write it') }
+  }
+  if (-not $rights.ContainsKey($script:UsersSid)) {
+    throw ('the permissions of ' + $Path + ' do not let Users read it, and the shell that opens it runs as the person using this machine: it names ' + (($rights.Keys | Sort-Object) -join ', '))
+  }
+  if (($rights[$script:UsersSid] -band $read) -eq 0) { throw ('the permissions of ' + $Path + ' do not give Users read') }
+  if (($rights[$script:UsersSid] -band $write) -ne 0) { throw ('the permissions of ' + $Path + ' let Users rewrite it, and only SYSTEM and Administrators may') }
+  foreach ($sid in $rights.Keys) {
+    if ($sid -eq $script:SystemSid -or $sid -eq $script:AdministratorsSid) { continue }
+    if (($rights[$sid] -band $write) -ne 0) { throw ('the permissions of ' + $Path + ' let ' + $sid + ' rewrite it, and only SYSTEM and Administrators may') }
+  }
+
+  return [pscustomobject]@{
+    Writers = @('NT AUTHORITY\SYSTEM', 'BUILTIN\Administrators')
+    Readers = @('BUILTIN\Users')
+    Principals = @($rights.Keys | Sort-Object)
+  }
 }
 
 <#

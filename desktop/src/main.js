@@ -19,6 +19,9 @@
  *    never a file's claim about it.
  * 4. **Nothing slow runs on the thread that draws the window.** Every command here is async, and the window is created before anything is read
  *    from the network: a shell whose purpose is the machine that cannot reach the server must not show nothing while it finds that out.
+ *
+ * 5. **A machine whose clinic cannot be read says so.** Which clinic this computer belongs to is resolved once, before a window exists, and a record
+ *    that is missing or unreadable is a page in Arabic and English with one button on it - never an exception with a stack trace in it (#1244).
  */
 const { app, BrowserWindow, Menu, clipboard, ipcMain, shell } = require('electron');
 const path = require('node:path');
@@ -26,7 +29,7 @@ const os = require('node:os');
 const fs = require('node:fs/promises');
 const { execFile } = require('node:child_process');
 
-const { ADDRESS } = require('./address');
+const address = require('./address');
 const ca = require('./ca');
 const { shortcutFor } = require('./editing');
 const { printDecision } = require('./print-decision');
@@ -35,6 +38,19 @@ const { BROWSER, KEEP, decide } = require('./navigation');
 
 /** The root that was last read and shown. `ca:install` installs *this*, never a fresh read. */
 let shown = null;
+
+/**
+ * The clinic's address, and why this machine has none when it has none.
+ *
+ * **Not** a constant read at module load, and that is the fix for #1244. `require('./address')` used to be destructured up here, so a record this
+ * machine could not read threw while Electron was still starting: what a clinic saw was an "Uncaught Exception" box with a stack trace in it and no
+ * window at all, on a machine where the clinic was installed and working. A record that is missing or unreadable is a state a machine can reach
+ * (an ACL from an older join, a profile restored from somewhere else), so it is a page that says what happened, not a crash.
+ *
+ * `null` until `resolveClinicAddress()` has run, and `null` again if it found nothing; every use below is either behind `openTheRightWindow()` or
+ * behind the page that only exists when the address was resolved.
+ */
+let clinicAddress = null;
 
 /**
  * What each window's page last reported about focus and selection: whether a field has it, and whether anything is selected. The editing keys need
@@ -55,12 +71,30 @@ const PERMISSIONS = ['clipboard-sanitized-write', 'fullscreen'];
 
 const reason = (error) => (error instanceof Error ? error.message : String(error));
 
+/**
+ * The address, or the reason there is none - logged either way, because the log is what a person supporting a clinic reads first.
+ *
+ * Called before a window is created and again by the address page's one button, so a machine whose record was repaired is one click from the
+ * clinic rather than a restart.
+ */
+function resolveClinicAddress() {
+  const answer = address.resolveAddressOrProblem();
+  if (answer.ok) {
+    clinicAddress = answer.address;
+    log(`the clinic's address is ${clinicAddress}`);
+  } else {
+    clinicAddress = null;
+    log(`this machine has no clinic address (${answer.problem.code}): ${answer.problem.message}`);
+  }
+  return answer;
+}
+
 /** What the certificate page shows, and the whole of what it is given. The page decides nothing; it renders this. */
 async function currentReport(problem) {
   let served = null;
   if (problem === undefined) {
     try {
-      served = await ca.fetchRoot(ADDRESS);
+      served = await ca.fetchRoot(clinicAddress);
     } catch (error) {
       problem = reason(error);
     }
@@ -70,7 +104,7 @@ async function currentReport(problem) {
   const { state, record } = ca.stateOf(served, listed, marker);
   shown = served;
   return {
-    address: ADDRESS,
+    address: clinicAddress,
     state,
     fingerprint: served === null ? null : served.sha256,
     // The store entry this app addresses for this clinic - the installed one when the store still holds it. The page prints the command that
@@ -99,6 +133,63 @@ function leave(url, action) {
   log(`dropped ${url}: not http or https, so it was not handed to the system browser either`);
 }
 
+/**
+ * The permissions every window this app creates grants, in one place: the certificate page and the address page ask for the same thing, and a page
+ * that is never told it holds a capability cannot use one.
+ *
+ * The request handler is the gate; the check handler answers `navigator.permissions.query`, and it defaults to granting, so without it a page could
+ * be told it already has a camera the request handler will refuse. No capability flows through a check, so this is the same list.
+ */
+function refuseEveryPermissionButThese(contents) {
+  contents.session.setPermissionRequestHandler((_webContents, permission, callback) => {
+    if (!PERMISSIONS.includes(permission)) log(`refused the ${permission} permission`);
+    callback(PERMISSIONS.includes(permission));
+  });
+  contents.session.setPermissionCheckHandler((_webContents, permission) => PERMISSIONS.includes(permission));
+}
+
+/**
+ * The window this machine gets when the shell cannot tell which clinic it belongs to (#1244).
+ *
+ * It is a page and not a dialog on purpose: a dialog says what went wrong and offers OK, and the person in front of a clinic's reception machine is
+ * not the person who can fix an ACL. The page says what happened, what to do about it in the two languages the product is written in, and what to
+ * give whoever supports them - and it has one button, which reads the record again rather than making them restart the app.
+ *
+ * The page is the app's own file and the only thing this window may show: there is no clinic address to compare a link against yet, so the rule here
+ * is that nothing leaves at all.
+ */
+function createProblemWindow(problem) {
+  const window = new BrowserWindow({
+    width: 900,
+    height: 820,
+    minWidth: 720,
+    minHeight: 600,
+    title: 'KelanCare',
+    backgroundColor: '#fbfcfd',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      spellcheck: false,
+    },
+  });
+
+  const contents = window.webContents;
+  contents.on('will-navigate', (event) => {
+    event.preventDefault();
+    log('a link tried to move the address page, and was refused');
+  });
+  contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  refuseEveryPermissionButThese(contents);
+
+  // The technical half travels as the query, so the page shows the file and the code the filesystem gave without a second command to ask for them.
+  window.loadFile(path.join(__dirname, '..', 'ui', 'address-problem.html'), {
+    query: { code: problem.code, detail: problem.message },
+  });
+  return window;
+}
+
 function createWindow() {
   const window = new BrowserWindow({
     width: 1280,
@@ -121,7 +212,7 @@ function createWindow() {
   // The one rule, applied to both ways a page can leave this window: navigation inside it (including a server's redirect), and a request for a
   // new one. `will-navigate` does not fire for `loadURL` from this file, which is what lets `ca:open` move the window to the clinic on purpose.
   const guard = (event, url) => {
-    const action = decide(ADDRESS, url);
+    const action = decide(clinicAddress, url);
     if (action === KEEP) return;
     event.preventDefault();
     leave(url, action);
@@ -133,20 +224,14 @@ function createWindow() {
   // page's chosen origin, outside the rule above and with no address bar. A web app opening a lab's portal is the common path rather than the
   // edge one, so every new window is denied, and http/https goes to the system browser like any other link.
   contents.setWindowOpenHandler(({ url }) => {
-    leave(url, decide(ADDRESS, url));
+    leave(url, decide(clinicAddress, url));
     return { action: 'deny' };
   });
 
   // Chromium grants a permission request when nothing answers it, so the window would hand out a camera, a microphone or a location to whatever
   // it happens to be showing. The shell's job is to show the clinic's own page and nothing else, so the answer is no unless a feature needs it:
   // copying text and going fullscreen are the two a clinic's web app uses, and anything else is added here deliberately, with its reason.
-  contents.session.setPermissionRequestHandler((_webContents, permission, callback) => {
-    if (!PERMISSIONS.includes(permission)) log(`refused the ${permission} permission`);
-    callback(PERMISSIONS.includes(permission));
-  });
-  // The check handler answers `navigator.permissions.query`, and it defaults to granting: without it the page could be told it already has a
-  // camera the request handler will refuse. No capability flows through a check - the request is still the gate - so this is the same list.
-  contents.session.setPermissionCheckHandler((_webContents, permission) => PERMISSIONS.includes(permission));
+  refuseEveryPermissionButThese(contents);
 
   // Focus and selection, as the page reports them. Kept per window: a second window would have its own page and its own answer.
   ipcMain.on('shell:edit-state', (event, state) => {
@@ -196,6 +281,22 @@ ipcMain.handle('shell:edit', (event, command) => {
 ipcMain.handle('shell:clipboard', (_event, text) => {
   clipboard.writeText(String(text));
   return String(text);
+});
+
+/**
+ * The address page's one button: read the record again, and go on to the clinic when it can be read now.
+ *
+ * The page asks for nothing but this. It cannot name a channel, it cannot read a file, and it cannot open an address: on success the shell loads its
+ * own certificate page in the same window, which is the only route to the clinic there is. A refusal comes back as the same two fields the page
+ * already shows, so a second attempt that fails says why rather than appearing to do nothing.
+ */
+ipcMain.handle('shell:address-retry', (event) => {
+  const answer = resolveClinicAddress();
+  if (!answer.ok) return { ok: false, code: answer.problem.code, message: answer.problem.message };
+  const window = BrowserWindow.fromWebContents(event.sender);
+  if (window === null) throw new Error('the window that asked to read the address again is gone');
+  window.loadFile(path.join(__dirname, '..', 'ui', 'index.html'));
+  return { ok: true, code: null, message: '' };
 });
 
 /**
@@ -258,7 +359,7 @@ ipcMain.handle('ca:install', async () => {
   await ca.install(shown, app.getPath('userData'));
   // The installer writes the same record when it can. Writing it here too is what lets an uninstall remove a root this app added: the marker is
   // the only thing that says this product put it there. Best effort - a per-user profile may not be able to write under %ProgramData%.
-  ca.recordInstall(ca.markerFile(), { thumbprint: shown.sha1, sha256: shown.sha256, address: ADDRESS });
+  ca.recordInstall(ca.markerFile(), { thumbprint: shown.sha1, sha256: shown.sha256, address: clinicAddress });
   return currentReport();
 });
 
@@ -286,7 +387,7 @@ ipcMain.handle('ca:open', async (event) => {
   if (answer.state !== 'trusted') return answer;
   const window = BrowserWindow.fromWebContents(event.sender);
   if (window === null) throw new Error('the window that asked to open the clinic is gone');
-  await window.loadURL(ADDRESS);
+  await window.loadURL(clinicAddress);
   return answer;
 });
 
@@ -300,11 +401,22 @@ app.whenReady().then(async () => {
   // And on a clock, because a clinic's reception machine is switched on and left on for weeks: a sweep that only ran at start would mean "until someone
   // reboots", which is not a day. Hourly, with the same one-day window, so nothing is ever removed under a reader.
   startSweeper(os.tmpdir(), { onSwept: (files) => log(`removed ${files.length} print file(s) older than a day`) });
-  createWindow();
+  openTheRightWindow();
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    if (BrowserWindow.getAllWindows().length === 0) openTheRightWindow();
   });
 });
+
+/**
+ * The window this machine gets, decided once: the certificate page when the shell knows which clinic it belongs to, and the page that says it cannot
+ * tell when it does not. A machine with no address gets a window either way - a shell that opens nothing at all is indistinguishable from a shell that
+ * is not installed.
+ */
+function openTheRightWindow() {
+  const answer = resolveClinicAddress();
+  if (answer.ok) return createWindow();
+  return createProblemWindow(answer.problem);
+}
 
 // A webview is a second browser inside the shell, with its own rules. There are none.
 app.on('web-contents-created', (_event, contents) => {

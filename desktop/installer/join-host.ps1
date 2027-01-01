@@ -15,15 +15,16 @@
     2. the check      the root is read from `<address>/local-ca.crt`, hashed, and compared with that fingerprint. A mismatch refuses the join here.
                       This is the whole trust argument for reading an address off a record: a name somebody typed proves nothing, and the
                       fingerprint is the one value in the exchange that a hijacked name cannot fake;
-    3. the record     `<DataRoot>\clinic-address.json`, which `desktop/src/address.js` opens, ACL'd to SYSTEM and Administrators - the same two
+    3. the record     `<DataRoot>\clinic-address.json`, which `desktop/src/address.js` opens, writable by SYSTEM and Administrators - the same two
                       accounts the rest of Configuration is written for, because this file decides which server the shell's one unverified read
-                      is pointed at;
+                      is pointed at - and readable by `Users`, because the shell that opens it runs as the person using the machine (#1244);
     4. the trust      `trust-root.ps1 -Address <address>`, the same script the host's own install runs, with the address the workstation was told
                       rather than the one compiled into the build.
 
   Exit codes name the step: 1 not an administrator, or the exchange could not be made at all; 2 the exchange refused the code; 3 the root served is
-  not the root the code named; 4 the record could not be written or its permissions are not the two accounts; 5 the trust step refused. A failure
-  after step 2 leaves the record as it was, because a record written for a root that was never accepted is a machine pointed at the wrong server.
+  not the root the code named; 4 the record could not be written, or its permissions are not what the shell needs (writable by SYSTEM and
+  Administrators, readable by Users); 5 the trust step refused. A failure after step 2 leaves the record as it was, because a record written for a
+  root that was never accepted is a machine pointed at the wrong server.
 
 .EXAMPLE
   # from an elevated PowerShell, with the code the Owner read off the host
@@ -175,17 +176,16 @@ try {
   } catch {
     Fail 4 'the record to be written' ($recordPath + ': ' + $_.Exception.Message)
   }
-  # The ACL, applied with the tool every other installation step uses, then read back rather than assumed: this file is a trust input, and a
-  # record only Administrators and SYSTEM can rewrite is the whole reason the shell may read it.
-  $icacls = & icacls $recordPath /inheritance:r /grant:r '*S-1-5-18:(F)' '*S-1-5-32-544:(F)' 2>&1
-  if ($LASTEXITCODE -ne 0) { Fail 4 'the record''s permissions to be set' (($icacls | Out-String).Trim()) }
-  $principals = @((Get-Acl -LiteralPath $recordPath).Access | ForEach-Object { $_.IdentityReference.Value } | Sort-Object -Unique)
-  $expected = @('NT AUTHORITY\SYSTEM', 'BUILTIN\Administrators')
-  foreach ($principal in $expected) {
-    if (-not ($principals -contains $principal)) { Fail 4 'the record to be readable by exactly SYSTEM and Administrators' ('it names: ' + ($principals -join ', ')) }
+  # The permissions, applied with the tool every other installation step uses, then read back rather than assumed: this file is a trust input, and a
+  # record only SYSTEM and Administrators can rewrite is the whole reason the shell may read it. It also has to be readable by `Users`, which is the
+  # fix for #1244: the shell runs as the person using the machine, and the join's first version granted read to nobody but the two accounts that
+  # never run a desktop app - so a workstation installed, and then died on launch with `EPERM` on a file its user could see.
+  try {
+    $granted = Set-AddressRecordAcl -Path $recordPath -Directory $DataRoot
+  } catch {
+    Fail 4 'the record''s permissions to be set' $_.Exception.Message
   }
-  if ($principals.Count -ne $expected.Count) { Fail 4 'the record to be readable by exactly SYSTEM and Administrators' ('it names: ' + ($principals -join ', ')) }
-  Say ('    the address is recorded at ' + $recordPath + ' (' + ($principals -join ', ') + ')')
+  Say ('    the address is recorded at ' + $recordPath + ' (writable by ' + ($granted.Writers -join ', ') + '; readable by ' + ($granted.Readers -join ', ') + ')')
 
   # --- 4. the trust ------------------------------------------------------------------------------------------------------------------
   if (-not (Test-Path -LiteralPath $TrustRootScript)) { Fail 5 'the trust step to be where the installer staged it' $TrustRootScript }

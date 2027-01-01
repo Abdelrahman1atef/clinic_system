@@ -53,6 +53,42 @@ test('a window opens, on the certificate page, with the address this build was c
   await app.close();
 });
 
+test('a record this machine cannot read opens a page that says so, and the app does not die of it', async () => {
+  // #1244: the address was resolved while Electron loaded the app, so an unreadable record was an "Uncaught Exception" box with a stack trace in it
+  // and no window. This is that machine: `%ProgramData%` of its own, with a directory where the record must be - which is the same "it is there and
+  // it cannot be read" a Windows ACL produced on a clinic's workstation, and which every platform can reproduce. The Windows lane owns the ACL half.
+  compile('https://clinic.local');
+  const programData = fs.mkdtempSync(path.join(os.tmpdir(), 'clinic-programdata-'));
+  fs.mkdirSync(path.join(programData, 'KelanCare', 'clinic-address.json'), { recursive: true });
+
+  const application = await electron.launch({
+    args: [path.join(root, 'src', 'main.js')],
+    env: { ...process.env, BROWSER: '/bin/true', ProgramData: programData },
+  });
+  try {
+    const page = await application.firstWindow();
+    await page.waitForLoadState('domcontentloaded');
+
+    // One window, the app's own page, and the plain sentence in both languages.
+    expect(application.windows().length).toBe(1);
+    expect(new URL(page.url()).protocol).toBe('file:');
+    await expect(page).toHaveTitle('كيلان كير: تعذّر قراءة العيادة');
+    await expect(page.locator('#address-problem')).toBeVisible();
+    await expect(page.locator('h1')).toHaveText('هذا الكمبيوتر لم يستطع قراءة العيادة التي ينتمي إليها');
+    await expect(page.locator('#detail')).toContainText('record-unreadable');
+    // It did not fall back to the address this build compiled in: the page is the app's own, not the clinic's.
+    expect(page.url()).toContain('address-problem.html');
+
+    // And the button reaches the shell: the record is still unreadable, so it says nothing has changed rather than appearing to do nothing.
+    await page.locator('button').click();
+    await expect(page.locator('#retry-note')).toBeVisible();
+    await expect(page.locator('#retry-note-en')).toBeVisible();
+  } finally {
+    await application.close();
+    fs.rmSync(programData, { recursive: true, force: true });
+  }
+});
+
 test('a link that is not the clinic address never gets a window of its own, and never moves this one', async () => {
   compile('https://clinic.local');
   const { app, page } = await launch();

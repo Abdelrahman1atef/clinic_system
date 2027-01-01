@@ -6,7 +6,8 @@
 .DESCRIPTION
   T029 (079 WP-06). `join-host.ps1` cannot be run in a lane that has no host to join, so the part that has to be right lives in `join-lib.ps1` and is
   run here: the address rules (the same ones the build applies), the fingerprint's shape and its agreement with the platform's own value, the
-  comparison that carries the trust argument, and the record the shell reads.
+  comparison that carries the trust argument, the record the shell reads, and - on Windows, where `icacls` is - the permissions that let the person
+  using the machine read that record (#1244).
 
   What this does not prove, said out loud: that a real host answers the exchange, that a real certificate is served, or that the callback compiles
   on a machine that has never run this product. Those are the Windows job's, and `join-host.ps1` is what it runs.
@@ -86,6 +87,29 @@ try {
   $joinedIsTheWrittenShape = ($record.joined_at -is [datetime]) -or ($record.joined_at -match '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$')
   Check 'it holds when the machine joined' $joinedIsTheWrittenShape ('it holds ' + $record.joined_at)
   Check 'an absent record reads as none, not as an error' ($null -eq (Read-AddressRecord -Path (Join-Path $work 'nothing.json'))) 'reading a file that is not there threw'
+
+  # --- the record's permissions ------------------------------------------------------------------------------------------------
+  # T029 (079 WP-06), #1244. The record is opened by the desktop shell, which runs as the person using the machine and not as an administrator. The
+  # join's first version granted read to SYSTEM and Administrators alone - right for a file only services read, wrong for this one - so a workstation
+  # installed and then died on launch with `EPERM` on a file its user could see in Explorer. `icacls` is Windows', so this case runs where it exists,
+  # and the grant is read back as a structure by SID rather than from `icacls` text, because the path contains the account names.
+  if ($null -eq (Get-Command icacls.exe -ErrorAction SilentlyContinue)) {
+    Say '  (the permissions case needs icacls.exe, which this machine does not have: it runs in the Windows jobs)'
+  } else {
+    $aclFile = Join-Path (Join-Path $work 'acl') 'clinic-address.json'
+    Write-AddressRecord -Path $aclFile -Address 'https://host.clinic.local' -Fingerprint 'AA:BB:CC' | Out-Null
+    $granted = Set-AddressRecordAcl -Path $aclFile -Directory (Split-Path -Parent $aclFile)
+    $allow = @((Get-Acl -LiteralPath $aclFile).Access | Where-Object { $_.AccessControlType -eq 'Allow' })
+    $sids = @($allow | ForEach-Object { Get-RecordRuleSid $_ } | Sort-Object -Unique)
+    Check 'the record names SYSTEM, Administrators and Users, and nobody else' (($sids -join ',') -eq 'S-1-5-18,S-1-5-32-544,S-1-5-32-545') ('it names ' + ($sids -join ', '))
+    $users = @($allow | Where-Object { (Get-RecordRuleSid $_) -eq 'S-1-5-32-545' })
+    $usersRights = [Security.AccessControl.FileSystemRights]0
+    foreach ($rule in $users) { $usersRights = $usersRights -bor $rule.FileSystemRights }
+    Check 'Users may read it, because the shell that opens it runs as the person using this machine' (($users.Count -ge 1) -and (($usersRights -band [Security.AccessControl.FileSystemRights]::ReadData) -ne 0)) ('Users have ' + [Security.AccessControl.FileSystemRights]$usersRights)
+    Check 'and Users may not rewrite it: only SYSTEM and Administrators may' (($usersRights -band [Security.AccessControl.FileSystemRights]::WriteData) -eq 0) ('Users have ' + [Security.AccessControl.FileSystemRights]$usersRights)
+    Check 'the record inherits nothing, so no other rule arrives later' ((Get-Acl -LiteralPath $aclFile).AreAccessRulesProtected) 'the record still inherits its folder'
+    Check 'the grant says what it wrote, for the join''s own line in the result file' (($granted.Writers.Count -eq 2) -and ($granted.Readers -contains 'BUILTIN\Users')) ('it reported ' + ($granted | ConvertTo-Json -Compress))
+  }
   # --- the hosts decision, and the line it writes ---------------------------------------------------------------
   $none = Resolve-JoinHosts -Typed 'https://clinic.local' -Clinic 'https://clinic.local' -HostsText ''
   Check 'a typed name needs no hosts entry' ($none.Action -eq 'none') ('it answered ' + $none.Action)
