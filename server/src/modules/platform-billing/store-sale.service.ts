@@ -62,7 +62,7 @@ export interface SaleActor {
 const requireSupportSession = async (sessionId: string, organizationId: string, adminId: string): Promise<void> => {
   const live = await supportSessions.list({ organization_id: organizationId, status: 'active', platform_admin_id: adminId });
   const session = live.items.find((row) => row.id === sessionId);
-  if (!session || !session.expires_at || new Date(session.expires_at).getTime() <= Date.now()) throw forbidden('errors.platform_forbidden');
+  if (!session || !session.expires_at || new Date(session.expires_at).getTime() <= Date.now()) throw forbidden('errors.support_session_required');
 };
 
 /** One invoice line's amount in minor units: what was charged if the line records it, otherwise what it says. */
@@ -109,7 +109,7 @@ export const assistedSale = async (organizationId: string, input: AssistedSaleIn
           { field: 'prerequisite', key: entry.missing_prerequisite ?? '' },
         ]);
       }
-      throw new AppError(409, 'errors.module_withheld', [{ field: 'module_key', key: 'errors.module_not_sellable', value: line.module_key }]);
+      throw new AppError(409, 'errors.module_not_sellable', [{ field: 'module_key', key: 'errors.module_not_sellable', value: line.module_key }]);
     }
     // A zero or negative price is not a sale: it would record a paid invoice and a grant for nothing. Goodwill belongs in an override, which is a decision
     // with a reason and an end, not in a purchase that cannot be told apart from a mistake.
