@@ -322,6 +322,12 @@ export const env = {
    * A disconnected clinic has no monitor to ping and the alert still has to exist (WP-05 T036-01, T071-01).
    */
   BACKUP_HEARTBEAT_FILE: optional('BACKUP_HEARTBEAT_FILE', ''),
+  /**
+   * 079 (licence): the desktop installation's data root (`%ProgramData%\Kelancare`), where its licence file and the record of the last time it looked
+   * at the clock live. Optional and empty by default: a hosted installation has no such folder and no licence surface, and empty is the honest answer
+   * there rather than a path guessed from another variable - a derived path is one rename away from reading the wrong folder.
+   */
+  CLINIC_DATA_ROOT: optional('CLINIC_DATA_ROOT', ''),
 
   // ---- 027 (MVP v1.22 §25, App. B): platform core ----------------------------------------------------------------
   /** Where the operator console is served (admin.<domain>); its origin is the only one allowed for platform cookies. */
