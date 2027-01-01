@@ -5,6 +5,7 @@ import { runAsOrganization } from '../../src/shared/request-context';
 import { withRequestOrganization } from '../../src/config/db';
 import { createStockItem, createSupplier, receiveStock, recordStockMovement } from '../../src/modules/accounting/costs.service';
 import { reverseStockMovement } from '../../src/modules/accounting/stock-reversal.service';
+import * as warehouse from '../../src/modules/warehouse/warehouse.service';
 
 /**
  * 079 WP-16 T103-01 (#1051, #1225, G59, FR-062, FR-064, INV-04): what a movement records about the lots it took, and what a reversal does with it.
@@ -22,6 +23,7 @@ beforeAll(seedReferenceRows);
 afterAll(disconnectDb);
 
 const EXPIRED = '2020-01-01';
+const meta = { ip_address: '127.0.0.1', user_agent: 'test' };
 
 const asClinic = <T>(organizationId: string, work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> =>
   runAsOrganization(organizationId, () => withRequestOrganization(organizationId, work));
@@ -40,11 +42,12 @@ const clinic = async (name: string) => {
     createSupplier(tx, { organizationId: organization.id, actorId: owner.id, code: 'SUP-1', name: 'Dental supply' }));
   const book = await prisma.accountingBook.findUniqueOrThrow({ where: { organization_id: organization.id } });
 
-  const receive = (quantity_milli: string, key: string, targetBranchId = branch.id) =>
+  const receive = (quantity_milli: string, key: string, options: { targetBranchId?: string; unitCostMinor?: string; storageLocationId?: string } = {}) =>
     asClinic(organization.id, (tx) => receiveStock(tx, {
       organizationId: organization.id, actorId: owner.id, idempotencyKey: `receipt-${key}`,
-      body: { supplier_id: supplier.id, branch_id: targetBranchId, receipt_number: key, received_on: '2027-01-01',
-        lines: [{ item_id: item.id, quantity_milli, unit_cost_minor: '1500' }] },
+      body: { supplier_id: supplier.id, branch_id: options.targetBranchId ?? branch.id, receipt_number: key, received_on: '2027-01-01',
+        lines: [{ item_id: item.id, quantity_milli, unit_cost_minor: options.unitCostMinor ?? '1500',
+          ...(options.storageLocationId ? { storage_location_id: options.storageLocationId } : {}) }] },
     }));
   const move = (kind: 'consumption' | 'loss' | 'transfer', quantity_milli: string, key: string, targetBranchId?: string) =>
     asClinic(organization.id, (tx) => recordStockMovement(tx, {
@@ -73,6 +76,13 @@ const clinic = async (name: string) => {
     return { lot, storage_location_id };
   };
 
+  /** A second shelf in the branch, so a case can put stock with no lot behind it on one and a batch on the other. */
+  const anotherShelf = async (code: string) => {
+    const store = await prisma.warehouse.findFirstOrThrow({ where: { organization_id: organization.id, branch_id: branch.id } });
+    const location = await asClinic(organization.id, () => warehouse.createLocation({ warehouse_id: store.id, code, name: `Aisle ${code}` },
+      { id: owner.id, organization_id: organization.id }, meta));
+    return location.id;
+  };
   const balanceOf = async (branchId = branch.id) => prisma.accountingStockBalance.findFirstOrThrow({ where: {
     organization_id: organization.id, item_id: item.id, branch_id: branchId } });
   const lotDetailOf = async (lotId: string, branchId = branch.id) => prisma.accountingStockLotAllocation.findFirst({ where: {
@@ -90,8 +100,8 @@ const clinic = async (name: string) => {
     organization_id: organization.id, movement_id: movementId }, orderBy: { sequence: 'asc' },
     select: { branch_id: true, storage_location_id: true, lot_id: true, quantity_milli: true } });
 
-  return { organization, branch, owner, item, supplier, book, receive, move, reverse, attachLot, balanceOf, lotDetailOf, lotDetailOn, allocationOn,
-    lotRowsOf, shelfOf };
+  return { organization, branch, owner, item, supplier, book, receive, move, reverse, attachLot, anotherShelf, balanceOf, lotDetailOf, lotDetailOn,
+    allocationOn, lotRowsOf, shelfOf };
 };
 
 describe('a consumption records the lot it took and a reversal puts it back (079 WP-16 T103-01)', () => {
@@ -189,6 +199,62 @@ describe('a transfer carries the batch, and its reversal brings it back (079 WP-
     await expect(c.lotDetailOn(destinationRow.storage_location_id, other.id)).resolves.toBe(0n);
     await expect(c.allocationOn(destinationRow.storage_location_id, other.id)).resolves.toBe(0n);
     await expect(c.balanceOf(other.id)).resolves.toMatchObject({ quantity_milli: 0n });
+  });
+});
+
+describe('an issue that crosses two cost layers is one lot record, not two (079 WP-16 T103-01)', () => {
+  it('restores the lot detail once for a FIFO issue across two layers, and leaves nothing untracked', async () => {
+    const c = await clinic('Lot movement fifo clinic');
+    // Two receipts at different prices, so a consumption of 4000 crosses both layers and the movement has two cost lines for one item.
+    await c.receive('3000', 'R-1', { unitCostMinor: '1500' });
+    await c.receive('3000', 'R-2', { unitCostMinor: '2000' });
+    const { lot, storage_location_id } = await c.attachLot('SUP-LOT-F', '2099-06-30', 6000n);
+
+    const movement = await c.move('consumption', '4000', 'C-1');
+    // The premise of the case: two cost lines for one item, and one lot record covering the whole issue.
+    expect(await prisma.accountingStockMovementLine.count({ where: { organization_id: c.organization.id, movement_id: movement.id } })).toBe(2);
+    await expect(c.lotRowsOf(movement.id)).resolves.toMatchObject([{ lot_id: lot.id, quantity_milli: -4000n }]);
+
+    const reversal = await c.reverse(movement.id, 'V-1');
+
+    // The lot detail came back once, to the shelf allocation it belongs under, and nothing is left untracked: the balance and the lot detail are the same
+    // number again. Restoring inside the cost-line loop would have put 8000 back under a 6000 shelf.
+    await expect(c.lotDetailOf(lot.id)).resolves.toMatchObject({ quantity_milli: 6000n, storage_location_id });
+    await expect(c.allocationOn(storage_location_id)).resolves.toBe(6000n);
+    const balance = await c.balanceOf();
+    expect(balance.quantity_milli).toBe(6000n);
+    expect(balance.quantity_milli - (await c.lotDetailOn(storage_location_id))).toBe(0n);
+    // And the reversal recorded it once: one row, +4000, not the same row twice.
+    const reversalRows = await c.lotRowsOf(reversal.id);
+    expect(reversalRows).toHaveLength(1);
+    expect(reversalRows[0]).toMatchObject({ lot_id: lot.id, quantity_milli: 4000n });
+  });
+});
+
+describe('a reversal refuses rather than guessing which lots an issue took (079 WP-16 T103-01)', () => {
+  it('refuses when the issue took untracked stock and the item has lot detail elsewhere in the branch', async () => {
+    const c = await clinic('Lot movement untracked issue clinic');
+    // The shelf the issue will take from holds stock with no lot behind it.
+    await c.receive('5000', 'R-1');
+    // A second shelf holds a batch of the same item, so the branch has lot detail - but nothing connects it to the issue below.
+    const otherShelf = await c.anotherShelf('B1');
+    await c.receive('1000', 'R-2', { storageLocationId: otherShelf });
+    const { lot } = await c.attachLot('SUP-ELSEWHERE', '2099-06-30', 1000n);
+    // The lot was attached to the default shelf by the helper; move it to the second shelf so the two facts are separate.
+    await prisma.accountingStockLotAllocation.deleteMany({ where: { organization_id: c.organization.id, lot_id: lot.id } });
+    await prisma.accountingStockLotAllocation.create({ data: { organization_id: c.organization.id, book_id: c.book.id, item_id: c.item.id,
+      branch_id: c.branch.id, storage_location_id: otherShelf, lot_id: lot.id, quantity_milli: 1000n } });
+
+    const movement = await c.move('consumption', '3000', 'C-1');
+    // It took nothing from a lot, because the shelf it took from holds none - and nothing records which batches it might have been.
+    await expect(c.lotRowsOf(movement.id)).resolves.toEqual([]);
+
+    await expect(c.reverse(movement.id, 'V-1')).rejects.toMatchObject({ status: 409, messageKey: 'accounting.stock_lot_restore_unavailable' });
+
+    // Nothing moved: no reversal, the balance where the issue left it, the batch where it was.
+    expect(await prisma.accountingStockMovement.count({ where: { organization_id: c.organization.id, movement_kind: 'reversal' } })).toBe(0);
+    await expect(c.balanceOf()).resolves.toMatchObject({ quantity_milli: 3000n });
+    await expect(c.lotDetailOf(lot.id)).resolves.toMatchObject({ quantity_milli: 1000n, storage_location_id: otherShelf });
   });
 });
 

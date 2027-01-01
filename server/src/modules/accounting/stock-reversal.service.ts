@@ -177,20 +177,21 @@ export async function reverseStockMovement(tx: Prisma.TransactionClient, input: 
       branchId: holdingBranchId, locationId: holdingShelf }, -quantity);
     if (quantityBack > 0n) await allocate(tx, { organizationId: input.organizationId, bookId: book.id, itemId: line.item_id,
       branchId: returningBranchId, locationId: returningShelf }, quantityBack);
-    // The lots come back with the balance, the cost and the shelf: the negation of the record, on the shelves it names, so the same batch and its expiry
-    // are where they were before the movement.
-    for (const row of recorded) {
-      await addLotQuantity(tx, { organizationId: input.organizationId, bookId: book.id, itemId: row.item_id, branchId: row.branch_id,
-        locationId: row.storage_location_id, lotId: row.lot_id }, -row.quantity_milli);
-      reversalLotRows.push({ itemId: row.item_id, branchId: row.branch_id, locationId: row.storage_location_id, lotId: row.lot_id,
-        quantity: -row.quantity_milli });
-    }
 
     persistentLines.push({ organization_id: input.organizationId, book_id: book.id, movement_id: movement.id, item_id: line.item_id,
       layer_id: line.layer_id, line_number: persistentLines.length + 1, quantity_milli: quantity, value_minor: value });
     postingLines.push({ item_id: line.item_id, quantity_milli: quantity.toString(), value_minor: value.toString() });
   }
 
+  // 079 WP-16 T103-01: the lots come back once per **movement**, not once per cost line. Under FIFO an issue that crosses two layers is two movement lines and
+  // one set of lot rows, so restoring inside the line loop put the same batch back twice while the shelf came back once - lot detail above its allocation, and
+  // a duplicated record. Each row goes back to the shelf it names, because one item's quantity can have left from more than one shelf across a movement.
+  for (const row of originalLotRows) {
+    await addLotQuantity(tx, { organizationId: input.organizationId, bookId: book.id, itemId: row.item_id, branchId: row.branch_id,
+      locationId: row.storage_location_id, lotId: row.lot_id }, -row.quantity_milli);
+    reversalLotRows.push({ itemId: row.item_id, branchId: row.branch_id, locationId: row.storage_location_id, lotId: row.lot_id,
+      quantity: -row.quantity_milli });
+  }
   await tx.accountingStockMovementLine.createMany({ data: persistentLines });
   await recordLotMovements(tx, { organizationId: input.organizationId, bookId: book.id, movementId: movement.id, rows: reversalLotRows });
   const total = postingLines.reduce((sum, line) => sum + BigInt(line.value_minor), 0n);
