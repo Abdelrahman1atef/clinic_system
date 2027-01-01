@@ -58,7 +58,10 @@ describe('<ClinicLicence>', () => {
     );
     renderScreen();
     await waitFor(() => expect(screen.getByText(/ends in less than a month/i)).toBeInTheDocument());
-    expect(screen.getByText(/21 days left/)).toBeInTheDocument();
+    // The count appears once, in the clock row, and nowhere else: the banner's sentence keeps the date and drops the repeated parenthetical.
+    expect(screen.getAllByText(/21 days left/)).toHaveLength(1);
+    expect(screen.getByText(/paid period ends on 2028-01-01T23:59:59.999Z\./)).toBeInTheDocument();
+    expect(screen.queryByText(/\(21 days left\)/)).not.toBeInTheDocument();
   });
 
   it('warns in the last week with its own sentence', async () => {

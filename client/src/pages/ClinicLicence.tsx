@@ -82,6 +82,14 @@ export default function ClinicLicence() {
   if (state.status === 'failed') return <p className="p-ds-7 text-sm text-text-secondary">{t('licence.unavailable')}</p>;
 
   const licence = state.licence;
+  /**
+   * The server's sentence with the day count taken out of it.
+   *
+   * The count has its own line in the clock row, which is where the eye goes for a number; a sentence that repeats it reads like a template that forgot
+   * someone had already said it. The server keeps composing the sentence it composes - this decides only what this screen prints.
+   */
+  const withoutDayCount = (reason: string): string => reason.replace(/\s*\(\d+\s+days?\s+left\)/i, '');
+
   const ending = licence.state === 'warning';
   const closed = !licence.gates.updates;
 
@@ -94,7 +102,7 @@ export default function ClinicLicence() {
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-warning" aria-hidden="true" />
           <div>
             <p className="text-md font-semibold text-text">{licence.warning === 'final' ? t('licence.warning.final') : t('licence.warning.advance')}</p>
-            <p className="mt-1 text-sm text-text-secondary">{licence.reason}</p>
+            <p className="mt-1 text-sm text-text-secondary">{withoutDayCount(licence.reason)}</p>
           </div>
         </section>
       )}
