@@ -148,7 +148,7 @@ What it does, in order, and why that order:
    the restored documents take its place. Nothing is deleted.
 5. **The result is checked before it is called done.** The clinic's data must answer as the application role and `installation_states` must say
    `recovered`, which is what proves the database now holding the live name is the one that was restored. The API's own answer is recorded beside it.
-6. **The restored database is brought up to the version this installation runs** (#1163). A backup carries the database as it was, and the database
+6. **The restored database is brought up to the version this installation runs** (#1187). A backup carries the database as it was, and the database
    carries its own migration history: a backup taken before an update comes back at the older schema, while the program that serves it is the newer
    one. The gap is closed here, before the clinic is served, through the same five commands the setup and the update run - the roles, the migrations,
    the roles again, the queue schema and the stock placement. The step that runs them (`schema-step.ps1`, beside `schema.ps1`) travels with the
