@@ -156,7 +156,8 @@ function refuseEveryPermissionButThese(contents) {
  * give whoever supports them - and it has one button, which reads the record again rather than making them restart the app.
  *
  * The page is the app's own file and the only thing this window may show: there is no clinic address to compare a link against yet, so the rule here
- * is that nothing leaves at all.
+ * is that nothing leaves at all - which is why a successful retry replaces this window rather than loading the clinic's page into it (see
+ * `shell:address-retry`).
  */
 function createProblemWindow(problem) {
   const window = new BrowserWindow({
@@ -286,16 +287,23 @@ ipcMain.handle('shell:clipboard', (_event, text) => {
 /**
  * The address page's one button: read the record again, and go on to the clinic when it can be read now.
  *
- * The page asks for nothing but this. It cannot name a channel, it cannot read a file, and it cannot open an address: on success the shell loads its
- * own certificate page in the same window, which is the only route to the clinic there is. A refusal comes back as the same two fields the page
- * already shows, so a second attempt that fails says why rather than appearing to do nothing.
+ * The page asks for nothing but this. It cannot name a channel, it cannot read a file, and it cannot open an address.
+ *
+ * **On success the shell opens the window a clean start would have opened, and closes this one** - it does not load the certificate page into the
+ * window that was showing the reason. That window refuses every navigation for the life of its `webContents` (there is no clinic address to compare
+ * a link against yet), and a page loaded into it would keep that rule: the clinic's app would run in a window where a click on the clinic's own link
+ * does nothing, so a machine that recovered by pressing the button would get a clinic that does not answer. `createWindow()` installs the rule the
+ * clinic needs, and it runs before the old window is destroyed so the app never reaches `window-all-closed` and quits on the way.
+ *
+ * A refusal comes back as the same two fields the page already shows, so a second attempt that fails says why rather than appearing to do nothing.
  */
 ipcMain.handle('shell:address-retry', (event) => {
   const answer = resolveClinicAddress();
   if (!answer.ok) return { ok: false, code: answer.problem.code, message: answer.problem.message };
-  const window = BrowserWindow.fromWebContents(event.sender);
-  if (window === null) throw new Error('the window that asked to read the address again is gone');
-  window.loadFile(path.join(__dirname, '..', 'ui', 'index.html'));
+  const problem = BrowserWindow.fromWebContents(event.sender);
+  if (problem === null) throw new Error('the window that asked to read the address again is gone');
+  createWindow();
+  problem.destroy();
   return { ok: true, code: null, message: '' };
 });
 

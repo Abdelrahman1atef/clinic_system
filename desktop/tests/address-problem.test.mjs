@@ -127,6 +127,20 @@ test('the shell resolves the address before a window, and the three files that d
   assert.match(main, /ipcMain\.handle\('shell:address-retry'/);
 });
 
+test('a retry that succeeds opens the window a clean start opens, and does not reuse the one that refused every navigation', () => {
+  // #1245's review: the address page refuses every navigation for the life of its `webContents`. A page loaded into that window would keep the rule,
+  // so the clinic's app would run in a window where a click on the clinic's own link does nothing. The handler creates the normal window and closes
+  // the problem one - in that order, because closing the last window first would quit the app on the way.
+  const main = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
+  const start = main.indexOf("ipcMain.handle('shell:address-retry'");
+  assert.ok(start > 0, 'the retry handler is gone');
+  const handler = main.slice(start, start + 1200);
+  assert.match(handler, /createWindow\(\)/);
+  assert.ok(!/loadFile\(/.test(handler), 'the retry loads a page into the window that refuses navigation');
+  assert.match(handler, /problem\.destroy\(\)/);
+  assert.ok(handler.indexOf('createWindow()') < handler.indexOf('problem.destroy()'), 'the retry closes its window before it opens the next one');
+});
+
 test('the packaged app ships the page it now opens', () => {
   // `package.json` ships `src/**` and `ui/**`; a page outside those two folders is a page that exists on disk and not in the installer.
   const manifest = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
