@@ -445,7 +445,16 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'the clinic did not answer after the marker was moved back to where an older version wrote it' }
           $session = New-Object Microsoft.PowerShell.Commands.WebRequestSession
           $login = Invoke-RestMethod -Uri 'https://clinic.local/api/v1/auth/login' -Method Post -ContentType 'application/json' -Body (@{ identifier = 'owner@applylane.clinic'; password = 'Apply-Lane-2026' } | ConvertTo-Json -Compress) -WebSession $session
-          if ($login.data.access_token) { $session.Headers['Authorization'] = 'Bearer ' + $login.data.access_token }
+          # `token`, not `access_token`: the session payload is `auth.service.ts`'s - `{ token, expires_in, refresh_expires_in, user, support }`,
+          # with `refreshToken` stripped by the controller - and a field this step guessed wrong left the header unset and the next call
+          # anonymous. A token that is missing throws here, with the reason the payload carries, rather than being reported later as the clinic
+          # refusing a request: a step that carries on without credentials is a green that proves nothing.
+          if ([string]::IsNullOrEmpty($login.data.token)) {
+            $why = 'the sign-in answered without a session'
+            if ($null -ne $login.data.password_change) { $why = 'the sign-in answered with the set-password step (password_change), so this Owner has not chosen a password yet' }
+            throw ($why + ', so this case cannot ask the clinic anything: ' + ($login | ConvertTo-Json -Depth 4 -Compress))
+          }
+          $session.Headers['Authorization'] = 'Bearer ' + $login.data.token
           $status = Invoke-RestMethod -Uri 'https://clinic.local/api/v1/backups/status' -WebSession $session
           Write-Host ('the screen says: ' + ($status | ConvertTo-Json -Depth 6 -Compress))
           if ($status.data.local.state -ne 'not-installed') { throw ('the old layout no longer reproduces the defect: the clinic says "' + $status.data.local.state + '", so the case after the apply would prove nothing') }
@@ -659,7 +668,16 @@ jobs:
           if (Test-Path -LiteralPath $old) { throw ('the update left the marker an older version wrote, so the machine carries two: ' + $old) }
           $session = New-Object Microsoft.PowerShell.Commands.WebRequestSession
           $login = Invoke-RestMethod -Uri 'https://clinic.local/api/v1/auth/login' -Method Post -ContentType 'application/json' -Body (@{ identifier = 'owner@applylane.clinic'; password = 'Apply-Lane-2026' } | ConvertTo-Json -Compress) -WebSession $session
-          if ($login.data.access_token) { $session.Headers['Authorization'] = 'Bearer ' + $login.data.access_token }
+          # `token`, not `access_token`: the session payload is `auth.service.ts`'s - `{ token, expires_in, refresh_expires_in, user, support }`,
+          # with `refreshToken` stripped by the controller - and a field this step guessed wrong left the header unset and the next call
+          # anonymous. A token that is missing throws here, with the reason the payload carries, rather than being reported later as the clinic
+          # refusing a request: a step that carries on without credentials is a green that proves nothing.
+          if ([string]::IsNullOrEmpty($login.data.token)) {
+            $why = 'the sign-in answered without a session'
+            if ($null -ne $login.data.password_change) { $why = 'the sign-in answered with the set-password step (password_change), so this Owner has not chosen a password yet' }
+            throw ($why + ', so this case cannot ask the clinic anything: ' + ($login | ConvertTo-Json -Depth 4 -Compress))
+          }
+          $session.Headers['Authorization'] = 'Bearer ' + $login.data.token
           $status = Invoke-RestMethod -Uri 'https://clinic.local/api/v1/backups/status' -WebSession $session
           Write-Host ('the screen says: ' + ($status | ConvertTo-Json -Depth 6 -Compress))
           if ($status.data.local.state -eq 'not-installed') { throw 'the screen still says there is no backup service on a machine that has one: the update migrated the file and the clinic cannot see it' }
