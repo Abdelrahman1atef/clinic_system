@@ -83,7 +83,9 @@ const clinic = async (name: string) => {
 describe('a tracked item cannot be received without its batch (079 WP-16 T103-01)', () => {
   it('refuses a receipt line that names no lot number, and writes nothing', async () => {
     const c = await clinic('Lots tracked receipt clinic');
-    await c.track(true);
+    // The premise, asserted where it is created: the item really is tracked before the receipt is offered, so the refusal below is about the batch rather
+    // than about a flag that never took.
+    await expect(c.track(true)).resolves.toMatchObject({ tracks_lots: true });
 
     // This is the newly-tracked case, and it is a refusal about the request: the clinic has said this item is tracked, and the line is missing the two facts
     // the batch is. It is not the message any grandfathered quantity gets - that stock produces no message at all.
@@ -97,7 +99,9 @@ describe('a tracked item cannot be received without its batch (079 WP-16 T103-01
 
   it('refuses an expiry alone as well, so the date is not the optional half of the pair', async () => {
     const c = await clinic('Lots tracked expiry clinic');
-    await c.track(true);
+    // The premise, asserted where it is created: the item really is tracked before the receipt is offered, so the refusal below is about the batch rather
+    // than about a flag that never took.
+    await expect(c.track(true)).resolves.toMatchObject({ tracks_lots: true });
 
     await expect(c.receive('5000', 'R-1', { lot_number: 'SUP-LOT-1' })).rejects.toMatchObject({ status: 400,
       details: [{ field: 'lines.0.expires_on', key: 'accounting.lot_expiry_required' }] });
@@ -105,7 +109,9 @@ describe('a tracked item cannot be received without its batch (079 WP-16 T103-01
 
   it('writes the lot and the shelf detail when the batch is named', async () => {
     const c = await clinic('Lots tracked lot clinic');
-    await c.track(true);
+    // The premise, asserted where it is created: the item really is tracked before the receipt is offered, so the refusal below is about the batch rather
+    // than about a flag that never took.
+    await expect(c.track(true)).resolves.toMatchObject({ tracks_lots: true });
     await c.receive('5000', 'R-1', { lot_number: 'SUP-LOT-1', expires_on: LATER });
 
     const [lot] = await c.lotsOf();
@@ -120,7 +126,9 @@ describe('a tracked item cannot be received without its batch (079 WP-16 T103-01
 
   it('refuses the same lot number carrying a different expiry, and writes no second batch', async () => {
     const c = await clinic('Lots expiry conflict clinic');
-    await c.track(true);
+    // The premise, asserted where it is created: the item really is tracked before the receipt is offered, so the refusal below is about the batch rather
+    // than about a flag that never took.
+    await expect(c.track(true)).resolves.toMatchObject({ tracks_lots: true });
     await c.receive('1000', 'R-1', { lot_number: 'SUP-DUP', expires_on: LATER });
 
     // The premise, asserted rather than assumed: one batch exists, and it carries the date the first receipt named. Without this the refusal below could
@@ -172,9 +180,14 @@ describe('stock with no lot behind it is untracked, not an error (079 WP-16 T103
 describe('consumption may not be how expired stock leaves (079 WP-16 T103-01)', () => {
   it('refuses a consumption that would have to use an expired lot, and names the lot and its date', async () => {
     const c = await clinic('Lots expired refusal clinic');
-    await c.track(true);
+    await expect(c.track(true)).resolves.toMatchObject({ tracks_lots: true });
     await c.receive('3000', 'R-1', { lot_number: 'SUP-EXP', expires_on: EXPIRED });
     await c.receive('2000', 'R-2', { lot_number: 'SUP-FRESH', expires_on: LATER });
+
+    // The premise, read from the same figures the refusal will report: 5000 on the shelf, 3000 of it expired, both batches written. A refusal case whose
+    // setup silently failed would otherwise be green on a refusal that came from somewhere else.
+    await expect(c.balanceOf()).resolves.toMatchObject({ quantity_milli: '5000', available_milli: '5000', expired_milli: '3000' });
+    expect((await c.lotsOf()).map((lot) => lot.lot_number).sort()).toEqual(['SUP-EXP', 'SUP-FRESH']);
 
     // 5000 held, 3000 of it expired: 2000 may be consumed, and 4000 would have to reach into the expired batch.
     await expect(c.consume('4000', 'C-1')).rejects.toMatchObject({ status: 409, messageKey: 'accounting.lot_expired', details: {
@@ -186,9 +199,13 @@ describe('consumption may not be how expired stock leaves (079 WP-16 T103-01)', 
 
   it('consumes the unexpired lot happily, and then refuses the next unit', async () => {
     const c = await clinic('Lots expired boundary clinic');
-    await c.track(true);
+    await expect(c.track(true)).resolves.toMatchObject({ tracks_lots: true });
     await c.receive('3000', 'R-1', { lot_number: 'SUP-EXP', expires_on: EXPIRED });
     await c.receive('2000', 'R-2', { lot_number: 'SUP-FRESH', expires_on: LATER });
+
+    // The premise: exactly one unexpired unit of work is available before the first consumption, which is what makes "the next unit is refused" a boundary
+    // rather than a guess.
+    await expect(c.balanceOf()).resolves.toMatchObject({ quantity_milli: '5000', expired_milli: '3000' });
 
     await expect(c.consume('2000', 'C-1')).resolves.toMatchObject({ movement_kind: 'consumption' });
     await expect(c.consume('1', 'C-2')).rejects.toMatchObject({ status: 409, messageKey: 'accounting.lot_expired' });
@@ -207,10 +224,12 @@ describe('consumption may not be how expired stock leaves (079 WP-16 T103-01)', 
 
   it('reads expiry from the shelf that was selected, while available stays the whole branch', async () => {
     const c = await clinic('Lots two shelves clinic');
-    const second = await c.secondShelf();
-    await c.track(true);
-    // One expired batch on the default shelf, one valid batch on the second: the same item, the same branch, two answers about expiry.
+    await expect(c.track(true)).resolves.toMatchObject({ tracks_lots: true });
+    // One expired batch on the default shelf, one valid batch on the second: the same item, the same branch, two answers about expiry. The first receipt is
+    // what creates the branch's shelf - the accounting defaults are ensured inside it - so the second shelf is asked for after that, not before anything has
+    // been received. The helper still only reads the shelf that exists; it does not invent one, because inventing it would be a different state.
     await c.receive('3000', 'R-1', { lot_number: 'SUP-EXP', expires_on: EXPIRED });
+    const second = await c.secondShelf();
     await c.receive('2000', 'R-2', { lot_number: 'SUP-FRESH', expires_on: LATER, storage_location_id: second.id });
 
     // The premise, asserted: the two batches really are on two different shelves, so the shelf read below is a choice rather than the only shelf there is.
