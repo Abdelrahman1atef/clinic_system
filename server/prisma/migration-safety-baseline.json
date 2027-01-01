@@ -14,5 +14,6 @@
   "20261019110000_user_status_invited",
   "20261023130000_appointment_status_awaiting_payment",
   "20261031100000_treatment_sessions_enum",
-  "20261031200000_pricing_agreement_enum"
+  "20261031200000_pricing_agreement_enum",
+  "20270101180000_notification_licence_type"
 ]
