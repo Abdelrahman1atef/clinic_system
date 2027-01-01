@@ -74,7 +74,12 @@ export const startLocalMdns = async (): Promise<void> => {
   } catch (error) {
     // A port another process holds, or a firewall that refuses the membership: the clinic still runs, and a workstation gets the plain-words page
     // instead of a name that resolves to nothing. Not fatal, never silent.
-    logger.warn('The clinic could not publish its name on the local network', { name, error: error instanceof Error ? error.message : String(error) });
+    // Plain, and with the consequence: a machine on this network cannot find the clinic by name, so it needs the clinic's address typed in. Silence here
+    // would be a clinic that is reachable and looks unreachable.
+    logger.warn('The clinic could not publish its name on the local network: a workstation on this network will need the clinic address typed in', {
+      name,
+      error: error instanceof Error ? error.message : String(error),
+    });
     return;
   }
   responder = started;

@@ -212,7 +212,7 @@ jobs:
           $logsDir = Join-Path $env:ProgramData 'Kelancare\Logs'
           $service = Get-Service -Name 'clinic-api' -ErrorAction SilentlyContinue
           if ($null -eq $service) { Write-Host 'clinic-api: missing' } else { Write-Host ('clinic-api: ' + $service.Status) }
-          $marks = @('publishes its name', 'could not publish', 'cannot tell which', 'mDNS')
+          $marks = @('publishes its name', 'could not publish', 'cannot tell which', 'name lookup', 'mDNS')
           $lines = @(Get-ChildItem -LiteralPath $logsDir -Filter '*.log' -ErrorAction SilentlyContinue |
             ForEach-Object { Select-String -LiteralPath $_.FullName -Pattern $marks -ErrorAction SilentlyContinue })
           if ($lines.Count -eq 0) { Write-Host 'the API log says nothing about the name lookup' }

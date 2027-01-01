@@ -40,6 +40,9 @@ const DEFAULT_TTL_SECONDS = 60;
 /** How often the published address is re-read. A DHCP renewal that moves the host is noticed within this, and the workstation's cache follows the TTL. */
 const DEFAULT_REFRESH_MS = 30_000;
 
+/** How long after the announcement the socket asks whether it heard it. One round trip on the machine itself, so a second is generous. */
+const SELF_CHECK_MS = 1_500;
+
 /** RFC 6762 §8.3: an announcement is sent more than once, because a multicast datagram is allowed to be lost. */
 const ANNOUNCE_GAP_MS = 1_000;
 
@@ -96,15 +99,38 @@ export const createMdnsResponder = (options: MdnsResponderOptions): MdnsResponde
   let addresses = [...options.addresses];
   let refreshTimer: NodeJS.Timeout | null = null;
   let announceTimer: NodeJS.Timeout | null = null;
+  let selfCheckTimer: NodeJS.Timeout | null = null;
   let stopped = false;
+  /** What the socket says it is bound to, and what it has heard. The two numbers a responder that publishes nothing cannot be diagnosed without. */
+  let bound: { address: string; port: number; family: string } | null = null;
+  let received = 0;
+  let answered = 0;
 
-  const boundPort = (): number => {
-    if (socket === null) return port;
-    try {
-      return socket.address().port;
-    } catch {
-      return port;
-    }
+  const boundPort = (): number => bound?.port ?? port;
+
+  /**
+   * Whether this socket can hear anything at all, asked once, a moment after the announcement. An announcement is sent to the group this socket joined,
+   * so a socket that hears nothing of its own has either not joined or is not being delivered to - and on Windows both are possible while `bind` and
+   * `addMembership` report success. Silence here is the difference between "the clinic published nothing" and "the clinic published and nobody asked".
+   */
+  const selfCheck = () => {
+    if (!canMulticast()) return;
+    if (selfCheckTimer !== null) clearTimeout(selfCheckTimer);
+    selfCheckTimer = setTimeout(() => {
+      selfCheckTimer = null;
+      if (stopped) return;
+      if (received === 0) {
+        log('warn', 'the name lookup heard none of its own announcement: this socket is not receiving on this machine', {
+          group,
+          interface: membership,
+          bound_address: bound?.address ?? null,
+          bound_port: bound?.port ?? null,
+        });
+      } else {
+        log('info', 'the name lookup heard its own announcement', { datagrams: received });
+      }
+    }, SELF_CHECK_MS);
+    selfCheckTimer.unref?.();
   };
 
   const sendToGroup = (packet: Buffer) => {
@@ -143,6 +169,7 @@ export const createMdnsResponder = (options: MdnsResponderOptions): MdnsResponde
       }
     }
     if (packet === null || socket === null) return;
+    answered += 1;
     // RFC 6762 §6.7: a query from the mDNS port is answered to the group, and one from any other port - which is what Windows' resolver sends - is
     // answered to the port that asked. A unicast reply to a legacy query is what makes a plain `Resolve-DnsName` work.
     if (from.port === port) sendToGroup(packet);
@@ -162,9 +189,13 @@ export const createMdnsResponder = (options: MdnsResponderOptions): MdnsResponde
     try {
       socket.addMembership(group, membership);
       joined = true;
+      log('info', 'the name lookup joined the mDNS group', { group, interface: membership });
     } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code ?? null;
       log('warn', 'the mDNS group could not be joined on this address', {
-        address: membership,
+        group,
+        interface: membership,
+        code,
         error: error instanceof Error ? error.message : String(error),
       });
     }
@@ -195,13 +226,22 @@ export const createMdnsResponder = (options: MdnsResponderOptions): MdnsResponde
       const create = options.socketFactory ?? (() => dgram.createSocket({ type: 'udp4', reuseAddr: true }));
       const opened = create();
       socket = opened;
-      opened.on('message', (message, from) => answer(message, from));
+      opened.on('message', (message, from) => {
+        received += 1;
+        answer(message, from);
+      });
       opened.on('error', (error) => log('warn', 'the mDNS socket reported an error', { error: error.message }));
       await new Promise<void>((resolve, reject) => {
         const onError = (error: Error) => reject(error);
         opened.once('error', onError);
         opened.bind(port, () => {
           opened.off('error', onError);
+          try {
+            const local = opened.address();
+            bound = { address: local.address, port: local.port, family: String(local.family) };
+          } catch {
+            bound = null;
+          }
           resolve();
         });
       });
@@ -209,14 +249,26 @@ export const createMdnsResponder = (options: MdnsResponderOptions): MdnsResponde
       announce();
       refreshTimer = setInterval(() => void refresh(), refreshMs);
       refreshTimer.unref?.();
-      log('info', 'the clinic publishes its name on the local network', { name, addresses, port: boundPort() });
+      log('info', 'the clinic publishes its name on the local network', {
+      name,
+      addresses,
+      // The socket's own answer, not the port this file was configured with: a bind that landed somewhere else has to be visible in the log line that
+      // says the clinic is publishing.
+      bound_address: bound?.address ?? null,
+      bound_port: bound?.port ?? null,
+      membership_interface: membership,
+      joined_group: joined,
+    });
+    selfCheck();
     },
     stop: async () => {
       stopped = true;
       if (refreshTimer !== null) clearInterval(refreshTimer);
       if (announceTimer !== null) clearTimeout(announceTimer);
+      if (selfCheckTimer !== null) clearTimeout(selfCheckTimer);
       refreshTimer = null;
       announceTimer = null;
+      selfCheckTimer = null;
       const closing = socket;
       socket = null;
       if (closing === null) return;
@@ -230,7 +282,7 @@ export const createMdnsResponder = (options: MdnsResponderOptions): MdnsResponde
         }
       }
       await new Promise<void>((resolve) => closing.close(() => resolve()));
-      log('info', 'the clinic stopped publishing its name', { name });
+      log('info', 'the clinic stopped publishing its name', { name, datagrams_received: received, answers_sent: answered });
     },
     addresses: () => [...addresses],
     boundPort,
