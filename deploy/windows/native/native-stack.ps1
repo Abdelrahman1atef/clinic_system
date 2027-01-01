@@ -1076,9 +1076,14 @@ if (-not (Test-Path -LiteralPath (Join-Path $serverSource 'node_modules'))) {
   Fail 7 'the server''s dependencies' (Join-Path $serverSource 'node_modules') 'Run npm ci in server\ first: the installation carries the production dependencies with it and has no npm to install them with.'
 }
 
-# On a reinstall these two are running from the copy that is about to be replaced, and a file in use cannot be overwritten: stop them, and say so,
+# On a reinstall these are running from the copy that is about to be replaced, and a file in use cannot be overwritten: stop them, and say so,
 # rather than failing on a locked file with a message about a path.
-foreach ($name in @($ApiServiceName, $WorkerServiceName)) {
+#
+# `clinic-recovery` is in this list because its program is `Host\app\dist\cli\clinic-recovery.js` - the same tree the two services above run from, and
+# the one this step mirrors. It was the only service left out, and the update path showed what that costs: the service kept running (and being restarted
+# by its own failure actions) while the installer replaced the program under it, and its error log for that run holds `Cannot find module
+# 'C:\Program Files\KelanCare\Host\app\dist\cli\clinic-recovery.js'`. It is stopped here, and step 10 of `install-host.ps1` re-registers and starts it.
+foreach ($name in @($ApiServiceName, $WorkerServiceName, 'clinic-recovery')) {
   $running = Get-Service -Name $name -ErrorAction SilentlyContinue
   if ($running -ne $null -and $running.Status -ne 'Stopped') {
     Say ('    stopping ' + $name + ' (' + $running.Status + ') to replace the program it runs')

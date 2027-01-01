@@ -26,7 +26,7 @@ import fs from 'fs';
 import path from 'path';
 
 import { readInstalledVersion } from '../cli/update/machine';
-import { buildChildEnv, toBashPath, type RecoveryConfig } from './config';
+import { buildChildEnv, realVersion, toBashPath, type RecoveryConfig } from './config';
 import type { SpawnFn } from './exec';
 import { runBackup } from './run';
 import type { Logger } from './service';
@@ -954,7 +954,11 @@ export const backupVersionOf = (stdout: string): string | null => {
   const match = /^restore: backup taken by (.+)$/m.exec(stdout);
   if (!match) return null;
   const said = match[1].trim();
-  return said === '' || said === 'an installation that recorded no version' ? null : said;
+  if (said === '' || said === 'an installation that recorded no version') return null;
+  // And a backup taken by an installation whose `.env` said `APP_VERSION=local` records that string, which reads as a version a person could look up and
+  // is not one. It is the placeholder the settings template shipped, and a version nobody can compare is worse than the plain statement that the backup
+  // records none - which is what the sentence built from this then says. Backups taken after the fix carry the installation's own version.
+  return realVersion(said);
 };
 
 /**

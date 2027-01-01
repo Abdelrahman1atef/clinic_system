@@ -35,8 +35,10 @@ The setup is built by the **Windows installer** workflow (`.github/workflows/win
 It registers five services: `kelancare-postgres`, `clinic-api`, `clinic-worker`, `clinic-gateway` and `clinic-recovery`.
 
 **The fifth is the backups** (079, #749). The nine steps above install the clinic; the setup then runs a tenth that copies the portable shell to
-`Host\git` and the `deploy\backup` scripts to `Host\app\deploy`, creates the clinic's `age` key pair on the media the setup page named, and
-installs `clinic-recovery` - the service that runs the hourly encrypted backup. Without it a clinic installed from the setup had no backups at all:
+`Host\git`, the `deploy\backup` scripts and the `deploy\windows` scripts to `Host\app\deploy`, creates the clinic's `age` key pair on the media the
+setup page named, and installs `clinic-recovery` - the service that runs the hourly encrypted backup. The `deploy\windows` half is what the *restore*
+and the *update* run from: both look for their PowerShell steps inside the installation before anywhere else, and the restore has no payload to fall back
+on (#1187). Without it a clinic installed from the setup had no backups at all:
 `/admin/clinic-data` said the service was not installed and nothing was being copied. The page asks two things, a backup folder (prefilled with
 `C:\ProgramData\Kelancare\Backups`) and the folder on the clinic's key media; a folder on the clinic data's own disk is accepted only with the box
 that says what such a copy survives ticked, and the key folder is refused on the system drive. A silent install takes the same answers from
