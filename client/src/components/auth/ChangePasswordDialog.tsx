@@ -58,7 +58,7 @@ export default function ChangePasswordDialog({ open, onClose }: ChangePasswordDi
         <p className="text-md text-text-secondary">{t('auth.change_password_hint')}</p>
         {banner && <Alert variant="error">{banner}</Alert>}
         <Input
-          type="password"
+          type="password" revealable
           name="current_password"
           autoComplete="current-password"
           required
@@ -72,7 +72,7 @@ export default function ChangePasswordDialog({ open, onClose }: ChangePasswordDi
           }}
         />
         <Input
-          type="password"
+          type="password" revealable
           name="new_password"
           autoComplete="new-password"
           required
@@ -87,7 +87,7 @@ export default function ChangePasswordDialog({ open, onClose }: ChangePasswordDi
           }}
         />
         <Input
-          type="password"
+          type="password" revealable
           name="confirm_password"
           autoComplete="new-password"
           required

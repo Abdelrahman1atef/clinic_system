@@ -134,7 +134,7 @@ export default function MyAccount() {
           <form className="space-y-ds-4" onSubmit={changePassword} noValidate>
             {banner && <Alert variant="error">{banner}</Alert>}
             <Input
-              type="password"
+              type="password" revealable
               name="current_password"
               autoComplete="current-password"
               required
@@ -147,7 +147,7 @@ export default function MyAccount() {
               }}
             />
             <Input
-              type="password"
+              type="password" revealable
               name="new_password"
               autoComplete="new-password"
               required

@@ -1,4 +1,4 @@
-import React, { useState, type InputHTMLAttributes } from 'react';
+import React, { useCallback, useLayoutEffect, useRef, useState, type InputHTMLAttributes } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Eye, EyeOff } from 'lucide-react';
 import { cn } from './cn';
@@ -26,6 +26,38 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
     const inputId = id ?? name;
     const [shown, setShown] = useState(false);
     const reveal = revealable && type === 'password';
+    const field = useRef<HTMLInputElement | null>(null);
+    /** Where the person's caret and focus were when the toggle was pressed, so revealing the field does not move either. */
+    const caret = useRef<{ start: number | null; end: number | null; focused: boolean } | null>(null);
+
+    const setField = useCallback(
+      (node: HTMLInputElement | null) => {
+        field.current = node;
+        if (typeof ref === 'function') ref(node);
+        else if (ref) (ref as React.MutableRefObject<HTMLInputElement | null>).current = node;
+      },
+      [ref]
+    );
+
+    const toggle = () => {
+      const node = field.current;
+      if (node) caret.current = { start: node.selectionStart, end: node.selectionEnd, focused: document.activeElement === node };
+      setShown((value) => !value);
+    };
+
+    // Swapping the input's type makes the browser rebuild its editing state; put the caret back where it was so typing continues in place.
+    useLayoutEffect(() => {
+      const node = field.current;
+      const saved = caret.current;
+      if (!reveal || !node || !saved) return;
+      if (saved.focused) node.focus({ preventScroll: true });
+      if (saved.start === null || saved.end === null) return;
+      try {
+        node.setSelectionRange(saved.start, saved.end);
+      } catch {
+        // A field whose type carries no selection keeps its own caret.
+      }
+    }, [shown, reveal]);
 
     const handleInvalid = (e: React.InvalidEvent<HTMLInputElement>) => {
       e.currentTarget.setCustomValidity(t('common.required_field'));
@@ -38,7 +70,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
 
     const control = (
       <input
-        ref={ref}
+        ref={setField}
         id={inputId}
         name={name}
         required={required}
@@ -62,7 +94,9 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
               aria-label={t(shown ? 'ui.input.hide_password' : 'ui.input.show_password')}
               aria-pressed={shown}
               aria-controls={inputId}
-              onClick={() => setShown((value) => !value)}
+              // A mouse press must not take the focus out of the field the person is typing in.
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={toggle}
               className="absolute inset-y-0 end-0 flex items-center rounded-sm px-ds-3 text-text-secondary transition duration-base ease-ds hover:text-text focus:outline-none focus-visible:ring-4 focus-visible:ring-primary-light"
             >
               {shown ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}

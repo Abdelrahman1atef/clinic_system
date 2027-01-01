@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import AcceptInvitation from '../../pages/AcceptInvitation';
 import * as publicApi from '../../api/public';
 import { renderAnonymous } from '../render';
-import { switchLanguage } from '../setup';
+import { switchLanguage, t } from '../setup';
 
 vi.mock('../../api/public');
 
@@ -27,5 +28,17 @@ describe('the e-mailed invitation link', () => {
   it('a link with no token says it is invalid and asks nothing', async () => {
     renderAnonymous(<AcceptInvitation />, '/invite');
     expect(publicApi.invitationInfo).not.toHaveBeenCalled();
+  });
+
+  it('gives the two password fields a control each, hidden until pressed', async () => {
+    vi.mocked(publicApi.invitationInfo).mockResolvedValue({ organization: { name: 'Al Noor Clinic', name_ar: null }, existing_account: false });
+    renderAnonymous(<AcceptInvitation />, '/invite?token=abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG');
+    const password = (await screen.findByLabelText(new RegExp(t('invite.password')))) as HTMLInputElement;
+    const confirm = screen.getByLabelText(new RegExp(t('auth.confirm_password'))) as HTMLInputElement;
+    expect(password.type).toBe('password');
+    expect(confirm.type).toBe('password');
+    await userEvent.click(screen.getAllByRole('button', { name: t('ui.input.show_password') })[0]);
+    expect(password.type).toBe('text');
+    expect(confirm.type).toBe('password');
   });
 });

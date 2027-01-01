@@ -209,7 +209,7 @@ export default function SignIn() {
           }}
         />
         <Input
-          type="password"
+          type="password" revealable
           name="password"
           autoComplete="current-password"
           required

@@ -222,7 +222,7 @@ export default function Signup() {
         <Input type="email" name="email" required autoComplete="email" dir="ltr" label={t('signup.email')} value={values.email} error={fieldErrors.email} onChange={(e) => set('email')(e.target.value)} />
         <Input type="tel" name="phone" required autoComplete="tel" dir="ltr" label={t('signup.phone')} value={values.phone} error={fieldErrors.phone} onChange={(e) => set('phone')(e.target.value)} />
         <Input
-          type="password"
+          type="password" revealable
           name="password"
           required
           autoComplete="new-password"

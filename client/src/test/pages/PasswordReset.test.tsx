@@ -229,3 +229,30 @@ describe('password screens — context carried (014)', () => {
     expect(screen.getByRole('link', { name: 'Request a new link' })).toBeInTheDocument();
   });
 });
+
+describe('<ResetPassword> password visibility', () => {
+  beforeEach(async () => {
+    await switchLanguage('en');
+    vi.mocked(authApi.resetPassword).mockReset();
+  });
+
+  it('starts hidden and reveals each field with its own control, keeping what was typed', async () => {
+    renderAnonymous(<ResetPassword />, '/reset-password?token=abc123');
+    const password = screen.getByLabelText(/^New password/) as HTMLInputElement;
+    const confirm = screen.getByLabelText(/^Confirm/) as HTMLInputElement;
+    expect(password.type).toBe('password');
+    expect(confirm.type).toBe('password');
+
+    await userEvent.type(password, 'Strong123');
+    await userEvent.click(screen.getAllByRole('button', { name: 'Show password' })[0]);
+    expect(password.type).toBe('text');
+    expect(password.value).toBe('Strong123');
+    expect(screen.getByRole('button', { name: 'Hide password' })).toBeInTheDocument();
+    // the confirmation keeps its own state: revealing one does not reveal the other
+    expect(confirm.type).toBe('password');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Hide password' }));
+    expect(password.type).toBe('password');
+    expect(password.value).toBe('Strong123');
+  });
+});

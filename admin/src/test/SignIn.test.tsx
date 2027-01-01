@@ -92,3 +92,21 @@ describe('<SignIn>', () => {
     expect(screen.getByRole('button', { name: t('common.language') })).toBeInTheDocument();
   });
 });
+
+describe('<SignIn> password visibility', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('starts hidden and reveals the password with its own control', async () => {
+    view();
+    const password = screen.getByLabelText(new RegExp(t('signin.password'))) as HTMLInputElement;
+    expect(password.type).toBe('password');
+    await userEvent.type(password, 'Operator-Pass1');
+    await userEvent.click(screen.getByRole('button', { name: t('ui.input.show_password') }));
+    expect(password.type).toBe('text');
+    expect(password.value).toBe('Operator-Pass1');
+    await userEvent.click(screen.getByRole('button', { name: t('ui.input.hide_password') }));
+    expect(password.type).toBe('password');
+  });
+});
