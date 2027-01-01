@@ -60,7 +60,11 @@ describe('<ClinicLicence>', () => {
     await waitFor(() => expect(screen.getByText(/ends in less than a month/i)).toBeInTheDocument());
     // One fact, said once, and each half scoped to its own section: the banner names the date and not the count, the card names the count. Scoped
     // rather than counted alone, so a later edit that moves a line between them fails here instead of passing on the other one.
-    const banner = within(screen.getByRole('status'));
+    // Two things on this page carry role="status": the licence banner and the app shell's toast host, which is mounted on every screen. The banner is
+    // the one that is not the chrome's - a bare `getByRole('status')` finds both and fails on a screen that is behaving correctly.
+    const banners = screen.getAllByRole('status').filter((node) => !node.hasAttribute('data-app-chrome'));
+    expect(banners).toHaveLength(1);
+    const banner = within(banners[0]);
     expect(banner.getByText(/paid period ends on 2028-01-01T23:59:59.999Z\./)).toBeInTheDocument();
     expect(banner.queryByText(/21 days left/)).not.toBeInTheDocument();
     expect(banner.queryByText(/\(21 days left\)/)).not.toBeInTheDocument();
