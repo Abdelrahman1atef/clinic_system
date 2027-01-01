@@ -54,6 +54,7 @@
     "stock_held": "Part of this stock is held and cannot be issued yet. Release the hold first.",
     "stock_insufficient": "There is not enough stock for this movement.",
     "stock_item_not_found": "The stock item does not exist.",
+    "stock_lot_not_found": "That lot does not exist in this clinic.",
     "stock_layer_missing": "The stock layer this movement needs was not found.",
     "stock_lot_insufficient": "This shelf does not hold that much of that lot.",
     "stock_lot_restore_unavailable": "This movement has no record of the lots it took, so it cannot be reversed without losing which batches it used.",
