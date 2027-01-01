@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import * as accounting from '../../api/accounting';
+import { localToday } from '../../utils/date';
 import * as providersApi from '../../api/providers';
 import AccountingPayroll from '../../components/accounting/AccountingPayroll';
 import { adminUser } from '../mocks/api';
@@ -15,17 +16,20 @@ vi.mock('../../api/accounting', async (importOriginal) => ({ ...await importOrig
 vi.mock('../../api/providers', async (importOriginal) => ({ ...await importOriginal<typeof import('../../api/providers')>(), list: vi.fn() }));
 afterEach(() => vi.restoreAllMocks());
 
+/** The period the page opens on: the clinic's own month, derived the way the page derives it rather than pinned to a calendar date. */
+const PERIOD = `${localToday().slice(0, 7)}-01`;
+
 const provider = { id: 'provider-1', first_name: 'Nora', last_name: 'Doctor', first_name_ar: 'نورا', last_name_ar: 'طبيبة', email: 'nora@example.test', specialty: 'dentistry', branch_id: 'branch-1' };
 const user = { ...adminUser, permissions: [...adminUser.permissions, 'accounting_payroll:read', 'accounting_payroll:prepare'] };
 
 it('previews and applies payroll rows with review outcomes and bilingual labels', async () => {
   vi.mocked(accounting.listPayrollBatches).mockResolvedValue([]);
   vi.mocked(providersApi.list).mockResolvedValue([provider]);
-  vi.mocked(accounting.previewPayroll).mockResolvedValue({ period_start: '2026-12-01', currency: 'SAR', rows: [
+  vi.mocked(accounting.previewPayroll).mockResolvedValue({ period_start: PERIOD, currency: 'SAR', rows: [
     { provider_id: provider.id, branch_id: provider.branch_id, component_key: 'dec-doctor', amount_minor: '5000', expected_minor: '5000', outcome: 'create_accrual' },
     { provider_id: provider.id, branch_id: provider.branch_id, component_key: 'dec-conflict', amount_minor: '5001', expected_minor: '5000', outcome: 'review_conflict' },
   ] });
-  vi.mocked(accounting.applyPayroll).mockResolvedValue({ id: 'batch-1', batch_key: 'batch-key', period_start: '2026-12-01', rows: [] });
+  vi.mocked(accounting.applyPayroll).mockResolvedValue({ id: 'batch-1', batch_key: 'batch-key', period_start: PERIOD, rows: [] });
   await switchLanguage('en');
   const actor = userEvent.setup();
   renderPage(<AccountingPayroll />, { user });
@@ -42,7 +46,7 @@ it('previews and applies payroll rows with review outcomes and bilingual labels'
   expect(screen.getByText('Amount differs from approved terms')).toBeInTheDocument();
   await actor.click(screen.getByRole('button', { name: 'Apply valid rows' }));
   await answerConfirm(actor, 'Apply the reviewed payroll rows? Valid rows will create payroll accruals; review rows remain unapplied.');
-  await waitFor(() => expect(accounting.applyPayroll).toHaveBeenCalledWith('2026-12-01', [
+  await waitFor(() => expect(accounting.applyPayroll).toHaveBeenCalledWith(PERIOD, [
     expect.objectContaining({ provider_id: provider.id, branch_id: provider.branch_id, component_key: 'dec-doctor', amount_minor: '5000' }),
     expect.objectContaining({ provider_id: provider.id, branch_id: provider.branch_id, component_key: 'dec-conflict', amount_minor: '5001' }),
   ], expect.any(String)));
