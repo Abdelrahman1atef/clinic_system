@@ -5,7 +5,7 @@ import path from 'path';
 
 import { publicKeyFingerprint, type LicencePayload, type LocalIdentity } from '../../src/shared/licence/licence.rules';
 import { issue } from '../../src/shared/licence/licence.verify';
-import { evaluate, importLicence, licencePaths, readLastSeen, recordSeen } from '../../src/shared/licence/licence.store';
+import { evaluate, importLicence, licencePaths, readLastSeen, readLicenceFile, recordSeen } from '../../src/shared/licence/licence.store';
 import { startLicenceWatch } from '../../src/shared/licence/licence.watch';
 
 /**
@@ -68,7 +68,7 @@ describe('the licence file on the disk', () => {
     expect(assessment.reason).toContain('not JSON');
   });
 
-  it('imports a renewed licence and refuses one that does not prove or does not bind', () => {
+  it('imports a licence for this installation, and refuses one that does not prove, does not bind, or names another machine', () => {
     const root = dataRoot();
     const renewed = importLicence({ dataRoot: root, identity, vendorPublicKey: vendorPublic, now: new Date('2027-06-01T00:00:00.000Z'), text: JSON.stringify(issue(payloadFor(), vendorPrivate)) });
     expect(renewed.ok).toBe(true);
@@ -77,16 +77,33 @@ describe('the licence file on the disk', () => {
     const refused = importLicence({ dataRoot: root, identity, vendorPublicKey: vendorPublic, now: new Date('2027-06-01T00:00:00.000Z'), text: 'not a licence' });
     expect(refused.ok).toBe(false);
 
-    const otherInstallation = importLicence({
-      dataRoot: root,
-      identity: { identifier: 'd'.repeat(32), publicKeyFingerprint: identity.publicKeyFingerprint },
-      vendorPublicKey: vendorPublic,
-      now: new Date('2027-06-01T00:00:00.000Z'),
-      text: JSON.stringify(issue(payloadFor(), vendorPrivate)),
-    });
-    // The import itself is a file write; the binding is what the next evaluation refuses, so the state has to be read back rather than assumed.
-    expect(otherInstallation.ok).toBe(true);
-    expect(evaluate({ dataRoot: root, identity: { identifier: 'd'.repeat(32), publicKeyFingerprint: identity.publicKeyFingerprint }, vendorPublicKey: vendorPublic, now: new Date('2027-06-01T00:00:00.000Z') }).state).toBe('tampered');
+    // A licence sold to another clinic: refused at the import, with its own sentence. It used to be accepted and only refused at the next assessment,
+    // which told the Owner the import had worked and then closed the gates - the two facts arriving in the worst order.
+    const otherIdentity: LocalIdentity = { identifier: 'd'.repeat(32), publicKeyFingerprint: identity.publicKeyFingerprint };
+    const otherInstallation = importLicence({ dataRoot: root, identity: otherIdentity, vendorPublicKey: vendorPublic, now: new Date('2027-06-01T00:00:00.000Z'), text: JSON.stringify(issue(payloadFor(), vendorPrivate)) });
+    expect(otherInstallation.ok).toBe(false);
+    if (!otherInstallation.ok) expect(otherInstallation.refusal).toContain('different installation');
+    // And the licence that was already on the machine is untouched by the refused import.
+    expect(evaluate({ dataRoot: root, identity, vendorPublicKey: vendorPublic, now: new Date('2027-06-01T00:00:00.000Z') }).state).toBe('valid');
+
+    const noIdentity = importLicence({ dataRoot: root, identity: null, vendorPublicKey: vendorPublic, now: new Date('2027-06-01T00:00:00.000Z'), text: JSON.stringify(issue(payloadFor(), vendorPrivate)) });
+    expect(noIdentity.ok).toBe(false);
+    if (!noIdentity.ok) expect(noIdentity.refusal).toContain('no identity');
+  });
+
+  it('says the licence file could not be read when it is a permission, not that it is not JSON', () => {
+    const root = dataRoot();
+    const denied = () => {
+      throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+    };
+    // The read is injected so the branch is provable where the test user is refused nothing - the same reason the identity code injects `probe`.
+    expect(readLicenceFile(root, denied)).toEqual({ present: true, text: null, unreadable: 'EACCES' });
+    const assessment = evaluate({ dataRoot: root, identity, vendorPublicKey: vendorPublic, now: new Date('2027-06-01T00:00:00.000Z'), read: denied });
+    expect(assessment.state).toBe('tampered');
+    expect(assessment.reason).toContain('could not be read');
+    expect(assessment.reason).toContain('permission');
+    // The sentence a person acts on: a grant, not a re-download.
+    expect(assessment.reason).not.toContain('not JSON');
   });
 
   it('keeps the latest moment it has seen, and never moves backwards', () => {
