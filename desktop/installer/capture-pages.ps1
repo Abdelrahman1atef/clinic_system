@@ -347,7 +347,7 @@ $PageMarkers = @{
   # T029 (079 WP-06): the two join pages. The question names both answers, so the marker is the first one and the sentence under it; the
   # workstation's page is recognised by its own opening sentence, which no other page has.
   'joinmode'  = @('هذا الكمبيوتر يحتضن العيادة', 'This computer holds the clinic')
-  'join'      = @('العنوان الذي يقدّمه الخادم', 'The address the host serves')
+  'join'      = @('العنوان الذي تصل به إلى الخادم', 'The address you reach the host at')
 }
 # The uninstaller's first page is the data question, and the checkbox is the one control no other window has.
 $UninstallerMarkers = @('احذف بيانات العيادة', 'Delete the clinic')

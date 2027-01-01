@@ -24,8 +24,10 @@
   LangString JoinWorkstationNote ${LANG_ARABIC} "هذا الكمبيوتر ينضم إلى عيادة على كمبيوتر آخر. الصفحة التالية تطلب عنوان تلك العيادة ورمز الاقتران الذي يقرأه مالكها."
 
   ; The workstation's own page, which a machine that holds the clinic never sees.
-  LangString JoinDetailsIntro ${LANG_ENGLISH} "The address the host serves, and the pairing code its Owner read off the host's devices page."
-  LangString JoinDetailsIntro ${LANG_ARABIC} "العنوان الذي يقدّمه الخادم، ورمز الاقتران الذي قرأه المالك من صفحة الأجهزة على الخادم."
+  ; #1159: the join no longer requires the address typed to be the one the host names - it writes the hosts line that maps the clinic's name to
+  ; the address that was typed. So the page asks for the address this machine reaches the host at, and the host's own name is one of the answers.
+  LangString JoinDetailsIntro ${LANG_ENGLISH} "The address you reach the host at, and the pairing code its Owner read off the host's devices page."
+  LangString JoinDetailsIntro ${LANG_ARABIC} "العنوان الذي تصل به إلى الخادم، ورمز الاقتران الذي قرأه المالك من صفحة الأجهزة على الخادم."
 
   LangString JoinAddressLabel ${LANG_ENGLISH} "The clinic's address"
   LangString JoinAddressLabel ${LANG_ARABIC} "عنوان العيادة"
@@ -36,8 +38,8 @@
   LangString JoinCodeNote ${LANG_ENGLISH} "The code is on the host's screen: its Owner opens the devices page and reads it out. It works once, and it lasts ten minutes."
   LangString JoinCodeNote ${LANG_ARABIC} "الرمز على شاشة الخادم: يفتح المالك صفحة الأجهزة ويقرأه. يعمل مرة واحدة، وصلاحيته عشر دقائق."
 
-  LangString JoinAddressMissing ${LANG_ENGLISH} "Enter the clinic's address: it is the https address the host serves, and whoever set the host up has it."
-  LangString JoinAddressMissing ${LANG_ARABIC} "أدخل عنوان العيادة: هو العنوان https الذي يقدّمه الخادم، ومن أعدّ الخادم يعرفه."
+  LangString JoinAddressMissing ${LANG_ENGLISH} "Enter the clinic's address: the https address you reach the host at. The host's devices page shows it, and whoever set the host up knows it."
+  LangString JoinAddressMissing ${LANG_ARABIC} "أدخل عنوان العيادة: عنوان https الذي تصل به إلى الخادم. تعرضه صفحة الأجهزة على الخادم، ومن أعدّ الخادم يعرفه."
 
   LangString JoinCodeMissing ${LANG_ENGLISH} "Enter the pairing code the Owner read off the host."
   LangString JoinCodeMissing ${LANG_ARABIC} "أدخل رمز الاقتران الذي قرأه المالك من الخادم."
