@@ -8226,6 +8226,11 @@ model CatalogItem {
   /// starts requiring a lot number and an expiry for a tracked item from the moment it is switched on. Stock received before then is untracked and stays
   /// issuable; the flag is T103's own, and T137 may extend it for recalls rather than replacing it.
   tracks_lots     Boolean             @default(false)
+  /// 079 WP-16 T103-02 (G59, FR-062, FR-064): the clinic's own minimum remaining shelf life for this item, in days. Null is "no rule", which is what every
+  /// item was before this column. When it is set, a receipt line for this item has to carry an expiry with at least this many days left, measured from the
+  /// day the clinic received it; a line with no expiry cannot be measured against the rule, so it is refused rather than accepted. It is a rule about what
+  /// may be received and never about stock already on the shelf.
+  min_shelf_life_days Int?
   active          Boolean             @default(true)
   created_at      DateTime            @default(now())
   updated_at      DateTime            @updatedAt
