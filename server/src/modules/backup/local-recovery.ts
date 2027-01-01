@@ -36,20 +36,54 @@ const env = (key: string): string | null => {
 
 export const statusFile = (): string | null => env('BACKUP_STATUS_FILE');
 export const requestsDirectory = (): string | null => env('RECOVERY_REQUESTS_DIR');
-export const installedMarker = (): string | null => env('RECOVERY_INSTALLED_FILE');
-
 /**
  * The install marker, written by the installer when it registers the service. Without it a missing status file means "there is no local backup service on
  * this machine"; with it, the same missing file means "installed, and it has not published anything yet".
+ *
+ * It lives in `Recovery\published` since 2027-01-01, and that is not a detail: `Recovery` itself is the service's own directory, the API is granted
+ * nothing on it, and `fs.existsSync` answers *false* for a file the process may not stat. At the root of `Recovery` this marker therefore made every
+ * installation report "no backup service" on a machine whose service was registered and running - a false statement about the clinic's own data, on
+ * its own screen (`deploy/windows/install-artefacts.md`, row 13a). `published` is the one directory under `Recovery` the API may read, so the file is
+ * inside a grant that already exists rather than carrying one of its own.
  */
-export const serviceInstalled = (): boolean => {
+export const installedMarker = (): string | null => env('RECOVERY_INSTALLED_FILE');
+
+/**
+ * The marker the installer wrote before it moved: `<data>\Recovery\installed.json`, one directory above the one this version writes.
+ *
+ * Kept for one release, for an installation whose `.env` still names the old path - one that has not been through the setup since the move, or one
+ * restored from a backup taken before it. **It cannot be the whole answer**: the old file sits in the directory the API may not stat, so on a machine
+ * that has not been migrated this returns a path that `existsSync` will refuse, which is the defect the move repairs. What migrates such a machine is
+ * the setup, which runs on every install and on an update's `replacing` phase (`apply-update.ps1` starts the package's own installer, which runs
+ * `install-host.ps1`, which runs the recovery installer that writes the new marker and removes the old one). This branch covers the rest: a machine
+ * whose old marker a person or a repair has made readable again, and a joined machine, where the data root inherits the machine's own read for `Users`.
+ *
+ * It comes out in the release after this one, with the branch below it.
+ */
+export const legacyInstalledMarker = (): string | null => {
   const marker = installedMarker();
-  if (!marker) return false;
+  if (!marker) return null;
+  const published = path.dirname(marker);
+  if (path.basename(published).toLowerCase() !== 'published') return null;
+  return path.join(path.dirname(published), path.basename(marker));
+};
+
+/** Whether a file is there, asked the way the API has to ask it: a path it may not stat answers *false*, and that is the answer this whole file turns on. */
+const fileExists = (file: string): boolean => {
   try {
-    return fs.existsSync(marker);
+    return fs.existsSync(file);
   } catch {
     return false;
   }
+};
+
+export const serviceInstalled = (): boolean => {
+  const marker = installedMarker();
+  if (!marker) return false;
+  if (fileExists(marker)) return true;
+  const legacy = legacyInstalledMarker();
+  if (legacy !== null && fileExists(legacy)) return true;
+  return false;
 };
 
 export const readLocalService = (): LocalServiceView => {
