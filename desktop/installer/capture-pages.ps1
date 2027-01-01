@@ -10,7 +10,9 @@
   the build - and saves one PNG per page. It is not an assertion: it produces the picture a person would look at, and the job that runs
   it uploads them. What it must not do is install anything: the harness carries no payload, and this stops on the page it was asked for.
 
-  `-Pages` names the pages to stop after, in the order the wizard asks them: welcome, directory, clinic, specialty, backup, finish.
+  `-Pages` names the pages to stop after, in the order the wizard asks them: welcome, directory, joinmode, join, clinic, specialty, backup, finish.
+  `joinmode` and `join` exist only in a harness built with `CAPTURE_JOIN_PAGE` (T029, 079 WP-06): the question that decides what this computer is,
+  and the page a machine that joins another clinic answers after it.
 #>
 param(
   [Parameter(Mandatory)][string]$Exe,
@@ -25,6 +27,12 @@ param(
   # replaced forcing `$LANGUAGE` with a define, which photographed the pages in Arabic without ever showing that the question exists.
   [ValidateSet('english', 'arabic')][string]$Language = 'english'
 )
+
+# `-Pages 'joinmode,join'` arrives here as ONE string. `powershell -File` binds a `[string[]]` parameter from a single token, so a comma-separated
+# list handed over that way is one element - and the walk then looks up `$PageMarkers['joinmode,join']`, finds nothing, and asserts an empty marker
+# list on the first page it meets. The arms that photograph the join pages pass two of them, so the list is split here rather than trusted, and the
+# empty entries a trailing comma would leave are dropped.
+$Pages = @($Pages | ForEach-Object { $_ -split ',' } | Where-Object { $_ -ne '' })
 
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
@@ -249,6 +257,31 @@ function Fill-PageFields {
   param([IntPtr]$Window, [string]$Page = '')
   $values = @('Capture Clinic', 'عيادة التصوير', 'capture@clinic.example', 'Capture Owner', 'Clinic2026x', 'Clinic2026x')
   $edits = @([Native]::Children($Window) | Where-Object { [Native]::ClassOf($_) -eq 'Edit' -and [Native]::IsWindowVisible($_) })
+  # T029 (079 WP-06): the page that decides what this computer is offers no box at all, and that is the property this case exists for. The owner
+  # met the version that drew the address box and the pairing-code box in both modes on 1 January 2027, with the code's explanation under them
+  # whatever was chosen, and it read neither in host mode - a value typed into a box the install ignores. So the count is asserted before the
+  # workstation answer is chosen, which is the state a person sees first.
+  if ($Page -eq 'joinmode') {
+    if ($edits.Count -ne 0) {
+      throw ('the page that decides what this computer is offers ' + $edits.Count + ' box(es): a machine that holds the clinic has no address and no code to type, so a box it can type into is a value the install will never use')
+    }
+    $workstation = @([Native]::Children($Window) | Where-Object {
+        [Native]::ClassOf($_) -eq 'Button' -and [Native]::IsWindowVisible($_) -and (([Native]::TextOf($_)) -match 'ينضم|joins')
+      }) | Select-Object -First 1
+    if (-not $workstation) { throw 'the page offers no answer for a computer that joins a clinic on another computer' }
+    [Native]::SendMessage($workstation, $BM_CLICK, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+    Write-Host 'the page offers no box, and "this computer joins a clinic on another computer" was chosen'
+    return
+  }
+  # The workstation's page: both boxes, because both are required, and the address is filled with the shape the page accepts rather than with a
+  # sentence about it.
+  if ($Page -eq 'join') {
+    if ($edits.Count -ne 2) { throw ('the joining machine''s page offers ' + $edits.Count + ' box(es); a machine joining a clinic types the clinic''s address and the pairing code') }
+    [Native]::SetWindowTextW($edits[0], 'https://clinic.local') | Out-Null
+    [Native]::SetWindowTextW($edits[1], '4F2A9C31') | Out-Null
+    Write-Host 'the joining machine''s page offers both boxes, and both were filled'
+    return
+  }
   if ($edits.Count -eq 0) { return }
   # The backup page is answered by leaving both boxes empty - "install without backups" - and that is the only answer that can be given on a
   # runner with one disk: the page refuses a key folder on the clinic's own disk, which is the only disk there is. It prefills the backup
@@ -311,6 +344,10 @@ $PageMarkers = @{
   'clinic'    = @('البريد الإلكتروني للمالك', "Owner's e-mail")
   'specialty' = @('نوع العيادة', 'Kind of clinic')
   'backup'    = @('النسخ الاحتياطي', 'Backups')
+  # T029 (079 WP-06): the two join pages. The question names both answers, so the marker is the first one and the sentence under it; the
+  # workstation's page is recognised by its own opening sentence, which no other page has.
+  'joinmode'  = @('هذا الكمبيوتر يحتضن العيادة', 'This computer holds the clinic')
+  'join'      = @('العنوان الذي تصل به إلى الخادم', 'The address you reach the host at')
 }
 # The uninstaller's first page is the data question, and the checkbox is the one control no other window has.
 $UninstallerMarkers = @('احذف بيانات العيادة', 'Delete the clinic')

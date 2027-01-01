@@ -69,11 +69,22 @@ InstallDir "$TEMP\kelancare-compile-check"
     !insertmacro SpecialtyHeaderFunction
     !insertmacro BackupHeaderFunction
   !else
-    !insertmacro MUI_PAGE_WELCOME
-    !ifdef allowToChangeInstallationDirectory
-      !insertmacro MUI_PAGE_DIRECTORY
+    !ifdef CAPTURE_JOIN_PAGE
+      ; T029 (079 WP-06): the two pages that decide what this machine is, and nothing else, so a capture can walk from the question to the answer.
+      ; The second one aborts unless the workstation answer was chosen, which is the property the walk photographs: a machine that holds the clinic
+      ; goes from the question straight to the install, and the address and code are on a page it never reaches.
+      Page custom JoinPageCreate JoinPageLeave
+      Page custom JoinDetailsPageCreate JoinDetailsPageLeave
+      !insertmacro ClinicHeaderFunction
+      !insertmacro SpecialtyHeaderFunction
+      !insertmacro BackupHeaderFunction
+    !else
+      !insertmacro MUI_PAGE_WELCOME
+      !ifdef allowToChangeInstallationDirectory
+        !insertmacro MUI_PAGE_DIRECTORY
+      !endif
+      !insertmacro customPageAfterChangeDir
     !endif
-    !insertmacro customPageAfterChangeDir
   !endif
   !insertmacro MUI_PAGE_INSTFILES
   !insertmacro MUI_LANGUAGE "English"
@@ -95,9 +106,12 @@ InstallDir "$TEMP\kelancare-compile-check"
     ; The real setup writes the uninstaller it ships, which is also what makes the uninstall section below valid.
     WriteUninstaller "${__FILEDIR__}\compile-check-uninstaller.exe"
     ; #912: the page alone installs nothing. Without this, a run that clicks past the last page would install a whole clinic on the runner -
-    ; the compile job never noticed because it compiles this file and never runs it.
+    ; the compile job never noticed because it compiles this file and never runs it. Both capture shapes are exempt, because both are a page under
+    ; the camera rather than a setup: `CAPTURE_JOIN_PAGE` reached the install section with this guard open would install a clinic on the runner.
     !ifndef CAPTURE_ONE_PAGE
-      !insertmacro customInstall
+      !ifndef CAPTURE_JOIN_PAGE
+        !insertmacro customInstall
+      !endif
     !endif
   SectionEnd
 !endif

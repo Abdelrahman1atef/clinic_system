@@ -35,7 +35,7 @@ What it does not prove: that the workstation survives the host being gone for an
 
 ## Machine B - the workstation
 
-1. Run the same `KelanCare-Setup-<version>.exe`. On the page that asks what this machine is, choose **this computer joins a clinic on another computer**, and type the address and the code from the host.
+1. Run the same `KelanCare-Setup-<version>.exe`. On the page that asks what this machine is, choose **this computer joins a clinic on another computer**, then press Next and type the address and the code from the host on the page that follows. That second page exists only for a workstation: a machine that holds the clinic is never shown an address box or a code box.
 2. Finish the install. The address is checked on that page, so a wrong address is refused there rather than after the files are copied. A code that is wrong, expired or already used is refused during the install.
 3. The app opens on the clinic. **Sign in as the user** - not the Owner if you have a second user.
 4. **Book an appointment** for a patient, and **take a payment** against it.

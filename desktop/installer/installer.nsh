@@ -415,13 +415,17 @@ FunctionEnd
   Call RequireSetupElevation
 !macroend
 
-; The wizard's two pages: the clinic's details, then its specialty (079). Silent installs skip both, and `CreateOwnerStep` then takes the same values from
-; the environment.
+; The wizard's pages: what this machine is, the clinic's details, then its specialty and its backups (079). Silent installs skip all of them, and
+; `CreateOwnerStep` then takes the same values from the environment.
 !macro customPageAfterChangeDir
   ; The directory page runs before this page, so `ClinicPageCreate` reads `$INSTDIR` there - in a function, because a macro at the top of this one is expanded
   ; at script scope and NSIS refuses `StrCpy` there ("not valid outside Section or Function").
   ; T029 (079 WP-06): first, because the answer decides whether the three pages below are shown at all.
   Page custom JoinPageCreate JoinPageLeave
+  ; The two fields a workstation needs, on a page of their own. A machine that holds the clinic has no address and no code to be told, so it never
+  ; reaches this page (`JoinDetailsPageCreate` aborts before it draws anything) - and the fields are therefore not on its screen, not in its tab
+  ; order, and not there to be typed into and dropped. The owner met the one-page version, which drew both boxes in both modes.
+  Page custom JoinDetailsPageCreate JoinDetailsPageLeave
   Page custom ClinicPageCreate ClinicPageLeave
   ; 079: the specialty on a page of its own. It comes second because the clinic page writes none of the values file - this page writes all six lines, the
   ; specialty being the last of them - and because a clinic that already has an Owner skips both.
@@ -1024,6 +1028,23 @@ FunctionEnd
   ${If} ${Silent}
     ReadEnvStr $ClinicJoinAddress "KELANCARE_JOIN_ADDRESS"
     ReadEnvStr $ClinicJoinCode "KELANCARE_JOIN_CODE"
+    ; Half a join is not a join. A run that names an address and no code asked to join a clinic and cannot, and the two ways of carrying on are both
+    ; wrong: installing it as a host is a machine in a room that thinks it is the clinic, and joining with no code fails at the last step with the
+    ; program already copied. It is refused here, by name, the way the backup answers are (#1119), and the same for a code with no address.
+    ${If} $ClinicJoinAddress != ""
+    ${AndIf} $ClinicJoinCode == ""
+      !insertmacro AppendResultLine "mode: refused - KELANCARE_JOIN_ADDRESS was given with no KELANCARE_JOIN_CODE, so this machine was not installed at all; set both to join a clinic, or neither to install the computer that holds it"
+      DetailPrint "This silent install was given KELANCARE_JOIN_ADDRESS and no KELANCARE_JOIN_CODE. A machine joining a clinic needs both: the address it reaches the host at, and the pairing code its Owner reads off the host's devices page."
+      SetErrorLevel 14
+      Quit
+    ${EndIf}
+    ${If} $ClinicJoinCode != ""
+    ${AndIf} $ClinicJoinAddress == ""
+      !insertmacro AppendResultLine "mode: refused - KELANCARE_JOIN_CODE was given with no KELANCARE_JOIN_ADDRESS, so this machine was not installed at all; set both to join a clinic, or neither to install the computer that holds it"
+      DetailPrint "This silent install was given KELANCARE_JOIN_CODE and no KELANCARE_JOIN_ADDRESS. A machine joining a clinic needs both: the address it reaches the host at, and the pairing code its Owner reads off the host's devices page."
+      SetErrorLevel 14
+      Quit
+    ${EndIf}
     ${If} $ClinicJoinCode != ""
       StrCpy $ClinicIsWorkstation "1"
     ${EndIf}
