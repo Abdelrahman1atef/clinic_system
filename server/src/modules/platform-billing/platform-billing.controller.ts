@@ -61,6 +61,9 @@ export const refund = action(
   (req) => ({ amount: String(req.body.amount) })
 );
 
+/** T140-01 for the console: `GET /tenants/:id/store` - what the clinic holds, what it could buy, and what a purchase would not fix. */
+export const store = async (req: Request, res: Response) => successResponse(res, { modules: await service.store(idOf(req)) });
+
 /** T141-01: `POST /tenants/:id/store/sales` - the assisted sale. The audit entry carries who sold it, to whom, and for how much. */
 export const storeSale = action(
   (req) => service.storeSale(idOf(req), matchedData(req, { locations: ['body'] }) as unknown as Parameters<typeof service.storeSale>[1], currentAdmin(req)),

@@ -5,6 +5,8 @@ import { fromHalalas, toHalalas } from '../../shared/subscription-math';
 import { logger } from '../../config/logger';
 import { fulfil } from '../billing-webhook/fulfilment.service';
 import * as entitlementRepo from '../entitlement/entitlement.repository';
+import { resolve } from '../entitlement/entitlement.service';
+import { storeOf } from '../plan/store.service';
 import * as supportSessions from '../support-session/support-session.service';
 import * as operator from '../subscription/subscription.operator';
 import * as invoices from '../subscription/subscription.invoices';
@@ -77,6 +79,28 @@ export const assistedSale = async (organizationId: string, input: AssistedSaleIn
   await requireSupportSession(input.support_session_id, organizationId, admin.id);
   const now = new Date();
   const priced = input.lines.map((line) => ({ ...line, minor: toHalalas(line.amount) }));
+
+  /**
+   * Before any money moves, every line must be something a purchase would actually grant.
+   *
+   * A grant is an input to the resolver, not a substitute for it: `resolve` answers `(plan || granted) && specialtyOk && flagOn !== false`, and a live override
+   * is read *instead of* the grants. So a grant for a module the clinic's specialty does not carry, or that an override switched off, or that a platform switch
+   * has off or not yet in force, entitles nothing - the clinic would pay and the API would keep refusing. `storeOf` is the product's own answer to "would a
+   * purchase fix this", and this is the one place a purchase is taken, so it is asked here rather than at each screen.
+   *
+   * This sits above `createDraft`/`markPaid` on purpose: a refusal after the money is the worst order available.
+   */
+  const store = new Map(storeOf(await resolve(organizationId)).map((entry) => [entry.key, entry]));
+  for (const line of priced) {
+    const entry = store.get(line.module_key);
+    if (!entry) throw new AppError(400, 'errors.validation_error', [{ field: 'module_key', key: 'errors.module_not_sellable' }]);
+    if (entry.state === 'withheld') {
+      throw new AppError(409, 'errors.module_withheld', [{ field: 'module_key', key: `errors.withheld.${entry.withheld_by ?? 'plan'}`, value: line.module_key }]);
+    }
+    // A zero or negative price is not a sale: it would record a paid invoice and a grant for nothing. Goodwill belongs in an override, which is a decision
+    // with a reason and an end, not in a purchase that cannot be told apart from a mistake.
+    if (line.minor <= 0) throw new AppError(400, 'errors.validation_error', [{ field: 'amount', key: 'errors.amount_required' }]);
+  }
 
   const invoiceId = await runAsOrganization(organizationId, async () => {
     const draft = await invoices.createDraft({

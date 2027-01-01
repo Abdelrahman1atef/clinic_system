@@ -48,7 +48,8 @@ export const validateStoreSale = [
   reason,
   body('lines').isArray({ min: 1, max: 20 }).withMessage(msg('validation.invalid_value', 'lines')),
   body('lines.*.module_key').isString().trim().isLength({ min: 3, max: 80 }).withMessage(msg('validation.invalid_value', 'module_key')),
-  body('lines.*.amount').isString().matches(/^\d{1,9}(\.\d{1,2})?$/).withMessage(msg('validation.invalid_value', 'amount')),
+  // At least one minor unit: a zero-priced line would record a paid invoice and a grant for nothing.
+  body('lines.*.amount').isString().matches(/^(?!0+(\.0{1,2})?$)\d{1,9}(\.\d{1,2})?$/).withMessage(msg('validation.invalid_value', 'amount')),
   body('lines.*.ends_at').optional({ values: 'null' }).isISO8601().withMessage(msg('validation.invalid_value', 'ends_at')).toDate(),
 ];
 export const validateMarkPaid = [

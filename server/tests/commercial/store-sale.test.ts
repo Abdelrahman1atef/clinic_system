@@ -16,6 +16,7 @@ import * as sale from '../../src/modules/platform-billing/store-sale.service';
  * line (`origin: 'purchase'`, `origin_ref: <line id>`), which is the column pair #1219 found empty.
  *
  * What each case is for:
+ *  - a sale of a module a purchase would **not** grant is refused with its reason, and takes no money and leaves no right - the case a green suite was missing;
  *  - a sale that fails to write leaves **no right**, because the grants are one transaction;
  *  - the same fulfilment key grants once, so a redelivered callback or a retried sale replays;
  *  - a sale without a live support session is refused - the operator is acting on the clinic's account;
@@ -60,6 +61,28 @@ describe('an assisted store sale (T141-01)', () => {
     sessionId = session.id;
   });
   afterAll(disconnectDb);
+
+  it('refuses a module a purchase would not grant, and takes nothing', async () => {
+    // `derm.chart` is a dermatology module and this clinic runs dentistry, so a grant for it would entitle nothing: the resolver gates every specialty module
+    // on the specialty, and the clinic would pay and the API would keep refusing. The refusal carries the reason, so the operator can say what to fix.
+    const failure = await sell([{ module_key: 'derm.chart', amount: '100.00' }]).then(
+      () => { throw new Error('the sale must be refused'); },
+      (error: { status: number; message: string; fields?: { key: string }[] }) => error
+    );
+    expect(failure.status).toBe(409);
+    expect(failure.message).toBe('errors.module_withheld');
+    expect(failure.fields?.[0]?.key).toBe('errors.withheld.specialty');
+
+    // A key that is not a module at all cannot be warned about by the store read, so it is refused here.
+    await expect(sell([{ module_key: 'core.not.a.module', amount: '100.00' }])).rejects.toMatchObject({ status: 400 });
+    // And a zero price would record a paid invoice and a grant for nothing.
+    await expect(sell([{ module_key: 'core.reports', amount: '0.00' }])).rejects.toMatchObject({ status: 400 });
+
+    // Nothing was written: no invoice, no line, no payment, no grant.
+    expect(await prisma.platformInvoice.count({ where: { organization_id: ctx.organizationId } })).toBe(0);
+    expect(await prisma.platformPayment.count({ where: { organization_id: ctx.organizationId } })).toBe(0);
+    expect(await prisma.featureGrant.count({ where: { organization_id: ctx.organizationId } })).toBe(0);
+  });
 
   it('leaves no right at all when the sale fails to write', async () => {
     // The second key is longer than the column allows, so the transaction that writes both grants fails. The first line must not survive it.
