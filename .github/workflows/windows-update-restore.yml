@@ -1,0 +1,532 @@
+name: windows-update-restore
+
+# 079 (#1187, #1163): the one case the two existing Windows lanes cannot reach - a clinic's machine that updates and then needs the backup it took
+# before updating.
+#
+# Why a third workflow rather than another step in one of the two. `windows-apply.yml` installs from a payload and applies an update, and it never
+# restores. `windows-recovery.yml` restores a backup the product made, and it never installs a payload or updates. Neither can be extended into this
+# case without changing what it is: the apply lane would have to build a second tree, and the recovery lane would have to stop proving the recovery
+# service on a freshly installed stack. The trigger is also a different set of files - this lane is red when `server/src/recovery/**` or
+# `deploy/windows/recovery/**` changes, which the apply lane's filter deliberately excludes - and its cost is its own.
+#
+# What it proves, on one machine, in this order:
+#
+#   1. install the clinic from a payload built from a tree that predates the newest migration - a real older build, not a re-versioned one;
+#   2. take a backup with the product's own path and the installation's own key media, with a document in Uploads that the backup must carry;
+#   3. update that same installation to this tree, one patch higher, through the normal update path (signed package, gate, driver, six phases);
+#   4. delete that document from the live Uploads, then restore the pre-update backup on the now-updated machine, using the installation's own
+#      identity key;
+#   5. assert from the product's own records: the restore record names `schema-migrating` then `schema-migrated` with both versions and NOT
+#      `schema-current` (#1187); the recovery entry is on the keys directory after a normal update (#1163); `/health/ready` answers against the
+#      restored database; and the deleted document is back in the restored Uploads.
+#
+# The version skew is the whole point and it cannot be faked by a version number. `migrate()` in `server/src/recovery/restore.ts` compares the
+# migration names the installed program carries against the ones the restored database has applied - so a backup taken by a rebuild of *this* tree,
+# at any version, comes back `schema-current` and proves nothing (#1187 says exactly this about the run that closed at 13:39:41Z). The older build
+# therefore comes from an older tree: the parent of the commit that added the newest migration, derived here rather than pinned, so the lane cannot
+# go stale behind a hardcoded sha.
+#
+# #1163's premise is that the machine predates the keys grant, and a payload installed from any tree today already carries it. So the fixture removes
+# the recovery account's entry from the keys directory after the install and proves it is gone; what the lane then asks is whether the *update* puts
+# it back, which is the only thing the update can own.
+#
+# Cost: about 45-60 minutes of Windows runner time. It is not path-filtered to nothing: it runs when the update path, the recovery path, the setup or
+# the installer changes, and on dispatch.
+
+on:
+  pull_request:
+    paths:
+      - 'deploy/windows/update/**'
+      - 'deploy/windows/recovery/**'
+      - 'deploy/windows/setup/**'
+      - 'deploy/windows/native/**'
+      - 'desktop/installer/**'
+      - 'desktop/package.json'
+      - 'server/src/cli/update/**'
+      - 'server/src/recovery/**'
+      - 'server/prisma/migrations/**'
+      - '.github/workflows/windows-update-restore.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: windows-update-restore-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  update-restore:
+    name: a backup from an older build, restored after an update
+    runs-on: windows-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          # The older tree is a commit in this repository, so the clone has to carry history. One fetch of the default depth cannot resolve it.
+          fetch-depth: 0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+
+      # The older tree, derived rather than pinned: the parent of the commit that added the newest migration. That tree is one migration behind this
+      # one by construction, which is what makes the restored backup older than the installation restoring it.
+      - name: the tree that is one migration behind this one
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $newest = (Get-ChildItem -LiteralPath 'server\prisma\migrations' -Directory | Sort-Object Name | Select-Object -Last 1).Name
+          $addedBy = (git log -1 --format=%H -- ('server/prisma/migrations/' + $newest)).Trim()
+          if ($addedBy -eq '') { throw ('no commit in this clone added ' + $newest + ', so the older tree cannot be derived') }
+          $old = (git rev-parse ($addedBy + '^')).Trim()
+          $oldMigrations = @(git ls-tree --name-only ($old + ':server/prisma/migrations') | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne 'migration_lock.toml' })
+          if ($oldMigrations -contains $newest) { throw ($newest + ' is already in the older tree, so that tree is not behind this one') }
+          Write-Host ('the newest migration here is ' + $newest + ', added by ' + $addedBy.Substring(0, 8))
+          Write-Host ('the older tree is ' + $old.Substring(0, 8) + ', carrying ' + $oldMigrations.Count + ' migrations against this tree''s ' + (@(Get-ChildItem -LiteralPath 'server\prisma\migrations' -Directory).Count))
+          "KELANCARE_OLD_REF=$old" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "KELANCARE_NEWEST_MIGRATION=$newest" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          git worktree add C:\old $old
+          if ($LASTEXITCODE -ne 0) { throw ('git worktree add failed for ' + $old) }
+
+      # The PostgreSQL binaries, from the one place that pins them. The older tree carries the same helper, but this lane loads this tree's copy so a
+      # digest change lands here first rather than silently reading an older pin out of the older tree.
+      - name: the PostgreSQL binaries
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Path C:\pg -Force | Out-Null
+          . .\deploy\windows\setup\archive-digest.ps1
+          $url = Get-PostgresZipUrl
+          $zip = 'C:\pg\postgresql-16.11-1-windows-x64-binaries.zip'
+          Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
+          Write-Host ('downloaded ' + $zip + ' (' + (Get-Item -LiteralPath $zip).Length + ' bytes) from ' + $url)
+
+      # ---------------------------------------------------------------- 1. install the older build
+
+      - name: the older tree's server and clinic app
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Push-Location C:\old
+          try {
+            Push-Location server
+            npm ci
+            if ($LASTEXITCODE -ne 0) { throw 'npm ci failed in the older tree''s server' }
+            npm run build
+            if ($LASTEXITCODE -ne 0) { throw 'the older tree''s server build failed' }
+            Pop-Location
+            npm ci --no-audit --no-fund
+            if ($LASTEXITCODE -ne 0) { throw 'npm ci failed at the older tree''s root' }
+            $env:VITE_API_URL = '/api/v1'
+            npm run build -w client
+            if ($LASTEXITCODE -ne 0) { throw 'the older tree''s clinic app build failed' }
+          }
+          finally { Pop-Location }
+
+      - name: the older payload and its installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Push-Location C:\old
+          try {
+            powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\build-payload.ps1 -PostgresZip C:\pg\postgresql-16.11-1-windows-x64-binaries.zip -OutputDir desktop\payload
+            if ($LASTEXITCODE -ne 0) { throw ('the older payload build failed at ' + $LASTEXITCODE) }
+            Push-Location desktop
+            $env:CLINIC_ADDRESS = 'https://clinic.local'
+            npm ci --no-audit --no-fund
+            if ($LASTEXITCODE -ne 0) { throw 'npm ci failed in the older tree''s desktop' }
+            npm run dist
+            if ($LASTEXITCODE -ne 0) { throw 'the older installer build failed' }
+            $version = (Get-Content -LiteralPath 'package.json' -Raw | ConvertFrom-Json).version
+            $exe = Get-ChildItem -LiteralPath 'dist' -Filter ('*' + $version + '*.exe') | Select-Object -First 1
+            if ($exe -eq $null) { throw ('the older build produced no setup named ' + $version + ', and taking whatever is in dist would name a version the installer does not install') }
+            Write-Host ('the older setup is ' + $exe.FullName + ' at version ' + $version)
+            "KELANCARE_OLD_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            "KELANCARE_OLD_SETUP=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            Pop-Location
+          }
+          finally { Pop-Location }
+
+      - name: the clinic's answers, beside the older setup
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Split-Path -Parent $env:KELANCARE_OLD_SETUP
+          $answers = "Skew Lane Dental Clinic`r`n" + "عيادة فرق الإصدارات" + "`r`nEG`r`nowner@skewlane.clinic`r`nMona`r`n"
+          [System.IO.File]::WriteAllText((Join-Path $dir 'kelancare-clinic.txt'), $answers, [System.Text.Encoding]::Unicode)
+          [System.IO.File]::WriteAllText((Join-Path $dir 'kelancare-owner-password.txt'), 'Skew-Lane-2026', [System.Text.Encoding]::Unicode)
+
+      - name: the clinic, installed from the older payload
+        shell: pwsh
+        env:
+          KELANCARE_BACKUP_KEY_DIR: D:\clinic-key
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Path 'D:\clinic-key' -Force | Out-Null
+          $setup = $env:KELANCARE_OLD_SETUP
+          Unblock-File -LiteralPath $setup
+          $process = Start-Process -FilePath $setup -ArgumentList '/S' -PassThru
+          if (-not $process.WaitForExit(3600000)) { throw 'the older setup did not finish within 60 minutes' }
+          $result = Join-Path $env:TEMP 'kelancare-setup-result.txt'
+          if (Test-Path -LiteralPath $result) { Get-Content -LiteralPath $result | ForEach-Object { Write-Host ('  ' + $_) } }
+          if ($process.ExitCode -ne 0) { throw ('the older setup exited ' + $process.ExitCode + ', so there is no installation to back up and update') }
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\wait-for-ready.ps1 -Url 'https://clinic.local/health/ready' -TimeoutSeconds 600
+          if ($LASTEXITCODE -ne 0) { throw 'the clinic never answered /health/ready after the older install' }
+          $record = 'C:\ProgramData\Kelancare\Configuration\installation.json'
+          if (-not (Test-Path -LiteralPath $record)) { throw ('the setup left no installation record at ' + $record) }
+          $installed = Get-Content -LiteralPath $record -Raw | ConvertFrom-Json
+          Write-Host ('installed: ' + (Get-Content -LiteralPath $record -Raw))
+          if ([string]$installed.version -ne $env:KELANCARE_OLD_VERSION) {
+            throw ('the installation records ' + [string]$installed.version + ' and the older build was ' + $env:KELANCARE_OLD_VERSION + ': the skew this lane is built on would be a story about two versions that are one')
+          }
+
+      # #1163's machine: one installed before the update path repaired the keys grant. The entry is removed here and the absence is proved, so that
+      # the assertion after the update is about the update and not about the installer that came before it.
+      - name: the keys directory as a clinic installed before the repair has it
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $keys = 'C:\ProgramData\Kelancare\keys'
+          if (-not (Test-Path -LiteralPath $keys)) { throw ('the installation has no keys directory at ' + $keys) }
+          $identity = Join-Path $keys 'identity.key'
+          Write-Host ('before: ' + ((Get-Acl -LiteralPath $keys).Access | ForEach-Object { $_.IdentityReference.Value + ' ' + $_.FileSystemRights }) -join '; ')
+          icacls $keys /remove:g 'NT SERVICE\clinic-recovery' | ForEach-Object { Write-Host $_ }
+          function HasRecovery([string]$Path) {
+            $sid = (New-Object System.Security.Principal.NTAccount('NT SERVICE\clinic-recovery')).Translate([System.Security.Principal.SecurityIdentifier]).Value
+            return @((Get-Acl -LiteralPath $Path).Access | Where-Object {
+              $ruleSid = try { $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value } catch { '' }
+              ($ruleSid -eq $sid) -and ($_.AccessControlType -eq 'Allow')
+            }).Count -gt 0
+          }
+          if (HasRecovery $keys) { throw 'the recovery account still holds an entry on the keys directory, so this machine is not the one #1163 is about' }
+          if (Test-Path -LiteralPath $identity) {
+            icacls $identity /remove:g 'NT SERVICE\clinic-recovery' | ForEach-Object { Write-Host $_ }
+            if (HasRecovery $identity) { throw 'the recovery account still holds an entry on identity.key' }
+          }
+          Write-Host 'the keys directory and identity.key carry no recovery entry: the state #1163 says an old clinic is in'
+
+      # ---------------------------------------------------------------- 2. the backup, by the product
+
+      - name: a document in the uploads, which the backup has to carry
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # Written beside the product rather than through the API: what this row is about is whether the *backup* takes a file under Uploads and
+          # whether the *restore* puts it back, and a file the API accepted would make the row depend on the upload endpoint as well. `prove-recovery.ps1`
+          # writes its synthetic document the same way and for the same reason.
+          $dir = 'C:\ProgramData\Kelancare\Uploads\images\skew'
+          New-Item -ItemType Directory -Path $dir -Force | Out-Null
+          $name = 'before-update-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.jpg'
+          $file = Join-Path $dir $name
+          [System.IO.File]::WriteAllBytes($file, [byte[]](0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0xFF, 0xD9))
+          Write-Host ('the document the backup must carry: ' + $file)
+          "KELANCARE_DOCUMENT=$file" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: a backup the older build takes, through the product's own queue
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $data = 'C:\ProgramData\Kelancare'
+          $queue = Join-Path $data 'Recovery\requests'
+          $results = Join-Path $data 'Recovery\results'
+          $hourly = 'C:\ProgramData\Kelancare\Backups\hourly'
+          if (-not (Test-Path -LiteralPath $queue)) { throw ('the installation has no recovery request queue at ' + $queue + ', so the product''s own backup path is not installed on this machine') }
+          $before = @()
+          if (Test-Path -LiteralPath $hourly) { $before = @(Get-ChildItem -LiteralPath $hourly -Filter '*.dump.age' | Select-Object -ExpandProperty Name) }
+          # The request shape is the product's: `prove-recovery.ps1` publishes the same document for the same reason - the service is the half under
+          # test, so the request is written by a process that is not the service.
+          $id = [guid]::NewGuid().ToString()
+          $request = @{
+            version = 1; request_id = $id; operation = 'backup_now'; value = ''
+            requested_at = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+            requested_by = 'windows-update-restore'; operator = 'windows-update-restore@clinic.example'
+            reason = 'the pre-update backup the version-skew restore is taken from'
+          } | ConvertTo-Json -Compress
+          $temporary = Join-Path $queue ($id + '.tmp')
+          [System.IO.File]::WriteAllText($temporary, $request, (New-Object System.Text.UTF8Encoding($false)))
+          Move-Item -LiteralPath $temporary -Destination (Join-Path $queue ($id + '.json'))
+          $resultFile = Join-Path $results ($id + '.json')
+          $deadline = (Get-Date).AddMinutes(15)
+          $answer = $null
+          while ((Get-Date) -lt $deadline) {
+            Start-Sleep -Seconds 5
+            if (-not (Test-Path -LiteralPath $resultFile)) { continue }
+            try { $answer = Get-Content -LiteralPath $resultFile -Raw | ConvertFrom-Json } catch { continue }
+            if ($null -ne $answer) { break }
+          }
+          if ($null -eq $answer) { throw ('the recovery service never answered the backup request ' + $id + ': nothing claimed it in ' + $queue) }
+          if ($answer.state -ne 'applied' -or [string]$answer.detail -notlike '*success*') { throw ('the backup the service performed did not succeed: ' + [string]$answer.state + ' / ' + [string]$answer.detail) }
+          $after = @(Get-ChildItem -LiteralPath $hourly -Filter '*.dump.age' | Select-Object -ExpandProperty Name)
+          $new = @($after | Where-Object { $before -notcontains $_ })
+          if ($new.Count -lt 1) { throw ('the service answered success and wrote no dump: before [' + ($before -join ', ') + '] after [' + ($after -join ', ') + ']') }
+          $dump = @($new | Sort-Object)[-1]
+          Write-Host ('the pre-update backup is hourly\' + $dump)
+          "KELANCARE_PRE_UPDATE_DUMP=$dump" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      # ---------------------------------------------------------------- 3. the update, through the normal path
+
+      - name: this tree's server and clinic app
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Push-Location server
+          npm ci
+          if ($LASTEXITCODE -ne 0) { throw 'npm ci failed in this tree''s server' }
+          npm run build
+          if ($LASTEXITCODE -ne 0) { throw 'this tree''s server build failed' }
+          Pop-Location
+          npm ci --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { throw 'npm ci failed at this tree''s root' }
+          $env:VITE_API_URL = '/api/v1'
+          npm run build -w client
+          if ($LASTEXITCODE -ne 0) { throw 'this tree''s clinic app build failed' }
+
+      - name: this tree's payload, one patch above the installation
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\build-payload.ps1 -PostgresZip C:\pg\postgresql-16.11-1-windows-x64-binaries.zip -OutputDir desktop\payload
+          if ($LASTEXITCODE -ne 0) { throw ('the payload build failed at ' + $LASTEXITCODE) }
+          Push-Location desktop
+          try {
+            $env:CLINIC_ADDRESS = 'https://clinic.local'
+            $package = Get-Content -LiteralPath 'package.json' -Raw | ConvertFrom-Json
+            $parts = $package.version.Split('.')
+            $next = $parts[0] + '.' + $parts[1] + '.' + ([int]$parts[2] + 1)
+            $package.version = $next
+            [System.IO.File]::WriteAllText((Join-Path (Get-Location) 'package.json'), ($package | ConvertTo-Json -Depth 20), (New-Object System.Text.UTF8Encoding($false)))
+            npm ci --no-audit --no-fund
+            if ($LASTEXITCODE -ne 0) { throw 'npm ci failed in this tree''s desktop' }
+            npm run dist
+            if ($LASTEXITCODE -ne 0) { throw 'the newer installer build failed' }
+            $exe = Get-ChildItem -LiteralPath 'dist' -Filter ('*' + $next + '*.exe') | Select-Object -First 1
+            if ($exe -eq $null) { throw ('the build produced no setup named ' + $next) }
+            Write-Host ('the newer setup is ' + $exe.FullName + ' at version ' + $next)
+            "KELANCARE_NEW_VERSION=$next" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            "KELANCARE_NEW_SETUP=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          }
+          finally { Pop-Location }
+
+      - name: the signed package, built from this installation's own history
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $data = 'C:\ProgramData\Kelancare'
+          $psql = Join-Path $data 'Host\pgsql\bin\psql.exe'
+          if (-not (Test-Path -LiteralPath $psql)) { throw ('the bundled psql is not there: ' + $psql) }
+          $envFile = Join-Path $data 'Configuration\.env'
+          $url = ''
+          foreach ($line in [System.IO.File]::ReadAllLines($envFile)) { if ($line -match '^DATABASE_URL=(.*)$') { $url = $Matches[1].Trim() } }
+          if ($url -eq '') { throw 'the installation''s .env carries no DATABASE_URL' }
+          . (Join-Path $PWD 'deploy\windows\update\psql-query.ps1')
+          $history = Invoke-PsqlQuery -Psql $psql -DatabaseUrl (Get-LibpqUrl $url) -Query 'select migration_name from _prisma_migrations where finished_at is not null order by finished_at'
+          if ($history.Code -ne 0) { throw ('psql could not read the applied migrations (exit ' + $history.Code + ')') }
+          $applied = @()
+          foreach ($line in @($history.Lines)) {
+            $text = ([string]$line).Trim()
+            if ($text -ne '') { $applied += $text }
+          }
+          if ($applied.Count -eq 0) { throw 'the installation reports no applied migrations' }
+          if ($applied -contains $env:KELANCARE_NEWEST_MIGRATION) {
+            throw ('the older installation has already applied ' + $env:KELANCARE_NEWEST_MIGRATION + ', so this machine is not behind the update and the restore would take the same-version fast path')
+          }
+          Write-Host ('the installation has applied ' + $applied.Count + ' migrations, last ' + $applied[-1])
+          New-Item -ItemType Directory -Path 'C:\pkg' -Force | Out-Null
+          $migrationsFile = 'C:\pkg\applied-migrations.txt'
+          [System.IO.File]::WriteAllLines($migrationsFile, [string[]]$applied)
+          $certificate = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=KelanCare update package (test)' -CertStoreLocation 'Cert:\CurrentUser\My' -NotAfter (Get-Date).AddDays(2)
+          Write-Host ('one certificate for the package: ' + $certificate.Thumbprint)
+          & powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\update\new-update-package.ps1 `
+            -CertificateThumbprint $certificate.Thumbprint `
+            -Installer $env:KELANCARE_NEW_SETUP `
+            -Version $env:KELANCARE_NEW_VERSION `
+            -OutputDir 'C:\pkg\v2' `
+            -AppliedMigrationsFile $migrationsFile `
+            -SchemaTo $env:KELANCARE_NEWEST_MIGRATION `
+            -TrustFile (Join-Path $data 'Configuration\update-trust.json') `
+            -SignInstaller
+          if ($LASTEXITCODE -ne 0) { throw ('the package builder exited ' + $LASTEXITCODE) }
+
+      - name: the update, applied
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $journal = 'C:\ProgramData\Kelancare\apply-journal.json'
+          if (Test-Path -LiteralPath $journal) { Remove-Item -LiteralPath $journal -Force }
+          $applyLog = Join-Path $env:TEMP 'update-restore-apply.log'
+          $applyErr = Join-Path $env:TEMP 'update-restore-apply.err.log'
+          $process = Start-Process -FilePath 'powershell' -ArgumentList @(
+            '-NoProfile', '-ExecutionPolicy', 'Bypass',
+            '-File', 'deploy\windows\update\verify-update.ps1',
+            '-Package', 'C:\pkg\v2',
+            '-Apply',
+            '-Driver', (Join-Path (Get-Location) 'deploy\windows\update\apply-update.ps1')
+          ) -PassThru -WindowStyle Hidden -RedirectStandardOutput $applyLog -RedirectStandardError $applyErr
+          # The journal, not the process: the first half exits at the handover and the successor writes the rest.
+          $deadline = (Get-Date).AddMinutes(40)
+          $done = $null
+          while ((Get-Date) -lt $deadline) {
+            Start-Sleep -Seconds 5
+            if (-not (Test-Path -LiteralPath $journal)) { continue }
+            try { $current = Get-Content -LiteralPath $journal -Raw | ConvertFrom-Json } catch { continue }
+            $ready = @(@($current.entries) | Where-Object { $_.phase -eq 'ready' -and $_.state -eq 'done' })
+            if ($ready.Count -gt 0) { $done = $current; break }
+            $refused = @(@($current.entries) | Where-Object { $_.state -eq 'failed' })
+            if ($refused.Count -gt 0) { break }
+          }
+          Get-Content -LiteralPath $applyLog -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
+          Get-Content -LiteralPath $applyErr -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
+          if ($null -eq $done) {
+            $seen = ''
+            if (Test-Path -LiteralPath $journal) { $seen = (Get-Content -LiteralPath $journal -Raw) }
+            throw ('the update did not reach ready/done: journal is ' + $seen)
+          }
+          Write-Host ('the journal: ' + ((@($done.entries) | ForEach-Object { $_.phase + '/' + $_.state }) -join ' '))
+          $record = Get-Content -LiteralPath 'C:\ProgramData\Kelancare\Configuration\installation.json' -Raw | ConvertFrom-Json
+          if ([string]$record.version -ne $env:KELANCARE_NEW_VERSION) { throw ('the installation records ' + [string]$record.version + ' after an update to ' + $env:KELANCARE_NEW_VERSION) }
+          # The document is deleted from the live uploads here, after the backup and after the update. Its presence in the restored uploads below is
+          # then evidence that the restore put it back, not that it was never touched.
+          if (Test-Path -LiteralPath $env:KELANCARE_DOCUMENT) {
+            Remove-Item -LiteralPath $env:KELANCARE_DOCUMENT -Force
+            Write-Host ('removed from the live uploads, after the backup: ' + $env:KELANCARE_DOCUMENT)
+          }
+          else { Write-Host ('the document was already gone from the live uploads: ' + $env:KELANCARE_DOCUMENT) }
+
+      # #1163: the entry the update's `starting` phase is supposed to repair, on a machine that did not have it.
+      - name: the update put the recovery entry back on the keys
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function HasRecovery([string]$Path) {
+            $sid = (New-Object System.Security.Principal.NTAccount('NT SERVICE\clinic-recovery')).Translate([System.Security.Principal.SecurityIdentifier]).Value
+            return @((Get-Acl -LiteralPath $Path).Access | Where-Object {
+              $ruleSid = try { $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value } catch { '' }
+              ($ruleSid -eq $sid) -and ($_.AccessControlType -eq 'Allow')
+            }).Count -gt 0
+          }
+          $keys = 'C:\ProgramData\Kelancare\keys'
+          Write-Host ('after the update: ' + ((Get-Acl -LiteralPath $keys).Access | ForEach-Object { $_.IdentityReference.Value + ' ' + $_.FileSystemRights }) -join '; ')
+          if (-not (HasRecovery $keys)) { throw 'the update left the keys directory without a recovery entry: #1163''s repair did not run on this machine' }
+          $identity = Join-Path $keys 'identity.key'
+          if ((Test-Path -LiteralPath $identity) -and -not (HasRecovery $identity)) { throw 'the update left identity.key without a recovery entry' }
+          Write-Host 'PASS  the recovery entry is present on the keys directory after a normal update'
+
+      # ---------------------------------------------------------------- 4. the restore, of the pre-update backup
+
+      - name: the pre-update backup, restored on the updated machine
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $data = 'C:\ProgramData\Kelancare'
+          $queue = Join-Path $data 'Recovery\requests'
+          $restores = Join-Path $data 'Recovery\restores'
+          $id = [guid]::NewGuid().ToString()
+          $artifact = 'hourly/' + $env:KELANCARE_PRE_UPDATE_DUMP
+          $request = @{
+            version = 1; request_id = $id; operation = 'restore'; value = $artifact
+            requested_at = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+            requested_by = 'windows-update-restore'; operator = 'windows-update-restore@clinic.example'
+            reason = 'the pre-update backup, restored on the machine the update took to the newer build'
+          } | ConvertTo-Json -Compress
+          $temporary = Join-Path $queue ($id + '.tmp')
+          [System.IO.File]::WriteAllText($temporary, $request, (New-Object System.Text.UTF8Encoding($false)))
+          Move-Item -LiteralPath $temporary -Destination (Join-Path $queue ($id + '.json'))
+          Write-Host ('restoring ' + $artifact + ' through a request published the way the product publishes it')
+          $deadline = (Get-Date).AddMinutes(30)
+          $record = $null
+          $recordFile = ''
+          while ((Get-Date) -lt $deadline) {
+            Start-Sleep -Seconds 5
+            if (-not (Test-Path -LiteralPath $restores)) { continue }
+            foreach ($file in @(Get-ChildItem -LiteralPath $restores -Filter '*.json' -ErrorAction SilentlyContinue)) {
+              $candidate = $null
+              try { $candidate = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json } catch { continue }
+              if ($null -ne $candidate -and $candidate.request_id -eq $id) { $record = $candidate; $recordFile = $file.FullName; break }
+            }
+            if ($null -ne $record) { break }
+          }
+          if ($null -eq $record) { throw ('the service wrote no restore record for ' + $id + ' in ' + $restores) }
+          if ($record.phase -ne 'completed') { throw ('the restore did not complete: ' + [string]$record.phase + ' / ' + [string]$record.reason_code + ' / ' + [string]$record.detail) }
+          Write-Host ('the restore completed: ' + $record.restore_id + ', record ' + $recordFile)
+          $record | ConvertTo-Json -Depth 8 | Out-File -FilePath (Join-Path $env:TEMP 'update-restore-record.json') -Encoding utf8
+
+      # ---------------------------------------------------------------- 5. what the records say
+
+      - name: the restore record shows the schema moving from the backup's version to this installation's
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $record = Get-Content -LiteralPath (Join-Path $env:TEMP 'update-restore-record.json') -Raw | ConvertFrom-Json
+          $names = @(@($record.steps) | ForEach-Object { [string]$_.name })
+          Write-Host ('the restore record''s steps: ' + ($names -join ', '))
+          # #1187, first half: the fast path is the case that proves nothing here, and a run that reaches `completed` through it must be read as the
+          # case not having run rather than as a pass.
+          if ($names -contains 'schema-current') { throw 'the restore took the same-version fast path (schema-current): the backup was not taken by an older build, so this run does not exercise #1187' }
+          $migrating = @(@($record.steps) | Where-Object { $_.name -eq 'schema-migrating' } | Select-Object -First 1)
+          $migrated = @(@($record.steps) | Where-Object { $_.name -eq 'schema-migrated' } | Select-Object -First 1)
+          if ($migrating.Count -eq 0) { throw ('the restore record names no schema-migrating step, so the migration branch did not run: ' + ($names -join ', ')) }
+          if ($migrated.Count -eq 0) { throw ('the restore record names no schema-migrated step: ' + ($names -join ', ')) }
+          # Order, not just presence: the pair is the record of a migration that started and finished.
+          $startIndex = [array]::IndexOf($names, 'schema-migrating')
+          $doneIndex = [array]::IndexOf($names, 'schema-migrated')
+          if ($startIndex -gt $doneIndex) { throw ('the record has schema-migrated before schema-migrating: ' + ($names -join ', ')) }
+          Write-Host ('schema-migrating: ' + [string]$migrating[0].detail)
+          Write-Host ('schema-migrated:  ' + [string]$migrated[0].detail)
+          # Both versions, from the product's own fields rather than from the sentence: the backup's version and the installation's.
+          $backupVersion = [string]$record.backup_version
+          $installedVersion = [string]$record.installed_version
+          if ($backupVersion -eq '') { throw 'the restore record names no backup_version, so the skew it claims cannot be read' }
+          if ($installedVersion -ne $env:KELANCARE_NEW_VERSION) { throw ('the record says the installation is ' + $installedVersion + ' and the update landed ' + $env:KELANCARE_NEW_VERSION) }
+          if ($backupVersion -eq $installedVersion) { throw ('the record says the backup came from ' + $backupVersion + ', which is the installation''s own version: that is not a skew') }
+          if ($backupVersion -ne $env:KELANCARE_OLD_VERSION) { throw ('the record says the backup came from ' + $backupVersion + ' and the older build installed was ' + $env:KELANCARE_OLD_VERSION) }
+          if ([string]$migrated[0].detail -notlike ('*' + $backupVersion + '*') -or [string]$migrated[0].detail -notlike ('*' + $installedVersion + '*')) {
+            throw ('schema-migrated does not name both versions (' + $backupVersion + ' and ' + $installedVersion + '): ' + [string]$migrated[0].detail)
+          }
+          Write-Host ('PASS  #1187: schema-migrating then schema-migrated, from the backup''s ' + $backupVersion + ' to this installation''s ' + $installedVersion)
+
+      - name: the clinic answers on the restored database, and the document came back
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $healthy = $false
+          $lastSaid = 'no attempt was made'
+          $deadline = (Get-Date).AddMinutes(5)
+          $answer = $null
+          while ((Get-Date) -lt $deadline) {
+            try {
+              $answer = Invoke-WebRequest -Uri 'https://clinic.local/health/ready' -UseBasicParsing -TimeoutSec 15
+              if ($answer.StatusCode -eq 200) { $healthy = $true; break }
+              $lastSaid = 'HTTP ' + [int]$answer.StatusCode + ': ' + [string]$answer.Content
+            }
+            catch {
+              $lastSaid = $_.Exception.Message
+              if ($null -ne $_.ErrorDetails -and $_.ErrorDetails.Message) { $lastSaid = $lastSaid + ' and it said: ' + [string]$_.ErrorDetails.Message }
+              Write-Host ('    not answering yet: ' + $lastSaid)
+            }
+            Start-Sleep -Seconds 5
+          }
+          if (-not $healthy) { throw ('the clinic never answered /health/ready on the restored database: ' + $lastSaid) }
+          Write-Host ('the clinic answers on https://clinic.local/health/ready: ' + [string]$answer.Content)
+          $body = $null
+          try { $body = $answer.Content | ConvertFrom-Json } catch { $body = $null }
+          if ($null -ne $body -and $null -ne $body.error -and $null -ne $body.error.failing) {
+            if (@($body.error.failing) -contains 'storage') { throw ('the readiness answer names storage as failing on the restored database: ' + [string]$answer.Content) }
+          }
+          if (-not (Test-Path -LiteralPath $env:KELANCARE_DOCUMENT)) {
+            throw ('the document that was in the pre-update backup is not in the restored uploads: ' + $env:KELANCARE_DOCUMENT + ' - the restore did not bring the files back, or the backup never carried them')
+          }
+          $bytes = [System.IO.File]::ReadAllBytes($env:KELANCARE_DOCUMENT)
+          if ($bytes.Length -lt 10 -or $bytes[0] -ne 0xFF -or $bytes[1] -ne 0xD8) { throw ('the restored document is not the file that was written before the backup: ' + $bytes.Length + ' bytes') }
+          Write-Host ('PASS  the document deleted after the update is back in the restored uploads: ' + $env:KELANCARE_DOCUMENT + ' (' + $bytes.Length + ' bytes)')
+
+      - name: what this run proved, and what it did not
+        if: always()
+        shell: pwsh
+        run: |
+          $record = Join-Path $env:TEMP 'update-restore-record.json'
+          if (Test-Path -LiteralPath $record) { Get-Content -LiteralPath $record | ForEach-Object { Write-Host $_ } }
+          $journal = 'C:\ProgramData\Kelancare\apply-journal.json'
+          if (Test-Path -LiteralPath $journal) { Write-Host '=== the apply journal'; Get-Content -LiteralPath $journal | ForEach-Object { Write-Host $_ } }
+          Write-Host 'What this does not prove: a reboot between the update and the restore, the gateway''s own answer over TLS (the health answer above is the API on 127.0.0.1), and SmartScreen or Defender reputation.'
