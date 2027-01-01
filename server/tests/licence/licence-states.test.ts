@@ -116,7 +116,7 @@ describe('the binding', () => {
       identity: null,
     });
     expect(assessment.state).toBe('unbound');
-    expect(assessment.gates).toEqual({ clinicalUse: true, localBackup: true, updates: false, cloudBackup: false, newFeatures: false });
+    expect(assessment.gates).toEqual({ clinicalUse: true, localBackup: true, updates: false, cloudBackup: false });
     expect(assessment.reason).toContain('no identity');
     expect(assessment.reason).toContain('identity.key');
   });
@@ -152,7 +152,7 @@ describe('the states', () => {
   it('is absent with no file, and says what still works', () => {
     const assessment = assess({ present: false, payload: null, verified: false, now: at('2027-06-01T00:00:00.000Z'), lastSeen: null, identity });
     expect(assessment.state).toBe('absent');
-    expect(assessment.gates).toEqual({ clinicalUse: true, localBackup: true, updates: false, cloudBackup: false, newFeatures: false });
+    expect(assessment.gates).toEqual({ clinicalUse: true, localBackup: true, updates: false, cloudBackup: false });
     expect(assessment.reason).toContain('local backup work');
   });
 
@@ -160,7 +160,7 @@ describe('the states', () => {
     const assessment = run('2027-06-01T00:00:00.000Z');
     expect(assessment.state).toBe('valid');
     expect(assessment.warning).toBe('none');
-    expect(assessment.gates).toEqual({ clinicalUse: true, localBackup: true, updates: true, cloudBackup: true, newFeatures: true });
+    expect(assessment.gates).toEqual({ clinicalUse: true, localBackup: true, updates: true, cloudBackup: true });
   });
 
   it(`warns ${WARNING_DAYS} days before the end, and again ${FINAL_WARNING_DAYS} days before, with nothing closed by the warning itself`, () => {
@@ -179,7 +179,7 @@ describe('the states', () => {
   it('is lapsed the moment the period ends, with clinical use and local backup still open', () => {
     const assessment = run('2028-01-01T00:00:00.000Z');
     expect(assessment.state).toBe('lapsed');
-    expect(assessment.gates).toEqual({ clinicalUse: true, localBackup: true, updates: false, cloudBackup: false, newFeatures: false });
+    expect(assessment.gates).toEqual({ clinicalUse: true, localBackup: true, updates: false, cloudBackup: false });
     expect(assessment.reason).toContain('resume when a renewed licence is imported');
   });
 
@@ -231,7 +231,7 @@ describe('what no state closes', () => {
 
   it('closes the three gates in every state whose paid period is not running', () => {
     for (const state of ['absent', 'lapsed', 'tampered', 'unbound'] as const) {
-      expect(gatesFor(state)).toEqual({ clinicalUse: true, localBackup: true, updates: false, cloudBackup: false, newFeatures: false });
+      expect(gatesFor(state)).toEqual({ clinicalUse: true, localBackup: true, updates: false, cloudBackup: false });
     }
   });
 });
