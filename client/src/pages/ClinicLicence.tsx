@@ -38,6 +38,18 @@ export default function ClinicLicence() {
     };
   }, []);
 
+  /**
+   * The server's sentence about this file, when it sent one.
+   *
+   * `ApiError.details` is `unknown` on purpose - it is whatever the server's envelope carried - so the refusal is read by checking its shape rather
+   * than by asserting one. A cast here would have compiled and told the screen to trust a value that might be a number or missing.
+   */
+  const refusalFrom = (err: unknown): string | null => {
+    if (!isApiError(err) || err.details === null || typeof err.details !== 'object') return null;
+    const refusal = (err.details as { refusal?: unknown }).refusal;
+    return typeof refusal === 'string' && refusal.trim() !== '' ? refusal : null;
+  };
+
   const onFile = async (file: File | undefined) => {
     if (!file) return;
     setImporting(true);
@@ -49,7 +61,7 @@ export default function ClinicLicence() {
     } catch (err) {
       // The refusal is the server's sentence about this file - "the signature does not match its contents" is what tells a clinic to ask us for the
       // file again - so it is shown as it comes. Only a failure with no sentence falls back to the screen's own wording.
-      setRefusal(isApiError(err) ? (err.details?.refusal as string | undefined) ?? t('licence.import.failed') : t('licence.import.failed'));
+      setRefusal(refusalFrom(err) ?? t('licence.import.failed'));
     } finally {
       setImporting(false);
       if (fileInput.current) fileInput.current.value = '';
