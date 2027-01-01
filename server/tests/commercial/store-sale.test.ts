@@ -146,8 +146,16 @@ describe('an assisted store sale (T141-01)', () => {
     const after = await modules();
     expect(after).not.toContain('core.reports');
     expect(after).toContain('core.documents');
-    // The money came back on the same invoice, as a credit note - not by voiding it.
-    expect(await prisma.creditNote.count({ where: { invoice_id: sold.invoice_id } })).toBe(1);
+    // The money came back on the same invoice, as a credit note - not by voiding it. A platform invoice is credited by a `PlatformCreditNote`
+    // (`platform_credit_notes`, keyed to the platform invoice); `CreditNote` is the clinic's own patient-invoice table and must stay untouched here.
+    const notes = await prisma.platformCreditNote.findMany({ where: { invoice_id: sold.invoice_id } });
+    expect(notes).toHaveLength(1);
+    expect(notes[0].id).toBe(refunded.credit_note_id);
+    expect(Number(notes[0].total)).toBe(120);
+    // And it names the payment the money came back through, so the books and the gateway agree on which collection was reversed.
+    const paid = await prisma.platformPayment.findFirstOrThrow({ where: { invoice_id: sold.invoice_id } });
+    expect(notes[0].payment_id).toBe(paid.id);
+    expect(await prisma.creditNote.count({ where: { organization_id: ctx.organizationId } })).toBe(0);
 
     // A second refund of the same line is a refusal, not a second revocation: the chain's head has already ended.
     await expect(sale.refundLine(first.id, { reason: 'again' }, admin)).rejects.toMatchObject({ status: 409 });
