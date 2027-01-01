@@ -110,15 +110,27 @@ describe('the rule is written by the installation and removed by the uninstaller
     expect(nativeStack).toContain("$firewallScript = Join-Path $PSScriptRoot 'firewall-rule.ps1'");
     expect(nativeStack).toContain("'-Add', '-Port', [string]$clinicPort");
     expect(nativeStack).toContain("Fail 9 ('the clinic''s firewall rule for port '");
-    // Outside the update path's three `-NoStart` guards, which #1069 put around the starts and the readiness waits: an update registers the services
-    // and does not start them, and it must still leave the clinic reachable. The clinic's reachability is not a consequence of starting the gateway;
-    // it is a rule on the machine. In step 9, before the gateway's own guard - so outside it - and after step 8's guard has closed.
-    const guards = [...nativeStack.matchAll(/if \(-not \$NoStart\) \{/g)].map((match) => match.index ?? -1);
-    expect(guards.length).toBe(3);
+    // Outside the update path's `-NoStart` guards, which #1069 put around the starts and the readiness waits: an update registers the services and does
+    // not start them, and it must still leave the clinic reachable. The clinic's reachability is not a consequence of starting the gateway; it is a
+    // rule on the machine. In step 9, after the gateway's head and before either of the gateway's own guards.
+    //
+    // Where it sits is what this case is about, so it is asserted as an order and not as a count of guards. A count was here - three - and it went red
+    // on a fourth guarded step that had nothing to do with the firewall (the local-CA grant's `-Wait`), which is a number every future guarded step
+    // would have broken for no reason.
+    const guarded = (needle: string): number => {
+      // The guard has to be the statement the line sits in, not one somewhere above it: only the line break and the indent may separate them.
+      const index = at(nativeStack, needle);
+      const guard = nativeStack.lastIndexOf('if (-not $NoStart) {', index);
+      expect(guard).toBeGreaterThan(-1);
+      expect(index - guard).toBeLessThan(40);
+      return guard;
+    };
+    const gatewayStart = guarded('$gatewayStart = Invoke-Native');
+    const readiness = guarded('[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12');
     const firewall = at(nativeStack, '$firewall = Invoke-Native');
     expect(firewall).toBeGreaterThan(at(nativeStack, "Head 9 'the gateway'"));
-    expect(firewall).toBeLessThan(guards[1]);
-    expect(firewall).toBeLessThan(guards[2]);
+    expect(firewall).toBeLessThan(gatewayStart);
+    expect(firewall).toBeLessThan(readiness);
   });
 
   it('the uninstaller removes it from resources, beside the trust record, because the installed tree does not carry it', () => {

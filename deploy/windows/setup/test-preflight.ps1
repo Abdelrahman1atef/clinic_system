@@ -46,7 +46,7 @@ $scratch = Join-Path ([System.IO.Path]::GetTempPath()) ('preflight-' + [System.G
 $payload = Join-Path $scratch 'payload'
 $manifest = Join-Path $payload 'manifest.json'
 $unlisted = 'deploy\windows\native\schema.ps1'
-$wholeCase = 'the whole payload reaches the installation script'
+$wholeCase = 'the whole payload reaches the installation script (payload shape only: no service is started, so this proves nothing about whether the clinic can serve)'
 $mutantCase = 'without ' + $unlisted
 $cases = New-Object 'System.Collections.Generic.List[object]'
 
@@ -68,13 +68,25 @@ function Start-Case {
   New-Item -ItemType Directory -Path (Join-Path $Case.Root 'temp') -Force | Out-Null
   Copy-Item -LiteralPath $payload -Destination $Case.Root -Recurse
   $own = Join-Path $Case.Root 'payload'
-  if ($Case.Without -ne '') { Remove-Item -LiteralPath (Join-Path $own $Case.Without) -Force }
+  if ($Case.Without -ne '') {
+    $gone = Join-Path $own $Case.Without
+    Remove-Item -LiteralPath $gone -Force
+    # Asserted rather than assumed, and printed, because the case is only about a missing file if the file is missing from the directory the script is
+    # handed. A case that says "without schema.ps1" and passes a payload that still has it proves nothing, and the run then looks like a refusal that
+    # did not happen.
+    if (Test-Path -LiteralPath $gone) { throw ('the case "' + $Case.What + '" took ' + $gone + ' out and it is still there') }
+    Write-Host ('  ' + $Case.What + ': removed ' + $gone + '; -PayloadRoot will be ' + $own)
+  }
   if ($Case.Record -ne '') { [System.IO.File]::WriteAllText((Join-Path $own 'manifest.json'), $Case.Record) }
   $before = $env:TEMP
   try {
     $env:TEMP = Join-Path $Case.Root 'temp'
     $env:PREFLIGHT_RAN = Join-Path $Case.Root 'ran'
-    $line = '-NoProfile -ExecutionPolicy Bypass -File "{0}\install-host.ps1" -PayloadRoot "{0}" -InstallRoot "{1}\installed" -DataRoot "{1}\data" -NoBackupService' -f $own, $Case.Root
+    # `-NoStart` as well as `-NoBackupService`: the payload here is a stand-in, so nothing is really installed and there is no clinic to ask. Since
+    # `install-host.ps1` gained its eleventh step - restart the clinic's two services and prove they are running the settings this run wrote - a case
+    # that never installs one would fail on that step and say nothing about the payload. `-NoStart` is the documented run that registers services and
+    # leaves them stopped, and it prints that readiness was not proved; the setup lane is where readiness is proved, on a machine that has nothing.
+    $line = '-NoProfile -ExecutionPolicy Bypass -File "{0}\install-host.ps1" -PayloadRoot "{0}" -InstallRoot "{1}\installed" -DataRoot "{1}\data" -NoBackupService -NoStart' -f $own, $Case.Root
     $Case.Process = Start-Process -FilePath 'powershell' -ArgumentList $line -NoNewWindow -PassThru -RedirectStandardOutput (Join-Path $Case.Root 'out') -RedirectStandardError (Join-Path $Case.Root 'err')
     # Read now: a process whose handle was never asked for has no exit code to give once it is gone.
     $null = $Case.Process.Handle
@@ -92,13 +104,20 @@ function Read-Case {
   $code = $Case.Process.ExitCode
   if ($Case.Names -eq '') { Check $Case.What ($code -eq 0 -and $installed -and -not $refused) ('exit ' + $code + ': ' + $text); return }
   $named = $text.Contains($Case.Names)
+  # When a case that should have been refused ran instead, the payload it was handed is listed: whether the file it took out is back, or was never
+  # the file the script looks for, is the whole question, and the next reader should not have to re-derive it from a green exit code.
+  $listing = ''
+  if ($installed -and -not $named) {
+    $native = Join-Path $Case.Root 'payload\deploy\windows\native'
+    if (Test-Path -LiteralPath $native) { $listing = '; native: ' + ((Get-ChildItem -LiteralPath $native -Name) -join ', ') }
+  }
   # The box a person gets for 10 asks for a log by name, so that log has to be there and has to hold this refusal.
   $logged = $true
   foreach ($name in $askedFor) {
     $logs = @(Get-ChildItem -Path (Join-Path $Case.Root 'temp') -Filter $name)
     if ($logs.Count -ne 1 -or -not [System.IO.File]::ReadAllText($logs[0].FullName).Contains('FAILED before the first step: ')) { $logged = $false }
   }
-  Check $Case.What ($code -eq 10 -and $refused -and $named -and $logged -and -not $installed) ('exit ' + $code + ', refused in its own words: ' + $refused + ', named: ' + $named + ', in the log the setup asks for (' + ($askedFor -join ', ') + '): ' + $logged + ', the installation ran: ' + $installed)
+  Check $Case.What ($code -eq 10 -and $refused -and $named -and $logged -and -not $installed) ('exit ' + $code + ', refused in its own words: ' + $refused + ', named: ' + $named + ', in the log the setup asks for (' + ($askedFor -join ', ') + '): ' + $logged + ', the installation ran: ' + $installed + $listing)
 }
 
 try {
@@ -113,6 +132,12 @@ try {
   $messages = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\..\..\desktop\installer\setup-messages.nsh'))
   $askedFor = @([regex]::Matches((@([regex]::Matches($messages, '(?m)^  LangString MsgPayloadDamaged .*$') | ForEach-Object { $_.Value }) -join "`n"), '[\w*-]+\.log') | ForEach-Object { $_.Value } | Sort-Object -Unique)
   if ($askedFor.Count -eq 0) { throw 'MsgPayloadDamaged names no log any more, so there is nothing to hold it to' }
+
+  # The property every case above depends on, checked on the script itself: the loop that refuses a missing piece runs before anything else does. A step
+  # added ahead of it would leave every case below passing for the wrong reason - a payload that ran and was never refused.
+  $loopAt = $source.IndexOf('foreach ($item in $required)')
+  $runAt = $source.IndexOf('$native = & powershell @arguments')
+  Check 'the required-files loop is ahead of everything the script runs' (($loopAt -gt 0) -and ($runAt -gt $loopAt) -and ($source.IndexOf('exit 0') -gt $runAt)) ('loop at ' + $loopAt + ', the installation runs at ' + $runAt)
 
   $start = $source.IndexOf('$required = @(')
   if ($start -lt 0) { throw 'install-host.ps1 no longer has the list these cases take the payload from' }

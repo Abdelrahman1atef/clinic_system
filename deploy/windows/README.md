@@ -46,6 +46,14 @@ that says what such a copy survives ticked, and the key folder is refused on the
 given none - which the screen then says. The same-machine restore steps are in
 [docs/operations/windows-restore-same-machine.md](../../docs/operations/windows-restore-same-machine.md). The program and its runtime are copied into the installation and every service points there, so the payload directory is deleted once the install finishes.
 
+**And a last step that makes the clinic a *host* rather than a machine with the right files** (079). Everything above writes into
+`C:\ProgramData\Kelancare\Configuration\.env`, and `clinic-api` and `clinic-worker` are started as `node --env-file=<that file>` - which Node
+reads once, at process start. The gateway's root (`LOCAL_CA_ROOT`) and the recovery service's three paths are written after that start, so the setup
+restarts both services once the tenth step has finished and then proves, from the running clinic, that each one started after the settings were last
+written. A clinic that is still running older settings stops the setup with exit 15 and its own box, naming the two lines that fix it. Without that
+step a host installation serves, signs in, refuses to pair a second machine ("no root certificate") and reports that no backup service is installed,
+on a machine where the certificate and the service both exist - and every file and service check above passes.
+
 **Where things land.** The program in `C:\Program Files\KelanCare` (or the folder chosen), the data and configuration under `C:\ProgramData\Kelancare`, logs in `C:\ProgramData\Kelancare\Logs`. A failing step is named on screen with the step number and its log; the native stack's own log is `%TEMP%\native-stack-<stamp>.log`.
 
 **It is unsigned.** Signing is waived for this build by the owner's call of 2026-12-20 (`.github/workflows/windows-installer.yml:10`), so Windows SmartScreen shows a warning once - "Windows protected your PC", *More info*, *Run anyway*. That is expected, not a defect, and it is the one thing a person will notice that the product did not do.

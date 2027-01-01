@@ -961,6 +961,20 @@ Set-DotEnvValue -Path $envFile -Key 'UPLOAD_DIR' -Value $uploadsDir
 # answer readiness, so a grant it cannot have before the file exists would leave every installation reporting the backup as unreadable until someone
 # reinstalled. The service's own directories stay closed to the API.
 Set-DotEnvValue -Path $envFile -Key 'BACKUP_HEARTBEAT_FILE' -Value (Join-Path (Join-Path $recoveryDir 'published') 'backup-heartbeat')
+# 079: the root this clinic serves, as a path the API can read. A pairing code carries this certificate's SHA-256 fingerprint and the joining machine
+# compares it with what it is actually served (`server/src/modules/device/device.fingerprint.ts`), so an installation that never sets this key refuses
+# every code it mints with `errors.pairing_unavailable` - the answer a hosted installation gives on purpose, and the one an installed clinic must not give.
+# It is written here, with the rest of the settings, and not in step 9 beside the gateway's storage root: `clinic-api` and `clinic-worker` are started in
+# step 8 as `node --env-file=<this file>`, Node reads that file once at process start, and a key written after that start is a key the running clinic
+# never has. That is exactly how a host installation came to serve, sign in, and refuse to pair a machine while its certificate sat on the disk. Caddy's
+# layout under the storage root is `pki/authorities/local/root.crt`, which is also the file the Caddyfile serves at /local-ca.crt. The certificate itself
+# appears when the gateway first starts, and the API reads the file when a code is minted rather than when it boots, so a path written before the file
+# exists is correct. The key is declared empty in `deploy/env.local.example`, which is what `start.sh --init` writes this .env from: `Set-DotEnvValue`
+# replaces a line and refuses to invent one, so a key nothing declares is a step that throws rather than a key that appears.
+$caddyData = Join-Path $secretsDir 'caddy'
+$localCaRoot = Join-Path (Join-Path (Join-Path $caddyData 'pki') 'authorities') (Join-Path 'local' 'root.crt')
+Set-DotEnvValue -Path $envFile -Key 'LOCAL_CA_ROOT' -Value $localCaRoot
+Say ('    LOCAL_CA_ROOT            -> ' + $localCaRoot)
 Set-DotEnvValue -Path $envFile -Key 'PORT' -Value "$ApiPort"
 Say ('    ' + $urls.Count + ' connection strings -> 127.0.0.1:' + $PostgresPort)
 Say ('    PLATFORM_MASTER_KEY_FILE -> ' + $masterKey)
@@ -1395,17 +1409,9 @@ Copy-Item -LiteralPath $caddyfileSource -Destination $caddyfile -Force
 # written before it is assigned is an empty value in a file Caddy reads - which is the failure this step had, twice, for two different reasons.
 $caddyData = Join-Path $secretsDir 'caddy'
 if (-not (Test-Path -LiteralPath $caddyData)) { New-Item -ItemType Directory -Path $caddyData -Force | Out-Null }
-# 079 (T029, G19): the root this clinic serves, as a path the API can read. A pairing code carries this certificate's SHA-256 fingerprint and the joining
-# machine compares it with what it is actually served (`server/src/modules/device/device.fingerprint.ts`), so an installation that never sets this key
-# refuses every code it mints with `errors.pairing_unavailable` - the answer a hosted installation gives on purpose, and the one an installed clinic must
-# not give. Written here rather than in step 3 because it is derived from the gateway's own storage root, and that value is decided in this step; Caddy's
-# layout under it is `pki/authorities/local/root.crt`, which is also the file the Caddyfile serves at /local-ca.crt. The certificate itself appears when
-# the gateway first starts, and the API reads it when a code is minted rather than when it boots - so step 8 having started the API already is harmless.
-# The key itself is declared empty in `deploy/env.local.example`, which is what `start.sh --init` writes this .env from: `Set-DotEnvValue` replaces a line
-# and refuses to invent one, so a key nothing declares is a step that throws rather than a key that appears.
-$localCaRoot = Join-Path (Join-Path (Join-Path $caddyData 'pki') 'authorities') (Join-Path 'local' 'root.crt')
-Set-DotEnvValue -Path $envFile -Key 'LOCAL_CA_ROOT' -Value $localCaRoot
-Say ('    LOCAL_CA_ROOT -> ' + $localCaRoot)
+# `LOCAL_CA_ROOT` - the path under this storage root that the API reads - is written in step 3 with the rest of the settings, because the API and the
+# worker load that file once, when step 8 starts them: a key written here would reach the file and never the running clinic. This step still creates the
+# directory the path points into, before the gateway's own grants below name it.
 $gatewayEnv = Join-Path $gatewayDir 'clinic.env'
 $envBody = @(
   'CLINIC_HOST=' + $clinicHost
@@ -1607,6 +1613,35 @@ if (-not $NoStart) {
 }
 else {
   Say '    readiness is not checked here (-NoStart): the update apply checks it after the schema, in its own phase'
+}
+
+# 079 (T029, G19): the API may read the clinic's own root certificate, and nothing else in the gateway's tree.
+#
+# `root.crt` lives inside the gateway's storage root, and that directory is written above with the gateway's account and nobody else - it has to be,
+# because the authority's private key is in the same tree. The API is a different account (`NT SERVICE\clinic-api`) and it opens this one file to
+# answer a pairing code. With no grant it gets EACCES, `rootFingerprint()` catches that, and the screen says the installation has no root - the
+# sentence a hosted installation gives on purpose - on a machine that has the certificate and an administrator can open it. That cost a clinic an
+# afternoon: check the file (it is there), restart the service (it comes back), same sentence.
+#
+# **After the trust step, and after the wait for the clinic to answer with the certificate verified.** That fetch of `<address>/local-ca.crt` is what
+# makes a fresh gateway issue its authority, so this is the first moment the certificate is certain to exist - a grant placed earlier would be skipped
+# on exactly the machine that has never served anything, and the install would then stop at its last step with a clinic that cannot pair.
+# `grant-local-ca.ps1` owns what is granted: read and traverse on the four directories, read on the certificate alone, and deliberately nothing on the
+# private key beside it.
+$grantScript = Join-Path (Join-Path $script:RepoRoot 'deploy\windows\setup') 'grant-local-ca.ps1'
+if (-not (Test-Path -LiteralPath $grantScript)) { Fail 9 'the step that lets the API read the clinic''s own root certificate' $grantScript 'It is deploy\windows\setup\grant-local-ca.ps1 in this tree; a payload carries it.' }
+$grantArguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $grantScript, '-CaddyData', $caddyData, '-ApiSid', $apiSid, '-TimeoutSeconds', "$TimeoutSeconds")
+if (-not $NoStart) { $grantArguments += '-Wait' }
+$grant = Invoke-Native -Exe 'powershell' -ArgList $grantArguments
+foreach ($line in ([string]$grant.Output -split "`n")) { if ($line.Trim() -ne '') { Say ('    ' + $line.TrimEnd()) } }
+if ($grant.Code -ne 0) {
+  if ($grant.Code -eq 2 -and $NoStart) {
+    Say '    the gateway has not issued its root yet: the update apply starts it, and this grant is written the next time this step runs'
+  } elseif ($grant.Code -eq 2) {
+    Fail 9 'the clinic to have issued the root certificate a machine has to trust' ('no certificate at ' + (Join-Path (Join-Path (Join-Path $caddyData 'pki') 'authorities') 'local\root.crt')) ('The gateway is running and has not written one, so this clinic cannot pair a second machine. Its own log is ' + (Join-Path $logsDir ($GatewayServiceName + '.out.log')) + '.')
+  } else {
+    Fail 9 'the API to be allowed to read the clinic''s own root certificate' ([string]$grant.Output) 'Without that access the API answers every pairing request with "this installation has no root of its own to hand a machine", on a machine that has one.'
+  }
 }
 
 # What the machine now trusts, read from the record the trust step wrote and then from the store - the record alone would only say what the step

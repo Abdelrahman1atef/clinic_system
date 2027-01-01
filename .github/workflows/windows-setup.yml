@@ -252,6 +252,22 @@ jobs:
       # 079 (#545): the clinic's own health check runs with `--ssl-no-revoke`, and what it prints on failure says whether the chain was untrusted or
       # the revocation check could not be made - two answers that send an operator to two different places. The last case reads both scripts as syntax
       # trees and fails on any curl invocation that does not hand curl the helper's argv, so a fourth call site cannot be added quietly.
+            # 079: the two checks that a host installation is a host, and the order in the two scripts that makes them true. The first is the one the
+      # reported machine needed: `test-assert-live-settings.ps1` reads `native-stack.ps1` and fails if `LOCAL_CA_ROOT` is written after the services
+      # start, which is exactly what it was doing.
+      - name: a clinic that cannot pair a machine or see its backup service is stopped, not called installed
+        shell: powershell
+        run: |
+          $capture = Join-Path $env:TEMP 'test-clinic-ready.out'
+          & {
+          $ErrorActionPreference = 'Stop'
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\test-assert-live-settings.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'test-assert-live-settings.ps1 failed at its case above' }
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\test-assert-clinic-ready.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'test-assert-clinic-ready.ps1 failed at its case above' }
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\setup\test-local-ca-grant.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'test-local-ca-grant.ps1 failed at its case above' }
+          } *>&1 | Tee-Object -FilePath $capture
       - name: the clinic's own health check tells a revocation failure from an untrusted chain
         shell: powershell
         run: |
@@ -425,6 +441,23 @@ jobs:
       # The payload is a download, and the installer deletes it: the clinic has to keep working once it is gone. So it goes now, and the three
       # services are restarted, before the assertion below asks for the clinic. An installation that still runs from where it was unpacked fails
       # here, on the runner, rather than on a clinic's machine the day someone tidies up their downloads.
+            # 079: the clinic's own processes have to be running the settings this installation wrote. **Where this step sits is the point.** The step below
+      # restarts all three services, and that restart is exactly what has hidden this defect for two releases: `clinic-api` and `clinic-worker` are
+      # started by the ninth step as `node --env-file=<DataRoot>\Configuration\.env`, Node reads that file once at process start, and `LOCAL_CA_ROOT`
+      # and the recovery service's three paths are written after that start. A clinic in that state serves, signs in, and can neither pair a computer
+      # nor see its backup service, while every file and service check above passes. Nothing may be added above this step that restarts a service:
+      # a restart here makes this check pass on the machine the defect was reported from.
+      - name: the clinic is running the settings this installation wrote
+        shell: powershell
+        run: |
+          $capture = Join-Path $env:TEMP 'step-live-settings.out'
+          & {
+          $ErrorActionPreference = 'Stop'
+          $check = Join-Path $env:GITHUB_WORKSPACE 'deploy\windows\setup\assert-live-settings.ps1'
+          if (-not (Test-Path -LiteralPath $check)) { throw ('the check is not in the tree: ' + $check) }
+          & powershell -NoProfile -ExecutionPolicy Bypass -File $check -ReadyUrl 'https://clinic.local/health/ready'
+          if ($LASTEXITCODE -ne 0) { throw ('the clinic is not running this installation''s settings: assert-live-settings.ps1 exited ' + $LASTEXITCODE) }
+          } *>&1 | Tee-Object -FilePath $capture
       - name: the payload is deleted, and the clinic still runs
         shell: pwsh
         env:

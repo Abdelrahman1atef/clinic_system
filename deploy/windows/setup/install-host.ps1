@@ -144,7 +144,8 @@ Say ('the clinic, from the payload in ' + $PayloadRoot)
 # directory, in an elevated PowerShell" - and it had no check, so step 1 created the tree and then failed on a permission with the reason in a log.
 # One definition, shared with `native-stack.ps1`, and the call sits above every write in both: a refusal that left a tree behind would be the
 # half-applied state wearing a different hat. Exit 14, because 1-9 are the steps, 10 is a payload fault, 11 and 12 are the backup answers, and 3 is
-# already "the answers file is missing" three lines above.
+# already "the answers file is missing" three lines above. 15 is the clinic that did not come back with the settings this run wrote: the services
+# were restarted and the check that they are newer than the .env still failed, which is the half-ready clinic this file refuses to finish on.
 # The elevation check is reached through the payload root, not beside this file: `build-payload.ps1` copies `install-host.ps1` to the payload's
 # root, so `$PSScriptRoot` there is that root and `..\native\` points above it, at nothing. Every other file this script reaches for is named
 # under `$PayloadRoot` for the same reason.
@@ -184,6 +185,9 @@ $required = @(
   @{ Path = 'bin\age-keygen.exe'; What = 'the backup key generator' },
   @{ Path = 'bin\rclone.exe'; What = 'the tool the backup writes through' },
   @{ Path = 'deploy\windows\recovery\install-recovery-service.ps1'; What = 'the backup service installer' },
+  @{ Path = 'deploy\windows\setup\assert-live-settings.ps1'; What = 'the check that the clinic is running the settings it was just given' },
+  @{ Path = 'deploy\windows\setup\grant-local-ca.ps1'; What = 'the grant that lets the API read the clinic''s own root certificate' },
+  @{ Path = 'deploy\windows\setup\assert-clinic-ready.ps1'; What = 'the check that the clinic can pair a machine and has its backup service' },
   @{ Path = 'deploy\windows\recovery\service-control.ps1'; What = 'the grant that lets the restore stop and start the clinic' },
   @{ Path = 'deploy\backup\backup.sh'; What = 'the backup the service runs' },
   @{ Path = 'deploy\windows\setup\create-backup-key.ps1'; What = 'the key step' },
@@ -475,6 +479,85 @@ if (-not $NoBackupService) {
     exit 11
   }
   Say '    clinic-recovery: installed, and the clinic''s backups are its own from here'
+}
+
+# 11 - the settings the services load, and the clinic that has to be seen to have loaded them
+#
+# 079. The ninth step starts `clinic-api` and `clinic-worker` as `node --env-file=<DataRoot>\Configuration\.env`, and Node reads that file once, at
+# process start. Two things this installation needs are written after that start: the gateway's root (`LOCAL_CA_ROOT`, step 3 now, and the certificate
+# itself when the gateway first runs) and the recovery service's three paths, written by step 10 above. A clinic whose API has never re-read the file
+# therefore serves, signs in, refuses to pair a second machine with "no root certificate", and reports that no backup service is installed - on a
+# machine where the certificate and the service are both there, and with every file and service check the installation makes agreeing that all is well.
+# That is the half-ready clinic this step exists to make impossible: the restart is what puts the settings into the running processes, and the check is
+# what makes that a fact rather than an intention. A clinic that does not come back, or one that is still older than its settings, stops the setup here.
+if (-not $NoStart) {
+  Say ''
+  Say '11/11  the settings the services load'
+  foreach ($name in @('clinic-api', 'clinic-worker')) {
+    $service = Get-Service -Name $name -ErrorAction SilentlyContinue
+    if ($null -eq $service) {
+      Say ('  FAILED: the service ' + $name + ' is not registered on this machine, so the clinic cannot serve the settings it was just given.')
+      Stop-SetupLog
+      exit 15
+    }
+    try {
+      Restart-Service -Name $name -Force -ErrorAction Stop
+      (Get-Service -Name $name).WaitForStatus('Running', [TimeSpan]::FromSeconds(120))
+      Say ('    ' + $name + ': restarted, so it is running the settings this installation wrote')
+    }
+    catch {
+      Say ('  FAILED: the service ' + $name + ' did not restart: ' + $_.Exception.Message)
+      Stop-SetupLog
+      exit 15
+    }
+  }
+  # The port the API listens on, read from the settings it just loaded rather than assumed: a second installation on the same machine is a different
+  # port, and a check that guessed 3000 would ask somebody else's clinic.
+  $apiPort = ''
+  foreach ($line in [System.IO.File]::ReadAllLines((Join-Path (Join-Path $DataRoot 'Configuration') '.env'))) {
+    if ($line -match '^PORT=(.*)$') { $apiPort = $Matches[1].Trim(); break }
+  }
+  if ($apiPort -eq '') {
+    Say '  FAILED: the installation''s settings carry no PORT, so the clinic that was just restarted cannot be asked anything.'
+    Stop-SetupLog
+    exit 15
+  }
+  $liveCheck = Join-Path $PayloadRoot 'deploy\windows\setup\assert-live-settings.ps1'
+  if (-not (Test-Path -LiteralPath $liveCheck)) {
+    Say ('  FAILED: the check that the clinic loaded its settings is not in the payload: ' + $liveCheck)
+    Stop-SetupLog
+    exit 15
+  }
+  $liveArguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $liveCheck,
+    '-EnvFile', (Join-Path (Join-Path $DataRoot 'Configuration') '.env'),
+    # One string with a comma in it, because that is what `-File` hands a script: PowerShell does not build an array after `-File`, and the check
+    # splits it back into names. Passing `-Services clinic-api -Services clinic-worker` would bind the second over the first.
+    '-Services', 'clinic-api,clinic-worker',
+    '-ReadyUrl', ('http://127.0.0.1:' + $apiPort + '/health/ready'),
+    '-TimeoutSeconds', '180')
+  $previousErrorAction = $ErrorActionPreference
+  try {
+    $ErrorActionPreference = 'Continue'
+    $live = & powershell @liveArguments 2>&1 | ForEach-Object { "$_" }
+    $liveCode = $LASTEXITCODE
+  }
+  finally { $ErrorActionPreference = $previousErrorAction }
+  foreach ($line in $live) { Say ('    ' + $line) }
+  if ($liveCode -ne 0) {
+    Say ''
+    Say 'FAILED: the clinic is running settings older than the installation, so it cannot pair a machine and does not know about its backups.'
+    Say '  The clinic answers and signs in; what it cannot do is register another machine or take a backup, and the setup stops here rather than leaving it that way.'
+    Say ('  setup log: ' + $setupLog)
+    Stop-SetupLog
+    exit 15
+  }
+}
+# Not an `else`: the same statement, written so a reader of this file never has to know how PowerShell treats a newline before `else`.
+if ($NoStart) {
+  Say ''
+  Say '11/11  the settings the services load: not checked (-NoStart)'
+  Say '    this run registered the services and left them stopped, so there is no running clinic to ask. The run that starts them is the one'
+  Say '    that proves the clinic can pair a machine and see its backup service; this one does not claim it.'
 }
 
 Say ''
