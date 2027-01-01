@@ -1,4 +1,4 @@
-import { createHash } from 'crypto';
+import { createHash, createPublicKey } from 'crypto';
 
 /**
  * The desktop licence, as pure functions: what a licence file says, which of six states a machine is in, and what each state leaves open.
@@ -72,13 +72,18 @@ export interface LicenceEnvelope {
 }
 
 /**
- * The six answers a machine can give about its licence.
+ * The seven answers a machine can give about its licence.
  *
- * `tampered` is not a seventh kind of lapse with a different punishment: an edited file and a period that ended both close the same three gates,
+ * `tampered` is not a second kind of lapse with a different punishment: an edited file and a period that ended both close the same three gates,
  * because the alternative - punishing a clinic for a file we cannot read - is the failure mode this design exists to avoid. The difference is what
  * the Owner is told and what is written to the audit log.
+ *
+ * `unbound` exists because the first draft of this file skipped the binding when the machine had no identity row - `identity !== null && !bindsTo(...)`
+ * - which accepted any genuine licence, including another clinic's, on exactly the machine that cannot prove anything: a dump restored without its
+ * identity. The absence of an identity is not permission to skip the question, it is the answer to it. A licence on a machine with no identity is
+ * refused, and the sentence names the setup step that mints one, because a licence that cannot be imported on a healthy installation is its own defect.
  */
-export type LicenceState = 'absent' | 'valid' | 'warning' | 'lapsed' | 'tampered' | 'clock-backwards';
+export type LicenceState = 'absent' | 'valid' | 'warning' | 'lapsed' | 'tampered' | 'unbound' | 'clock-backwards';
 
 /**
  * What each state leaves open.
@@ -137,9 +142,26 @@ export const canonicalPayload = (value: unknown): string => {
   return JSON.stringify(walk(value));
 };
 
-/** The fingerprint a licence names: SHA-256 of the public key exactly as the identity row stores it. */
-export const publicKeyFingerprint = (publicKeyPem: string): string =>
-  createHash('sha256').update(publicKeyPem.trim(), 'utf8').digest('hex');
+/**
+ * The fingerprint a licence names: SHA-256 over the key's DER, never over the text it was written in.
+ *
+ * The first version hashed the trimmed PEM string, which made the fingerprint a fact about a file rather than about a key: the same key written
+ * with CRLF line endings, re-wrapped at a different width, or re-serialised by a restore from DER produced a different fingerprint, and the clinic
+ * was then told its own licence had been issued to a different installation. Nothing has been issued yet, so there is no compatibility to keep -
+ * and a restore that re-encodes a string is exactly the event this binding has to survive.
+ *
+ * A stored public key that does not parse has no DER to hash. It gets a value in a namespace of its own - the text, hashed behind a domain prefix -
+ * so it can never collide with a real key's fingerprint and can never accidentally match a licence we issued for one. A machine in that state is a
+ * machine whose identity is broken, and the refusal it reaches is the identity's own, not a wrong accusation about the licence.
+ */
+export const publicKeyFingerprint = (publicKeyPem: string): string => {
+  try {
+    const der = createPublicKey(publicKeyPem).export({ type: 'spki', format: 'der' });
+    return createHash('sha256').update(der).digest('hex');
+  } catch {
+    return createHash('sha256').update(`unparsed-public-key:${publicKeyPem.trim()}`, 'utf8').digest('hex');
+  }
+};
 
 /** The identity facts a licence is checked against, read from the installation rather than from the licence file. */
 export interface LocalIdentity {
@@ -254,7 +276,20 @@ export const assess = (input: AssessmentInput): LicenceAssessment => {
     };
   }
 
-  if (input.identity !== null && !bindsTo(input.payload, input.identity)) {
+  // Fail closed. A machine with no identity cannot show that a licence belongs to it, so the licence is refused rather than accepted by default:
+  // the state this reaches is a database restored without its identity row, and "no identity" must never read as "any licence will do".
+  if (input.identity === null) {
+    return {
+      state: 'unbound',
+      gates: gatesFor('unbound'),
+      daysRemaining: 0,
+      warning: 'none',
+      evaluatedAt: evaluatedAt.toISOString(),
+      reason: 'this installation has no identity, so no licence can be shown to belong to it. Clinical use and local backup work; updates, cloud backup and new features stay closed until this installation has its identity - the setup mints one at install, and a restore that came back without the identity key (\\keys\\identity.key under the data folder) is the usual cause.',
+    };
+  }
+
+  if (!bindsTo(input.payload, input.identity)) {
     return {
       state: 'tampered',
       gates: gatesFor('tampered'),

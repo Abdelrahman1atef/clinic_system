@@ -73,6 +73,22 @@ describe('a licence file', () => {
     expect(readAndProve('', vendorPublic).verified).toBe(false);
   });
 
+  it('fingerprints the key rather than the text it was written in, so a re-encoded key is still the same installation', () => {
+    const pem = installationPublic;
+    const crlf = pem.replace(/\n/g, '\r\n');
+    const rewrapped = pem.trim() + '\n\n';
+    expect(publicKeyFingerprint(crlf)).toBe(publicKeyFingerprint(pem));
+    expect(publicKeyFingerprint(rewrapped)).toBe(publicKeyFingerprint(pem));
+
+    const other = generateKeyPairSync('ed25519').publicKey.export({ type: 'spki', format: 'pem' }).toString();
+    expect(publicKeyFingerprint(other)).not.toBe(publicKeyFingerprint(pem));
+
+    // A key that is not a key has no DER to hash, and its value must not be able to collide with a real key's fingerprint.
+    const broken = publicKeyFingerprint('not a public key');
+    expect(broken).toMatch(/^[0-9a-f]{64}$/);
+    expect(broken).not.toBe(publicKeyFingerprint(pem));
+  });
+
   it('canonicalises to the same bytes whatever order the keys were written in', () => {
     const one = { b: 1, a: { d: [2, 1], c: 'x' } };
     const two = { a: { c: 'x', d: [2, 1] }, b: 1 };
@@ -86,6 +102,23 @@ describe('the binding', () => {
     expect(bindsTo(payload, identity)).toBe(true);
     expect(bindsTo(payload, { identifier: 'b'.repeat(32), publicKeyFingerprint: identity.publicKeyFingerprint })).toBe(false);
     expect(bindsTo(payload, { identifier: identity.identifier, publicKeyFingerprint: 'f'.repeat(64) })).toBe(false);
+  });
+
+  it('is `unbound`, never `valid`, when the licence is genuine but this machine has no identity to bind it to', () => {
+    // The hole the reviewer found: a verified licence naming another clinic's installation, on a machine whose identity row is missing (a dump
+    // restored without it). The first draft skipped the binding for a null identity and this came out `valid`.
+    const assessment = assess({
+      present: true,
+      payload: payloadFor(),
+      verified: true,
+      now: at('2027-06-01T00:00:00.000Z'),
+      lastSeen: null,
+      identity: null,
+    });
+    expect(assessment.state).toBe('unbound');
+    expect(assessment.gates).toEqual({ clinicalUse: true, localBackup: true, updates: false, cloudBackup: false, newFeatures: false });
+    expect(assessment.reason).toContain('no identity');
+    expect(assessment.reason).toContain('identity.key');
   });
 
   it('is `tampered`, not `lapsed`, when a licence carried to another clinic names an installation that machine does not have', () => {
@@ -188,7 +221,7 @@ describe('the states', () => {
 });
 
 describe('what no state closes', () => {
-  const everyState = ['absent', 'valid', 'warning', 'lapsed', 'tampered', 'clock-backwards'] as const;
+  const everyState = ['absent', 'valid', 'warning', 'lapsed', 'tampered', 'unbound', 'clock-backwards'] as const;
 
   it.each(everyState)('leaves clinical use and local backup open in the %s state', (state) => {
     const gates = gatesFor(state);
@@ -197,7 +230,7 @@ describe('what no state closes', () => {
   });
 
   it('closes the three gates in every state whose paid period is not running', () => {
-    for (const state of ['absent', 'lapsed', 'tampered'] as const) {
+    for (const state of ['absent', 'lapsed', 'tampered', 'unbound'] as const) {
       expect(gatesFor(state)).toEqual({ clinicalUse: true, localBackup: true, updates: false, cloudBackup: false, newFeatures: false });
     }
   });
