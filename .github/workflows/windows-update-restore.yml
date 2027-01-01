@@ -23,8 +23,10 @@ name: windows-update-restore
 # The version skew is the whole point and it cannot be faked by a version number. `migrate()` in `server/src/recovery/restore.ts` compares the
 # migration names the installed program carries against the ones the restored database has applied - so a backup taken by a rebuild of *this* tree,
 # at any version, comes back `schema-current` and proves nothing (#1187 says exactly this about the run that closed at 13:39:41Z). The older build
-# therefore comes from an older tree: the parent of the commit that added the newest migration, derived here rather than pinned, so the lane cannot
-# go stale behind a hardcoded sha.
+# therefore comes from an older tree, derived here rather than pinned so the lane cannot go stale behind a hardcoded sha. Which tree depends on where
+# the newest migration came from: if the base branch already carries it, the older build is the commit just before the one that added it; if this branch
+# adds it, the older build is the base branch itself. Either way it is a build that exists on the base branch and predates the migration, which is what
+# makes it something a clinic could have installed.
 #
 # #1163's premise is that the machine predates the keys grant, and a payload installed from any tree today already carries it. So the fixture removes
 # the recovery account's entry from the keys directory after the install and proves it is gone; what the lane then asks is whether the *update* puts
@@ -76,20 +78,57 @@ jobs:
         with:
           node-version-file: .nvmrc
 
-      # The older tree, derived rather than pinned: the parent of the commit that added the newest migration. That tree is one migration behind this
-      # one by construction, which is what makes the restored backup older than the installation restoring it.
+      # The older tree, derived rather than pinned, and always a commit on the base branch: the parent of the commit that added the newest migration
+      # when the base branch already carries it, or the base branch itself when this branch adds it. That tree is one migration behind by construction,
+      # which is what makes the restored backup older than the installation restoring it.
       - name: the tree that is one migration behind this one
         shell: pwsh
+        env:
+          # The base the pull request is judged against, so the older build comes from a commit that exists on the base branch even when this branch
+          # adds the migration itself. Empty on a dispatch, where the fallbacks below take over.
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           $ErrorActionPreference = 'Stop'
           $newest = (Get-ChildItem -LiteralPath 'server\prisma\migrations' -Directory | Sort-Object Name | Select-Object -Last 1).Name
-          $addedBy = (git log -1 --format=%H -- ('server/prisma/migrations/' + $newest)).Trim()
+          $migrationPath = 'server/prisma/migrations/' + $newest
+          # The commit that **added** the migration, not the last one that touched it. `git log -1 -- <path>` answers the second question, so a
+          # migration that was edited after it landed - every review round - resolved to the edit, and the edit's parent already carried the migration.
+          # That is the failure this lane had on its first pull request after it merged (#1259, job 164766001524): "already in the older tree".
+          $addedBy = (git log --diff-filter=A -1 --format=%H -- $migrationPath).Trim()
           if ($addedBy -eq '') { throw ('no commit in this clone added ' + $newest + ', so the older tree cannot be derived') }
-          $old = (git rev-parse ($addedBy + '^')).Trim()
+          # And the older build has to be one that exists on the base branch, not one invented inside this branch. When the migration came in before
+          # this branch started, the tree just before it is exactly one migration behind and is a commit somebody installed. When this branch adds the
+          # migration itself, the tree before it is inside the branch and may be edited by the next commit, so the base branch is the older build: it
+          # predates the migration by construction, and it is a build a clinic could actually have.
+          $candidates = @()
+          if ($env:BASE_SHA -ne '') { $candidates += $env:BASE_SHA }
+          $candidates += @('origin/master', 'origin/main', 'HEAD')
+          $base = ''
+          $baseFrom = ''
+          foreach ($candidate in $candidates) {
+            git rev-parse --verify --quiet $candidate | Out-Null
+            if ($LASTEXITCODE -ne 0) { continue }
+            $base = (git merge-base HEAD $candidate).Trim()
+            if ($base -ne '') { $baseFrom = $candidate; break }
+          }
+          if ($base -eq '') { throw 'this clone has no merge base with the base branch, so there is no installed build to compare against' }
+          git merge-base --is-ancestor $addedBy $base
+          $addedBeforeThisBranch = ($LASTEXITCODE -eq 0)
+          if ($addedBeforeThisBranch) {
+            $old = (git rev-parse ($addedBy + '^')).Trim()
+            $why = ('the commit that added ' + $newest + ' is on the base branch, so the older build is its parent')
+          }
+          else {
+            $old = $base
+            $why = ('this branch adds ' + $newest + ' itself, so the older build is the base branch ' + $base.Substring(0, 8) + ' (from ' + $baseFrom + '), which predates it')
+          }
           $oldMigrations = @(git ls-tree --name-only ($old + ':server/prisma/migrations') | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne 'migration_lock.toml' })
-          if ($oldMigrations -contains $newest) { throw ($newest + ' is already in the older tree, so that tree is not behind this one') }
+          if ($oldMigrations -contains $newest) {
+            throw ('the older tree ' + $old.Substring(0, 8) + ' already carries ' + $newest + ', so it is not behind this one: ' + $why + '. The derivation picked a tree that is not older, which is a defect in this step and not in the change under test.')
+          }
           Write-Host ('the newest migration here is ' + $newest + ', added by ' + $addedBy.Substring(0, 8))
-          Write-Host ('the older tree is ' + $old.Substring(0, 8) + ', carrying ' + $oldMigrations.Count + ' migrations against this tree''s ' + (@(Get-ChildItem -LiteralPath 'server\prisma\migrations' -Directory).Count))
+          Write-Host ('the older tree is ' + $old.Substring(0, 8) + ' because ' + $why)
+          Write-Host ('it carries ' + $oldMigrations.Count + ' migrations against this tree''s ' + (@(Get-ChildItem -LiteralPath 'server\prisma\migrations' -Directory).Count))
           "KELANCARE_OLD_REF=$old" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "KELANCARE_NEWEST_MIGRATION=$newest" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           git worktree add C:\old $old
