@@ -163,10 +163,12 @@ test('off Windows, the install refuses with a reason instead of pretending', asy
 test('the page can reach the app at all, and only through the named commands', () => {
   // Without the preload bridge `window.clinic` is undefined and the page renders nothing: a failure with no error in it.
   assert.match(preload, /contextBridge\.exposeInMainWorld\('clinic'/);
-  // The certificate page's bridge, and the four channels it may name.
+  // The bridge both app pages share: the certificate page's four channels, and the address page's one (#1244). The fifth is listed here like
+  // the rest because the rule is that a command appearing on this bridge without a thought fails this case - and this one can do nothing but
+  // read the record again and ask the shell to open the window a clean start gives.
   const clinicBridge = preload.slice(preload.indexOf("exposeInMainWorld('clinic'"), preload.indexOf('});', preload.indexOf("exposeInMainWorld('clinic'")));
   const exposed = [...clinicBridge.matchAll(/ipcRenderer\.invoke\('([^']+)'\)/g)].map((match) => match[1]);
-  assert.deepEqual(exposed, ['ca:report', 'ca:install', 'ca:remove', 'ca:open']);
+  assert.deepEqual(exposed, ['ca:report', 'ca:install', 'ca:remove', 'ca:open', 'shell:address-retry']);
   // The shell's own bridge: the menu, the clipboard and printing. Listed by name so a command added without a thought here fails.
   const shellBridge = preload.slice(preload.indexOf("exposeInMainWorld('shellMenu'"), preload.indexOf('});', preload.indexOf("exposeInMainWorld('shellMenu'")));
   // The channel is the first argument; a command that passes a payload after it is still a named command, not a generic one.
@@ -183,7 +185,7 @@ test('the page can reach the app at all, and only through the named commands', (
   const received = [...preload.matchAll(/ipcRenderer\.on\('([^']+)'/g)].map((match) => match[1]);
   assert.deepEqual(received, []);
   const handled = [...main.matchAll(/ipcMain\.handle\('([^']+)'/g)].map((match) => match[1]);
-  assert.deepEqual(handled.sort(), ['ca:install', 'ca:open', 'ca:remove', 'ca:report', 'shell:clipboard', 'shell:edit', 'shell:print']);
+  assert.deepEqual(handled.sort(), ['ca:install', 'ca:open', 'ca:remove', 'ca:report', 'shell:address-retry', 'shell:clipboard', 'shell:edit', 'shell:print']);
   // And the receiving end of the one-way channel is pinned too, so a second `ipcMain.on` cannot appear without this failing.
   const listened = [...main.matchAll(/ipcMain\.on\('([^']+)'/g)].map((match) => match[1]);
   assert.deepEqual(listened, ['shell:edit-state']);
@@ -250,7 +252,12 @@ test('the one hand-off sits inside the branch that allows it, and both ways out 
 
   // Both ways out of the window reach it, and neither calls the opener itself.
   assert.match(main, /const guard = \(event, url\) => \{[\s\S]*?leave\(url, action\);/);
-  assert.match(main, /setWindowOpenHandler\(\(\{ url \}\) => \{[\s\S]*?leave\(url, decide\(ADDRESS, url\)\);/);
+  assert.match(main, /setWindowOpenHandler\(\(\{ url \}\) => \{[\s\S]*?leave\(url, decide\(clinicAddress, url\)\);/);
+  // One address, one spelling (#1244): which clinic this computer belongs to is resolved before a window exists, so the guard and the
+  // window-open handler decide against `clinicAddress` rather than against the module constant `ADDRESS` this case used to name. A second
+  // spelling here would be a second allow-list, so both are asserted to be the same identifier rather than merely "some name".
+  const decided = [...main.matchAll(/decide\(([A-Za-z_$][\w$]*), url\)/g)].map((match) => match[1]);
+  assert.deepEqual(decided, ['clinicAddress', 'clinicAddress'], 'both ways out of the window decide against the one address the shell resolved');
 });
 
 test('the only way to an install is the button', () => {

@@ -3,6 +3,8 @@
  *
  * `clinic` is the certificate page's (T021, 079 WP-27): four named commands and nothing else - no `invoke` that takes a channel name from the page,
  * no `require`, no filesystem. That page is one file with no framework and no build step, and it decides nothing: it renders what these return.
+ * `retryAddress` is the address page's one command (#1244): it asks the shell to read the record again, and the shell - not the page - decides what
+ * happens next.
  *
  * `shellMenu` is the rest of the shell's page, and every entry is there because a page cannot do it. The context menu is drawn in the page (owner
  * 2026-12-22), so the shell hands over what only it can see - where the right click landed, whether a field has focus and a selection, the cell or row
@@ -24,6 +26,7 @@ contextBridge.exposeInMainWorld('clinic', {
   install: () => ipcRenderer.invoke('ca:install'),
   remove: () => ipcRenderer.invoke('ca:remove'),
   open: () => ipcRenderer.invoke('ca:open'),
+  retryAddress: () => ipcRenderer.invoke('shell:address-retry'),
 });
 
 /** The fields a person types into. A contenteditable is one too, whatever its value says. */

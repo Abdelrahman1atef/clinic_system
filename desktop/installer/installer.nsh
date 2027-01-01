@@ -1074,7 +1074,7 @@ FunctionEnd
       SetErrorLevel 0
     ${Else}
       ; Named by step, because the exit code is the step and the person reading this file is the one who has to act on it.
-      DetailPrint "This computer did not join: join-host.ps1 exited $0 (1 no administrator or no request, 2 the exchange refused the code, 3 the root served is not the one the code named, 4 the record could not be written or is not readable by SYSTEM and Administrators alone, 5 the trust step refused)."
+      DetailPrint "This computer did not join: join-host.ps1 exited $0 (1 no administrator or no request, 2 the exchange refused the code, 3 the root served is not the one the code named, 4 the record could not be written or its permissions are not what the shell needs (SYSTEM, Administrators and the account that ran this setup may write it; Users must be able to read it), 5 the trust step refused)."
       SetErrorLevel $0
     ${EndIf}
     FileSeek $6 0 END

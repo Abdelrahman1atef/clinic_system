@@ -53,6 +53,142 @@ test('a window opens, on the certificate page, with the address this build was c
   await app.close();
 });
 
+test('a record this machine cannot read opens a page that says so, and the app does not die of it', async () => {
+  // #1244: the address was resolved while Electron loaded the app, so an unreadable record was an "Uncaught Exception" box with a stack trace in it
+  // and no window. This is that machine: `%ProgramData%` of its own, with a directory where the record must be - which is the same "it is there and
+  // it cannot be read" a Windows ACL produced on a clinic's workstation, and which every platform can reproduce. The Windows lane owns the ACL half.
+  compile('https://clinic.local');
+  const programData = fs.mkdtempSync(path.join(os.tmpdir(), 'clinic-programdata-'));
+  fs.mkdirSync(path.join(programData, 'KelanCare', 'clinic-address.json'), { recursive: true });
+
+  const application = await electron.launch({
+    args: [path.join(root, 'src', 'main.js')],
+    env: { ...process.env, BROWSER: '/bin/true', ProgramData: programData },
+  });
+  try {
+    const page = await application.firstWindow();
+    await page.waitForLoadState('domcontentloaded');
+
+    // One window, the app's own page, and the plain sentence in both languages.
+    expect(application.windows().length).toBe(1);
+    expect(new URL(page.url()).protocol).toBe('file:');
+    await expect(page).toHaveTitle('كيلان كير: تعذّر قراءة العيادة');
+    await expect(page.locator('#address-problem')).toBeVisible();
+    await expect(page.locator('h1')).toHaveText('هذا الكمبيوتر لم يستطع قراءة العيادة التي ينتمي إليها');
+    await expect(page.locator('#detail')).toContainText('record-unreadable');
+    // It did not fall back to the address this build compiled in: the page is the app's own, not the clinic's.
+    expect(page.url()).toContain('address-problem.html');
+
+    // And the button reaches the shell: the record is still unreadable, so it says nothing has changed rather than appearing to do nothing.
+    await page.locator('button').click();
+    await expect(page.locator('#retry-note')).toBeVisible();
+    await expect(page.locator('#retry-note-en')).toBeVisible();
+  } finally {
+    await application.close();
+    fs.rmSync(programData, { recursive: true, force: true });
+  }
+});
+
+test('after a retry that succeeds, the window holding the clinic is the one a clean start gives, and it obeys the clinic\'s rule', async () => {
+  // #1245's review. The address page refuses every navigation for the life of its `webContents`, because it has no clinic address to compare a link
+  // against yet. Loading the certificate page into that same window would carry the rule over: the clinic's app would run in a window where a click
+  // on the clinic's own link does nothing, so a machine that recovered by pressing the button would get a clinic that does not answer. The shell
+  // replaces the window instead, and this asserts the rule on the window that is left: the clinic's own origin is allowed, and anything else is
+  // handed to the system browser without moving it.
+  compile('https://clinic.local');
+  const programData = fs.mkdtempSync(path.join(os.tmpdir(), 'clinic-programdata-'));
+  const record = path.join(programData, 'KelanCare', 'clinic-address.json');
+  // Unreadable at start-up, so the app opens the address page.
+  fs.mkdirSync(record, { recursive: true });
+
+  const application = await electron.launch({
+    args: [path.join(root, 'src', 'main.js')],
+    env: { ...process.env, BROWSER: '/bin/true', ProgramData: programData },
+  });
+  try {
+    const problem = await application.firstWindow();
+    await problem.waitForLoadState('domcontentloaded');
+    await expect(problem.locator('#address-problem')).toBeVisible();
+
+    // Somebody repairs the record - the ACL put right, the file restored - and presses the page's one button.
+    fs.rmSync(record, { recursive: true, force: true });
+    fs.writeFileSync(record, JSON.stringify({ address: 'https://clinic.local', fingerprint: 'AA:BB' }));
+    // The shell closes this window the moment the retry succeeds, and Playwright reports a click whose page went away as a closed target. The
+    // assertions below are about the window that is left, so that is not a failure here - any other error still is.
+    await problem
+      .locator('button')
+      .click({ noWaitAfter: true })
+      .catch((error) => {
+        if (!/closed|Target|crash/i.test(String(error))) throw error;
+      });
+
+    // The window a clean start opens: the certificate page, in the app's own package, on the address that was just read. Found by what it is showing
+    // and not by its position or by a count - the count reaches one while the closed address page is still in `application.windows()`, so index 0 was
+    // the handle of the window that had just gone, and every assertion after it reported a closed target.
+    const certificatePage = () => application.windows().find((candidate) => !candidate.isClosed() && candidate.url().includes('index.html'));
+    await expect.poll(() => certificatePage() !== undefined).toBe(true);
+    const page = certificatePage();
+    await page.waitForLoadState('domcontentloaded');
+    await expect(page).toHaveTitle('كيلان كير: شهادة هذا الكمبيوتر');
+    await expect(page.locator('#address')).toHaveText('https://clinic.local');
+    // And the address page is gone rather than hidden behind it: one window is what a clean start gives.
+    await expect.poll(() => application.windows().filter((candidate) => !candidate.isClosed()).length).toBe(1);
+
+    // The opener is replaced before anything is navigated, so a hand-off is recorded rather than spawned - the same recorder the link test uses.
+    const took = await application.evaluate(({ shell }) => {
+      const handed = [];
+      globalThis.__handed = handed;
+      const recorder = (url) => {
+        handed.push(url);
+        return Promise.resolve();
+      };
+      recorder.clinicHandoffRecorder = true;
+      shell.openExternal = recorder;
+      return shell.openExternal.clinicHandoffRecorder === true;
+    });
+    expect(took, 'the recorder must be the app\'s openExternal before the navigation').toBe(true);
+
+    // The rule is asserted where it is decided rather than where it lands: the app's own `will-navigate` listener was registered first, so by the time
+    // this one runs, `defaultPrevented` is the guard's answer. Where the navigation then *ends up* is no use here - the clinic's address has no server
+    // behind it in this test, and a failed load leaves the window on `about:blank`, which says nothing about whether it was allowed.
+    await application.evaluate(({ BrowserWindow }) => {
+      const events = [];
+      globalThis.__navigations = events;
+      for (const window of BrowserWindow.getAllWindows()) {
+        window.webContents.on('will-navigate', (event, url) => events.push({ url, prevented: event.defaultPrevented }));
+      }
+    });
+
+    // Anything that is not the clinic goes to the system browser and the window stays where it is.
+    const before = page.url();
+    const outside = 'https://outside.test:8443/after-the-retry';
+    await page.evaluate((url) => {
+      location.href = url;
+    }, outside);
+    await expect.poll(() => application.evaluate(() => globalThis.__handed)).toEqual([outside]);
+    await expect.poll(() => application.evaluate(() => globalThis.__navigations)).toEqual([{ url: outside, prevented: true }]);
+    expect(page.url()).toBe(before);
+
+    // And the clinic's own origin is not prevented. This is the assertion the reused window failed: it refused every navigation, so the clinic could
+    // never have loaded in it.
+    const clinicUrl = 'https://clinic.local/after-the-retry';
+    await page
+      .evaluate((url) => {
+        location.href = url;
+      }, clinicUrl)
+      // The window leaves this page as it starts navigating, and Playwright reports the context going away as an error; the event below is the
+      // assertion, and it has already been recorded by the time the context dies.
+      .catch((error) => {
+        if (!/context|closed|Target|crash|navigat/i.test(String(error))) throw error;
+      });
+    await expect.poll(() => application.evaluate(() => globalThis.__navigations.map((entry) => entry.url))).toEqual([outside, clinicUrl]);
+    await expect.poll(() => application.evaluate(() => globalThis.__navigations[1].prevented)).toBe(false);
+  } finally {
+    await application.close();
+    fs.rmSync(programData, { recursive: true, force: true });
+  }
+});
+
 test('a link that is not the clinic address never gets a window of its own, and never moves this one', async () => {
   compile('https://clinic.local');
   const { app, page } = await launch();
