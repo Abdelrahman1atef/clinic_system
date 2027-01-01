@@ -119,6 +119,9 @@ export const DELETE = [
   // 079 WP-15 T122-04: the run itself and the steps it carried - the same evidence, for the same reason.
   'AccountingStockCutoverExecution', 'AccountingStockCutoverStep',
   'AccountingStockMovement', 'AccountingStockMovementLine',
+  // 079 WP-16 T103-01: the lots a clinic recorded and the lot detail under its shelves. Clinic content, and they leave with the stock they describe;
+  // the lot allocation is named before the lot and the allocation it points at, which is the order `deletionOrder()` asks for rather than a choice.
+  'AccountingStockLotAllocation', 'AccountingStockLot',
   'AccountingSupplierBill', 'AccountingSupplierBillLine', 'AccountingSupplierPayment',
   'AccountingContractSchedule', 'AccountingContractScheduleLine', 'AccountingFixedAsset', 'AccountingAssetScheduleLine',
   'AccountingManualEntry', 'AccountingManualEntryLine',
