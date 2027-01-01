@@ -205,6 +205,11 @@ jobs:
           $ErrorActionPreference = 'Stop'
           powershell -NoProfile -ExecutionPolicy Bypass -File desktop\installer\test-join-host.ps1
           if ($LASTEXITCODE -ne 0) { throw 'test-join-host.ps1 failed at its case above' }
+          # The trust record the installer writes is read by the app as whoever signed in, and the data root grants that account nothing
+          # (`deploy\windows\install-artefacts.md`, row 18). The case holds the entry and proves the read-back can tell an openable record from one
+          # nobody can open.
+          powershell -NoProfile -ExecutionPolicy Bypass -File desktop\installer\test-trust-record.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'test-trust-record.ps1 failed at its case above' }
 
   workstation:
     name: a workstation joins a stand-in host, and a root it was not told about is refused
@@ -1083,9 +1088,25 @@ jobs:
           # #749: the setup installed the backup service and recorded the destination it was given. The service's first slot runs immediately, so the
           # proof that it is really backing up is in the setup lane (`the backup service makes a backup`); here the assertion is that this setup - the
           # product one, from the .exe - configured it rather than leaving a service with no destination.
-          $marker = 'C:\ProgramData\Kelancare\Recovery\installed.json'
-          if (-not (Test-Path -LiteralPath $marker)) { throw ('the setup did not install the backup service: ' + $marker + ' is not there') }
           $envLines = Get-Content -LiteralPath 'C:\ProgramData\Kelancare\Configuration\.env'
+          # The 2026-12-31 audit (`deploy\windows\install-artefacts.md`, row 13a): the marker is read by the API, so it has to be a file the API can
+          # open. It is named by the settings rather than by a path guessed here, and the entry the API needs is read off the file - an administrator
+          # opening it proves nothing about the account the service runs as, which is how a marker at the root of `Recovery` passed every check while
+          # the clinic reported no backup service at all.
+          $markerLine = @($envLines | Where-Object { $_ -like 'RECOVERY_INSTALLED_FILE=*' })
+          if ($markerLine.Count -eq 0) { throw 'the installation .env names no RECOVERY_INSTALLED_FILE' }
+          $marker = $markerLine[0].Substring('RECOVERY_INSTALLED_FILE='.Length).Trim()
+          if (-not (Test-Path -LiteralPath $marker)) { throw ('the setup did not install the backup service: ' + $marker + ' is not there') }
+          $apiSid = (New-Object System.Security.Principal.NTAccount('NT SERVICE\clinic-api')).Translate([System.Security.Principal.SecurityIdentifier]).Value
+          $holders = @()
+          foreach ($rule in (Get-Acl -LiteralPath $marker).Access) {
+            if ($rule.AccessControlType -ne 'Allow') { continue }
+            $sid = ''
+            try { $sid = ($rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier])).Value } catch { $sid = '' }
+            if ($sid -eq $apiSid -and (([int]$rule.FileSystemRights -band 0x1) -ne 0)) { $holders += $rule.IdentityReference.Value }
+          }
+          if ($holders.Count -eq 0) { throw ('the marker ' + $marker + ' gives clinic-api no read, so the clinic reports no backup service: ' + (((Get-Acl -LiteralPath $marker).Access | ForEach-Object { $_.IdentityReference.Value + ' ' + $_.FileSystemRights }) -join '; ')) }
+          Write-Host ('installed marker: ' + $marker + ' (readable by ' + ($holders -join ', ') + ')')
           $targetLine = @($envLines | Where-Object { $_ -like 'BACKUP_TARGET_DIR=*' })
           if ($targetLine.Count -eq 0) { throw 'the installation .env has no BACKUP_TARGET_DIR' }
           Write-Host $targetLine[0]
@@ -1095,6 +1116,17 @@ jobs:
           $record = Get-Content -LiteralPath 'C:\ProgramData\Kelancare\trusted-root.json' -Raw | ConvertFrom-Json
           Write-Host ('trusted root: ' + $record.thumbprint + ' for ' + $record.address)
           if ($record.address -ne 'https://clinic.local') { throw ('the trust record names ' + $record.address) }
+          # And the app has to be able to read it: the record is opened by the desktop shell as whoever signed in, and the data root grants that account
+          # nothing (the same audit, row 18).
+          $usersSid = 'S-1-5-32-545'
+          $personReads = @()
+          foreach ($rule in (Get-Acl -LiteralPath 'C:\ProgramData\Kelancare\trusted-root.json').Access) {
+            if ($rule.AccessControlType -ne 'Allow') { continue }
+            $sid = ''
+            try { $sid = ($rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier])).Value } catch { $sid = '' }
+            if ($sid -eq $usersSid -and (([int]$rule.FileSystemRights -band 0x1) -ne 0)) { $personReads += $rule.IdentityReference.Value }
+          }
+          if ($personReads.Count -eq 0) { throw 'the trust record is not readable by the account the desktop app runs as, so the app reports no record on a machine that has one' }
 
       # 079 (WP-06 slice 1, task 6): the update gate's acceptance table, on the machine the setup just installed and with the clinic answering.
       # A package that is signed, trusted and compatible is accepted; unsigned, signed by another key, edited after signing and replaced after signing

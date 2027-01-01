@@ -80,6 +80,38 @@ describe('reading the local service', () => {
     expect(view.installed).toBe(false);
   });
 
+  it('says installed on the layout the installer writes now: the marker inside published, where the API may read', () => {
+    // The 2026-12-31 audit, row 13a. What the clinic's screen says is this function's answer, so the case asks for the answer rather than for the file:
+    // a marker at the root of `Recovery` was there and the screen said "no backup service" anyway, because the API could not stat it.
+    const published = path.join(dataRoot, 'Recovery', 'published');
+    fs.mkdirSync(published, { recursive: true });
+    const marker = path.join(published, 'installed.json');
+    process.env.RECOVERY_INSTALLED_FILE = marker;
+    fs.writeFileSync(marker, '{}');
+    publishStatus();
+    const view = readLocalService();
+    expect(view.installed).toBe(true);
+    expect(view.state).toBe('ok');
+  });
+
+  it('accepts the old marker for one release, when the settings name the new path and the old file is still there', () => {
+    const published = path.join(dataRoot, 'Recovery', 'published');
+    process.env.RECOVERY_INSTALLED_FILE = path.join(published, 'installed.json');
+    fs.writeFileSync(markerPath, '{}');
+    const view = readLocalService();
+    expect(view.installed).toBe(true);
+    expect(view.state).toBe('not-started');
+  });
+
+  it('does not invent a service from the old path when neither marker is there', () => {
+    const published = path.join(dataRoot, 'Recovery', 'published');
+    process.env.RECOVERY_INSTALLED_FILE = path.join(published, 'installed.json');
+    publishStatus();
+    const view = readLocalService();
+    expect(view.installed).toBe(false);
+    expect(view.state).toBe('not-installed');
+  });
+
   it('says installed-and-silent, not "no backups", when the marker exists and the status has never been published', () => {
     fs.writeFileSync(markerPath, '{}');
     const view = readLocalService();
