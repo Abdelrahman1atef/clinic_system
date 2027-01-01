@@ -120,6 +120,13 @@ export const findInvoiceDetail = (id: string) =>
 
 export const findInvoiceOrg = (id: string) => bypassPrisma.platformInvoice.findUnique({ where: { id }, select: { id: true, organization_id: true } });
 
+/** T141-01: one invoice line, with what it charged - the row a refund names and a grant's `origin_ref` points at. */
+export const findLine = (id: string) =>
+  bypassPrisma.platformInvoiceLine.findUnique({
+    where: { id },
+    select: { id: true, invoice_id: true, organization_id: true, description: true, amount: true, charged_amount_minor: true },
+  });
+
 export const findPaymentOrg = (id: string) => bypassPrisma.platformPayment.findUnique({ where: { id }, select: { id: true, organization_id: true, invoice_id: true } });
 
 /** The payment a gateway callback names, to act as its clinic. */

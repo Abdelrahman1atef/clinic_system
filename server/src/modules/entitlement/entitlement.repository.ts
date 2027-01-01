@@ -48,6 +48,75 @@ export const replaceGrant = async (input: {
     return tx.featureGrant.update({ where: { id: row.id }, data: { superseded_by: null } });
   });
 
+/**
+ * T141-01 (#1219): the live head of every grant chain a purchase line started.
+ *
+ * A grant names the invoice line that bought it (`origin_ref`), and a later purchase - an upgrade, a renewal - supersedes that row rather than editing it, so
+ * the row naming this line is often history. A refund has to revoke what the clinic actually holds, so each chain is walked forward through `superseded_by`
+ * to the row nothing supersedes, and only a head that is still live is returned: an ended head means the line was already refunded, which is a refusal rather
+ * than a second revocation.
+ */
+export const liveHeadsFrom = async (organization_id: string, origin_ref: string, now: Date = new Date()) => {
+  const rows = await bypassPrisma.featureGrant.findMany({
+    where: { organization_id, origin_ref },
+    select: { id: true, feature_key: true, scope: true, superseded_by: true, ends_at: true },
+  });
+  const heads: { id: string; feature_key: string; scope: string }[] = [];
+  const seen = new Set<string>();
+  for (const row of rows) {
+    let current = row;
+    // A chain longer than this is not a chain; the guard is here so a cycle in the data cannot hang a refund.
+    for (let hop = 0; hop < 64 && current.superseded_by; hop += 1) {
+      const next = await bypassPrisma.featureGrant.findUnique({
+        where: { id: current.superseded_by },
+        select: { id: true, feature_key: true, scope: true, superseded_by: true, ends_at: true },
+      });
+      if (!next) break;
+      current = next;
+    }
+    if (seen.has(current.id)) continue;
+    seen.add(current.id);
+    const live = !current.ends_at || current.ends_at.getTime() > now.getTime();
+    if (live && current.scope === 'organization') heads.push({ id: current.id, feature_key: current.feature_key, scope: current.scope });
+  }
+  return heads;
+};
+
+/**
+ * T141-01: every grant a purchase writes, in one transaction - all of them or none.
+ *
+ * `replaceGrant` is one right's transaction, and a sale writes several: writing them one at a time means a failure on the second line leaves the first line's
+ * capability granted on a sale that never completed, which is a right nobody paid for. The order inside each chain is the same invariant as `replaceGrant`'s -
+ * the new row is written already superseded, the old row is pointed at it, and only then does the new row go live.
+ */
+export const replaceGrants = async (inputs: {
+  organization_id: string;
+  feature_key: string;
+  scope: string;
+  kind: string;
+  ends_at: Date | null;
+  origin: string;
+  origin_ref?: string | null;
+  version_rights?: string | null;
+  reason: string;
+  created_by?: string | null;
+}[]) =>
+  bypassPrisma.$transaction(async (tx) => {
+    const written: { id: string; feature_key: string; revision: number }[] = [];
+    for (const input of inputs) {
+      const current = await tx.featureGrant.findFirst({
+        where: { organization_id: input.organization_id, feature_key: input.feature_key, scope: input.scope, superseded_by: null },
+        select: { id: true, revision: true },
+        orderBy: { revision: 'desc' },
+      });
+      const row = await tx.featureGrant.create({ data: { ...input, revision: (current?.revision ?? 0) + 1, superseded_by: current?.id ?? null } });
+      if (current) await tx.featureGrant.update({ where: { id: current.id }, data: { superseded_by: row.id } });
+      const live = await tx.featureGrant.update({ where: { id: row.id }, data: { superseded_by: null } });
+      written.push({ id: live.id, feature_key: live.feature_key, revision: live.revision });
+    }
+    return written;
+  });
+
 export const findInputs = async (organization_id: string, now: Date) => {
   const [organization, overrides, specialties, flags, grants] = await Promise.all([
     bypassPrisma.organization.findUnique({ where: { id: organization_id }, select: { plan: { select: { module_keys: true } } } }),

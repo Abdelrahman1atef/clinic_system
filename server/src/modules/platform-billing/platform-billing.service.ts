@@ -3,6 +3,7 @@ import { fromHalalas, toHalalas, type Cycle } from '../../shared/subscription-ma
 import * as subscriptionService from '../subscription/subscription.service';
 import * as operator from '../subscription/subscription.operator';
 import * as repo from './platform-billing.repository';
+import * as sale from './store-sale.service';
 
 /**
  * 032 (MVP v1.27 §25 part 3, rule B19; contracts/platform-api.md): the console's *Subscriptions and invoices* — lists and
@@ -142,6 +143,17 @@ export const resend = async (id: string) => {
 export const retryEInvoice = async (id: string) => {
   const organization_id = await invoiceOrg(id);
   return { organization_id, result: await operator.retryEInvoice(id, organization_id) };
+};
+
+/** T141-01: the assisted sale - one invoice, the collection recorded, one grant per line. */
+export const storeSale = async (id: string, input: sale.AssistedSaleInput, admin: sale.SaleActor) => ({
+  organization_id: id, result: await sale.assistedSale(id, input, admin),
+});
+
+/** T141-01: a refund that names one invoice line and revokes exactly the capability that line bought. */
+export const refundLine = async (id: string, input: { reason: string }, admin: sale.SaleActor) => {
+  const result = await sale.refundLine(id, input, admin);
+  return { organization_id: result.organization_id, result };
 };
 
 export const refund = async (id: string, input: { amount: string; reason: string }, admin_id: string) => {

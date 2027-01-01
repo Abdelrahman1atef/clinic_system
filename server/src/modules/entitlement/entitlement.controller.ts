@@ -4,6 +4,7 @@ import { badRequest, forbidden } from '../../shared/errors';
 import { successResponse } from '../../utils/response';
 import { TOGGLEABLE_MODULE_KEYS } from '../../config/modules';
 import { moduleStates, setModuleEnabled, setSpecialtyEnabled, specialtyStates } from './entitlement.service';
+import { storeFor } from '../plan/store.service';
 
 /**
  * 028: the entitlement resolver has no HTTP surface of its own - a session carries what the clinic can do. T139 adds the one thing a resolver cannot
@@ -14,6 +15,16 @@ import { moduleStates, setModuleEnabled, setSpecialtyEnabled, specialtyStates } 
 const rejectSupport = (req: AuthRequest) => {
   if (req.supportSession) throw forbidden();
 };
+
+/**
+ * 079 WP-24 T140-01: the clinic's own store - every module with the state the resolver gives it, the prerequisite that is missing, and the reason a purchase
+ * would not fix it. Read-only: the store has no write path to entitlements, and a purchase is the platform's assisted sale (T141-01) writing a grant.
+ */
+export async function getStore(req: AuthRequest, res: Response) {
+  rejectSupport(req);
+  const { organization_id: organizationId } = currentUser(req);
+  return successResponse(res, { modules: await storeFor(organizationId) });
+}
 
 /** T139: every module the Owner can switch, and every specialty the clinic holds, in one list with its state, who set it and when. */
 export async function getModules(req: AuthRequest, res: Response) {

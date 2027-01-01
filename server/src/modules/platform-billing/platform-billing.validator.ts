@@ -38,6 +38,19 @@ export const validateId = [uuidParam('id')];
 export const validateBankTransfer = [uuidParam('id'), ...planChoice, body('method').equals('bank_transfer').withMessage(msg('validation.invalid_value', 'method')), reason];
 export const validateChangePlan = [uuidParam('id'), ...planChoice, body('effective').isIn(['now', 'renewal']).withMessage(msg('validation.invalid_value', 'effective')), reason];
 export const validateReasonOnly = [uuidParam('id'), reason];
+
+/** T141-01: the assisted sale - a support session, who accepted it, the collection's reference, and one line per capability with the agreed price. */
+export const validateStoreSale = [
+  uuidParam('id'),
+  body('support_session_id').isUUID().withMessage(msg('validation.invalid_uuid', 'support_session_id')),
+  body('accepted_by').isString().trim().isLength({ min: 2, max: 200 }).withMessage(msg('validation.invalid_value', 'accepted_by')),
+  body('proof').isString().trim().isLength({ min: 2, max: 100 }).withMessage(msg('validation.invalid_value', 'proof')),
+  reason,
+  body('lines').isArray({ min: 1, max: 20 }).withMessage(msg('validation.invalid_value', 'lines')),
+  body('lines.*.module_key').isString().trim().isLength({ min: 3, max: 80 }).withMessage(msg('validation.invalid_value', 'module_key')),
+  body('lines.*.amount').isString().matches(/^\d{1,9}(\.\d{1,2})?$/).withMessage(msg('validation.invalid_value', 'amount')),
+  body('lines.*.ends_at').optional({ values: 'null' }).isISO8601().withMessage(msg('validation.invalid_value', 'ends_at')).toDate(),
+];
 export const validateMarkPaid = [
   uuidParam('id'),
   body('reference').isString().trim().isLength({ min: 2, max: 100 }).withMessage(msg('validation.invalid_value', 'reference')),
