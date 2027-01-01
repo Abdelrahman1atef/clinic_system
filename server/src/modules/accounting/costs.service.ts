@@ -7,6 +7,7 @@ import { createCatalogItem } from '../catalog/catalog.service';
 import { ensureDefaults } from '../warehouse/warehouse.service';
 import { allocateLateVariance, issueFifo, issueMovingAverage } from './costing';
 import { placeHold, assertAvailable, openHoldsOf, availableFromHeld, OPEN_HOLD } from './stock-availability';
+import { addLotQuantity, lotQuantitiesOf, pickLots, recordLotMovements, type LotMovement, type LotPick } from './stock-lots';
 
 type ReceiptLineInput = { item_id: string; quantity_milli: string; unit_cost_minor: string; lot_number?: string; expires_on?: string;
   /** 079 T101-01: the shelf it lands on. Absent means the branch's default location. */
@@ -537,6 +538,8 @@ export async function recordStockMovement(tx: Prisma.TransactionClient, input: {
     movement_kind: body.movement_kind, reason: normalized.reason, effective_day: day(body.effective_day), actor_id: input.actorId,
     idempotency_key: input.idempotencyKey, request_hash: requestHash, supplier_credit_minor: supplierCreditMinor, supplier_tax_minor: supplierTaxMinor } });
   const postingLines: Array<{ item_id: string; quantity_milli: string; value_minor: string }> = [];
+  // 079 WP-16 T103-01: what this movement did to the lots, signed and per shelf, written with the movement and read back by its reversal.
+  const lotRows: LotMovement[] = [];
   const persistentLines: Array<{ organization_id: string; book_id: string; movement_id: string; item_id: string; layer_id: string | null;
     supplier_bill_line_id?: string | null; line_number: number; quantity_milli: bigint; value_minor: bigint }> = [];
   // 079 T101-01: the shelf each line leaves, and the shelf it arrives on when it is a transfer. Resolved before the cost branches so both of them move
@@ -559,9 +562,14 @@ export async function recordStockMovement(tx: Prisma.TransactionClient, input: {
     // The guard owns both refusals, so this ordering is not load-bearing: `assertAvailable` answers `stock_insufficient` for a quantity beyond the balance
     // and `stock_held` only for a quantity the clinic does hold. The check above stays for a balance that does not exist and for a quantity of zero or
     // less, which are facts about the request rather than about holds.
+    let picks: LotPick[] = [];
     if (body.movement_kind !== 'write_down') {
       assertAvailable({ requestedMilli: quantity, balanceMilli: balance.quantity_milli,
         holds: await openHoldsOf(tx, { organizationId: input.organizationId, bookId: book.id, itemId: requested.item_id, branchId: branch.id }) });
+      // 079 WP-16 T103-01 (FR-064, INV-04): which lots this line takes. FEFO, from the shelf the stock leaves, because that is where the batches physically
+      // are. An item with no lot detail reaches nothing here and moves exactly as it did before this release - the untracked remainder is the whole quantity.
+      picks = pickLots(await lotQuantitiesOf(tx, { organizationId: input.organizationId, bookId: book.id, itemId: requested.item_id,
+        branchId: branch.id, locationId: sourceLocation }), quantity);
     }
     if (book.stock_method === 'moving_average') {
       const cost = issueMovingAverage({ quantity_milli: balance.quantity_milli, value_minor: balance.value_minor }, quantity).cost_minor;
@@ -580,10 +588,26 @@ export async function recordStockMovement(tx: Prisma.TransactionClient, input: {
     if (body.movement_kind !== 'write_down') {
       await allocate(tx, { organizationId: input.organizationId, bookId: book.id, itemId: requested.item_id, branchId: branch.id,
         locationId: sourceLocation }, -quantity);
+      // 079 WP-16 T103-01: the lot detail leaves with the shelf, in the order the picks were made, and the movement records it. What the picks do not cover
+      // is that shelf's untracked remainder and it stays where it is - no lot is invented for it.
+      for (const pick of picks) {
+        await addLotQuantity(tx, { organizationId: input.organizationId, bookId: book.id, itemId: requested.item_id, branchId: branch.id,
+          locationId: sourceLocation, lotId: pick.lot_id }, -pick.quantity_milli);
+        lotRows.push({ itemId: requested.item_id, branchId: branch.id, locationId: sourceLocation, lotId: pick.lot_id,
+          quantity: -pick.quantity_milli });
+      }
     }
     if (targetLocation && targetBranch) {
       await allocate(tx, { organizationId: input.organizationId, bookId: book.id, itemId: requested.item_id, branchId: targetBranch.id,
         locationId: targetLocation }, quantity);
+      // A transfer carries the batch with it, so the receiving branch's lot detail is the truth about the stock that arrived, and the record names both
+      // sides - which is what lets a reversal send the same batch back.
+      for (const pick of picks) {
+        await addLotQuantity(tx, { organizationId: input.organizationId, bookId: book.id, itemId: requested.item_id, branchId: targetBranch.id,
+          locationId: targetLocation, lotId: pick.lot_id }, pick.quantity_milli);
+        lotRows.push({ itemId: requested.item_id, branchId: targetBranch.id, locationId: targetLocation, lotId: pick.lot_id,
+          quantity: pick.quantity_milli });
+      }
     }
       persistentLines.push({ organization_id: input.organizationId, book_id: book.id, movement_id: movement.id, item_id: requested.item_id,
         layer_id: null, supplier_bill_line_id: requested.supplier_bill_line_id ?? null, line_number: persistentLines.length + 1,
@@ -659,10 +683,26 @@ export async function recordStockMovement(tx: Prisma.TransactionClient, input: {
     if (body.movement_kind !== 'write_down') {
       await allocate(tx, { organizationId: input.organizationId, bookId: book.id, itemId: requested.item_id, branchId: branch.id,
         locationId: sourceLocation }, -quantity);
+      // 079 WP-16 T103-01: the lot detail leaves with the shelf, in the order the picks were made, and the movement records it. What the picks do not cover
+      // is that shelf's untracked remainder and it stays where it is - no lot is invented for it.
+      for (const pick of picks) {
+        await addLotQuantity(tx, { organizationId: input.organizationId, bookId: book.id, itemId: requested.item_id, branchId: branch.id,
+          locationId: sourceLocation, lotId: pick.lot_id }, -pick.quantity_milli);
+        lotRows.push({ itemId: requested.item_id, branchId: branch.id, locationId: sourceLocation, lotId: pick.lot_id,
+          quantity: -pick.quantity_milli });
+      }
     }
     if (targetLocation && targetBranch) {
       await allocate(tx, { organizationId: input.organizationId, bookId: book.id, itemId: requested.item_id, branchId: targetBranch.id,
         locationId: targetLocation }, quantity);
+      // A transfer carries the batch with it, so the receiving branch's lot detail is the truth about the stock that arrived, and the record names both
+      // sides - which is what lets a reversal send the same batch back.
+      for (const pick of picks) {
+        await addLotQuantity(tx, { organizationId: input.organizationId, bookId: book.id, itemId: requested.item_id, branchId: targetBranch.id,
+          locationId: targetLocation, lotId: pick.lot_id }, pick.quantity_milli);
+        lotRows.push({ itemId: requested.item_id, branchId: targetBranch.id, locationId: targetLocation, lotId: pick.lot_id,
+          quantity: pick.quantity_milli });
+      }
     }
     if (persistentLines.length === 0) {
       persistentLines.push({ organization_id: input.organizationId, book_id: book.id, movement_id: movement.id, item_id: requested.item_id,
@@ -672,6 +712,7 @@ export async function recordStockMovement(tx: Prisma.TransactionClient, input: {
     }
   }
   await tx.accountingStockMovementLine.createMany({ data: persistentLines });
+  await recordLotMovements(tx, { organizationId: input.organizationId, bookId: book.id, movementId: movement.id, rows: lotRows });
   const total = postingLines.reduce((sum, line) => sum + BigInt(line.value_minor), 0n);
   const payload = { movement_id: movement.id, branch_id: branch.id, destination_branch_id: targetBranch?.id ?? null,
     supplier_bill_id: supplierBill?.id ?? null, supplier_credit_minor: supplierCreditMinor.toString(), supplier_tax_minor: supplierTaxMinor.toString(),
