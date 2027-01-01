@@ -20,6 +20,7 @@ export async function create(req: AuthRequest, res: Response) {
   const body = catalogItemBody(req);
   const row = await withRequestOrganization(organizationId, (tx) => createCatalogItem(tx, {
     organizationId, actorId, sku: body.sku, name: body.name, nameAr: body.name_ar ?? null, baseUnit: body.base_unit, categoryId: body.category_id ?? null,
+    minShelfLifeDays: body.min_shelf_life_days ?? null,
   }));
   return createdResponse(res, row);
 }

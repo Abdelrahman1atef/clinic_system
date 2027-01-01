@@ -115,9 +115,43 @@ export async function listStockItems(tx: Prisma.TransactionClient, organizationI
   // there; an item whose book row predates the catalogue has no flag and answers `false`, which is what every item was before this release.
   const catalogueIds = items.map((item) => item.catalog_item_id).filter((id): id is string => Boolean(id));
   const flags = catalogueIds.length === 0 ? [] : await tx.catalogItem.findMany({ where: { organization_id: organizationId,
-    id: { in: catalogueIds } }, select: { id: true, tracks_lots: true } });
+    id: { in: catalogueIds } }, select: { id: true, tracks_lots: true, min_shelf_life_days: true } });
   const tracked = new Map(flags.map((row) => [row.id, row.tracks_lots]));
-  return items.map(({ catalog_item_id, ...item }) => ({ ...item, tracks_lots: catalog_item_id ? tracked.get(catalog_item_id) ?? false : false }));
+  // 079 WP-16 T103-02: the item's own minimum remaining shelf life, so the screen that receives stock can show the rule it will be held to.
+  const shelfLife = new Map(flags.map((row) => [row.id, row.min_shelf_life_days]));
+  return items.map(({ catalog_item_id, ...item }) => ({ ...item, tracks_lots: catalog_item_id ? tracked.get(catalog_item_id) ?? false : false,
+    min_shelf_life_days: catalog_item_id ? shelfLife.get(catalog_item_id) ?? null : null }));
+}
+
+/**
+ * 079 WP-16 T103-02 (G59, FR-064): set or clear an item's minimum remaining shelf life, in days.
+ *
+ * It is the clinic's rule about what it will accept, not a fact about the stock: setting it rewrites no balance, layer or lot, and clearing it stops the next
+ * receipt from being measured without making the batches already on the shelf any younger. A rule of `null` is "no rule", which is the state every item starts
+ * in, and the database refuses a rule of zero or less because a minimum of nothing is not a minimum.
+ */
+export async function setStockItemShelfLife(tx: Prisma.TransactionClient, input: {
+  organizationId: string; actorId: string; itemId: string; minShelfLifeDays: number | null;
+}) {
+  const book = await stockBook(tx, input.organizationId);
+  const item = await tx.accountingStockItem.findFirst({ where: { id: input.itemId, organization_id: input.organizationId, book_id: book.id,
+    active: true }, select: { id: true, sku: true, catalog_item_id: true } });
+  if (!item) throw notFound('accounting.stock_item_not_found');
+  if (!item.catalog_item_id) throw conflict('accounting.stock_item_not_in_catalogue');
+  if (input.minShelfLifeDays !== null && (!Number.isInteger(input.minShelfLifeDays) || input.minShelfLifeDays < 1)) {
+    throw validationError([{ field: 'min_shelf_life_days', key: 'validation.invalid_value' }]);
+  }
+  const before = await tx.catalogItem.findUnique({ where: { organization_id_id: { organization_id: input.organizationId,
+    id: item.catalog_item_id } }, select: { min_shelf_life_days: true } });
+  if (!before) throw notFound('accounting.stock_item_not_found');
+  if (before.min_shelf_life_days !== input.minShelfLifeDays) {
+    await tx.catalogItem.update({ where: { organization_id_id: { organization_id: input.organizationId, id: item.catalog_item_id } },
+      data: { min_shelf_life_days: input.minShelfLifeDays } });
+    await recordWithin(tx, { organization_id: input.organizationId, user_id: input.actorId, action: 'update', entity_type: 'catalog_item',
+      entity_id: item.catalog_item_id, description: `minimum shelf life ${input.minShelfLifeDays === null ? 'cleared' : `${input.minShelfLifeDays} days`} for ${item.sku}`,
+      changes: { min_shelf_life_days: { before: before.min_shelf_life_days, after: input.minShelfLifeDays } } });
+  }
+  return { item_id: item.id, sku: item.sku, min_shelf_life_days: input.minShelfLifeDays };
 }
 
 /**
@@ -445,7 +479,7 @@ export async function receiveStock(tx: Prisma.TransactionClient, input: {
 
   const itemIds = [...new Set(body.lines.map((line) => line.item_id))];
   const items = await tx.accountingStockItem.findMany({ where: { id: { in: itemIds }, organization_id: input.organizationId, book_id: book.id, active: true },
-    select: { id: true, catalog_item_id: true } });
+    select: { id: true, catalog_item_id: true, catalog_item: { select: { min_shelf_life_days: true } } } });
   if (items.length !== itemIds.length) throw notFound('accounting.stock_item_not_found');
   // 079 WP-16 T103-01 (FR-062): an item the clinic tracks by lot cannot be received without a lot number and an expiry. This is the one situation that reads
   // as a refusal, and it is about the request: the operator has switched tracking on for this item and the line is missing the two facts the batch is.
@@ -459,7 +493,20 @@ export async function receiveStock(tx: Prisma.TransactionClient, input: {
       ...(line.expires_on ? [] : [{ field: `lines.${index}.expires_on`, key: 'accounting.lot_expiry_required' }]),
     ];
   });
-  if (missingLotFields.length > 0) throw validationError(missingLotFields);
+  // 079 WP-16 T103-02 (G59, FR-064): the item's own minimum remaining shelf life. Measured from the day the clinic received the line to the batch's expiry, so
+  // the answer does not drift with the clock the way "today" would: a rule of 180 days means 180 days at the moment of receipt. An item with no rule is not
+  // reached here at all, which is every item until a clinic names one.
+  const shelfLifeFields = body.lines.flatMap((line, index) => {
+    const rule = items.find((row) => row.id === line.item_id)?.catalog_item?.min_shelf_life_days ?? null;
+    if (rule === null) return [];
+    // A rule that cannot be measured is not a rule that passes. The batch has to carry its date before the clinic can say whether it clears the minimum.
+    if (!line.expires_on) return [{ field: `lines.${index}.expires_on`, key: 'accounting.lot_expiry_required' }];
+    const remainingDays = Math.round((day(line.expires_on).getTime() - day(body.received_on).getTime()) / 86_400_000);
+    if (remainingDays >= rule) return [];
+    return [{ field: `lines.${index}.expires_on`, key: 'accounting.lot_shelf_life_short',
+      min_shelf_life_days: rule, remaining_days: remainingDays }];
+  });
+  if (missingLotFields.length > 0 || shelfLifeFields.length > 0) throw validationError([...missingLotFields, ...shelfLifeFields]);
   const computed = body.lines.map((line, index) => {
     const quantity = BigInt(line.quantity_milli);
     const unitCost = BigInt(line.unit_cost_minor);

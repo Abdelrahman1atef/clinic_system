@@ -19,6 +19,8 @@ export type CatalogItemInput = {
   nameAr?: string | null;
   baseUnit: string;
   categoryId?: string | null;
+  /** 079 WP-16 T103-02: the item's minimum remaining shelf life in days, or null for no rule. */
+  minShelfLifeDays?: number | null;
   /** The user making the request. Optional because `createStockItem` creates the catalogue row as part of its own action and records that one. */
   actorId?: string;
 };
@@ -37,6 +39,7 @@ export async function createCatalogItem(tx: Prisma.TransactionClient, input: Cat
     name: input.name,
     name_ar: input.nameAr ?? null,
     base_unit: normalizeUnitName(input.baseUnit),
+    min_shelf_life_days: input.minShelfLifeDays ?? null,
   });
   if (!row) throw conflict('inventory_catalog.sku_taken');
   if (input.actorId) {

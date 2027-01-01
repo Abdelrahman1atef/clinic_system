@@ -11,6 +11,10 @@ export const validateCreateCatalogItem = [
   body('name_ar').optional({ values: 'falsy' }).isString().withMessage(invalid('name_ar')).bail().trim().isLength({ min: 1, max: 255 }).withMessage(invalid('name_ar')),
   text('base_unit', 32),
   body('category_id').optional({ values: 'falsy' }).isUUID().withMessage(invalid('category_id')),
+  // 079 WP-16 T103-02: the item's minimum remaining shelf life, in whole days. Absent or null means the item has no rule, which is the default; zero is not a
+  // rule but a refusal of today's batch, and the migration's CHECK holds the column to the same boundary.
+  body('min_shelf_life_days').optional({ values: 'null' }).isInt({ min: 1, max: 3650 }).toInt()
+    .withMessage(invalid('min_shelf_life_days')),
 ];
 
 export const validateCreateCatalogCategory = [
@@ -20,7 +24,8 @@ export const validateCreateCatalogCategory = [
 ];
 
 export const catalogItemBody = (req: Request) =>
-  matchedData<{ sku: string; name: string; name_ar?: string; base_unit: string; category_id?: string }>(req, { locations: ['body'] });
+  matchedData<{ sku: string; name: string; name_ar?: string; base_unit: string; category_id?: string; min_shelf_life_days?: number }>(req,
+    { locations: ['body'] });
 
 export const catalogCategoryBody = (req: Request) =>
   matchedData<{ name: string; name_ar: string; sort_order?: number }>(req, { locations: ['body'] });

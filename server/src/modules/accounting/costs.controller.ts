@@ -3,9 +3,9 @@ import { currentUser, type AuthRequest } from '../../middleware/auth.middleware'
 import { withRequestOrganization } from '../../config/db';
 import { allowedBranchIds } from '../branch/branch.service';
 import { successResponse } from '../../utils/response';
-import { createStockItem, createSupplier, issueSupplierBill, listStockBalances, listStockItems, listStockMovements, listSupplierBills, listSuppliers, receiveStock, reconcileStockAllocations, recordStockMovement, recordSupplierPayment, listReceiptsPendingBill, setStockItemLotTracking } from './costs.service';
+import { createStockItem, createSupplier, issueSupplierBill, listStockBalances, listStockItems, listStockMovements, listSupplierBills, listSuppliers, receiveStock, reconcileStockAllocations, recordStockMovement, recordSupplierPayment, listReceiptsPendingBill, setStockItemLotTracking, setStockItemShelfLife } from './costs.service';
 import { listOpenHolds, releaseHold } from './stock-availability';
-import { reversalBody, stockHoldQuery, stockItemBody, stockItemLotTrackingBody, stockMovementBody, stockMovementQuery, stockReceiptBody, supplierBillBody, supplierBody, supplierPaymentBody } from './costs.validator';
+import { reversalBody, stockHoldQuery, stockItemBody, stockItemLotTrackingBody, stockItemShelfLifeBody, stockMovementBody, stockMovementQuery, stockReceiptBody, supplierBillBody, supplierBody, supplierPaymentBody } from './costs.validator';
 import { reverseStockMovement } from './stock-reversal.service';
 import { matchedData } from 'express-validator';
 import { badRequest, forbidden } from '../../shared/errors';
@@ -51,6 +51,20 @@ export async function setAccountingStockItemLotTracking(req: AuthRequest, res: R
   const itemId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   return successResponse(res, await withRequestOrganization(organizationId, (tx) => setStockItemLotTracking(tx, {
     organizationId, actorId, itemId, tracksLots: body.tracks_lots,
+  })));
+}
+
+/**
+ * 079 WP-16 T103-02: set or clear the item's minimum remaining shelf life. It answers with the rule now in force, and changes nothing about the stock already
+ * on the shelf. `req.params.id` is narrowed for the same reason as the tracking switch: a route param is one string.
+ */
+export async function setAccountingStockItemShelfLife(req: AuthRequest, res: Response) {
+  rejectSupport(req);
+  const { id: actorId, organization_id: organizationId } = currentUser(req);
+  const body = stockItemShelfLifeBody(req);
+  const itemId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  return successResponse(res, await withRequestOrganization(organizationId, (tx) => setStockItemShelfLife(tx, {
+    organizationId, actorId, itemId, minShelfLifeDays: body.min_shelf_life_days,
   })));
 }
 

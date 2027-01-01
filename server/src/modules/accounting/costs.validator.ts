@@ -139,6 +139,19 @@ export const validateStockItemLotTracking = [
 ];
 export const stockItemLotTrackingBody = (req: Request) => matchedData<{ tracks_lots: boolean }>(req, { locations: ['body'] });
 
+/**
+ * 079 WP-16 T103-02: an item's minimum remaining shelf life, in days. `null` clears the rule and is sent on purpose rather than omitted, so clearing is a
+ * decision the caller makes and not a field that quietly did not arrive. Zero is not a rule - it would accept a batch that expires today - and the database
+ * CHECK holds the column to the same boundary, so this refuses it before the write rather than after it.
+ */
+export const validateStockItemShelfLife = [
+  uuidParam('id'),
+  body('min_shelf_life_days').exists().withMessage(msg('validation.invalid_value', 'min_shelf_life_days'))
+    .bail().custom((value: unknown) => value === null || (Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 3650))
+    .withMessage(msg('validation.invalid_value', 'min_shelf_life_days')),
+];
+export const stockItemShelfLifeBody = (req: Request) => matchedData<{ min_shelf_life_days: number | null }>(req, { locations: ['body'] });
+
 /** 079 T102-01: releasing a hold names the hold and nothing else. The stock does not move, so there is no quantity and no shelf to send. */
 export const validateStockHoldRelease = [uuidParam('id')];
 export const validateStockHoldQuery = [
