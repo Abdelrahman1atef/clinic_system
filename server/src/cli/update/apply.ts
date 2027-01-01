@@ -51,6 +51,16 @@ export type PhaseRunner = (phase: ApplyPhase) => number;
 export const JOURNAL_FILE = 'apply-journal.json';
 
 /**
+ * How hard the journal's rename is tried before it gives up, and how long it waits between attempts.
+ *
+ * Ten attempts, 50 ms apart and growing by the attempt number, is a little over two seconds in total - longer than any scanner or poller holds a file
+ * of this size, and short enough that a genuinely locked journal fails the update in seconds rather than leaving the clinic waiting on a phase that is
+ * not running. Both numbers are named here so the test that drives the retry can assert the same ones.
+ */
+export const JOURNAL_RENAME_ATTEMPTS = 10;
+export const JOURNAL_RENAME_BACKOFF_MS = 50;
+
+/**
  * Where the journal lives: one path per installation, under the data root, never inside the package.
  *
  * Two things make this the only correct place. The package directory is a bundle that the `replacing` phase overwrites and that is removed once the update
@@ -65,12 +75,44 @@ export const journalPathFor = (programData: string): string => path.join(program
 /**
  * Write the journal so a reader either sees the previous file or the new one, never half of one: a truncated journal is worse than no journal,
  * because it reads as "no phase started" at the moment that matters most.
+ *
+ * The rename is retried, because on Windows renaming over a destination another process holds open without `FILE_SHARE_DELETE` fails with `EPERM` -
+ * and the processes that read this file are the ones a clinic has: a status poller, a virus scanner, a backup agent. None of them is the update's
+ * fault, and none of them holds the handle for more than a few milliseconds, so a bounded retry is the whole repair. When the retry runs out the error
+ * says which file is held and what to do about it: the exit code this used to leave reached the clinic as "the update gate could not finish checking
+ * this package", which sends whoever reads it to the package, where nothing is wrong.
  */
 export const writeJournal = (file: string, journal: Journal): void => {
   const temporary = `${file}.tmp`;
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(temporary, `${JSON.stringify(journal, null, 2)}\n`, 'utf8');
-  fs.renameSync(temporary, file);
+  for (let attempt = 1; ; attempt++) {
+    try {
+      fs.renameSync(temporary, file);
+      return;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code ?? '';
+      // `EPERM` is a destination opened without delete-sharing, `EBUSY` a mapped file, `EACCES` a file a policy has locked. All three are somebody
+      // else's handle rather than a broken journal, and all three are transient in practice.
+      const retryable = code === 'EPERM' || code === 'EBUSY' || code === 'EACCES';
+      if (!retryable || attempt >= JOURNAL_RENAME_ATTEMPTS) {
+        // The temporary file goes, so the next attempt cannot read a half-written journal left beside the real one.
+        try {
+          fs.rmSync(temporary, { force: true });
+        } catch {
+          // Nothing to add: the journal is what the caller needs to hear about, and this file is not it.
+        }
+        if (!retryable) throw error;
+        throw new Error(
+          `the update journal could not be written: ${file} is held open by another process (${code} after ${attempt} attempts of ${JOURNAL_RENAME_ATTEMPTS}). ` +
+            'Close whatever is reading it - a status window, a virus scanner, a backup agent - and run the update again. The clinic and its data are untouched by this.',
+        );
+      }
+      // A synchronous sleep, because the callers are synchronous and a retry is not worth threading a promise through every phase for. `Atomics.wait`
+      // is the one way to sleep without spinning in Node on the main thread.
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, JOURNAL_RENAME_BACKOFF_MS * attempt);
+    }
+  }
 };
 
 /** True when the journal file is there but cannot be read as one - a state this refuses to guess at. */

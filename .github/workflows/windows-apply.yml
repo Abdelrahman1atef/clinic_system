@@ -536,7 +536,14 @@ jobs:
           while (((Get-Date) - $pollStarted).TotalSeconds -lt $budget) {
             Start-Sleep -Milliseconds 500
             if (Test-Path -LiteralPath $journal) {
-              try { $state = Get-Content -LiteralPath $journal -Raw | ConvertFrom-Json } catch { $state = $null }
+              # Opened with every share, `Delete` included. `Get-Content` opens without `FILE_SHARE_DELETE`, so a poller that holds the journal for a
+              # moment makes the writer's rename over it fail with EPERM - which the clinic's own update then reports as a package it could not check.
+              # Reading the journal must never be what stops the update that writes it.
+              try {
+                $stream = [System.IO.File]::Open($journal, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, ([System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete))
+                try { $text = (New-Object System.IO.StreamReader($stream)).ReadToEnd() } finally { $stream.Dispose() }
+                $state = $text | ConvertFrom-Json
+              } catch { $state = $null }
               if ($null -ne $state -and $null -ne $state.entries -and $state.entries.Count -gt 0) {
                 $last = $state.entries[$state.entries.Count - 1]
                 $lastSeen = [string]$last.phase + '/' + [string]$last.state
@@ -757,7 +764,14 @@ jobs:
           while (((Get-Date) - $pollStarted).TotalSeconds -lt $pollBudgetSeconds) {
             Start-Sleep -Milliseconds 200
             if (Test-Path -LiteralPath $journal) {
-              try { $state = Get-Content -LiteralPath $journal -Raw | ConvertFrom-Json } catch { $state = $null }
+              # Opened with every share, `Delete` included. `Get-Content` opens without `FILE_SHARE_DELETE`, so a poller that holds the journal for a
+              # moment makes the writer's rename over it fail with EPERM - which the clinic's own update then reports as a package it could not check.
+              # Reading the journal must never be what stops the update that writes it.
+              try {
+                $stream = [System.IO.File]::Open($journal, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, ([System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete))
+                try { $text = (New-Object System.IO.StreamReader($stream)).ReadToEnd() } finally { $stream.Dispose() }
+                $state = $text | ConvertFrom-Json
+              } catch { $state = $null }
               if ($null -ne $state -and $null -ne $state.entries -and $state.entries.Count -gt 0) {
                 $last = $state.entries[$state.entries.Count - 1]
                 $lastSeen = $last.phase + '/' + $last.state
