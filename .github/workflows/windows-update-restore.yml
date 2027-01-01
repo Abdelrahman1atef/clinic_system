@@ -391,6 +391,11 @@ jobs:
           Write-Host ('the journal: ' + ((@($done.entries) | ForEach-Object { $_.phase + '/' + $_.state }) -join ' '))
           $record = Get-Content -LiteralPath 'C:\ProgramData\Kelancare\Configuration\installation.json' -Raw | ConvertFrom-Json
           if ([string]$record.version -ne $env:KELANCARE_NEW_VERSION) { throw ('the installation records ' + [string]$record.version + ' after an update to ' + $env:KELANCARE_NEW_VERSION) }
+          # Written for the report, not for a check: the assertions above have already decided whether this step is a failure, and the file only carries
+          # what the step read so the run can describe itself afterwards without anyone opening the log.
+          $phases = (@($done.entries) | ForEach-Object { $_.phase + '/' + $_.state }) -join ' '
+          [pscustomobject]@{ name = 'the apply journal'; detail = ('the update from ' + $env:KELANCARE_OLD_VERSION + ' to ' + $env:KELANCARE_NEW_VERSION + ' reached ready/done; phases: ' + $phases) } |
+            ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $env:TEMP 'evidence-journal.json') -Encoding utf8
           # The document is deleted from the live uploads here, after the backup and after the update. Its presence in the restored uploads below is
           # then evidence that the restore put it back, not that it was never touched.
           if (Test-Path -LiteralPath $env:KELANCARE_DOCUMENT) {
@@ -417,6 +422,8 @@ jobs:
           $identity = Join-Path $keys 'identity.key'
           if ((Test-Path -LiteralPath $identity) -and -not (HasRecovery $identity)) { throw 'the update left identity.key without a recovery entry' }
           Write-Host 'PASS  the recovery entry is present on the keys directory after a normal update'
+          [pscustomobject]@{ name = '#1163, the permission repair'; detail = ('the keys directory carried no recovery entry after the install and carries it after the update, and identity.key does too; the ACL after the update is: ' + ((Get-Acl -LiteralPath $keys).Access | ForEach-Object { $_.IdentityReference.Value + ' ' + $_.FileSystemRights }) -join '; ') } |
+            ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $env:TEMP 'evidence-acl.json') -Encoding utf8
 
       # ---------------------------------------------------------------- 4. the restore, of the pre-update backup
 
@@ -490,6 +497,10 @@ jobs:
             throw ('schema-migrated does not name both versions (' + $backupVersion + ' and ' + $installedVersion + '): ' + [string]$migrated[0].detail)
           }
           Write-Host ('PASS  #1187: schema-migrating then schema-migrated, from the backup''s ' + $backupVersion + ' to this installation''s ' + $installedVersion)
+          [pscustomobject]@{
+            name = '#1187, the version skew'
+            detail = ('the restore took the migration branch, not the fast path: schema-migrating then schema-migrated, from the backup''s ' + $backupVersion + ' to this installation''s ' + $installedVersion + '; schema-migrating said: ' + [string]$migrating[0].detail + '; schema-migrated said: ' + [string]$migrated[0].detail + '; the record''s steps were: ' + ($names -join ', '))
+          } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $env:TEMP 'evidence-schema.json') -Encoding utf8
 
       - name: the clinic answers on the restored database, and the document came back
         shell: pwsh
@@ -525,6 +536,10 @@ jobs:
           $bytes = [System.IO.File]::ReadAllBytes($env:KELANCARE_DOCUMENT)
           if ($bytes.Length -lt 10 -or $bytes[0] -ne 0xFF -or $bytes[1] -ne 0xD8) { throw ('the restored document is not the file that was written before the backup: ' + $bytes.Length + ' bytes') }
           Write-Host ('PASS  the document deleted after the update is back in the restored uploads: ' + $env:KELANCARE_DOCUMENT + ' (' + $bytes.Length + ' bytes)')
+          [pscustomobject]@{
+            name = 'the clinic on the restored database'
+            detail = ('/health/ready answered 200 and named no failing dependency; the document ' + [System.IO.Path]::GetFileName($env:KELANCARE_DOCUMENT) + ' that was deleted from the live uploads after the update is back in the restored uploads at ' + $bytes.Length + ' bytes; the readiness answer was: ' + [string]$answer.Content)
+          } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $env:TEMP 'evidence-health.json') -Encoding utf8
 
       # The tails, posted where they can be read without a token. This is in the first version on purpose: the lane's author cannot open a job log, so
       # without this a red run is a tick and nothing else. It redacts before anything leaves the runner, truncates rather than dumping, and reports
@@ -603,6 +618,56 @@ jobs:
           }
           catch { Write-Host ('THE COMMENT COULD NOT BE POSTED (' + $_.Exception.Message + '): the tails above are the only record of this failure') }
           # This step reports, it does not judge. The job is already failing at the step that failed.
+          exit 0
+
+      # What the run proved, said where a person and an agent without a token can both read it: the step summary on the run page, and one short comment
+      # on the pull request. Every line is a value the run actually read, carried out of the step that read it; a value that is not there says so rather
+      # than turning into a pass word. Nothing here decides anything - it runs only after every assertion has passed, and it cannot fail the job.
+      - name: what this run proved, on the pull request
+        if: success()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $lines = New-Object System.Collections.Generic.List[string]
+          foreach ($pair in @(
+            @{ file = 'evidence-schema.json'; missing = 'the restore record was not read, so the version skew is not reported' },
+            @{ file = 'evidence-journal.json'; missing = 'the apply journal was not read, so the update is not reported' },
+            @{ file = 'evidence-acl.json'; missing = '#1163''s repair was not checked, so nothing is claimed about it' },
+            @{ file = 'evidence-health.json'; missing = 'the restored database was not read, so the clinic''s answer is not reported' }
+          )) {
+            $path = Join-Path $env:TEMP $pair.file
+            $entry = $null
+            if (Test-Path -LiteralPath $path) {
+              try { $entry = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json } catch { $entry = $null }
+            }
+            if ($null -eq $entry) { $lines.Add('- ' + $pair.missing + ' (the run kept no record for it)') }
+            else { $lines.Add('- **' + [string]$entry.name + ':** ' + [string]$entry.detail) }
+          }
+          $head = [string]$env:GITHUB_SHA
+          try {
+            $event = Get-Content -LiteralPath $env:GITHUB_EVENT_PATH -Raw | ConvertFrom-Json
+            if ($null -ne $event.pull_request) { $head = [string]$event.pull_request.head.sha }
+          }
+          catch { $head = [string]$env:GITHUB_SHA }
+          $runUrl = $env:GITHUB_SERVER_URL + '/' + $env:GITHUB_REPOSITORY + '/actions/runs/' + $env:GITHUB_RUN_ID
+          $summary = @('# windows-update-restore: what this run proved', '', ('head `' + $head + '`'), '') + $lines + @('', ('Run: ' + $runUrl))
+          $summaryText = ($summary -join [Environment]::NewLine)
+          Write-Host $summaryText
+          if ($env:GITHUB_STEP_SUMMARY) { Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $summaryText -Encoding utf8 }
+          $body = @(('**windows-update-restore passed on `' + $head.Substring(0, [Math]::Min(8, $head.Length)) + '`.** What it proved, read from the run''s own records:')) + $lines + @('', ('Run: ' + $runUrl))
+          $file = Join-Path $env:TEMP 'update-restore-success-comment.md'
+          Set-Content -LiteralPath $file -Value ($body -join ([Environment]::NewLine + [Environment]::NewLine)) -Encoding utf8
+          try {
+            $event = Get-Content -LiteralPath $env:GITHUB_EVENT_PATH -Raw | ConvertFrom-Json
+            if ($env:GITHUB_EVENT_NAME -eq 'pull_request' -and $null -ne $event.pull_request) {
+              gh pr comment $event.pull_request.number --body-file $file
+              if ($LASTEXITCODE -eq 0) { Write-Host 'the evidence above was posted to the pull request' }
+              else { Write-Host ('THE COMMENT COULD NOT BE POSTED (gh exited ' + $LASTEXITCODE + '): the summary on the run page is the record') }
+            }
+            else { Write-Host 'not a pull request run, so the summary on the run page is the record' }
+          }
+          catch { Write-Host ('THE COMMENT COULD NOT BE POSTED (' + $_.Exception.Message + '): the summary on the run page is the record') }
           exit 0
 
       - name: what this run proved, and what it did not
