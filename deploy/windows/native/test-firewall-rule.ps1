@@ -82,13 +82,17 @@ try {
 . $script:target
 
 $failures = 0
-$script:failedCases = @()
+# What the cases recorded, in a file rather than only in a variable. The proof at the end reads this file: `-ProveItBites` has to say whether the case the
+# defect exists for actually failed, and that answer must not depend on a variable a function wrote from another scope. It lives beside the scratch
+# folder, not inside it, because the `finally` empties the folder before the proof runs.
+$script:failuresFile = $script:scratch + '-failures.txt'
+[System.IO.File]::WriteAllText($script:failuresFile, '', (New-Object System.Text.UTF8Encoding($false)))
 
 function Say { param([string]$Text) Write-Host $Text }
 function Bad {
   param([string]$Text)
   $script:failures = $script:failures + 1
-  $script:failedCases += $Text
+  [System.IO.File]::AppendAllText($script:failuresFile, $Text + "`n", (New-Object System.Text.UTF8Encoding($false)))
   Say ('  FAIL ' + $Text)
 }
 function Ok { param([string]$Text) Say ('  ok   ' + $Text) }
@@ -283,14 +287,21 @@ if ($ProveItBites) {
   if ($Mutant -eq 'record') { $expected = 'the uninstaller left the rule behind for a data root on another disk' }
   if ($Mutant -eq 'silent') { $expected = 'an uninstall with no record did not say so for the default data root' }
   if ($Mutant -eq 'mdns') { $expected = 'the name lookup is on 5353' }
-  if (@($script:failedCases | Where-Object { $_.StartsWith($expected) }).Count -eq 0) {
-    Say ('the cases do not see the defect "' + $Mutant + '" they exist for: ' + $failures + ' failed, and none of them is "' + $expected + '"')
+  $seen = ''
+  if (Test-Path -LiteralPath $script:failuresFile) { $seen = [System.IO.File]::ReadAllText($script:failuresFile) }
+  if ($seen -notmatch ('(?m)^' + [regex]::Escape($expected))) {
+    Say ('the cases do not see the defect "' + $Mutant + '" they exist for: ' + $failures + ' failed, and none of them begins "' + $expected + '"')
+    # Both sides of a mismatch, so the next run does not have to guess which one is wrong.
+    if ($seen -ne '') { Say ('what they did record: ' + ($seen.Trim() -replace "`r?`n", ' | ')) }
+    Remove-Item -LiteralPath $script:failuresFile -Force -ErrorAction SilentlyContinue
     exit 1
   }
+  Remove-Item -LiteralPath $script:failuresFile -Force -ErrorAction SilentlyContinue
   Say ('the cases bite: ' + $failures + ' failed against the mutant "' + $Mutant + '", including "' + $expected + '"')
   exit 0
 }
 
+Remove-Item -LiteralPath $script:failuresFile -Force -ErrorAction SilentlyContinue
 if ($failures -gt 0) {
   Say ('the firewall rule cannot be trusted: ' + $failures + ' finding(s)')
   exit 1
