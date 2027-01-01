@@ -143,9 +143,16 @@ describe('the apply lane, as a file', () => {
     expect(workflow).toContain('no process running the continuation or its driver is left, so nothing can finish the phase');
     expect(workflow).toContain('processes that are part of the interrupted apply survived the kill');
     // And no wait as long as the hold survives in the interruption step: the delay is the driver's, and the step no longer sleeps it out.
-    const interruptedStep = workflow.slice(workflow.indexOf('name: an apply killed inside migrating'), workflow.indexOf('name: the update, applied\n'));
+    //
+    // The range ends at the step *after* this one. It used to end at `name: the update, applied`, which sits earlier in the file - so the slice was the
+    // empty string and every assertion below it passed over nothing. That is the same defect this case exists to catch, in a test: a guard aimed at
+    // nothing reads exactly like a guard that holds. The length and the anchor are what stop it coming back.
+    const interruptedStep = workflow.slice(workflow.indexOf('name: an apply killed inside migrating'), workflow.indexOf('name: what the run proved'));
+    expect(interruptedStep.length).toBeGreaterThan(2000);
+    expect(interruptedStep).toContain('the journal says the phase began');
     expect(interruptedStep).not.toMatch(/Start-Sleep -Seconds \(\$delay/);
-    expect(interruptedStep).not.toMatch(/Start-Sleep -Seconds \d/);
+    // A short settle after the sweep is legitimate; a wait long enough to outlast the driver's hold is not.
+    expect(interruptedStep).not.toMatch(/Start-Sleep -Seconds ([1-9]\d|[1-9]\d\d)/);
   });
 
   it('accepts every migration name this repository ships, and the case runs over the real ones', () => {
