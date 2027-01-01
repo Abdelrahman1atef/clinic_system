@@ -125,26 +125,42 @@ describe('CI workflow hardening (044, audit REL-01 / SEC-10)', () => {
     expect(mainWorkflow.jobs.publish.concurrency).toEqual({ group: 'publish-${{ github.run_id }}', 'cancel-in-progress': false });
   });
 
-  it('lets a master push replace only an older master push, never another event\'s run (#559)', () => {
+  it('gives every master push a group of its own, so a newer push cannot replace a waiting one (2027-01-01)', () => {
     // A group is shared by every run that names it, whatever the event or the branch, and `ci-main.yml` has four triggers.
     // So the name is worked out for a run of each, rather than compared as text: a plain `ci-main` reads well and lets a
     // pull request with a migration take master's place.
+    // 2027-01-01: a push carries the sha, so two pushes to master are two groups. Under the per-ref group GitHub kept one
+    // running and one pending run, and the third push cancelled the pending one with 0 jobs - `7ee41779`, `cf2f354d` and
+    // `733ef44a` on that night, each within two seconds of the next push's run being created - so the tip of master could
+    // sit with no completed run of its own while merges kept landing on it.
+    // The evaluator throws on an expression it does not know, because a group it cannot resolve would make every case below
+    // pass by comparing the unresolved string to itself: the premise is asserted where it is created, not assumed.
     const groupOf = (run: Record<string, string>) =>
-      (mainWorkflow.concurrency?.group ?? '').replace(/\$\{\{\s*([\w.]+)\s*\}\}/g, (_match, name: string) => {
-        if (!(name in run)) throw new Error(`the group reads ${name}, which this case does not know how to fill in`);
-        return run[name];
+      (mainWorkflow.concurrency?.group ?? '').replace(/\$\{\{(.*?)\}\}/g, (_match, expression: string) => {
+        const trimmed = expression.trim();
+        if (trimmed in run) return run[trimmed];
+        // The sha suffix is the only compound part of the name, and it is what makes a master push its own group.
+        const suffix = trimmed.match(/^github\.event_name == 'push' && format\('-\{0\}', github\.sha\) \|\| ''$/);
+        if (suffix) return run['github.event_name'] === 'push' ? `-${run['github.sha']}` : '';
+        throw new Error(`the group reads ${trimmed}, which this case does not know how to fill in`);
       });
-    const run = (event: string, ref: string, id: string) => groupOf({ 'github.event_name': event, 'github.ref': ref, 'github.run_id': id });
+    const run = (event: string, ref: string, sha: string) =>
+      groupOf({ 'github.event_name': event, 'github.ref': ref, 'github.sha': sha });
     const master = 'refs/heads/master';
 
-    expect(run('push', master, '1')).toBe(run('push', master, '2'));
+    // The property the change exists for: two master pushes are two groups, and the same push is one.
+    expect(run('push', master, 'a')).not.toBe(run('push', master, 'b'));
+    expect(run('push', master, 'a')).toBe(run('push', master, 'a'));
+    // A pull request keeps the per-ref group, so a new head still replaces the run for the old one - the one case where
+    // replacing is what we want, because nobody needs the intermediate states of a branch.
+    expect(run('pull_request', 'refs/pull/7/merge', 'a')).toBe(run('pull_request', 'refs/pull/7/merge', 'b'));
     const groups = [
-      run('push', master, '1'),
-      run('schedule', master, '3'),
-      run('workflow_dispatch', master, '4'),
-      run('workflow_dispatch', 'refs/heads/some-branch', '5'),
-      run('pull_request', 'refs/pull/7/merge', '6'),
-      run('pull_request', 'refs/pull/8/merge', '7'),
+      run('push', master, 'a'),
+      run('schedule', master, 'a'),
+      run('workflow_dispatch', master, 'a'),
+      run('workflow_dispatch', 'refs/heads/some-branch', 'a'),
+      run('pull_request', 'refs/pull/7/merge', 'a'),
+      run('pull_request', 'refs/pull/8/merge', 'a'),
     ];
     expect(new Set(groups).size).toBe(groups.length);
   });
@@ -343,6 +359,9 @@ describe('CI workflow hardening (044, audit REL-01 / SEC-10)', () => {
     // #761: while a 35-to-57-minute suite holds the shared group, the merge that replaced it waits in the pending slot and
     // the merge after that cancels that pending run with jobs 0 (51833054096 on `2acd5a53f`, 51840129813 on `73764ee73`).
     // The guard is what turns that hour of runner time into half a minute: every job that can run on a push waits behind it.
+    // 2027-01-01: the per-sha group removes the pending slot on a push, so this is now the guard for a run started on a sha
+    // that is no longer the tip by the other routes - a dispatch, or a re-run of an old run - and it stays because those
+    // still exist.
     const guard = mainWorkflow.jobs.tip_guard;
     expect(guard).toBeTruthy();
     const gated = Object.entries(mainWorkflow.jobs)
