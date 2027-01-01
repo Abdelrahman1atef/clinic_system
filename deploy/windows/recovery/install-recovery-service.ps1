@@ -570,12 +570,14 @@ try {
   # Only the accounts this machine can resolve are asked about: `prove-recovery.ps1` installs this service on a machine with no clinic on it, and a
   # reader that does not exist yet is not a reader whose access is missing. That is the same tolerance `Repair-ServicePermissions` has for the same
   # reason, and the names it skipped are printed rather than swallowed.
+  #
+  # A pipeline rather than a `foreach` loop over the clinic's accounts, and deliberately: `test-install-account.ps1` holds that such a loop appears **once**
+  # in this file, because one of them is how the recovery account was once re-bound to another one and the marker recorded the wrong service. The guard is
+  # right to exist, and this line has no reason to be the second occurrence of the shape it forbids - nothing here binds a name that outlives the
+  # iteration. (The guard reads the file as text, comments included, so this one names the shape without spelling it.)
   if (@($ApiAccounts).Count -gt 0) {
-    $apiRead = @()
-    $unresolved = @()
-    foreach ($apiAccount in $ApiAccounts) {
-      if ((Get-PrincipalSid $apiAccount) -eq '') { $unresolved += $apiAccount } else { $apiRead += ($apiAccount + ':R') }
-    }
+    $apiRead = @($ApiAccounts | Where-Object { (Get-PrincipalSid $_) -ne '' } | ForEach-Object { $_ + ':R' })
+    $unresolved = @($ApiAccounts | Where-Object { (Get-PrincipalSid $_) -eq '' })
     if ($apiRead.Count -gt 0) {
       Assert-AclGrants -Path $installedMarker -Grant $apiRead -Because ' - the API reads this file to answer whether a backup service is installed here, and one it cannot open answers "none"'
     }
