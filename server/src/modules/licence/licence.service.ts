@@ -1,7 +1,7 @@
 import { env } from '../../config/env';
 import * as audit from '../audit/audit.service';
-import * as identity from '../../shared/installation-identity/installation-identity.repository';
-import { publicKeyFingerprint, type LicenceAssessment, type LocalIdentity } from '../../shared/licence/licence.rules';
+import { type LicenceAssessment, type LocalIdentity } from '../../shared/licence/licence.rules';
+import { readIdentity } from './licence.repository';
 import { evaluate, importLicence as writeImported, readPreviousPayload, type ImportResult } from '../../shared/licence/licence.store';
 import { hasVendorKey, vendorLicencePublicKey } from '../../shared/licence/licence.vendor-key';
 
@@ -26,18 +26,8 @@ export interface LicenceDeps {
   record: (entry: Parameters<typeof audit.record>[0]) => Promise<void>;
 }
 
-/** This installation's identity, as the binding needs it: the identifier and the fingerprint of the stored public key. */
-export const localIdentity = async (): Promise<LocalIdentity | null> => {
-  try {
-    const row = await identity.read();
-    if (!row) return null;
-    return { identifier: row.identifier, publicKeyFingerprint: publicKeyFingerprint(row.publicKey) };
-  } catch {
-    // A row that cannot be read is null rather than an exception: the licence then answers `unbound`, which tells the Owner the identity is the
-    // problem - and a machine with a broken identity row is exactly the one that must not be told its licence is invalid.
-    return null;
-  }
-};
+/** This installation's identity, as the binding needs it - read by the module's repository, which owns the row and the answer when it is unreadable. */
+export const localIdentity = readIdentity;
 
 export const liveDeps = (): LicenceDeps => ({
   dataRoot: (env.CLINIC_DATA_ROOT ?? '').trim(),
