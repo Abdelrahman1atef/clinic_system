@@ -303,6 +303,34 @@ switch ($Phase) {
     $code = $LASTEXITCODE
     if ($code -ne 0) { Stop-Phase 'the fence refused (its line is above): the clinic may still be running, so nothing may be replaced' }
     Say 'OK  stopping: every writer service on this machine answered STOPPED'
+
+    # And the backup service, which is not one of the fence's writers and cannot be: the restore runs *inside* `clinic-recovery` and calls that same
+    # fence, so a list that named it would have the restore stop the process doing the restore. But its program is `Host\app\dist\cli\clinic-recovery.js`,
+    # the tree the next phase replaces - so it is the one service the update used to leave running across the replacement, and the run that found this
+    # shows what that costs. The installer's uninstaller stopped it; the failure actions on its own service object started it again against a program
+    # that was no longer there (`Cannot find module 'C:\Program Files\KelanCare\Host\app\dist\cli\clinic-recovery.js'` in its error log); it stayed
+    # dead from the last line it wrote before the replacement until `install-host.ps1` step 10 re-registered it five minutes later. A clinic with no
+    # backup service for the length of every update, and a stopped one for good if the install had failed inside that window.
+    #
+    # Stopped here, before anything is removed, and started again by the `starting` phase, which is where every other service's state is restored.
+    $recoveryService = Get-Service -Name 'clinic-recovery' -ErrorAction SilentlyContinue
+    if ($null -eq $recoveryService) {
+      Say 'OK  stopping: this machine has no clinic-recovery service, so there is none to stop'
+    }
+    else {
+      if ($recoveryService.Status -ne 'Stopped') {
+        & sc.exe stop clinic-recovery | ForEach-Object { Say ('    ' + [string]$_) }
+        for ($waited = 0; $waited -lt 60; $waited++) {
+          Start-Sleep -Seconds 1
+          $recoveryService = Get-Service -Name 'clinic-recovery' -ErrorAction SilentlyContinue
+          if ($recoveryService -eq $null -or $recoveryService.Status -eq 'Stopped') { break }
+        }
+        if ($recoveryService -ne $null -and $recoveryService.Status -ne 'Stopped') {
+          Stop-Phase ('the backup service clinic-recovery is ' + $recoveryService.Status + ' after 60 seconds, and the next phase replaces the program it runs: stop it and run the update again')
+        }
+      }
+      Say 'OK  stopping: clinic-recovery is stopped, so the program it runs is not replaced under a running process'
+    }
   }
 
   'replacing' {
@@ -503,6 +531,25 @@ switch ($Phase) {
       }
       else { Say ('    ' + $name + ': running') }
     }
+    # And the backup service the `stopping` phase stopped, once its program is the new one. It is the one service here a machine may legitimately not have
+    # (a setup run without the backup service, and the lane that installs the stack without it), so its absence is a line rather than a refusal - but a
+    # service that exists and does not come back up is a failure of this phase, because a clinic that updates and is left with no backups has lost
+    # something the update took away.
+    $recoveryService = Get-Service -Name 'clinic-recovery' -ErrorAction SilentlyContinue
+    if ($null -eq $recoveryService) {
+      Say '    clinic-recovery: not installed on this machine, so there is no backup service to start'
+    }
+    else {
+      if ($recoveryService.Status -ne 'Running') {
+        try { Start-Service -Name 'clinic-recovery' } catch { Stop-Phase ('the backup service clinic-recovery could not be started: ' + $_.Exception.Message) }
+        while ($recoveryService.Status -ne 'Running' -and (Get-Date) -lt $deadline) {
+          Start-Sleep -Seconds 2
+          $recoveryService.Refresh()
+        }
+      }
+      if ($recoveryService.Status -ne 'Running') { Stop-Phase ('the backup service clinic-recovery is ' + [string]$recoveryService.Status + ' after ' + $TimeoutSeconds + ' seconds, so this update leaves the clinic with no backups') }
+      Say '    clinic-recovery: running'
+    }
     # One check at the end, and it is not a wait and not a substitute for `ready`: a service that has already stopped by the time this phase finishes is
     # a contradiction between what this phase is about to report and what is true, and `OK  starting` for a service that died in the same second is the
     # same defect as a lane that reports success for a case it never ran. `ready` is still the phase that proves they serve - this only refuses to say
@@ -512,7 +559,7 @@ switch ($Phase) {
       if ($null -eq $after) { Stop-Phase ('the service ' + $name + ' is gone at the end of the phase, so this machine does not have the clinic this phase was about to report as started') }
       if ($after.Status -ne 'Running') { Stop-Phase ('the service ' + $name + ' is ' + [string]$after.Status + ' at the end of the phase, so this machine does not have the clinic this phase was about to report as started') }
     }
-    Say 'OK  starting: the database and the clinic''s three writer services are running, each as the account its definition names'
+    Say 'OK  starting: the database, the clinic''s three writer services and the backup service are running, each writer as the account its definition names'
   }
 
   'ready' {

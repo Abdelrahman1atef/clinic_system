@@ -879,13 +879,28 @@ jobs:
           Write-Host ('the journal says ' + $killedIn + ' at the kill, with ' + $beforeEntries + ' entries, sha256 ' + $before)
           Write-Host ('ending the continuation at pid ' + $continuingPid + ' now')
           & taskkill /T /F /PID $continuingPid | ForEach-Object { Write-Host $_ }
-          for ($gone = 0; $gone -lt 30; $gone++) {
-            if (@(Get-Process -Id $continuingPid -ErrorAction SilentlyContinue).Count -eq 0) { break }
+          # And everything that was running *for* it, found by what it is running rather than by a tree walk. `taskkill /T` walks the tree by the parent ids
+          # it can still see, and the driver sits two processes below the continuation through a shell that may already have exited - so the walk can miss
+          # exactly the process that writes the marker. A run reported that as "the driver survived the kill" while the journal was byte-identical and the
+          # kill had landed in `migrating/started`: both can only be true if the child was still alive to write its marker after its parent was gone. This
+          # is a state the step checks rather than a delay it hopes for, and it is why the wait below no longer has to be as long as the driver's hold.
+          $survivors = @()
+          for ($sweep = 0; $sweep -lt 30; $sweep++) {
+            $survivors = @(Get-CimInstance Win32_Process -Filter "Name='node.exe' or Name='powershell.exe'" | Where-Object {
+              $_.ProcessId -eq $continuingPid -or
+              ($_.CommandLine -ne $null -and ($_.CommandLine -match 'apply --continue' -or $_.CommandLine -match 'test-apply-interrupted\.ps1' -or $_.CommandLine -match 'apply-update\.ps1'))
+            })
+            if ($survivors.Count -eq 0) { break }
+            foreach ($survivor in $survivors) {
+              Write-Host ('still alive, and part of the apply that was interrupted: ' + [string]$survivor.ProcessId + ' ' + [string]$survivor.CommandLine)
+              & taskkill /T /F /PID $survivor.ProcessId | ForEach-Object { Write-Host $_ }
+            }
             Start-Sleep -Milliseconds 500
           }
-          if (@(Get-Process -Id $continuingPid -ErrorAction SilentlyContinue).Count -ne 0) {
-            throw 'the continuation survived the kill, so the interruption is not one'
+          if ($survivors.Count -ne 0) {
+            throw ('processes that are part of the interrupted apply survived the kill, so the interruption is not one: ' + (($survivors | ForEach-Object { [string]$_.ProcessId + ' ' + [string]$_.CommandLine }) -join ' | '))
           }
+          Write-Host 'no process running the continuation or its driver is left, so nothing can finish the phase'
           # And the state did not move under the case. This is the check the failure was missing: a journal that changed between the read and the kill is
           # reported as that, before anything is asserted about which phase the next attempt has to name.
           $afterKill = (Get-FileHash -LiteralPath $journal -Algorithm SHA256).Hash
@@ -911,13 +926,14 @@ jobs:
             throw ('the kill landed in ' + $killedIn + ' and the driver never held before migrating, so the interruption this case exists for never happened: ' + $continueLog)
           }
           if ($killedIn -eq 'migrating/started') {
-            # Long enough that a driver which survived the kill has finished its delay and written the marker. Derived from the same constant the driver
-            # holds on, so the two cannot drift apart.
-            Start-Sleep -Seconds ($delay + 10)
+            # A short settle, not the driver's hold: nothing that could write the marker is alive any more, so the only way it can appear is that it was
+            # written *before* the kill - which means the kill landed after the driver's delay had already elapsed, in the last instant of the phase rather
+            # than inside it. That is still a failure of this case, and it now says which one it is instead of claiming a survivor.
+            Start-Sleep -Seconds 3
             if (Test-Path -LiteralPath $marker) {
-              throw ('the driver survived the kill and reached the phase: ' + (Get-Content -LiteralPath $marker -Raw))
+              throw ('the driver had finished its hold before the kill landed, so the kill was in the last instant of the phase rather than inside it: ' + (Get-Content -LiteralPath $marker -Raw))
             }
-            Write-Host 'the driver never reached the phase: no marker was written'
+            Write-Host 'the driver never reached the phase: no marker was written, and nothing that could write one is alive'
           }
           else {
             # Not a pass and not a flake: the machine is in a real interrupted state, one phase later than the one this case aims at, and the next attempt

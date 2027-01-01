@@ -224,4 +224,26 @@ describe('the environment the shell is given', () => {
     expect(env.INSTALLATION_ID).toBe('clinic-4f2a9c1e');
     expect(env.APP_ENV).toBe('production');
   });
+
+  it("records the installation's own version, not the placeholder the settings template shipped (#1187)", () => {
+    // The run that found this had both facts on one machine: `Configuration\installation.json` said 0.1.1 and the backup's manifest said
+    // `application.version: "local"`, because `deploy/env.local.example` carries `APP_VERSION=local` and the `.env` won over the record.
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'recovery-version-'));
+    try {
+      fs.mkdirSync(path.join(root, 'Configuration'), { recursive: true });
+      fs.writeFileSync(path.join(root, 'Configuration', 'installation.json'), JSON.stringify({ version: '0.1.1', installed_at: '2027-01-01T12:23:14Z' }));
+      const withRecord = { ...resolve({ APP_VERSION: 'local' }), dataRoot: root };
+      expect(buildChildEnv(withRecord, { PATH: 'C:\\Windows' }).APP_VERSION).toBe('0.1.1');
+
+      // A real value the caller set is kept when there is no record to say otherwise - a container build names its own revision.
+      const noRecord = path.join(root, 'nothing-here');
+      expect(buildChildEnv({ ...resolve({ APP_VERSION: '4bc7173a91f2' }), dataRoot: noRecord }, { PATH: 'C:\\Windows' }).APP_VERSION).toBe('4bc7173a91f2');
+
+      // And a placeholder with no record behind it is not a version: the manifest records none, which is the honest answer, rather than `local`.
+      expect(buildChildEnv({ ...resolve({ APP_VERSION: 'local' }), dataRoot: noRecord }, { PATH: 'C:\\Windows' }).APP_VERSION).toBe('');
+      expect(buildChildEnv({ ...resolve({ APP_VERSION: 'dev' }), dataRoot: noRecord }, { PATH: 'C:\\Windows' }).APP_VERSION).toBe('');
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });

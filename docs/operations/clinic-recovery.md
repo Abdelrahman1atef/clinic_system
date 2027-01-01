@@ -151,7 +151,9 @@ What it does, in order, and why that order:
 6. **The restored database is brought up to the version this installation runs** (#1163). A backup carries the database as it was, and the database
    carries its own migration history: a backup taken before an update comes back at the older schema, while the program that serves it is the newer
    one. The gap is closed here, before the clinic is served, through the same five commands the setup and the update run - the roles, the migrations,
-   the roles again, the queue schema and the stock placement. The record names the version the backup came from and the version this installation is
+   the roles again, the queue schema and the stock placement. The step that runs them (`schema-step.ps1`, beside `schema.ps1`) travels with the
+   installation: `install-host.ps1` mirrors `deploy\windows` into `Host\app\deploy\windows` and fails the install if the two files did not land, because
+   the restore has no payload to fall back on - the copy it runs from is the installation's. The record names the version the backup came from and the version this installation is
    at, on the way through as well as on a refusal, because that is the fact support will be asked for. A backup taken by a *newer* installation than
    the one restoring it is refused rather than migrated: its data is at migrations this program does not have, and no forward-only migration undoes
    that.

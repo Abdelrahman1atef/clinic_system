@@ -1067,6 +1067,10 @@ describe('a backup taken by another version (#1163)', () => {
   it('reads the version the backup came from out of the line the shell prints, and nothing else', () => {
     expect(backupVersionOf(RESTORE_SAID)).toBe('0.1.0');
     expect(backupVersionOf('restore: backup taken by an installation that recorded no version\nrestore: done in 1s\n')).toBeNull();
+    // A backup taken before the fix records the settings template's placeholder, which is not a version anybody can compare against: the record says the
+    // backup names no version rather than naming `local` as one.
+    expect(backupVersionOf('restore: backup taken by local\n')).toBeNull();
+    expect(backupVersionOf('restore: backup taken by dev\n')).toBeNull();
     expect(backupVersionOf('restore: done in 1s\n')).toBeNull();
   });
 

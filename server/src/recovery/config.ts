@@ -227,6 +227,23 @@ const installedVersionOf = (config: RecoveryConfig): string | null => {
   return read.ok ? read.version : null;
 };
 
+/**
+ * The strings that are not versions, whoever put them there.
+ *
+ * `deploy/env.local.example` used to ship `APP_VERSION=local` under its images section - a label for the images a machine builds itself, which is not a statement
+ * about what this installation is at - and `config/env.ts` falls back to `dev` when a build stamped nothing. Both end up in `application.version` in a
+ * backup's manifest, and a backup that says `local` cannot be compared with anything: the restore that reads it printed "the backup was taken by version
+ * local" on a machine that knew perfectly well it was at `0.1.1`.
+ */
+export const VERSION_PLACEHOLDERS = ['local', 'dev'];
+
+/** A value that names a build, or nothing. Shared with `restore.ts`, which reads the version back out of a manifest. */
+export const realVersion = (value: string | null | undefined): string | null => {
+  const trimmed = (value ?? '').trim();
+  if (trimmed === '' || VERSION_PLACEHOLDERS.includes(trimmed.toLowerCase())) return null;
+  return trimmed;
+};
+
 export const buildChildEnv = (config: RecoveryConfig, base: NodeJS.ProcessEnv): Record<string, string> => {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(base)) if (typeof value === 'string') env[key] = value;
@@ -250,9 +267,15 @@ export const buildChildEnv = (config: RecoveryConfig, base: NodeJS.ProcessEnv): 
     STORAGE_DRIVER: config.env.STORAGE_DRIVER || 'local',
     // T139: the version that took a backup, in the manifest's own `application.version` field - empty on every native installation until now, because
     // nothing set `APP_VERSION` and the setup writes it nowhere, so a restore could not tell an older backup from a newer one. Read from the record the
-    // setup writes rather than from a `package.json`, for the reason the update gate has: the server's says `1.0.0` on an installation of `0.1.0`. A
-    // value the environment already carries wins, because that is the caller saying it knows better.
-    APP_VERSION: config.env.APP_VERSION ?? installedVersionOf(config) ?? '',
+    // setup writes rather than from a `package.json`, for the reason the update gate has: the server's says `1.0.0` on an installation of `0.1.0`.
+    //
+    // #1187 follow-up: the record comes first, and the `.env` is the fallback rather than the other way round. Every native installation's `.env` is
+    // written from `deploy/env.local.example`, which carried `APP_VERSION=local`, so "the environment already carries it" meant every backup taken on a
+    // real machine recorded the literal string `local` while `installation.json` beside it said `0.1.1` - a Windows run on 2027-01-01 has both facts in
+    // one log. A placeholder is not a version in either place, so it is skipped; what is left is the record, or a real value the caller set, or nothing
+    // - and a manifest with no version says so in as many words (`restore.sh` prints "an installation that recorded no version") instead of naming one
+    // that is not true.
+    APP_VERSION: installedVersionOf(config) ?? realVersion(config.env.APP_VERSION) ?? '',
     // The database client, by the path this installation keeps it at. `backup.sh` reads these before it falls back to `PATH`, and on Windows `PATH` is not
     // enough: the bundled `psql` sits in `Host\pgsql\bin`, a directory the recovery account has to be granted, and `command -v psql` answered "not on
     // PATH" for a file that was on PATH and unreachable - which reads as a transient failure and leaves a clinic with no backups.

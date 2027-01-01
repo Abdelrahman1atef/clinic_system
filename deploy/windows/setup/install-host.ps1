@@ -163,6 +163,7 @@ $required = @(
   @{ Path = 'deploy\windows\native\assert-install-elevation.ps1'; What = 'the check that refuses to install without an administrator' },
   @{ Path = 'deploy\windows\native\instance-acl.ps1'; What = 'the one definition of who may write the shared directories' },
   @{ Path = 'deploy\windows\native\schema.ps1'; What = 'the schema order' },
+  @{ Path = 'deploy\windows\native\schema-step.ps1'; What = 'the schema step the restore runs on this machine' },
   @{ Path = 'deploy\windows\setup\archive-digest.ps1'; What = 'the pinned archive digest' },
   @{ Path = 'deploy\windows\setup\runtime-pin.ps1'; What = 'the Node runtime the payload records, and the comparison against the one it carries' },
   @{ Path = 'deploy\windows\setup\create-recovery-code.ps1'; What = 'the recovery code the setup writes once, out of the payload' },
@@ -358,7 +359,14 @@ if (-not $NoBackupService) {
   $gitTarget = Join-Path (Join-Path $InstallRoot 'Host') 'git'
   foreach ($tree in @(
       @{ From = $gitSource; To = $gitTarget; What = 'the shell the backup scripts run in' },
-      @{ From = (Join-Path $deploySource 'backup'); To = (Join-Path $deployTarget 'backup'); What = 'the backup scripts' })) {
+      @{ From = (Join-Path $deploySource 'backup'); To = (Join-Path $deployTarget 'backup'); What = 'the backup scripts' },
+      # #1187: and the scripts the *restore* and the *update* run. `server/src/recovery/restore.ts` looks for `schema-step.ps1` at
+      # `<appDir>\deploy\windows\native\schema-step.ps1` before anywhere else, and the update's phases look for `schema.ps1`, `instance-acl.ps1` and
+      # `service-account.ps1` under the same folder. This step copied `deploy\backup` and nothing else of `deploy\`, so on an installed machine both
+      # lookups found nothing and fell back to the payload - and the restore has no payload to fall back to. A Windows run on 2027-01-01 restored a
+      # pre-update backup and refused it with `schema-step-missing`: the backup's data was put back only because the restore rolled itself back. The
+      # whole tree travels, at the relative path every one of those lookups already names, so an installation carries the same scripts the payload does.
+      @{ From = (Join-Path $deploySource 'windows'); To = (Join-Path $deployTarget 'windows'); What = 'the schema step and the scripts the update and the restore run' })) {
     if (-not (Test-Path -LiteralPath $tree.From)) {
       Say ('  ' + $tree.What + ' is not in the payload: ' + $tree.From)
       Say '  This is a fault in the payload, not in this machine. Nothing else was changed.'
@@ -376,6 +384,20 @@ if (-not $NoBackupService) {
     }
     Say ('    ' + $tree.What + ' -> ' + $tree.To)
   }
+
+  # And what the copy is for, read back rather than assumed: the restore looks for the schema step *in the installation* first, and it has no payload to
+  # fall back to, so a mirror that copied nothing useful would be the same refusal with a green line above it. Two files, by the names the code that
+  # looks for them uses.
+  foreach ($needed in @('windows\native\schema-step.ps1', 'windows\native\schema.ps1')) {
+    $landed = Join-Path $deployTarget $needed
+    if (-not (Test-Path -LiteralPath $landed)) {
+      Say ('  the installation did not receive ' + $needed + ': ' + $landed + ' is not there')
+      Say '  The restore runs the schema step from the installation, and this one cannot find it. Nothing else was changed.'
+      Stop-SetupLog
+      exit 11
+    }
+  }
+  Say ('    the installation''s own scripts: ' + (Join-Path $deployTarget 'windows\native') + ' (the restore''s schema step among them)')
 
   # An upgrade keeps the key it already has. `create-backup-key.ps1` refuses to replace one - it is the only copy that opens the clinic's existing
   # backups - so running it again on every setup would fail an upgrade that had nothing wrong with it. The recipient in `.env` and the key file it

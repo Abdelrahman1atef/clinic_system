@@ -77,11 +77,14 @@ describe('the apply lane, as a file', () => {
     // process on a loaded runner is what spent the hold the case depends on.
     expect(workflow).toContain("if ($continuingPid -eq 0 -and $last.phase -eq 'replacing' -and ((Get-Date) - $pidProbedAt).TotalSeconds -ge 2) {");
     expect(workflow).toContain('& taskkill /T /F /PID $continuingPid');
-    expect(workflow).toContain('if (@(Get-Process -Id $continuingPid -ErrorAction SilentlyContinue).Count -ne 0) {');
+    // And the child, which `taskkill /T` can miss: the survivor sweep names what each remaining process is running and ends it, and the case refuses to
+    // proceed while any of them is alive.
+    expect(workflow).toContain('$survivors = @(Get-CimInstance Win32_Process');
+    expect(workflow).toContain('if ($survivors.Count -ne 0) {');
     // Exactly one continuation, in both places it can be found: the early resolution refuses a second, and the fallback refuses anything but one.
     expect(workflow).toContain('elseif ($found.Count -gt 1) {');
     expect(workflow).toContain('if ($found.Count -ne 1) {');
-    expect(workflow).toContain('the continuation survived the kill, so the interruption is not one');
+    expect(workflow).toContain('processes that are part of the interrupted apply survived the kill');
     // And the task that started it is removed, by the name the CLI recorded rather than a second copy of the name in this file.
     expect(workflow).toContain('apply-continue.json');
     expect(workflow).toContain('& schtasks /delete /tn $taskName /f');
@@ -122,21 +125,26 @@ describe('the apply lane, as a file', () => {
     expect(interrupt).toContain("Write-Host ('SURVIVED  the delay finished and the marker was written to ' + $Marker)");
     expect(workflow).toContain("$env:KELANCARE_INTERRUPT_MARKER = $marker");
     expect(workflow).toContain('if (Test-Path -LiteralPath $marker) {');
-    expect(workflow).toContain('the driver survived the kill and reached the phase');
+    expect(workflow).toContain('the driver had finished its hold before the kill landed');
     // The marker is cleared before the case and asserted absent after the refusal as well, so a phase that ran late cannot pass.
     expect(workflow).toContain("Remove-Item -LiteralPath $marker -Force -ErrorAction SilentlyContinue");
     expect(workflow).toContain('the marker appeared after the refusal');
   });
 
-  it('derives its wait from the same constant the driver holds on', () => {
+  it('waits for a state, not for the driver\'s delay', () => {
     // The first version of this case asserted the marker was absent three seconds after the kill, while a driver that survived would not write it until
-    // its default two minutes had passed. The assertion was true of the code and false of the run, and it went green. So: the delay is a number the lane
-    // sets, the driver reads that same number from the environment, and the wait is computed from it rather than written as a literal.
+    // its default two minutes had passed: true of the code, false of the run, and green. The second version waited the driver's own delay plus ten seconds
+    // - which made the case's verdict a matter of *timing* again, and a run in which the driver's child outlived the kill reported it as "the driver
+    // survived the kill" while the journal was byte-identical. What it waits for now is the state: no process that is part of the interrupted apply is
+    // alive, checked by what each process is running rather than by `taskkill /T`'s tree walk, which misses a child whose intermediate shell has exited.
     expect(interrupt).toContain('if ($env:KELANCARE_INTERRUPT_DELAY) { $DelaySeconds = [int]$env:KELANCARE_INTERRUPT_DELAY }');
     expect(workflow).toContain('$env:KELANCARE_INTERRUPT_DELAY = [string]$delay');
-    expect(workflow).toContain('Start-Sleep -Seconds ($delay + 10)');
-    // And no fixed wait survives in the interruption step: a literal there is the defect coming back.
+    expect(workflow).toContain("$_.CommandLine -match 'test-apply-interrupted\\.ps1'");
+    expect(workflow).toContain('no process running the continuation or its driver is left, so nothing can finish the phase');
+    expect(workflow).toContain('processes that are part of the interrupted apply survived the kill');
+    // And no wait as long as the hold survives in the interruption step: the delay is the driver's, and the step no longer sleeps it out.
     const interruptedStep = workflow.slice(workflow.indexOf('name: an apply killed inside migrating'), workflow.indexOf('name: the update, applied\n'));
+    expect(interruptedStep).not.toMatch(/Start-Sleep -Seconds \(\$delay/);
     expect(interruptedStep).not.toMatch(/Start-Sleep -Seconds \d/);
   });
 

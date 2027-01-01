@@ -43,10 +43,10 @@ The order and the journal are the CLI's (`server/src/cli/update/apply.ts`): it w
 | Phase | What it runs |
 |---|---|
 | `backing_up` | `clinic-recovery once` - the recovery service's own backup, taken while the clinic is still answering |
-| `stopping` | `kelancare-update fence`, which is `windowsWriters` from `server/src/recovery/writers.ts` - the answer the restore already relies on |
+| `stopping` | `kelancare-update fence`, which is `windowsWriters` from `server/src/recovery/writers.ts` - the answer the restore already relies on - and then `clinic-recovery` itself, which is not a writer: it is the service whose program lives in `Host\app`, and a restart of it against a program that is being replaced is `Cannot find module ...\clinic-recovery.js` in its error log |
 | `replacing` | the package's installer, silently, with `/SKIPSCHEMA` and `/NOSTART`: the files and the service definitions are replaced, and the schema and the starts are left to the phases that follow |
 | `migrating` | `deploy/windows/native/schema.ps1`, the one copy of the order the installer's step 7 also runs |
-| `starting` | the database and the clinic's three writer services, started and waited for, and the account each writer's process is actually running as - read from the process, because `replacing` just rewrote the definitions (#1070) |
+| `starting` | the database, the clinic's three writer services and the backup service, started and waited for, and the account each writer's process is actually running as - read from the process, because `replacing` just rewrote the definitions (#1070) |
 | `ready` | the version the configuration now reports, and `/health/ready` through the clinic's own address |
 
 Two facts decide whether a phase succeeded, and neither is an exit code alone: `replacing` re-checks the installer's sha256 against the manifest the
