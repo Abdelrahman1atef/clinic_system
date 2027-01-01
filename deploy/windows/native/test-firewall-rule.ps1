@@ -86,6 +86,16 @@ $failures = 0
 # defect exists for actually failed, and that answer must not depend on a variable a function wrote from another scope. It lives beside the scratch
 # folder, not inside it, because the `finally` empties the folder before the proof runs.
 $script:failuresFile = $script:scratch + '-failures.txt'
+
+# Each mutant's sentence, written once and used twice: by the case that fails and by the gate that asks whether it failed. Two copies of a sentence is how
+# this gate spent three runs comparing "the uninstaller left **the** rule behind" with a case that writes "left **a** rule behind" - identical at a glance,
+# identical for their first twelve characters, and never equal.
+$script:caseText = @{
+  public = 'the rule names the Public profile'
+  record = 'the uninstaller left a rule behind for '
+  silent = 'an uninstall with no record did not say so for '
+  mdns = 'the name lookup is on 5353'
+}
 [System.IO.File]::WriteAllText($script:failuresFile, '', (New-Object System.Text.UTF8Encoding($false)))
 
 function Say { param([string]$Text) Write-Host $Text }
@@ -133,7 +143,7 @@ foreach ($pair in @(
   elseif ([string]$parameters[$pair.Key] -ne $pair.Value) { Bad ($pair.Key + ' is ' + [string]$parameters[$pair.Key] + ', not ' + $pair.Value) }
   else { Ok ($pair.Key + ' ' + $pair.Value) }
 }
-if (@($parameters.Values) -match 'Public') { Bad 'the rule names the Public profile' } else { Ok 'no Public profile anywhere in the rule' }
+if (@($parameters.Values) -match 'Public') { Bad $script:caseText.public } else { Ok 'no Public profile anywhere in the rule' }
 if ([string](Get-ClinicFirewallRuleParameters -Port 8443).LocalPort -ne '8443') { Bad 'the port is not the port given' } else { Ok 'the port is the one passed, not a constant' }
 
 Say '1b the parameters the name lookup is written with'
@@ -154,7 +164,7 @@ foreach ($pair in @(
 if (@($lookup.Values) -match 'Public') { Bad 'the name lookup names the Public profile' } else { Ok 'no Public profile anywhere in the name lookup' }
 # A workstation's query arrives on 5353 and nothing else, and the rule the installation writes takes its port from the script's own constant rather than
 # from anything this case passes in - so the constant is what is read here.
-if ([int]$script:NameRulePort -ne 5353) { Bad 'the name lookup is on 5353' } else { Ok 'the name lookup is on 5353' }
+if ([int]$script:NameRulePort -ne 5353) { Bad $script:caseText.mdns } else { Ok 'the name lookup is on 5353' }
 # And the clinic's own address rule is not widened to the local subnets or moved off TCP by this: the two rules are separate permissions.
 if ($parameters.Contains('RemoteAddress')) { Bad 'the clinic address rule is limited to a remote address it never was' } else { Ok 'the clinic address rule accepts from anywhere, as it did' }
 
@@ -269,7 +279,7 @@ else {
     $removed = Invoke-RuleScript -Path $runnable -Arguments $uninstall
     $left = @(Get-NetFirewallRule -DisplayName 'KelanCare clinic').Count
     $leftName = @(Get-NetFirewallRule -DisplayName 'KelanCare clinic name').Count
-    if ($removed.Code -ne 0 -or $left -ne 0 -or $leftName -ne 0) { Bad ('the uninstaller left a rule behind for ' + $root.Name + ': exit ' + $removed.Code + ', rules left ' + $left + ' and ' + $leftName + ', ' + $removed.Output) }
+    if ($removed.Code -ne 0 -or $left -ne 0 -or $leftName -ne 0) { Bad ($script:caseText.record + $root.Name + ': exit ' + $removed.Code + ', rules left ' + $left + ' and ' + $leftName + ', ' + $removed.Output) }
     else { Ok ($root.Name + ': added by "' + ($install -join ' ') + '", removed by "' + ($uninstall -join ' ') + '"') }
     if (@(Get-NetFirewallRule -DisplayName 'somebody else''s').Count -ne 1) { Bad ($root.Name + ': a rule this product did not add was touched') }
     $records = @(Get-ChildItem -LiteralPath $script:scratch -Recurse -Filter 'firewall-rule.json')
@@ -277,7 +287,7 @@ else {
     # The uninstaller prints this code with its meaning, so a removal that did nothing has to say so (#1107).
     if ($removed.Output -notmatch 'is removed') { Bad ('the removal did not say what it did for ' + $root.Name + ': "' + $removed.Output + '"') }
     $again = Invoke-RuleScript -Path $runnable -Arguments $uninstall
-    if ($again.Code -ne 3 -or $again.Output -notmatch 'nothing was removed') { Bad ('an uninstall with no record did not say so for ' + $root.Name + ': exit ' + $again.Code + ' and "' + $again.Output + '", where 3 and a sentence are what say there is nothing of ours') }
+    if ($again.Code -ne 3 -or $again.Output -notmatch 'nothing was removed') { Bad ($script:caseText.silent + $root.Name + ': exit ' + $again.Code + ' and "' + $again.Output + '", where 3 and a sentence are what say there is nothing of ours') }
     else { Ok ($root.Name + ': a second uninstall exits 3 and says nothing was removed') }
   }
 }
@@ -290,10 +300,10 @@ finally {
 if ($ProveItBites) {
   # The other half of a case: it has to fail when the thing it checks is wrong, and it has to be the case the defect is for - a run that failed for some
   # other reason is an environment fault reported as a proof.
-  $expected = 'the rule names the Public profile'
-  if ($Mutant -eq 'record') { $expected = 'the uninstaller left the rule behind for a data root on another disk' }
-  if ($Mutant -eq 'silent') { $expected = 'an uninstall with no record did not say so for the default data root' }
-  if ($Mutant -eq 'mdns') { $expected = 'the name lookup is on 5353' }
+  $expected = $script:caseText.public
+  if ($Mutant -eq 'record') { $expected = $script:caseText.record + 'a data root on another disk' }
+  if ($Mutant -eq 'silent') { $expected = $script:caseText.silent + 'the default data root' }
+  if ($Mutant -eq 'mdns') { $expected = $script:caseText.mdns }
   # The comparison, on both sides normalised the same way, and it is still a prefix of a whole recorded line: a case that failed for another reason does
   # not pass it. The file is read with a fresh handle - `AppendAllText` closes after every call - so there is nothing to flush and no writer open.
   $expectedNormalised = Normalise-CaseLine -Text $expected
@@ -302,8 +312,14 @@ if ($ProveItBites) {
     $recorded = @([System.IO.File]::ReadAllText($script:failuresFile) -split "`r?`n" | ForEach-Object { Normalise-CaseLine -Text $_ } | Where-Object { $_ -ne '' })
   }
   $matched = $false
-  foreach ($line in $recorded) {
-    if ($line.StartsWith($expectedNormalised, [System.StringComparison]::Ordinal)) { $matched = $true; break }
+  # What was compared, not only what was printed: the collection, each line's own length, the phrase, and the verdict for each line. A gate that says
+  # "none of them begins" has to be able to show which ones it looked at.
+  Say ('gate: ' + $recorded.Count + ' recorded line(s), expecting a line that begins "' + $expectedNormalised + '" (' + $expectedNormalised.Length + ' characters)')
+  for ($index = 0; $index -lt $recorded.Count; $index++) {
+    $line = [string]$recorded[$index]
+    $isMatch = $line.StartsWith($expectedNormalised, [System.StringComparison]::Ordinal)
+    Say ('gate: line ' + $index + ', ' + $line.Length + ' characters, begins-with=' + $isMatch + ': "' + $line + '"')
+    if ($isMatch) { $matched = $true; break }
   }
   if (-not $matched) {
     Say ('the cases do not see the defect "' + $Mutant + '" they exist for: ' + $failures + ' failed, and none of them begins "' + $expectedNormalised + '"')
@@ -311,10 +327,16 @@ if ($ProveItBites) {
     # comparison can be wrong without saying why.
     if ($recorded.Count -gt 0) {
       Say ('what they did record: ' + ($recorded -join ' | '))
-      $left = (($expectedNormalised.ToCharArray() | Select-Object -First 12) | ForEach-Object { [int]$_ }) -join ','
-      $right = (($recorded[0].ToCharArray() | Select-Object -First 12) | ForEach-Object { [int]$_ }) -join ','
-      Say ('expected, as code points: ' + $left)
-      Say ('recorded, as code points: ' + $right)
+      $first = [string]$recorded[0]
+      $limit = [Math]::Min($expectedNormalised.Length, $first.Length)
+      $difference = -1
+      for ($i = 0; $i -lt $limit; $i++) {
+        if ($expectedNormalised[$i] -ne $first[$i]) { $difference = $i; break }
+      }
+      if ($difference -ge 0) {
+        Say ('the first difference is character ' + $difference + ': expected "' + $expectedNormalised.Substring($difference, [Math]::Min(20, $expectedNormalised.Length - $difference)) + '" (' + [int]$expectedNormalised[$difference] + '), recorded "' + $first.Substring($difference, [Math]::Min(20, $first.Length - $difference)) + '" (' + [int]$first[$difference] + ')')
+      }
+      else { Say ('the first ' + $limit + ' characters are identical, so the difference is length or nothing at all') }
     }
     Remove-Item -LiteralPath $script:failuresFile -Force -ErrorAction SilentlyContinue
     exit 1
