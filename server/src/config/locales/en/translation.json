@@ -63,6 +63,7 @@
     "lot_number_required": "This item is tracked by lot, so the batch number is required.",
     "lot_expiry_required": "This item is tracked by lot, so the expiry date is required.",
     "lot_shelf_life_short": "This batch has less shelf life left than this item's minimum. Receive a batch with at least the minimum, or change the item's rule.",
+    "lot_pair_required": "A batch needs both its number and its expiry: without the expiry it cannot be checked, and without the number it cannot be traced to a recall. Fill in the missing field, or clear the other one and record the stock without a batch.",
     "stock_item_not_in_catalogue": "This stock item has no catalogue entry, so it cannot be tracked by lot. Link it to a catalogue item first.",
     "receipt_supplier_required": "A purchase needs a supplier. Choose one, or record the stock as a gift or a sample.",
     "receipt_number_required": "A purchase needs the supplier's receipt number.",

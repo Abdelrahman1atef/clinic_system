@@ -5165,9 +5165,7 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "tracks_lots": {
-                    "type": "boolean"
-                  }
+                  "tracks_lots": {}
                 },
                 "required": [
                   "tracks_lots"

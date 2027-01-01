@@ -8214,6 +8214,13 @@ model CatalogCategory {
 
 /// 079 WP-16 T099-01: one item identity across the catalogue. Bilingual names, the SKU a clinic types and the base unit it counts in; barcodes, purchase
 /// and consumption units and the exact conversions between them arrive in T099-02 and T099-03 and hang off this row.
+/// 079 WP-16 T137-01: the two choices a clinic can record for an item's lot tracking. A NULL column is "no choice" and follows the default rule; these two
+/// are a decision, and `receiveStock` never overwrites one.
+enum LotTrackingChoice {
+  explicit_on
+  explicit_off
+}
+
 model CatalogItem {
   id              String              @id @default(uuid()) @db.Uuid
   organization_id String              @db.Uuid
@@ -8231,6 +8238,11 @@ model CatalogItem {
   /// day the clinic received it; a line with no expiry cannot be measured against the rule, so it is refused rather than accepted. It is a rule about what
   /// may be received and never about stock already on the shelf.
   min_shelf_life_days Int?
+  /// 079 WP-16 T137-01 (#1232, G59): where the item's lot-tracking state came from. NULL means the clinic has not decided, and the default rule applies - a
+  /// receipt that carries both a batch number and an expiry turns tracking on. `explicit_on` and `explicit_off` are a person's decision, and a receipt never
+  /// overrides them. The value the rest of the code reads is `tracks_lots`; this column only says who set it, because a silent default and a clinic saying
+  /// "no" are different facts and a boolean cannot tell them apart.
+  lot_tracking_choice LotTrackingChoice?
   active          Boolean             @default(true)
   created_at      DateTime            @default(now())
   updated_at      DateTime            @updatedAt
