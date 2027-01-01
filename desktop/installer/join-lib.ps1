@@ -205,6 +205,75 @@ function Get-AddressHost {
 }
 
 <#
+  The A record in an mDNS response, or `$null` when the response is not one.
+
+  Pure, and separate from the socket below, so the reading of an answer can be proved without a network: `test-join-host.ps1` builds a response byte by
+  byte and asks this function what it says. Only the first answer is read, and only an A record with four bytes of address: the query asks for one name
+  and one type, so anything else in the packet is not an answer to it.
+#>
+function Test-MdnsResponse {
+  param([byte[]]$Response)
+  if ($null -eq $Response -or $Response.Length -lt 12) { return $null }
+  # QR must be set: a query is not an answer.
+  if (($Response[2] -band 0x80) -eq 0) { return $null }
+  $answers = ($Response[6] -shl 8) + $Response[7]
+  if ($answers -lt 1) { return $null }
+  $offset = 12
+  while ($offset -lt $Response.Length -and $Response[$offset] -ne 0) {
+    if (($Response[$offset] -band 0xc0) -eq 0xc0) { $offset += 2; break }
+    $offset += $Response[$offset] + 1
+  }
+  if ($offset -lt $Response.Length -and $Response[$offset] -eq 0) { $offset += 1 }
+  if ($offset + 10 -gt $Response.Length) { return $null }
+  $type = ($Response[$offset] -shl 8) + $Response[$offset + 1]
+  $length = ($Response[$offset + 8] -shl 8) + $Response[$offset + 9]
+  $start = $offset + 10
+  if ($type -ne 1 -or $length -ne 4 -or ($start + 4) -gt $Response.Length) { return $null }
+  return ('' + $Response[$start] + '.' + $Response[$start + 1] + '.' + $Response[$start + 2] + '.' + $Response[$start + 3])
+}
+
+<#
+  Whether the clinic's name answers on this machine's network by itself, and with which address.
+
+  The question is asked over mDNS - the protocol Windows resolves a single-label `.local` name with - and not through the resolver, because the hosts
+  file this file exists to stop writing shadows the resolver: a machine that already has the old line would answer its own question and look healthy while
+  the network had moved on. A machine with nothing installed answers in milliseconds; a machine on a network that blocks multicast hears nothing, and
+  then the line is still the right answer.
+
+  Nothing here throws: a socket that cannot be opened, a network that refuses the send and a silence are the same answer - "it did not resolve" - because
+  the caller's next step is the same for all three.
+#>
+function Test-ClinicNameResolves {
+  param([string]$Name, [int]$TimeoutMs = 1500)
+  if ([string]::IsNullOrWhiteSpace($Name)) { return $null }
+  $client = $null
+  try {
+    $labels = New-Object System.Collections.Generic.List[byte]
+    foreach ($label in $Name.TrimEnd('.').ToLowerInvariant().Split('.')) {
+      if ($label.Length -lt 1 -or $label.Length -gt 63) { return $null }
+      $labels.Add([byte]$label.Length)
+      foreach ($character in $label.ToCharArray()) { $labels.Add([byte][int]$character) }
+    }
+    $labels.Add(0)
+    $query = New-Object System.Collections.Generic.List[byte]
+    $query.AddRange([byte[]](0x7a, 0x1c, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0))
+    $query.AddRange($labels.ToArray())
+    $query.AddRange([byte[]](0, 1, 0, 1))
+    $client = New-Object System.Net.Sockets.UdpClient
+    $client.Client.ReceiveTimeout = $TimeoutMs
+    $endpoint = New-Object System.Net.IPEndPoint([System.Net.IPAddress]::Parse('224.0.0.251'), 5353)
+    [void]$client.Send($query.ToArray(), $query.Count, $endpoint)
+    $remote = New-Object System.Net.IPEndPoint([System.Net.IPAddress]::Any, 0)
+    $answer = $client.Receive([ref]$remote)
+    return (Test-MdnsResponse -Response $answer)
+  } catch {
+    return $null
+  } finally {
+    if ($null -ne $client) { $client.Close() }
+  }
+}
+
+<#
   What this machine has to do for the clinic's name to resolve to the host it joined. A pure decision over three strings and the hosts file's own
   text, so `test-join-host.ps1` runs every case without an administrator, a hosts file or a network.
 
@@ -217,9 +286,14 @@ function Get-AddressHost {
     present   the name is already mapped, to the address that was typed - left exactly as it is, whoever wrote it
     conflict  the name is already mapped to a different address - refused: this machine would end up trusting a root it did not reach
     append    nothing maps the name - one line, recorded so the uninstaller removes that line and only that line
+    none      the name answers on this network by itself (`-NameResolves`) - nothing is written, because a hosts line would shadow the answer and go stale
+              exactly as the last one did
+
+  A line that already maps the name somewhere else is still a `conflict` even when the name answers by itself: a hosts entry is read before any resolver,
+  so a stale line would win over a working mDNS answer and the machine would keep opening the old address.
 #>
 function Resolve-JoinHosts {
-  param([string]$Typed, [string]$Clinic, [string]$HostsText = '')
+  param([string]$Typed, [string]$Clinic, [string]$HostsText = '', [bool]$NameResolves = $false)
   $typedHost = Get-AddressHost -Address $Typed
   $clinicHost = Get-AddressHost -Address $Clinic
   if ($typedHost -eq $clinicHost) {
@@ -241,6 +315,9 @@ function Resolve-JoinHosts {
       }
       return [pscustomobject]@{ Action = 'conflict'; Line = ''; Reason = ($clinicHost + ' is already mapped to ' + $fields[0] + ', and this machine joined the host at ' + $typedHost + '; remove that line and run this again') }
     }
+  }
+  if ($NameResolves) {
+    return [pscustomobject]@{ Action = 'none'; Line = ''; Reason = ($clinicHost + ' answers on this network by itself, so nothing is written here') }
   }
   return [pscustomobject]@{ Action = 'append'; Line = ($typedHost + ' ' + $clinicHost); Reason = ('nothing maps ' + $clinicHost + ' on this machine') }
 }

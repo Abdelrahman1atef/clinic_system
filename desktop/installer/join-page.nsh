@@ -126,6 +126,12 @@ Function JoinDetailsPageCreate
   Pop $0
   ${NSD_CreateLabel} 0 30u 40% 12u "$(JoinAddressLabel)"
   Pop $0
+  ; The clinic's name is the address this build serves, and a Windows 10 or 11 machine resolves it with nothing installed, so the box starts filled in and
+  ; a person on a working network types nothing. It stays editable: a network that blocks multicast needs the host's own address instead, and that is the
+  ; fallback this page exists to keep reachable.
+  ${If} $ClinicJoinAddress == ""
+    StrCpy $ClinicJoinAddress "${CLINIC_ADDRESS}"
+  ${EndIf}
   ${NSD_CreateText} 42% 28u 58% 13u "$ClinicJoinAddress"
   Pop $JoinAddressField
   ${NSD_CreateLabel} 0 46u 40% 12u "$(JoinCodeLabel)"
