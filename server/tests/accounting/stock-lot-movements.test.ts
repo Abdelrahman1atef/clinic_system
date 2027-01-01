@@ -205,6 +205,9 @@ describe('a transfer carries the batch, and its reversal brings it back (079 WP-
 describe('an issue that crosses two cost layers is one lot record, not two (079 WP-16 T103-01)', () => {
   it('restores the lot detail once for a FIFO issue across two layers, and leaves nothing untracked', async () => {
     const c = await clinic('Lot movement fifo clinic');
+    // A fresh book arrives on moving average, which issues against the balance in a single line however many receipts stand behind it. This case is about the
+    // FIFO path - one line per layer - so it switches the method before anything is received, and then asserts the two lines rather than trusting the switch.
+    await prisma.accountingBook.update({ where: { id: c.book.id }, data: { stock_method: 'fifo' } });
     // Two receipts at different prices, so a consumption of 4000 crosses both layers and the movement has two cost lines for one item.
     await c.receive('3000', 'R-1', { unitCostMinor: '1500' });
     await c.receive('3000', 'R-2', { unitCostMinor: '2000' });
