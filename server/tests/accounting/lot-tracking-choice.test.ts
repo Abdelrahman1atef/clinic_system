@@ -10,7 +10,8 @@ import { createStockItem, createSupplier, receiveStock, setStockItemLotTracking 
  *
  * The rule this file holds, in full:
  *
- * - tracking active, by the rule or by an explicit on: both batch fields are required, and the missing one is refused;
+ * - tracking active, by the rule or by an explicit on: both batch fields are required, and the missing one is refused by its own key - the batch number,
+ *   or the expiry - with a message that says why it cannot stand alone;
  * - no choice, both fields together: tracking turns on, and both are required from then on;
  * - no choice, one field only: accepted as receipt text, no lot, nothing activated;
  * - explicit off: accepted as receipt text whether it carries one field or both, never activated, never overridden.
@@ -130,8 +131,8 @@ describe('tracking that is running demands both fields (079 WP-16 T137-01)', () 
     await expect(c.stateNow()).resolves.toMatchObject({ tracks_lots: true, lot_tracking_choice: null });
 
     await expect(c.receive('1000', 'R-2')).rejects.toMatchObject({ status: 400, messageKey: 'errors.validation_error', details: [
-      { field: 'lines.0.lot_number', key: 'accounting.lot_pair_required' },
-      { field: 'lines.0.expires_on', key: 'accounting.lot_pair_required' }] });
+      { field: 'lines.0.lot_number', key: 'accounting.lot_number_required' },
+      { field: 'lines.0.expires_on', key: 'accounting.lot_expiry_required' }] });
     await expect(c.receipts()).resolves.toBe(1);
   });
 
@@ -141,7 +142,7 @@ describe('tracking that is running demands both fields (079 WP-16 T137-01)', () 
 
     // The refusal belongs to an item whose tracking is running: one field is not a batch, and the field it lacks is named.
     await expect(c.receive('1000', 'R-1', { expires_on: LATER })).rejects.toMatchObject({ status: 400,
-      details: [{ field: 'lines.0.lot_number', key: 'accounting.lot_pair_required' }] });
+      details: [{ field: 'lines.0.lot_number', key: 'accounting.lot_number_required' }] });
     await expect(c.receipts()).resolves.toBe(0);
   });
 
@@ -150,7 +151,7 @@ describe('tracking that is running demands both fields (079 WP-16 T137-01)', () 
     await expect(c.choose(true)).resolves.toMatchObject({ tracks_lots: true, lot_tracking_choice: 'explicit_on' });
 
     await expect(c.receive('1000', 'R-1', { lot_number: 'SUP-HALF' })).rejects.toMatchObject({ status: 400,
-      details: [{ field: 'lines.0.expires_on', key: 'accounting.lot_pair_required' }] });
+      details: [{ field: 'lines.0.expires_on', key: 'accounting.lot_expiry_required' }] });
     await expect(c.receipts()).resolves.toBe(0);
   });
 });
@@ -199,8 +200,8 @@ describe('an explicit answer is never overwritten by the default (079 WP-16 T137
     await expect(c.stateNow()).resolves.toMatchObject({ tracks_lots: true, lot_tracking_choice: 'explicit_on' });
 
     await expect(c.receive('1000', 'R-1')).rejects.toMatchObject({ status: 400, details: [
-      { field: 'lines.0.lot_number', key: 'accounting.lot_pair_required' },
-      { field: 'lines.0.expires_on', key: 'accounting.lot_pair_required' }] });
+      { field: 'lines.0.lot_number', key: 'accounting.lot_number_required' },
+      { field: 'lines.0.expires_on', key: 'accounting.lot_expiry_required' }] });
     await expect(c.stateNow()).resolves.toMatchObject({ tracks_lots: true, lot_tracking_choice: 'explicit_on' });
   });
 

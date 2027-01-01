@@ -518,8 +518,8 @@ export async function receiveStock(tx: Prisma.TransactionClient, input: {
   const missingLotFields = body.lines.flatMap((line, index) => {
     if (!tracked.has(line.item_id)) return [];
     return [
-      ...(line.lot_number?.trim() ? [] : [{ field: `lines.${index}.lot_number`, key: 'accounting.lot_pair_required' }]),
-      ...(line.expires_on ? [] : [{ field: `lines.${index}.expires_on`, key: 'accounting.lot_pair_required' }]),
+      ...(line.lot_number?.trim() ? [] : [{ field: `lines.${index}.lot_number`, key: 'accounting.lot_number_required' }]),
+      ...(line.expires_on ? [] : [{ field: `lines.${index}.expires_on`, key: 'accounting.lot_expiry_required' }]),
     ];
   });
   // 079 WP-16 T103-02 (G59, FR-064): the item's own minimum remaining shelf life. Measured from the day the clinic received the line to the batch's expiry, so

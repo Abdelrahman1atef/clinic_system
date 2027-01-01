@@ -90,8 +90,8 @@ describe('a tracked item cannot be received without its batch (079 WP-16 T103-01
     // This is the newly-tracked case, and it is a refusal about the request: the clinic has said this item is tracked, and the line is missing the two facts
     // the batch is. It is not the message any grandfathered quantity gets - that stock produces no message at all.
     await expect(c.receive('5000', 'R-1')).rejects.toMatchObject({ status: 400, messageKey: 'errors.validation_error',
-      details: [{ field: 'lines.0.lot_number', key: 'accounting.lot_pair_required' },
-        { field: 'lines.0.expires_on', key: 'accounting.lot_pair_required' }] });
+      details: [{ field: 'lines.0.lot_number', key: 'accounting.lot_number_required' },
+        { field: 'lines.0.expires_on', key: 'accounting.lot_expiry_required' }] });
 
     expect(await prisma.accountingStockReceipt.count({ where: { organization_id: c.organization.id } })).toBe(0);
     expect(await prisma.accountingStockLot.count({ where: { organization_id: c.organization.id } })).toBe(0);
@@ -172,8 +172,8 @@ describe('stock with no lot behind it is untracked, not an error (079 WP-16 T103
     // Both fields, not just the first one the refusal happens to list: a case that asserted the number alone would pass even if the date had stopped being
     // required, which is half the rule.
     await expect(c.receive('1000', 'R-2')).rejects.toMatchObject({ status: 400, details: [
-      { field: 'lines.0.lot_number', key: 'accounting.lot_pair_required' },
-      { field: 'lines.0.expires_on', key: 'accounting.lot_pair_required' }] });
+      { field: 'lines.0.lot_number', key: 'accounting.lot_number_required' },
+      { field: 'lines.0.expires_on', key: 'accounting.lot_expiry_required' }] });
   });
 });
 
