@@ -5,6 +5,7 @@ import { allowedBranchIds } from '../branch/branch.service';
 import { successResponse } from '../../utils/response';
 import { createStockItem, createSupplier, issueSupplierBill, listStockBalances, listStockItems, listStockMovements, listSupplierBills, listSuppliers, receiveStock, reconcileStockAllocations, recordStockMovement, recordSupplierPayment, listReceiptsPendingBill, setStockItemLotTracking, setStockItemShelfLife } from './costs.service';
 import { listOpenHolds, releaseHold } from './stock-availability';
+import { traceStockLot } from './stock-lot-trace.service';
 import { reversalBody, stockHoldQuery, stockItemBody, stockItemLotTrackingBody, stockItemShelfLifeBody, stockMovementBody, stockMovementQuery, stockReceiptBody, supplierBillBody, supplierBody, supplierPaymentBody } from './costs.validator';
 import { reverseStockMovement } from './stock-reversal.service';
 import { matchedData } from 'express-validator';
@@ -66,6 +67,18 @@ export async function setAccountingStockItemShelfLife(req: AuthRequest, res: Res
   return successResponse(res, await withRequestOrganization(organizationId, (tx) => setStockItemShelfLife(tx, {
     organizationId, actorId, itemId, minShelfLifeDays: body.min_shelf_life_days,
   })));
+}
+
+/**
+ * 079 WP-16 T137-01: the read-only trace of one lot across every branch it reached. No recall is created and nothing is written - the trace is what a recall
+ * will read, and the recall itself is blocked on a product decision.
+ */
+export async function traceAccountingStockLot(req: AuthRequest, res: Response) {
+  rejectSupport(req);
+  const { organization_id: organizationId } = currentUser(req);
+  const lotId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  return successResponse(res, await withRequestOrganization(organizationId, (tx) => traceStockLot(tx, { organizationId, lotId,
+    branchIds: allowedBranchIds() })));
 }
 
 export async function listAccountingStockBalances(req: AuthRequest, res: Response) {

@@ -152,6 +152,9 @@ export const validateStockItemShelfLife = [
 ];
 export const stockItemShelfLifeBody = (req: Request) => matchedData<{ min_shelf_life_days: number | null }>(req, { locations: ['body'] });
 
+/** 079 WP-16 T137-01: the trace of one lot is addressed by the lot and nothing else; everything else it answers is read from what is recorded. */
+export const validateStockLotTrace = [uuidParam('id')];
+
 /** 079 T102-01: releasing a hold names the hold and nothing else. The stock does not move, so there is no quantity and no shelf to send. */
 export const validateStockHoldRelease = [uuidParam('id')];
 export const validateStockHoldQuery = [
