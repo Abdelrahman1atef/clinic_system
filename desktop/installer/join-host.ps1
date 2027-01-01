@@ -117,10 +117,37 @@ try {
   if ([string]::IsNullOrWhiteSpace($clinicAddress) -or [string]::IsNullOrWhiteSpace($fingerprint)) {
     Fail 2 'an answer with an address and a fingerprint in it' ('the host answered without one: ' + ($answer | ConvertTo-Json -Compress -Depth 4))
   }
-  # The host names the address this machine should open. It has to be the same clinic the person typed, or the record would point somewhere the
-  # code was not minted for - and a host that answers with a different origin is a host this machine should not join.
-  if ((Test-JoinAddress -Address $clinicAddress).Address -ne $address) {
-    Fail 2 'the host to name the address it was joined at' ('the person was told ' + $address + ' and the host answered ' + $clinicAddress)
+  # The host names the address this machine should open, and that is the address that gets recorded and trusted - never the one typed, because the
+  # certificate the host serves is issued for the name the host names. This is not the trust check: that is the fingerprint two steps below, and it
+  # stays fatal. A name somebody typed proves nothing, so the name is not what the join is held to; the root the code named is.
+  $checkedClinic = Test-JoinAddress -Address $clinicAddress
+  if (-not $checkedClinic.Ok) { Fail 2 'the host to name an address this machine can open' ($checkedClinic.Problem + ': "' + $clinicAddress + '"') }
+  $clinicAddress = $checkedClinic.Address
+
+  # --- 1b. the clinic's name has to resolve on this machine ---------------------------------------------------------------------------
+  # A workstation is told the clinic's name, and the certificate it is served is issued for that name, so the name has to resolve here before
+  # anything is recorded or trusted. What the person installing this machine knows is the host's address, not its name: when what they typed is an
+  # address, this machine writes the one hosts line that makes the name work. When what they typed already is the name, nothing is written.
+  $hostsPath = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
+  $hostsRecordPath = Join-Path $DataRoot 'hosts-entry.json'
+  $hostsText = ''
+  if (Test-Path -LiteralPath $hostsPath) { $hostsText = [System.IO.File]::ReadAllText($hostsPath) }
+  $decision = Resolve-JoinHosts -Typed $address -Clinic $clinicAddress -HostsText $hostsText
+  switch ($decision.Action) {
+    'none' { Say ('    the address to open: ' + $clinicAddress + ' - ' + $decision.Reason) }
+    'present' { Say ('    the name already resolves here and is left as it is: ' + $decision.Reason) }
+    'conflict' { Fail 2 'the clinic''s name to point at the host this machine joined' $decision.Reason }
+    'append' {
+      try {
+        $written = Add-JoinHostsLine -HostsPath $hostsPath -Line $decision.Line -RecordPath $hostsRecordPath
+      } catch {
+        Fail 2 'the hosts entry' ($hostsPath + ': ' + $_.Exception.Message)
+      }
+      Say ('    wrote one hosts line: ' + $written)
+      Say ('    it resolves the clinic''s name to the address that was typed: ' + (Get-AddressHost -Address $address))
+      # The name did not resolve a moment ago, and the resolver remembers a negative answer; drop it rather than wait for it to expire.
+      try { Clear-DnsClientCache -ErrorAction Stop } catch { Say ('    the DNS cache could not be cleared: ' + $_.Exception.Message) }
+    }
   }
 
   # --- 2. the check ------------------------------------------------------------------------------------------------------------------
@@ -144,7 +171,7 @@ try {
   # --- 3. the record -----------------------------------------------------------------------------------------------------------------
   $recordPath = Join-Path $DataRoot 'clinic-address.json'
   try {
-    Write-AddressRecord -Path $recordPath -Address $address -Fingerprint $served | Out-Null
+    Write-AddressRecord -Path $recordPath -Address $clinicAddress -Fingerprint $served | Out-Null
   } catch {
     Fail 4 'the record to be written' ($recordPath + ': ' + $_.Exception.Message)
   }
@@ -162,7 +189,7 @@ try {
 
   # --- 4. the trust ------------------------------------------------------------------------------------------------------------------
   if (-not (Test-Path -LiteralPath $TrustRootScript)) { Fail 5 'the trust step to be where the installer staged it' $TrustRootScript }
-  & $TrustRootScript -Address $address
+  & $TrustRootScript -Address $clinicAddress
   $trustExit = $LASTEXITCODE
   if ($trustExit -ne 0) { Fail 5 'the root to be trusted on this machine' ('trust-root.ps1 exited ' + $trustExit + '; the address is recorded, so running this file again finishes the job') }
 } finally {
@@ -171,5 +198,5 @@ try {
 }
 
 Say ''
-Say ('joined: this machine opens ' + $address + ', and the root it trusts is the one the code named')
+Say ('joined: this machine opens ' + $clinicAddress + ', and the root it trusts is the one the code named')
 exit 0
