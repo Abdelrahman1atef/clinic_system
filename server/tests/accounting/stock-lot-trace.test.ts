@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { disconnectDb, prisma, seedReferenceRows } from '../setup/db';
-import { runAsOrganization } from '../../src/shared/request-context';
+import { runAsOrganization, setContextBranchAccess } from '../../src/shared/request-context';
 import { withRequestOrganization } from '../../src/config/db';
 import { createStockItem, createSupplier, receiveStock, recordStockMovement } from '../../src/modules/accounting/costs.service';
+import { reverseStockMovement } from '../../src/modules/accounting/stock-reversal.service';
+import { allowedBranchIds } from '../../src/modules/branch/branch.service';
 import { traceStockLot } from '../../src/modules/accounting/stock-lot-trace.service';
 
 /**
@@ -48,7 +50,7 @@ const clinic = async (name: string) => {
       body: { supplier_id: supplier.id, branch_id: line.branch_id, receipt_number: key, received_on: '2027-01-05',
         lines: [{ item_id: item.id, quantity_milli, unit_cost_minor: '1500', lot_number: line.lot_number, expires_on: LATER }] },
     }));
-  const move = (kind: 'consumption' | 'transfer', quantity_milli: string, key: string,
+  const move = (kind: 'consumption' | 'transfer' | 'loss', quantity_milli: string, key: string,
     line: { branch_id: string; target_branch_id?: string }) =>
     asClinic(organization.id, (tx) => recordStockMovement(tx, {
       organizationId: organization.id, actorId: owner.id, idempotencyKey: `movement-${key}`,
@@ -57,6 +59,14 @@ const clinic = async (name: string) => {
         lines: [{ item_id: item.id, quantity_milli }] },
     }));
   const trace = (lotId: string) => asClinic(organization.id, (tx) => traceStockLot(tx, { organizationId: organization.id, lotId }));
+  const reverse = (movementId: string, key: string) => asClinic(organization.id, (tx) => reverseStockMovement(tx, {
+    organizationId: organization.id, actorId: owner.id, movementId, reason: 'T137-01 trace reversal', idempotencyKey: `reversal-${key}` }));
+  /** The trace as a member restricted to one branch sees it: the same call the controller makes, with `allowedBranchIds()` in the request's context. */
+  const traceAs = (branchId: string, lotId: string) => runAsOrganization(organization.id, () => {
+    setContextBranchAccess({ active: branchId, allowed: [branchId] });
+    return withRequestOrganization(organization.id, (tx) => traceStockLot(tx, { organizationId: organization.id, lotId,
+      branchIds: allowedBranchIds() }));
+  });
   const lotsOf = () => prisma.accountingStockLot.findMany({ where: { organization_id: organization.id, item_id: item.id } });
   const allocationRows = () => prisma.accountingStockLotAllocation.findMany({ where: { organization_id: organization.id, item_id: item.id },
     select: { branch_id: true, storage_location_id: true, quantity_milli: true } });
@@ -64,7 +74,8 @@ const clinic = async (name: string) => {
     select: { branch_id: true, quantity_milli: true } });
   const auditCount = () => prisma.auditLog.count({ where: { organization_id: organization.id } });
 
-  return { organization, main, second, owner, item, supplier, book, receive, move, trace, lotsOf, allocationRows, lotRows, auditCount };
+  return { organization, main, second, owner, item, supplier, book, receive, move, trace, traceAs, reverse, lotsOf, allocationRows, lotRows,
+    auditCount };
 };
 
 describe('a lot split across branches traces to every place it reached (079 WP-16 T137-01, INV-11)', () => {
@@ -146,5 +157,60 @@ describe('a lot from another clinic is not found, not answered with an empty tra
     // The artifact names an access record for this drill. There is none to leave - reads are not audited in this codebase - so the case asserts the honest
     // position rather than inventing a table: the refused trace writes nothing.
     await expect(ours.auditCount()).resolves.toBe(auditBefore);
+  });
+});
+
+describe('a loss and its reversal read as signed movements, not as a smaller number (079 WP-16 T137-01)', () => {
+  it('shows the loss, then the reversal that undid it, with the identity holding at each step', async () => {
+    const c = await clinic('Trace loss reversal clinic');
+    await c.receive('3000', 'R-1', { branch_id: c.main.id, lot_number: 'SUP-LOSS' });
+    const [lot] = await c.lotsOf();
+    const loss = await c.move('loss', '1000', 'M-1', { branch_id: c.main.id });
+
+    // The premise before the reversal: the loss really moved 1000 out of the shelf, so the trace below is reading a loss and not an empty history.
+    await expect(c.lotRows(lot.id)).resolves.toMatchObject([{ branch_id: c.main.id, quantity_milli: -1000n }]);
+    const afterLoss = await c.trace(lot.id);
+    expect(afterLoss.branches[0]).toMatchObject({ received_milli: '3000', moved_milli: '-1000', on_hand_milli: '2000', reconciles: true });
+    expect(afterLoss.branches[0].by_kind).toEqual([{ movement_kind: 'loss', moved_milli: '-1000' }]);
+
+    await c.reverse(loss.id, 'V-1');
+
+    // The premise the reversal has to meet: a second movement exists, it reverses the loss, and it carries a positive row for the same lot and shelf.
+    const rows = await c.lotRows(lot.id);
+    expect(rows).toHaveLength(2);
+    expect(rows.reduce((sum, row) => sum + row.quantity_milli, 0n)).toBe(0n);
+
+    const afterReversal = await c.trace(lot.id);
+    const main = afterReversal.branches[0];
+    // The signed rows are what the trace reports, so a loss and its reversal net to zero rather than cancelling somewhere invisible: the shelf is back to 3000,
+    // the history still shows both, and the reversal names the movement it undid.
+    expect(main).toMatchObject({ received_milli: '3000', moved_milli: '0', on_hand_milli: '3000', reconciles: true });
+    expect(main.by_kind).toEqual([{ movement_kind: 'loss', moved_milli: '-1000' }, { movement_kind: 'reversal', moved_milli: '1000' }]);
+    expect(main.movements.map((movement) => movement.movement_kind)).toEqual(['loss', 'reversal']);
+    expect(main.movements[1].reverses_movement_id).toBe(loss.id);
+    expect(afterReversal.totals).toMatchObject({ received_milli: '3000', moved_milli: '0', on_hand_milli: '3000', reconciles: true });
+  });
+});
+
+describe('a member restricted to some branches traces only those branches (079 WP-16 T137-01)', () => {
+  it('answers from the permitted branches rather than filtering a whole-clinic total afterwards', async () => {
+    const c = await clinic('Trace branch scope clinic');
+    await c.receive('3000', 'R-1', { branch_id: c.main.id, lot_number: 'SUP-SCOPED' });
+    const [lot] = await c.lotsOf();
+    await c.move('transfer', '1000', 'M-1', { branch_id: c.main.id, target_branch_id: c.second.id });
+
+    // The premise: with whole-clinic access the lot is on two branches and totals 3000, so the scoped answer below is a narrowing rather than the only answer.
+    const whole = await c.trace(lot.id);
+    expect(whole.branches.map((branch) => branch.branch_id).sort()).toEqual([c.main.id, c.second.id].sort());
+    expect(whole.totals).toMatchObject({ on_hand_milli: '3000', reconciles: true });
+
+    const restricted = await c.traceAs(c.main.id, lot.id);
+
+    // One branch, its own numbers, and a total that is this branch's rather than the clinic's - the aggregate is built from what was permitted.
+    expect(restricted.branches).toHaveLength(1);
+    expect(restricted.branches[0]).toMatchObject({ branch_id: c.main.id, received_milli: '3000', moved_milli: '-1000', on_hand_milli: '2000',
+      reconciles: true });
+    expect(restricted.totals).toMatchObject({ received_milli: '3000', moved_milli: '-1000', on_hand_milli: '2000', reconciles: true });
+    expect(restricted.branches.some((branch) => branch.branch_id === c.second.id)).toBe(false);
   });
 });

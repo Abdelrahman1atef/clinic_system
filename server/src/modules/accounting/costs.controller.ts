@@ -77,7 +77,8 @@ export async function traceAccountingStockLot(req: AuthRequest, res: Response) {
   rejectSupport(req);
   const { organization_id: organizationId } = currentUser(req);
   const lotId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-  return successResponse(res, await withRequestOrganization(organizationId, (tx) => traceStockLot(tx, { organizationId, lotId })));
+  return successResponse(res, await withRequestOrganization(organizationId, (tx) => traceStockLot(tx, { organizationId, lotId,
+    branchIds: allowedBranchIds() })));
 }
 
 export async function listAccountingStockBalances(req: AuthRequest, res: Response) {
