@@ -322,6 +322,10 @@ export const main = async (argv: readonly string[], deps: CommandDeps = { fence:
   // The two halves of an apply (#1096). The first half is the gate and the phases up to and including `replacing`; the second half is everything after it,
   // and it runs in a process the first half started rather than in the one that was replaced.
   const continuing = command === 'apply' && flags.continuing === true;
+  // 079 (licence): why a lapsed clinic is taking this package, carried from the gate to the journal that `applyPackage` writes. Declared here rather than
+  // inside the gate's block because the journal is written after it - and it stays undefined for every ordinary update, so nothing is written that says
+  // anything about a licence when none was involved.
+  let licenceOverride: { kind: string; version: string; reason: string } | undefined;
 
   if (continuing) {
     // No gate here, and not because it is inconvenient: by now the installation reports the package's own version, so `evaluateVersion` would refuse the
@@ -425,6 +429,7 @@ export const main = async (argv: readonly string[], deps: CommandDeps = { fence:
     process.stdout.write(`${verdict.line}\n`);
     // Apply re-runs the gate rather than trusting an earlier verdict, and refuses before it writes anything when the package is not acceptable.
     if (verdict.code !== 0 || command === 'verify') return verdict.code;
+    licenceOverride = verdict.override;
   }
 
   if (!flags.driver) {
@@ -510,6 +515,9 @@ export const main = async (argv: readonly string[], deps: CommandDeps = { fence:
   const outcome = applyPackage({
     packageVersion,
     journalFile,
+    // 079 (licence): the reason a lapsed clinic is taking this package. `applyPackage` writes it to the journal before any phase runs, and refuses the
+    // whole update when it cannot - an override that happened without a record is the one thing an auditor would ask about.
+    licenceOverride,
     // The successor runs only the phases after the handover; the first half runs all of them until the handover stops it.
     phases: continuing ? PHASES_AFTER_HANDOVER : undefined,
     // Asked, not declared: a driver that knows nothing about the handover records `replacing/done` with no note, and this process carries on as before.
