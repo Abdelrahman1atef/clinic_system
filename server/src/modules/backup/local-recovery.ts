@@ -58,7 +58,10 @@ export const installedMarker = (): string | null => env('RECOVERY_INSTALLED_FILE
  * `install-host.ps1`, which runs the recovery installer that writes the new marker and removes the old one). This branch covers the rest: a machine
  * whose old marker a person or a repair has made readable again, and a joined machine, where the data root inherits the machine's own read for `Users`.
  *
- * It comes out in the release after this one, with the branch below it.
+ * It comes out in the release after this one, with the branch below it. **It is not the migration**: an installation that has not been through the
+ * setup since the move is migrated by the setup that an update runs - the package's installer, then `install-host.ps1`, then
+ * `install-recovery-service.ps1`, which writes the new marker, rewrites this key and removes the old file - and the fallback is what answers for a
+ * machine a person migrated by hand, or one whose old marker a repair made readable again.
  */
 export const legacyInstalledMarker = (): string | null => {
   const marker = installedMarker();

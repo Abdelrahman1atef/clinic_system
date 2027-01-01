@@ -143,7 +143,7 @@ and the app's own fallback install cannot record what it added (row 36), leaving
 **Fixed:** a read entry for `BUILTIN\Users` on that one file, written by the script that writes the record and read back by SID - it holds an
 address, a thumbprint and a SHA-256, no secret. Write is deliberately not granted, because the record is what tells the uninstaller which
 certificate is this product's to remove, and `native-stack.ps1` step 9 now refuses an install whose record a person cannot open. Row 36 is still
-open: recording an install the *app* performed needs the same elevation that adds the certificate, and that is its own change.
+open, in its own issue: #1250, because recording an install the *app* performed needs the same elevation that adds the certificate.
 
 **D. `clinic-address.json` - the app cannot read the address the join wrote.** Writer: `join-host.ps1`, elevated. Reader: `address.js`, as the
 user, which throws and takes the app down on launch. **In flight: a task fixing the join machine's address file and the crash.** The existing case

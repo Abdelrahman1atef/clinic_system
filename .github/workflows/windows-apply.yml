@@ -417,6 +417,39 @@ jobs:
       #
       # It still clears the journal before it starts. On a fresh runner there is none, and the clear is there so a rerun on a machine somebody has
       # already updated cannot inherit a finished journal and call it this run's work.
+      # 2026-12-31 audit, row 13a / #1248: the layout every clinic installed before the marker moved. The installation is put back into it, and the
+      # screen's own answer is asked first - if the old layout no longer reports `not-installed`, the case after the apply proves nothing, so this
+      # step refuses rather than continuing. A rename keeps the access list the file had (including the API's read inherited from `published`), and an
+      # installation made before the move has a file that inherits from `Recovery`, which is the state this has to reproduce: `/reset` is what makes
+      # the file inherit from its new parent instead of carrying `published`'s grant along with it.
+      - name: the installation goes back to the layout every clinic has today
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+          $data = 'C:\ProgramData\Kelancare'
+          $recovery = Join-Path $data 'Recovery'
+          $new = Join-Path $recovery 'published\installed.json'
+          $old = Join-Path $recovery 'installed.json'
+          if (-not (Test-Path -LiteralPath $new)) { throw ('the installation did not write the marker where this version writes it: ' + $new) }
+          Move-Item -LiteralPath $new -Destination $old -Force
+          $null = & icacls.exe $old '/reset'
+          if ($LASTEXITCODE -ne 0) { throw 'the marker''s access list could not be reset to the one an older installation has' }
+          $envFile = Join-Path $data 'Configuration\.env'
+          $lines = @([System.IO.File]::ReadAllLines($envFile) | ForEach-Object { if ($_ -like 'RECOVERY_INSTALLED_FILE=*') { 'RECOVERY_INSTALLED_FILE=' + $old } else { $_ } })
+          [System.IO.File]::WriteAllText($envFile, (($lines -join "`r`n") + "`r`n"), (New-Object System.Text.UTF8Encoding($false)))
+          Restart-Service -Name 'clinic-api' -Force
+          (Get-Service -Name 'clinic-api').WaitForStatus('Running', [TimeSpan]::FromSeconds(120))
+          $poll = Join-Path $env:GITHUB_WORKSPACE 'deploy\windows\setup\wait-for-ready.ps1'
+          & powershell -NoProfile -ExecutionPolicy Bypass -File $poll -Url 'https://clinic.local/health/ready' -TimeoutSeconds 180
+          if ($LASTEXITCODE -ne 0) { throw 'the clinic did not answer after the marker was moved back to where an older version wrote it' }
+          $session = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+          $login = Invoke-RestMethod -Uri 'https://clinic.local/api/v1/auth/login' -Method Post -ContentType 'application/json' -Body (@{ identifier = 'owner@applylane.clinic'; password = 'Apply-Lane-2026' } | ConvertTo-Json -Compress) -WebSession $session
+          if ($login.data.access_token) { $session.Headers['Authorization'] = 'Bearer ' + $login.data.access_token }
+          $status = Invoke-RestMethod -Uri 'https://clinic.local/api/v1/backups/status' -WebSession $session
+          Write-Host ('the screen says: ' + ($status | ConvertTo-Json -Depth 6 -Compress))
+          if ($status.data.local.state -ne 'not-installed') { throw ('the old layout no longer reproduces the defect: the clinic says "' + $status.data.local.state + '", so the case after the apply would prove nothing') }
+
       - name: the update, applied
         shell: pwsh
         run: |
@@ -605,6 +638,31 @@ jobs:
           # the applied run's phases from. The copy is the applied case's own record; the live journal belongs to whatever ran last.
           Copy-Item -LiteralPath $journal -Destination 'C:\pkg\applied-journal.json' -Force
           Write-Host ('the applied journal is kept at C:\pkg\applied-journal.json')
+
+      # #1248: the same installation, after the apply. The migration the update performs - the package's installer, then `install-host.ps1`, then
+      # `install-recovery-service.ps1` - has to leave the marker where the API reads it, and the screen has to say so. Asserted on the clinic's own
+      # answer, because that is what the Owner sees: the file being in the right place is what the old layout already had.
+      - name: after the update, the screen says the backup service is installed
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+          $data = 'C:\ProgramData\Kelancare'
+          $new = Join-Path $data 'Recovery\published\installed.json'
+          $old = Join-Path $data 'Recovery\installed.json'
+          $envFile = Join-Path $data 'Configuration\.env'
+          $key = @(Get-Content -LiteralPath $envFile | Where-Object { $_ -like 'RECOVERY_INSTALLED_FILE=*' })
+          if ($key.Count -ne 1) { throw 'the .env names no RECOVERY_INSTALLED_FILE after the update' }
+          Write-Host $key[0]
+          if ($key[0] -ne ('RECOVERY_INSTALLED_FILE=' + $new)) { throw ('the update left the settings naming ' + $key[0] + ', and the API reads the marker from that path') }
+          if (-not (Test-Path -LiteralPath $new)) { throw ('the update did not write the marker where the API can read it: ' + $new) }
+          if (Test-Path -LiteralPath $old) { throw ('the update left the marker an older version wrote, so the machine carries two: ' + $old) }
+          $session = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+          $login = Invoke-RestMethod -Uri 'https://clinic.local/api/v1/auth/login' -Method Post -ContentType 'application/json' -Body (@{ identifier = 'owner@applylane.clinic'; password = 'Apply-Lane-2026' } | ConvertTo-Json -Compress) -WebSession $session
+          if ($login.data.access_token) { $session.Headers['Authorization'] = 'Bearer ' + $login.data.access_token }
+          $status = Invoke-RestMethod -Uri 'https://clinic.local/api/v1/backups/status' -WebSession $session
+          Write-Host ('the screen says: ' + ($status | ConvertTo-Json -Depth 6 -Compress))
+          if ($status.data.local.state -eq 'not-installed') { throw 'the screen still says there is no backup service on a machine that has one: the update migrated the file and the clinic cannot see it' }
 
       - name: an apply killed inside migrating is refused, and the phase is named
         shell: pwsh
