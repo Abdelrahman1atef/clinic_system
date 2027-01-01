@@ -7,7 +7,9 @@ import { createCatalogItem } from '../catalog/catalog.service';
 import { ensureDefaults } from '../warehouse/warehouse.service';
 import { allocateLateVariance, issueFifo, issueMovingAverage } from './costing';
 import { placeHold, assertAvailable, openHoldsOf, availableFromHeld, OPEN_HOLD } from './stock-availability';
-import { addLotQuantity, lotQuantitiesOf, pickLots, recordLotMovements, type LotMovement, type LotPick } from './stock-lots';
+import { addLotQuantity, assertExpiryEligible, expiredMilli, lotDetailMilli, lotQuantitiesOf, pickLots, recordLotMovements, resolveLot,
+  trackedItemIds, type LotMovement, type LotPick } from './stock-lots';
+import { localDayIn } from './local-book.service';
 
 type ReceiptLineInput = { item_id: string; quantity_milli: string; unit_cost_minor: string; lot_number?: string; expires_on?: string;
   /** 079 T101-01: the shelf it lands on. Absent means the branch's default location. */
@@ -107,8 +109,54 @@ export async function createStockItem(tx: Prisma.TransactionClient, input: { org
 export async function listStockItems(tx: Prisma.TransactionClient, organizationId: string) {
   const book = await findStockBook(tx, organizationId);
   if (!book) return [];
-  return tx.accountingStockItem.findMany({ where: { organization_id: organizationId, book_id: book.id, active: true },
-    select: { id: true, sku: true, name: true, unit: true }, orderBy: { sku: 'asc' }, take: 1000 });
+  const items = await tx.accountingStockItem.findMany({ where: { organization_id: organizationId, book_id: book.id, active: true },
+    select: { id: true, sku: true, name: true, unit: true, catalog_item_id: true }, orderBy: { sku: 'asc' }, take: 1000 });
+  // 079 WP-16 T103-01: whether the clinic tracks this item by lot. The flag lives on the catalogue row, so a screen that lists stock has to read it from
+  // there; an item whose book row predates the catalogue has no flag and answers `false`, which is what every item was before this release.
+  const catalogueIds = items.map((item) => item.catalog_item_id).filter((id): id is string => Boolean(id));
+  const flags = catalogueIds.length === 0 ? [] : await tx.catalogItem.findMany({ where: { organization_id: organizationId,
+    id: { in: catalogueIds } }, select: { id: true, tracks_lots: true } });
+  const tracked = new Map(flags.map((row) => [row.id, row.tracks_lots]));
+  return items.map(({ catalog_item_id, ...item }) => ({ ...item, tracks_lots: catalog_item_id ? tracked.get(catalog_item_id) ?? false : false }));
+}
+
+/**
+ * 079 WP-16 T103-01: switch lot tracking on or off for one item.
+ *
+ * It is a decision about future receipts, not about the stock already on the shelf, so it never rewrites a row and never refuses for holding stock: what is
+ * there stays exactly as it is, and if it has no lot behind it the answer says how much that is (`untracked_milli`). That is the decision recorded for this
+ * task - legacy stock stays issuable and shows as untracked, and no lot is manufactured from what is already recorded. Switching it off is allowed for the
+ * same reason in reverse: the lots already received keep their numbers and dates, and the expiry guard goes on reading them, because expired stock is
+ * expired whatever the flag says.
+ */
+export async function setStockItemLotTracking(tx: Prisma.TransactionClient, input: {
+  organizationId: string; actorId: string; itemId: string; tracksLots: boolean;
+}) {
+  const book = await stockBook(tx, input.organizationId);
+  const item = await tx.accountingStockItem.findFirst({ where: { id: input.itemId, organization_id: input.organizationId, book_id: book.id,
+    active: true }, select: { id: true, sku: true, catalog_item_id: true } });
+  if (!item) throw notFound('accounting.stock_item_not_found');
+  if (!item.catalog_item_id) throw conflict('accounting.stock_item_not_in_catalogue');
+  const before = await tx.catalogItem.findUnique({ where: { organization_id_id: { organization_id: input.organizationId,
+    id: item.catalog_item_id } }, select: { tracks_lots: true } });
+  if (!before) throw notFound('accounting.stock_item_not_found');
+  if (before.tracks_lots !== input.tracksLots) {
+    await tx.catalogItem.update({ where: { organization_id_id: { organization_id: input.organizationId, id: item.catalog_item_id } },
+      data: { tracks_lots: input.tracksLots } });
+    await recordWithin(tx, { organization_id: input.organizationId, user_id: input.actorId, action: 'update', entity_type: 'catalog_item',
+      entity_id: item.catalog_item_id, description: `lot tracking ${input.tracksLots ? 'on' : 'off'} for ${item.sku}`,
+      changes: { tracks_lots: { before: before.tracks_lots, after: input.tracksLots } } });
+  }
+  // What the switch does not cover: the quantity with no lot behind it. Reported, not refused - it is the state the decision allows.
+  const balances = await tx.accountingStockBalance.findMany({ where: { organization_id: input.organizationId, book_id: book.id,
+    item_id: item.id }, select: { branch_id: true, quantity_milli: true } });
+  let untracked = 0n;
+  for (const balance of balances) {
+    const detail = await tx.accountingStockLotAllocation.aggregate({ where: { organization_id: input.organizationId, book_id: book.id,
+      item_id: item.id, branch_id: balance.branch_id }, _sum: { quantity_milli: true } });
+    untracked += balance.quantity_milli - (detail._sum.quantity_milli ?? 0n);
+  }
+  return { item_id: item.id, sku: item.sku, tracks_lots: input.tracksLots, untracked_milli: untracked.toString() };
 }
 
 /**
@@ -123,19 +171,46 @@ export async function listStockBalances(tx: Prisma.TransactionClient, organizati
   const book = await findStockBook(tx, organizationId);
   if (!book) return [];
   const scope = { organization_id: organizationId, book_id: book.id, ...(branchIds ? { branch_id: { in: [...branchIds] } } : {}) };
-  const [rows, held] = await Promise.all([
+  const [rows, held, lots] = await Promise.all([
     tx.accountingStockBalance.findMany({
       where: scope,
-      include: { item: { select: { id: true, sku: true, name: true, unit: true } }, branch: { select: { id: true, name: true, name_ar: true } } },
+      include: { item: { select: { id: true, sku: true, name: true, unit: true, catalog_item_id: true } },
+        branch: { select: { id: true, name: true, name_ar: true } } },
       orderBy: [{ branch_id: 'asc' }, { item: { sku: 'asc' } }], take: 1000,
     }),
     tx.accountingStockHold.groupBy({ by: ['item_id', 'branch_id'], where: { ...scope, ...OPEN_HOLD }, _sum: { quantity_milli: true } }),
+    // 079 WP-16 T103-01: the lot detail behind every balance in the page, so the expired figure is read once rather than per row.
+    tx.accountingStockLotAllocation.findMany({ where: scope, select: { item_id: true, branch_id: true, lot_id: true, quantity_milli: true,
+      lot: { select: { lot_number: true, expires_on: true } } } }),
   ]);
+  const catalogueIds = rows.map((row) => row.item.catalog_item_id).filter((id): id is string => Boolean(id));
+  const flags = catalogueIds.length === 0 ? [] : await tx.catalogItem.findMany({ where: { organization_id: organizationId,
+    id: { in: catalogueIds } }, select: { id: true, tracks_lots: true } });
+  const tracked = new Map(flags.map((row) => [row.id, row.tracks_lots]));
   const onHold = new Map(held.map((row) => [`${row.branch_id}:${row.item_id}`, row._sum.quantity_milli ?? 0n]));
+  const lotsOf = new Map<string, Array<{ lot_id: string; lot_number: string; expires_on: Date | null; quantity_milli: bigint }>>();
+  for (const lot of lots) {
+    const key = `${lot.branch_id}:${lot.item_id}`;
+    const list = lotsOf.get(key) ?? [];
+    list.push({ lot_id: lot.lot_id, lot_number: lot.lot.lot_number, expires_on: lot.lot.expires_on, quantity_milli: lot.quantity_milli });
+    lotsOf.set(key, list);
+  }
+  const clinicDay = localDayIn(book.timezone);
   return rows.map((row) => {
     const heldMilli = onHold.get(`${row.branch_id}:${row.item_id}`) ?? 0n;
-    return { ...row, quantity_milli: row.quantity_milli.toString(), value_minor: row.value_minor.toString(),
-      held_milli: heldMilli.toString(), available_milli: availableFromHeld(row.quantity_milli, heldMilli).toString() };
+    const { item, ...rest } = row;
+    const lotRows = lotsOf.get(`${row.branch_id}:${row.item_id}`) ?? [];
+    return { ...rest, item: { id: item.id, sku: item.sku, name: item.name, unit: item.unit },
+      quantity_milli: row.quantity_milli.toString(), value_minor: row.value_minor.toString(),
+      held_milli: heldMilli.toString(), available_milli: availableFromHeld(row.quantity_milli, heldMilli).toString(),
+      // 079 WP-16 T103-01: available is the balance minus the holds and nothing else - a day passing does not move it. What the day moves is this figure:
+      // the quantity behind lots whose expiry has passed, shown beside it so a person reads "15 available, 5 of it expired" rather than a number that
+      // changed overnight for a reason nothing on the screen explains.
+      expired_milli: expiredMilli(lotRows, clinicDay).toString(),
+      // The stock with no lot behind it: what predates lots, and what a clinic never switched tracking on for. It is issuable, which is why it is a figure
+      // beside the balance rather than a refusal.
+      untracked_milli: (row.quantity_milli - lotDetailMilli(lotRows)).toString(),
+      tracked: item.catalog_item_id ? tracked.get(item.catalog_item_id) ?? false : false };
   });
 }
 
@@ -369,8 +444,22 @@ export async function receiveStock(tx: Prisma.TransactionClient, input: {
   }
 
   const itemIds = [...new Set(body.lines.map((line) => line.item_id))];
-  const items = await tx.accountingStockItem.findMany({ where: { id: { in: itemIds }, organization_id: input.organizationId, book_id: book.id, active: true }, select: { id: true } });
+  const items = await tx.accountingStockItem.findMany({ where: { id: { in: itemIds }, organization_id: input.organizationId, book_id: book.id, active: true },
+    select: { id: true, catalog_item_id: true } });
   if (items.length !== itemIds.length) throw notFound('accounting.stock_item_not_found');
+  // 079 WP-16 T103-01 (FR-062): an item the clinic tracks by lot cannot be received without a lot number and an expiry. This is the one situation that reads
+  // as a refusal, and it is about the request: the operator has switched tracking on for this item and the line is missing the two facts the batch is.
+  // Stock that predates lots is not this case and never reaches it - it is already on the shelf with no lot behind it, and it stays issuable and untracked.
+  // The two must not share a message, because one is "type the batch number" and the other is a quantity the clinic already has.
+  const tracked = await trackedItemIds(tx, input.organizationId, items);
+  const missingLotFields = body.lines.flatMap((line, index) => {
+    if (!tracked.has(line.item_id)) return [];
+    return [
+      ...(line.lot_number?.trim() ? [] : [{ field: `lines.${index}.lot_number`, key: 'accounting.lot_number_required' }]),
+      ...(line.expires_on ? [] : [{ field: `lines.${index}.expires_on`, key: 'accounting.lot_expiry_required' }]),
+    ];
+  });
+  if (missingLotFields.length > 0) throw validationError(missingLotFields);
   const computed = body.lines.map((line, index) => {
     const quantity = BigInt(line.quantity_milli);
     const unitCost = BigInt(line.unit_cost_minor);
@@ -383,6 +472,16 @@ export async function receiveStock(tx: Prisma.TransactionClient, input: {
   const receiptNumber = normalized.receipt_number ?? `SAMPLE-${
     (await tx.$queryRaw<Array<{ nextval: bigint }>>`SELECT nextval('accounting_sample_receipt_seq') AS nextval`)[0].nextval
       .toString().padStart(6, '0')}`;
+  // The lot each tracked line is an instance of, resolved before the lines are written so the column and the row agree from the first statement. A line of an
+  // item without tracking names no lot and gets none: a lot is manufactured here only from a batch the operator stated, never from the printed text a legacy
+  // receipt carries.
+  const lotOfLine = new Map<number, string>();
+  for (const line of computed) {
+    if (!tracked.has(line.item_id)) continue;
+    const lot = await resolveLot(tx, { organizationId: input.organizationId, bookId: book.id, itemId: line.item_id,
+      lotNumber: line.lot_number!.trim(), expiresOn: day(line.expires_on!) });
+    lotOfLine.set(line.line_number, lot.id);
+  }
   const receipt = await tx.accountingStockReceipt.create({ data: {
     organization_id: input.organizationId, book_id: book.id, supplier_id: supplier?.id ?? null, source, branch_id: branch.id,
     receipt_number: receiptNumber, received_on: day(body.received_on), actor_id: input.actorId,
@@ -392,6 +491,7 @@ export async function receiveStock(tx: Prisma.TransactionClient, input: {
     organization_id: input.organizationId, book_id: book.id, receipt_id: receipt.id, item_id: line.item_id, line_number: line.line_number,
     quantity_milli: line.quantity, unit_cost_minor: line.unitCost, value_minor: line.value,
     lot_number: line.lot_number?.trim() || null, expires_on: line.expires_on ? day(line.expires_on) : null,
+    lot_id: lotOfLine.get(line.line_number) ?? null,
   })) });
   const receiptLines = await tx.accountingStockReceiptLine.findMany({ where: { organization_id: input.organizationId, book_id: book.id,
     receipt_id: receipt.id }, orderBy: { line_number: 'asc' } });
@@ -429,6 +529,23 @@ export async function receiveStock(tx: Prisma.TransactionClient, input: {
     }
   }
 
+  // 079 WP-16 T103-01: the lot detail under the shelf allocation, after the shelf exists and in the same transaction. Two lines of one lot on one shelf are
+  // one row here, exactly as two lines of one item on one shelf are one allocation above it.
+  const lotByShelf = new Map<string, { itemId: string; locationId: string; lotId: string; quantity: bigint }>();
+  for (const line of computed) {
+    const lotId = lotOfLine.get(line.line_number);
+    if (!lotId) continue;
+    const locationId = locationFor(line.storage_location_id);
+    const key = `${line.item_id}:${locationId}:${lotId}`;
+    const priorLot = lotByShelf.get(key);
+    if (priorLot) priorLot.quantity += line.quantity;
+    else lotByShelf.set(key, { itemId: line.item_id, locationId, lotId, quantity: line.quantity });
+  }
+  for (const row of lotByShelf.values()) {
+    await addLotQuantity(tx, { organizationId: input.organizationId, bookId: book.id, itemId: row.itemId, branchId: branch.id,
+      locationId: row.locationId, lotId: row.lotId }, row.quantity);
+  }
+
   // 079 T102-01: a line that arrives for inspection is held, not available. The hold is placed after the balance and the allocation, in the same
   // transaction, so there is no moment where the stock is both counted as available and known to be waiting for someone to look at it.
   const heldLines = receiptLines.filter((line) => computed[line.line_number - 1]?.inspection);
@@ -460,6 +577,9 @@ export async function recordStockMovement(tx: Prisma.TransactionClient, input: {
   organizationId: string; actorId: string; idempotencyKey: string; branchIds?: readonly string[]; body: StockMovementInput;
 }) {
   const book = await stockBook(tx, input.organizationId);
+  // 079 WP-16 T103-01: the clinic's own day decides which lots are expired, so it is read once here from the book's timezone - the same day the rest of the
+  // module reckons a period boundary with, not the server's.
+  const clinicDay = localDayIn(book.timezone);
   const body = input.body;
   if (input.branchIds && !input.branchIds.includes(body.branch_id)) throw notFound('errors.branch_not_found');
   const branch = await tx.branch.findFirst({ where: { id: body.branch_id, organization_id: input.organizationId }, select: { id: true } });
@@ -566,10 +686,21 @@ export async function recordStockMovement(tx: Prisma.TransactionClient, input: {
     if (body.movement_kind !== 'write_down') {
       assertAvailable({ requestedMilli: quantity, balanceMilli: balance.quantity_milli,
         holds: await openHoldsOf(tx, { organizationId: input.organizationId, bookId: book.id, itemId: requested.item_id, branchId: branch.id }) });
-      // 079 WP-16 T103-01 (FR-064, INV-04): which lots this line takes. FEFO, from the shelf the stock leaves, because that is where the batches physically
-      // are. An item with no lot detail reaches nothing here and moves exactly as it did before this release - the untracked remainder is the whole quantity.
-      picks = pickLots(await lotQuantitiesOf(tx, { organizationId: input.organizationId, bookId: book.id, itemId: requested.item_id,
-        branchId: branch.id, locationId: sourceLocation }), quantity);
+      // 079 WP-16 T103-01 (FR-064, INV-04): which lots this line takes, and whether the only way to satisfy it is expired stock. Both questions are asked of
+      // the shelf the stock leaves, because that is where the batches physically are - and both answer from the lot detail, so an item with none (untracked,
+      // or received before lots existed) reaches neither refusal and moves exactly as it did before this release.
+      const shelf = await tx.accountingStockAllocation.findUnique({ where: { organization_id_book_id_item_id_branch_id_storage_location_id: {
+        organization_id: input.organizationId, book_id: book.id, item_id: requested.item_id, branch_id: branch.id,
+        storage_location_id: sourceLocation } }, select: { quantity_milli: true } });
+      const shelfLots = await lotQuantitiesOf(tx, { organizationId: input.organizationId, bookId: book.id, itemId: requested.item_id,
+        branchId: branch.id, locationId: sourceLocation });
+      if (body.movement_kind === 'consumption') {
+        assertExpiryEligible({ requestedMilli: quantity, lots: shelfLots,
+          untrackedMilli: (shelf?.quantity_milli ?? 0n) - lotDetailMilli(shelfLots), clinicDay });
+      }
+      // Consumption takes the soonest expiry first and never an expired batch; a transfer, a return or a loss moves stock rather than using it, so it takes
+      // the lots as they stand - expired stock has to be able to leave the building, or the only way to clear it would be to count it out.
+      picks = pickLots(shelfLots, quantity, { clinicDay, includeExpired: body.movement_kind !== 'consumption' });
     }
     if (book.stock_method === 'moving_average') {
       const cost = issueMovingAverage({ quantity_milli: balance.quantity_milli, value_minor: balance.value_minor }, quantity).cost_minor;

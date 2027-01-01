@@ -129,6 +129,16 @@ export const validateReversal = [
 
 export const reversalBody = (req: Request) => matchedData<{ reason: string }>(req, { locations: ['body'] });
 
+/**
+ * 079 WP-16 T103-01: switching lot tracking for one item. The body is the flag and nothing else - what the stock already on the shelf is does not change,
+ * so there is no quantity, no lot and no date here.
+ */
+export const validateStockItemLotTracking = [
+  uuidParam('id'),
+  body('tracks_lots').isBoolean().withMessage(msg('validation.invalid_value', 'tracks_lots')),
+];
+export const stockItemLotTrackingBody = (req: Request) => matchedData<{ tracks_lots: boolean }>(req, { locations: ['body'] });
+
 /** 079 T102-01: releasing a hold names the hold and nothing else. The stock does not move, so there is no quantity and no shelf to send. */
 export const validateStockHoldRelease = [uuidParam('id')];
 export const validateStockHoldQuery = [

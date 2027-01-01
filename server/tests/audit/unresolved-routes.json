@@ -32,6 +32,7 @@
   "POST /api/v1/accounting/periods/reopen": "Recorded by the accounting period close service in the reopen transaction.",
   "POST /api/v1/accounting/processor-fees": "Recorded by the accounting service when processor fee configuration is saved.",
   "POST /api/v1/accounting/receipts": "Recorded by the accounting receipt service in the receipt transaction.",
+  "PATCH /api/v1/accounting/stock-items/:id/lot-tracking": "Recorded by the accounting costs service as `catalog_item` in the same transaction as the flag - the route names a stock item, not the catalogue row it changes, and the record carries the before and after of the flag",
   "POST /api/v1/accounting/stock-holds/:id/release": "Recorded by the hold release service as `accounting_stock_hold` in the release transaction - the route names a hold, not a resource the middleware can derive, and a release changes what may be issued",
   "POST /api/v1/accounting/stock-items": "Recorded by the accounting costs service when the stock item is created.",
   "POST /api/v1/accounting/stock-movements": "Recorded by the accounting costs service in the stock movement transaction.",
