@@ -120,6 +120,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'test-firewall-rule.ps1 does not bite: a rule the uninstaller cannot find passes its cases' }
           powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\native\test-firewall-rule.ps1 -ProveItBites -Mutant silent
           if ($LASTEXITCODE -ne 0) { throw 'test-firewall-rule.ps1 does not bite: a removal that reports nothing passes its cases' }
+          # T029's name work: the name lookup on a port nobody asks on. A workstation's query arrives on 5353, so a rule on another port is a rule that
+          # is added, read back, recorded, and useless - the shape this project has shipped before and does not want to again.
+          powershell -NoProfile -ExecutionPolicy Bypass -File deploy\windows\native\test-firewall-rule.ps1 -ProveItBites -Mutant mdns
+          if ($LASTEXITCODE -ne 0) { throw 'test-firewall-rule.ps1 does not bite: a name lookup on the wrong port passes its cases' }
 
       - name: the identity key file's read grant, on a real file
         shell: pwsh
@@ -202,9 +206,33 @@ jobs:
           $name = 'clinic.local'
           $hostsPath = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
 
-          # (a) the responder answers an mDNS query on the wire.
-          $published = (node deploy\windows\native\mdns-probe.mjs $name).Trim()
-          if ($LASTEXITCODE -ne 0 -or $published -eq '') { throw "the clinic answered no mDNS query for $name" }
+          # (a) the responder answers an mDNS query on the wire - and when it does not, this says why rather than only that it did not. The API's own
+          # log line comes first: "publishes its name" with the addresses, or the warning that says the responder could not start or has no address to
+          # publish. A run without it is a run where the answer is already visible and was not printed.
+          $logsDir = Join-Path $env:ProgramData 'Kelancare\Logs'
+          $service = Get-Service -Name 'clinic-api' -ErrorAction SilentlyContinue
+          if ($null -eq $service) { Write-Host 'clinic-api: missing' } else { Write-Host ('clinic-api: ' + $service.Status) }
+          $marks = @('publishes its name', 'could not publish', 'cannot tell which', 'mDNS')
+          $lines = @(Get-ChildItem -LiteralPath $logsDir -Filter '*.log' -ErrorAction SilentlyContinue |
+            ForEach-Object { Select-String -LiteralPath $_.FullName -Pattern $marks -ErrorAction SilentlyContinue })
+          if ($lines.Count -eq 0) { Write-Host 'the API log says nothing about the name lookup' }
+          else { $lines | Select-Object -Last 10 | ForEach-Object { Write-Host ('log: ' + $_.Line) } }
+
+          $probe = & node deploy\windows\native\mdns-probe.mjs $name 2>&1
+          $probeCode = $LASTEXITCODE
+          $probeText = (($probe | ForEach-Object { "$_" }) -join "`n")
+          Write-Host $probeText
+          if ($probeCode -ne 0) {
+            # The whole of the API's log, last lines first: a responder that never started says so there, and a port another program holds says so in
+            # the probe's own output above.
+            Get-ChildItem -LiteralPath $logsDir -Filter '*.log' -ErrorAction SilentlyContinue | ForEach-Object {
+              Write-Host ('--- ' + $_.Name)
+              Get-Content -LiteralPath $_.FullName -Tail 25 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
+            }
+            throw "the clinic answered no mDNS query for $name (probe exit $probeCode)"
+          }
+          $published = ($probe | Where-Object { "$_" -match '^\d{1,3}(\.\d{1,3}){3}$' } | Select-Object -Last 1)
+          if (-not $published) { throw "the probe exited 0 and printed no address: $probeText" }
           Write-Host "the responder published: $published"
           if ($published -eq '127.0.0.1' -or $published -eq '0.0.0.0') { throw "the responder published $published, which no other machine can reach" }
 

@@ -9,15 +9,16 @@
   wrong are each refused here rather than on a clinic's network:
 
     1  the arguments       no Public profile, the port given, inbound, allow, TCP - read as values, with the expectations written as literals here
-                           rather than imported from the file they check;
+                           rather than imported from the file they check. Then the same for the name lookup: inbound UDP 5353, Domain and Private, from
+                           the local subnets only;
     2  a rule on Public    refused. A clinic machine on a cafe's network must not become a clinic that network can reach;
     3  a disabled rule     refused. "The rule was added" and "the rule is there and allows the port" are different claims;
     4  the wrong port      refused;
     5  the wrong direction or action   refused;
     6  the rule as written accepted    the control: without it, every case above could be passing because the check refuses everything;
     7  no rule at all      refused;
-    8  add, then remove    the command `native-stack.ps1` runs, then the command the uninstaller runs, both read out of the files that run them. The
-                           rule and its record are gone afterwards, whatever data root the installation was given (#1077).
+    8  add, then remove    the command `native-stack.ps1` runs, then the command the uninstaller runs, both read out of the files that run them. Both
+                           rules and the record are gone afterwards, whatever data root the installation was given (#1077).
 
   It touches no firewall: case 8 runs the script against four stand-ins for the firewall cmdlets, and refuses to run at all if any of the four is still
   Windows' own. What only a machine can prove is that Windows accepted the rule, and `firewall-rule.ps1 -Add` reads it back and refuses on a mismatch
@@ -29,7 +30,8 @@
 
 .PARAMETER Mutant
   Which defect: `public`, the Public profile in the rule it writes; `record`, the record kept under the installation's data root, which is where the
-  uninstaller does not look (#1077); or `silent`, the sentences written to the output of a function whose value is the exit code (#1107).
+  uninstaller does not look (#1077); `silent`, the sentences written to the output of a function whose value is the exit code (#1107); or `mdns`,
+  the name lookup written on another port, which is the rule a workstation's query never reaches.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File deploy\windows\native\test-firewall-rule.ps1
@@ -37,7 +39,7 @@
   powershell -ExecutionPolicy Bypass -File deploy\windows\native\test-firewall-rule.ps1 -ProveItBites -Mutant record
   powershell -ExecutionPolicy Bypass -File deploy\windows\native\test-firewall-rule.ps1 -ProveItBites -Mutant silent
 #>
-param([switch]$ProveItBites, [ValidateSet('public', 'record', 'silent')][string]$Mutant = 'public')
+param([switch]$ProveItBites, [ValidateSet('public', 'record', 'silent', 'mdns')][string]$Mutant = 'public')
 
 $ErrorActionPreference = 'Stop'
 
@@ -67,7 +69,11 @@ if ($ProveItBites -and $Mutant -eq 'record') {
   $script:target = New-MutatedCopy -Path $script:target -Find '$script:RecordFile = ''C:\ProgramData\Kelancare\firewall-rule.json''' -Put '$script:RecordFile = Join-Path $DataRoot ''firewall-rule.json'''
   $script:target = New-MutatedCopy -Path $script:target -Find ('  [int]$Port = 443' + "`n" + ')') -Put ('  [int]$Port = 443, [string]$DataRoot = ''C:\ProgramData\Kelancare''' + "`n" + ')')
   $script:nativeStack = New-MutatedCopy -Path $script:nativeStack -Find '''-Add'', ''-Port'', [string]$clinicPort)' -Put '''-Add'', ''-Port'', [string]$clinicPort, ''-DataRoot'', $DataRoot)'
-}if ($ProveItBites -and $Mutant -eq 'silent') {
+}if ($ProveItBites -and $Mutant -eq 'mdns') {
+  # The name lookup on the wrong port: the rule is added, read back, recorded, and useless - a workstation's query arrives on 5353 and finds a closed door.
+  $script:target = New-MutatedCopy -Path $script:target -Find '$script:NameRulePort = 5353' -Put '$script:NameRulePort = 5354'
+}
+if ($ProveItBites -and $Mutant -eq 'silent') {
   # #1107 as it was: `exit` is given the sentence and the number together, which is exit 0 and no sentence.
   $script:target = New-MutatedCopy -Path $script:target -Find 'Write-Host $Text' -Put 'Write-Output $Text'
 }
@@ -88,10 +94,11 @@ function Bad {
 function Ok { param([string]$Text) Say ('  ok   ' + $Text) }
 
 function Fixture {
-  param([string]$Enabled = 'True', [string]$Direction = 'Inbound', [string]$Action = 'Allow', [string]$Profile = 'Domain, Private', [string]$Protocol = 'TCP', [string]$LocalPort = '443')
+  param([string]$Enabled = 'True', [string]$Direction = 'Inbound', [string]$Action = 'Allow', [string]$Profile = 'Domain, Private', [string]$Protocol = 'TCP', [string]$LocalPort = '443', [string]$Name = 'KelanCare clinic', [string]$RemoteAddress = 'Any')
   return @{
-    Rule = [pscustomobject]@{ DisplayName = 'KelanCare clinic'; Enabled = $Enabled; Direction = $Direction; Action = $Action; Profile = $Profile }
+    Rule = [pscustomobject]@{ DisplayName = $Name; Enabled = $Enabled; Direction = $Direction; Action = $Action; Profile = $Profile }
     PortFilter = [pscustomobject]@{ Protocol = $Protocol; LocalPort = $LocalPort }
+    AddressFilter = [pscustomobject]@{ RemoteAddress = $RemoteAddress }
   }
 }
 
@@ -117,6 +124,28 @@ foreach ($pair in @(
 }
 if (@($parameters.Values) -match 'Public') { Bad 'the rule names the Public profile' } else { Ok 'no Public profile anywhere in the rule' }
 if ([string](Get-ClinicFirewallRuleParameters -Port 8443).LocalPort -ne '8443') { Bad 'the port is not the port given' } else { Ok 'the port is the one passed, not a constant' }
+
+Say '1b the parameters the name lookup is written with'
+$lookup = Get-ClinicFirewallRuleParameters -Port 5353 -Protocol 'UDP' -Name 'KelanCare clinic name' -RemoteAddress 'LocalSubnet'
+foreach ($pair in @(
+    @{ Key = 'Direction'; Value = 'Inbound' },
+    @{ Key = 'Action'; Value = 'Allow' },
+    @{ Key = 'Protocol'; Value = 'UDP' },
+    @{ Key = 'LocalPort'; Value = '5353' },
+    @{ Key = 'Profile'; Value = 'Domain,Private' },
+    @{ Key = 'RemoteAddress'; Value = 'LocalSubnet' },
+    @{ Key = 'Enabled'; Value = 'True' }
+  )) {
+  if (-not $lookup.Contains($pair.Key)) { Bad ('the name lookup is written without ' + $pair.Key) }
+  elseif ([string]$lookup[$pair.Key] -ne $pair.Value) { Bad ('the name lookup has ' + $pair.Key + ' ' + [string]$lookup[$pair.Key] + ', not ' + $pair.Value) }
+  else { Ok ('the name lookup: ' + $pair.Key + ' ' + $pair.Value) }
+}
+if (@($lookup.Values) -match 'Public') { Bad 'the name lookup names the Public profile' } else { Ok 'no Public profile anywhere in the name lookup' }
+# A workstation's query arrives on 5353 and nothing else, and the rule the installation writes takes its port from the script's own constant rather than
+# from anything this case passes in - so the constant is what is read here.
+if ([int]$script:NameRulePort -ne 5353) { Bad 'the name lookup is on 5353' } else { Ok 'the name lookup is on 5353' }
+# And the clinic's own address rule is not widened to the local subnets or moved off TCP by this: the two rules are separate permissions.
+if ($parameters.Contains('RemoteAddress')) { Bad 'the clinic address rule is limited to a remote address it never was' } else { Ok 'the clinic address rule accepts from anywhere, as it did' }
 
 Say '2  a rule on the Public profile is refused'
 $fixture = Fixture -Profile 'Public'
@@ -146,6 +175,19 @@ $fixture = Fixture
 $result = Test-ClinicFirewallRule -Rule $fixture.Rule -PortFilter $fixture.PortFilter
 if (-not $result.Ok) { Bad ('the rule this file writes was refused: ' + $result.Problem) } else { Ok 'accepted, which is what makes the four refusals mean something' }
 
+Say '6b the name lookup as this file writes it is accepted, and the shapes that are not it are refused'
+$lookup = Fixture -Name 'KelanCare clinic name' -Protocol 'UDP' -LocalPort '5353' -RemoteAddress 'LocalSubnet'
+$result = Test-ClinicFirewallRule -Rule $lookup.Rule -PortFilter $lookup.PortFilter -AddressFilter $lookup.AddressFilter -Port 5353 -Protocol 'UDP' -Name 'KelanCare clinic name' -RemoteAddress 'LocalSubnet'
+if (-not $result.Ok) { Bad ('the name lookup this file writes was refused: ' + $result.Problem) } else { Ok 'accepted, so the refusals below mean something' }
+# The scope is the whole reason this rule exists apart from the clinic's address: a name lookup open to the internet is a responder strangers can find.
+$anywhere = Fixture -Name 'KelanCare clinic name' -Protocol 'UDP' -LocalPort '5353' -RemoteAddress 'Any'
+$result = Test-ClinicFirewallRule -Rule $anywhere.Rule -PortFilter $anywhere.PortFilter -AddressFilter $anywhere.AddressFilter -Port 5353 -Protocol 'UDP' -Name 'KelanCare clinic name' -RemoteAddress 'LocalSubnet'
+if ($result.Ok) { Bad 'a name lookup that accepts from anywhere was accepted' } else { Ok ('refused: ' + $result.Problem) }
+# And the protocol: a TCP rule on 5353 allows nothing a workstation's query can use.
+$tcp = Fixture -Name 'KelanCare clinic name' -Protocol 'TCP' -LocalPort '5353' -RemoteAddress 'LocalSubnet'
+$result = Test-ClinicFirewallRule -Rule $tcp.Rule -PortFilter $tcp.PortFilter -AddressFilter $tcp.AddressFilter -Port 5353 -Protocol 'UDP' -Name 'KelanCare clinic name' -RemoteAddress 'LocalSubnet'
+if ($result.Ok) { Bad 'a TCP rule on the name lookup port was accepted' } else { Ok ('refused: ' + $result.Problem) }
+
 Say '7  no rule at all is refused'
 $result = Test-ClinicFirewallRule -Rule $null -PortFilter $null
 if ($result.Ok) { Bad 'a missing rule was accepted' } else { Ok ('refused: ' + $result.Problem) }
@@ -156,12 +198,16 @@ Say '8  the uninstaller removes the rule an installation added, whatever data ro
 $firewall = @{ Rules = @() }
 function Get-NetFirewallRule { [CmdletBinding()] param([string]$DisplayName) return @($firewall.Rules | Where-Object { $_.DisplayName -eq $DisplayName }) }
 function Get-NetFirewallPortFilter { [CmdletBinding()] param([Parameter(ValueFromPipeline = $true)]$Rule) process { return [pscustomobject]@{ Protocol = $Rule.Protocol; LocalPort = $Rule.LocalPort } } }
+function Get-NetFirewallAddressFilter { [CmdletBinding()] param([Parameter(ValueFromPipeline = $true)]$Rule) process { return [pscustomobject]@{ RemoteAddress = $Rule.RemoteAddress } } }
 function Remove-NetFirewallRule { [CmdletBinding()] param([string]$DisplayName) $firewall.Rules = @($firewall.Rules | Where-Object { $_.DisplayName -ne $DisplayName }) }
 function New-NetFirewallRule {
   [CmdletBinding()]
-  param([string]$DisplayName, [string]$Description, [string]$Direction, [string]$Action, [string]$Protocol, [string]$LocalPort, [string]$Profile, [string]$Enabled)
-  # Windows takes `Domain,Private` and reports `Domain, Private`, which is the spelling the read-back expects.
-  $rule = [pscustomobject]@{ DisplayName = $DisplayName; Direction = $Direction; Action = $Action; Protocol = $Protocol; LocalPort = $LocalPort; Profile = $Profile.Replace(',', ', '); Enabled = $Enabled }
+  param([string]$DisplayName, [string]$Description, [string]$Direction, [string]$Action, [string]$Protocol, [string]$LocalPort, [string]$Profile, [string]$Enabled, [string]$RemoteAddress = '')
+  # Windows takes `Domain,Private` and reports `Domain, Private`, which is the spelling the read-back expects; a rule written without a remote address
+  # reports `Any`, which is what Windows means by the key being absent.
+  $scope = 'Any'
+  if (-not [string]::IsNullOrWhiteSpace($RemoteAddress)) { $scope = $RemoteAddress }
+  $rule = [pscustomobject]@{ DisplayName = $DisplayName; Direction = $Direction; Action = $Action; Protocol = $Protocol; LocalPort = $LocalPort; Profile = $Profile.Replace(',', ', '); Enabled = $Enabled; RemoteAddress = $scope }
   $firewall.Rules = @($firewall.Rules) + $rule
   return $rule
 }
@@ -194,7 +240,7 @@ function Invoke-RuleScript {
   return [pscustomobject]@{ Code = $LASTEXITCODE; Output = ($output -join ' | ') }
 }
 
-$real = @(@('Get-NetFirewallRule', 'Get-NetFirewallPortFilter', 'New-NetFirewallRule', 'Remove-NetFirewallRule') | Where-Object { (Get-Command -Name $_).CommandType -ne 'Function' })
+$real = @(@('Get-NetFirewallRule', 'Get-NetFirewallPortFilter', 'Get-NetFirewallAddressFilter', 'New-NetFirewallRule', 'Remove-NetFirewallRule') | Where-Object { (Get-Command -Name $_).CommandType -ne 'Function' })
 if ($real.Count -gt 0) { Bad ('this case would have reached the real firewall through ' + ($real -join ', ') + ', so it did not run') }
 else {
   # The machine's `C:\ProgramData\Kelancare`, moved into the scratch folder: the only edit, and both commands run the same copy.
@@ -205,13 +251,14 @@ else {
   $uninstall = Get-UninstallArguments -Path $script:installer
   foreach ($root in @(@{ Name = 'the default data root'; Path = $machine }, @{ Name = 'a data root on another disk'; Path = (Join-Path $script:scratch 'another disk\Kelancare') })) {
     # A rule somebody added by hand, there before and after: the uninstaller removes this product's and nothing else.
-    $firewall.Rules = @([pscustomobject]@{ DisplayName = 'somebody else''s'; Direction = 'Inbound'; Action = 'Allow'; Protocol = 'TCP'; LocalPort = '8080'; Profile = 'Private'; Enabled = 'True' })
+    $firewall.Rules = @([pscustomobject]@{ DisplayName = 'somebody else''s'; Direction = 'Inbound'; Action = 'Allow'; Protocol = 'TCP'; LocalPort = '8080'; Profile = 'Private'; Enabled = 'True'; RemoteAddress = 'Any' })
     $install = Get-InstallArguments -Path $script:nativeStack -DataRoot $root.Path
     $added = Invoke-RuleScript -Path $runnable -Arguments $install
-    if ($added.Code -ne 0 -or @(Get-NetFirewallRule -DisplayName 'KelanCare clinic').Count -ne 1) { Bad ($root.Name + ': the rule was not added: exit ' + $added.Code + ', ' + $added.Output); continue }
+    if ($added.Code -ne 0 -or @(Get-NetFirewallRule -DisplayName 'KelanCare clinic').Count -ne 1 -or @(Get-NetFirewallRule -DisplayName 'KelanCare clinic name').Count -ne 1) { Bad ($root.Name + ': the rules were not added: exit ' + $added.Code + ', ' + $added.Output); continue }
     $removed = Invoke-RuleScript -Path $runnable -Arguments $uninstall
     $left = @(Get-NetFirewallRule -DisplayName 'KelanCare clinic').Count
-    if ($removed.Code -ne 0 -or $left -ne 0) { Bad ('the uninstaller left the rule behind for ' + $root.Name + ': exit ' + $removed.Code + ', rules left ' + $left + ', ' + $removed.Output) }
+    $leftName = @(Get-NetFirewallRule -DisplayName 'KelanCare clinic name').Count
+    if ($removed.Code -ne 0 -or $left -ne 0 -or $leftName -ne 0) { Bad ('the uninstaller left a rule behind for ' + $root.Name + ': exit ' + $removed.Code + ', rules left ' + $left + ' and ' + $leftName + ', ' + $removed.Output) }
     else { Ok ($root.Name + ': added by "' + ($install -join ' ') + '", removed by "' + ($uninstall -join ' ') + '"') }
     if (@(Get-NetFirewallRule -DisplayName 'somebody else''s').Count -ne 1) { Bad ($root.Name + ': a rule this product did not add was touched') }
     $records = @(Get-ChildItem -LiteralPath $script:scratch -Recurse -Filter 'firewall-rule.json')
@@ -235,6 +282,7 @@ if ($ProveItBites) {
   $expected = 'the rule names the Public profile'
   if ($Mutant -eq 'record') { $expected = 'the uninstaller left the rule behind for a data root on another disk' }
   if ($Mutant -eq 'silent') { $expected = 'an uninstall with no record did not say so for the default data root' }
+  if ($Mutant -eq 'mdns') { $expected = 'the name lookup is on 5353' }
   if (@($script:failedCases | Where-Object { $_.StartsWith($expected) }).Count -eq 0) {
     Say ('the cases do not see the defect "' + $Mutant + '" they exist for: ' + $failures + ' failed, and none of them is "' + $expected + '"')
     exit 1

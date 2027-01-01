@@ -36,11 +36,25 @@ describe('the clinic firewall rule, as a file', () => {
     expect(rule).toContain('LocalPort = $Port');
   });
 
+  it('opens the name lookup on UDP 5353, for the local subnets only (T029, #1160)', () => {
+    // A workstation finds the clinic by asking for its name, and that question arrives as inbound UDP 5353 - a port Windows' default inbound policy
+    // blocks exactly as it blocks 443. The scope is narrower than the address rule's on purpose: a name lookup answers the clinic's own network, and
+    // nothing outside it has a reason to ask.
+    expect(rule).toContain("$script:NameRuleName = 'KelanCare clinic name'");
+    expect(rule).toContain('$script:NameRulePort = 5353');
+    expect(rule).toContain("Protocol = 'UDP'");
+    expect(rule).toContain("RemoteAddress = 'LocalSubnet'");
+    // One rule per protocol, so the address rule keeps its shape: it is still TCP and still accepts from anywhere.
+    expect(rule).toContain("Protocol = 'TCP'");
+    // And the record the uninstaller reads names both, because it runs `-Remove` and nothing else.
+    expect(rule).toContain('rules = $records');
+  });
+
   it('is splatted as a hashtable, which is the only shape a cmdlet can be given', () => {
     // The defect the Windows lane found first: `New-NetFirewallRule @('-DisplayName', ...)` hands `-DisplayName` to a positional parameter as a
     // value - "A positional parameter cannot be found that accepts argument '-DisplayName'." Array splatting is right for a native executable and
     // wrong for a cmdlet, and the case below asserted the contents while the call was broken.
-    expect(rule).toContain('return [ordered]@{');
+    expect(rule).toContain('[ordered]@{');
     expect(rule).toContain('New-NetFirewallRule @parameters');
     expect(rule).not.toContain('New-NetFirewallRule @arguments');
     expect(rule).not.toContain('Get-ClinicFirewallRuleArgs');
@@ -50,7 +64,7 @@ describe('the clinic firewall rule, as a file', () => {
 
   it('reads the rule back before it writes the record, and refuses a rule that is not the one it wrote', () => {
     // "The rule was added" and "the rule is there and allows that port" are different claims, and only the second one matters.
-    const read = at(rule, '$read = Get-ClinicFirewallRule -Name $Name');
+    const read = at(rule, '$read = Get-ClinicFirewallRule -Name $spec.Name');
     const write = at(rule, '[System.IO.File]::WriteAllText($script:RecordFile');
     expect(read).toBeLessThan(write);
     expect(rule).toContain('$test = Test-ClinicFirewallRule -Rule $read.Rule -PortFilter $read.PortFilter');
@@ -63,6 +77,10 @@ describe('the clinic firewall rule, as a file', () => {
     const removal = rule.slice(at(rule, 'function Remove-ClinicFirewallRule'));
     expect(removal).toContain('$record = Get-Content -LiteralPath $script:RecordFile -Raw | ConvertFrom-Json');
     expect(removal).toContain('Remove-NetFirewallRule -DisplayName $name');
+    // Both rules come out of one record, and a record written before the name lookup existed still names its rule the old way: an installation
+    // upgraded from that build has to lose its rule too.
+    expect(removal).toContain('$record.rules');
+    expect(removal).toContain('[string]$record.name');
     // No record means nothing of this product's is there: that is exit 3, not a failure and not a scan of the firewall for look-alikes.
     expect(removal).toContain('return 3');
   });
@@ -155,7 +173,10 @@ describe('the rule is written by the installation and removed by the uninstaller
     expect(workflow).toContain('test-firewall-rule.ps1 does not bite');
     // One run per defect, and each mutant names the case it has to break: "something failed" is not the proof.
     for (const mutant of ['record', 'silent']) expect(workflow).toContain(`-File deploy\\windows\\native\\test-firewall-rule.ps1 -ProveItBites -Mutant ${mutant}`);
-    expect(cases).toContain("param([switch]$ProveItBites, [ValidateSet('public', 'record', 'silent')][string]$Mutant = 'public')");
+    expect(cases).toContain("param([switch]$ProveItBites, [ValidateSet('public', 'record', 'silent', 'mdns')][string]$Mutant = 'public')");
+    // The name lookup on a port nobody asks on: the mutant this slice added, and the case it has to break.
+    expect(workflow).toContain('-File deploy\\windows\\native\\test-firewall-rule.ps1 -ProveItBites -Mutant mdns');
+    expect(cases).toContain("$script:NameRulePort = 5353' -Put '$script:NameRulePort = 5354");
     expect(cases).toContain("Profile = 'Domain,Private,Public'");
   });
 
@@ -164,7 +185,7 @@ describe('the rule is written by the installation and removed by the uninstaller
     expect(cases).toContain('Get-InstallArguments -Path $script:nativeStack');
     expect(cases).toContain('Get-UninstallArguments -Path $script:installer');
     // And the four cmdlets are stand-ins, checked before the case runs: on an elevated machine the real ones would change its firewall.
-    for (const name of ['Get-NetFirewallRule', 'Get-NetFirewallPortFilter', 'New-NetFirewallRule', 'Remove-NetFirewallRule']) expect(cases).toContain(`function ${name} {`);
+    for (const name of ['Get-NetFirewallRule', 'Get-NetFirewallPortFilter', 'Get-NetFirewallAddressFilter', 'New-NetFirewallRule', 'Remove-NetFirewallRule']) expect(cases).toContain(`function ${name} {`);
     expect(cases).toContain("(Get-Command -Name $_).CommandType -ne 'Function'");
   });
 
@@ -174,6 +195,9 @@ describe('the rule is written by the installation and removed by the uninstaller
     // Before as well as after: a rule that was never there would let the second check pass without the uninstaller having done anything.
     expect(at(lane, 'if ($rules.Count -ne 1) { throw')).toBeLessThan(started);
     expect(at(lane, 'if ($rules.Count -ne 0) { throw')).toBeGreaterThan(started);
+    // And the name lookup this slice added: present before the uninstall, gone after it. Half an uninstall leaves a responder strangers can find.
+    expect(at(lane, 'if ($nameRules.Count -ne 1) { throw')).toBeLessThan(started);
+    expect(at(lane, 'if ($nameRules.Count -ne 0) { throw')).toBeGreaterThan(started);
   });
 
   it('has cases that would notice the rule being wrong', () => {

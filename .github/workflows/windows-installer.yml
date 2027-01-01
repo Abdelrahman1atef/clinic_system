@@ -1582,6 +1582,10 @@ jobs:
           $firewallRecord = 'C:\ProgramData\Kelancare\firewall-rule.json'
           $rules = @(Get-NetFirewallRule -DisplayName 'KelanCare clinic' -ErrorAction SilentlyContinue)
           if ($rules.Count -ne 1) { throw ('the installation should have left one inbound rule named "KelanCare clinic", and Windows lists ' + $rules.Count) }
+          # T029 (#1160): the name lookup a workstation makes to find this machine. Read here for the same reason as the rule above - an uninstall that
+          # removes the address and leaves the name open is half an uninstall.
+          $nameRules = @(Get-NetFirewallRule -DisplayName 'KelanCare clinic name' -ErrorAction SilentlyContinue)
+          if ($nameRules.Count -ne 1) { throw ('the installation should have left one inbound rule named "KelanCare clinic name", and Windows lists ' + $nameRules.Count) }
           if (-not (Test-Path -LiteralPath $firewallRecord)) { throw ('the installation left no record of its firewall rule at ' + $firewallRecord) }
           # The result file has to be this uninstall's, not the one the in-place setup left behind. An upgrade runs the previous version's uninstaller with
           # `--updated`, and that uninstaller writes this same file with "registrations kept - an upgrade replaces them" - so a lane that only waited for
@@ -1625,6 +1629,8 @@ jobs:
           }
           $rules = @(Get-NetFirewallRule -DisplayName 'KelanCare clinic' -ErrorAction SilentlyContinue)
           if ($rules.Count -ne 0) { throw 'the inbound rule "KelanCare clinic" is still on this machine after the uninstall: port 443 stays open for a product that is gone' }
+          $nameRules = @(Get-NetFirewallRule -DisplayName 'KelanCare clinic name' -ErrorAction SilentlyContinue)
+          if ($nameRules.Count -ne 0) { throw 'the name lookup rule "KelanCare clinic name" is still on this machine after the uninstall: port 5353 stays open for a product that is gone' }
           if (Test-Path -LiteralPath $firewallRecord) { throw ('the record of the firewall rule outlived it: ' + $firewallRecord) }
           Write-Host 'the inbound rule was there before the uninstall, and neither it nor its record is there after'
           # 079 (#531): the shortcut the setup wrote is the uninstaller's to remove, and the tool it opens lives in `Host\bin` inside the folder below. Until
