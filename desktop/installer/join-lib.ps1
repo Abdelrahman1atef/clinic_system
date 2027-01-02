@@ -274,6 +274,32 @@ function Test-ClinicNameResolves {
 }
 
 <#
+  Whether this machine's own resolver answers for the clinic's name - the question the browser, the desktop shell and every other program on this
+  machine actually ask.
+
+  This is not the same question as `Test-ClinicNameResolves` above, and the difference is the whole reason the hosts line exists. That one asks the
+  network over mDNS from a socket this file owns and answers "the clinic is out there"; this one asks the operating system and answers "this machine
+  can reach it". A workstation whose DNS client will not do mDNS - a policy, a Public network profile, a cached negative answer - gets a yes from the
+  first and a no from the second, and only the second one decides whether a person can open the clinic.
+
+  `[System.Net.Dns]` is the same getaddrinfo a browser uses: it consults the hosts file and then the resolver. That is why this is asked before the
+  line is written - a line already there would answer for itself.
+
+  Nothing here throws. A name that does not resolve and a resolver that refuses are the same answer, because the caller's next step is the same.
+#>
+function Test-ClinicNameResolvesByOs {
+  param([string]$Name)
+  if ([string]::IsNullOrWhiteSpace($Name)) { return $null }
+  try {
+    $addresses = @([System.Net.Dns]::GetHostAddresses($Name.TrimEnd('.')) | ForEach-Object { $_.IPAddressToString })
+  } catch {
+    return $null
+  }
+  if ($addresses.Count -eq 0) { return $null }
+  return $addresses[0]
+}
+
+<#
   Whether this machine is on a network Windows calls Public, as one sentence for the join's output - or `$null` when it is not.
 
   The clinic opens its address and its name on Domain and Private networks only, so on a Public one the host answers neither: the join would succeed
@@ -319,8 +345,9 @@ function Get-ClinicPublicNetworkWarningHere {
     present   the name is already mapped, to the address that was typed - left exactly as it is, whoever wrote it
     conflict  the name is already mapped to a different address - refused: this machine would end up trusting a root it did not reach
     append    nothing maps the name - one line, recorded so the uninstaller removes that line and only that line
-    none      the name answers on this network by itself (`-NameResolves`) - nothing is written, because a hosts line would shadow the answer and go stale
-              exactly as the last one did
+    none      this machine's own resolver answers for the name (`-NameResolves`) - nothing is written, because a hosts line would shadow the answer and
+              go stale exactly as the last one did. The question is the machine's resolver, not whether the network answers: a workstation whose DNS
+              client will not do mDNS can see the clinic on the wire and still not open it, and that machine needs the line.
 
   A line that already maps the name somewhere else is still a `conflict` even when the name answers by itself: a hosts entry is read before any resolver,
   so a stale line would win over a working mDNS answer and the machine would keep opening the old address.
@@ -350,7 +377,7 @@ function Resolve-JoinHosts {
     }
   }
   if ($NameResolves) {
-    return [pscustomobject]@{ Action = 'none'; Line = ''; Reason = ($clinicHost + ' answers on this network by itself, so nothing is written here') }
+    return [pscustomobject]@{ Action = 'none'; Line = ''; Reason = ($clinicHost + ' is answered by this machine''s own resolver, so nothing is written here') }
   }
   return [pscustomobject]@{ Action = 'append'; Line = ($typedHost + ' ' + $clinicHost); Reason = ('nothing maps ' + $clinicHost + ' on this machine') }
 }

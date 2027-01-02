@@ -129,6 +129,24 @@ try {
     try { Set-AddressRecordAcl -Path $aclFile -Directory (Split-Path -Parent $aclFile) | Out-Null } catch { $refused = $true; $said = $_.Exception.Message }
     Check 'a fourth principal that can rewrite the record fails the readback' ($refused -and ($said -match 'S-1-1-0')) ('it ' + $(if ($refused) { 'threw: ' + $said } else { 'returned without throwing' }))
   }
+  # --- the name, asked the way this machine asks it ---------------------------------------------------------------
+  # Two questions that look alike: the network answering for the clinic, and this machine being able to reach it. Only the second decides whether a
+  # hosts line is written, because only the second is what a person's browser does. A workstation whose resolver will not do mDNS is a machine that
+  # joins and then cannot open the clinic, which is the gap this pair of cases exists for.
+  $osKnown = Test-ClinicNameResolvesByOs -Name 'localhost'
+  Check 'the operating system answers for a name it knows' ($null -ne $osKnown) ('it answered ' + [string]$osKnown)
+  $osMissing = Test-ClinicNameResolvesByOs -Name 'kelancare-no-such-clinic.invalid'
+  Check 'a name that cannot resolve comes back as no answer' ($null -eq $osMissing) ('it answered ' + [string]$osMissing)
+  Check 'an empty name is no answer rather than an error' ($null -eq (Test-ClinicNameResolvesByOs -Name '')) 'it answered something'
+  # The decision on its own: a machine whose resolver stays silent gets the line, and the reason names the machine rather than the network.
+  $wireOnly = Resolve-JoinHosts -Typed 'https://192.168.1.50' -Clinic 'https://clinic.local' -HostsText '' -NameResolves $false
+  Check 'a machine whose resolver stays silent gets the line' (($wireOnly.Action -eq 'append') -and ($wireOnly.Line -eq '192.168.1.50 clinic.local')) ('it answered ' + ($wireOnly | ConvertTo-Json -Compress))
+  # And the source, because the case above would pass even if the join fed this decision the wire's answer: the join asks both questions and decides
+  # on the second.
+  $joinSource = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'join-host.ps1'))
+  Check 'the join decides on the operating system answer' ($joinSource -match '\$byItself = Test-ClinicNameResolvesByOs -Name \$clinicHost' -and $joinSource -match '-NameResolves \(\$null -ne \$byItself\)') 'join-host.ps1 no longer feeds the decision from the resolver'
+  Check 'the wire answer is still asked, and only reported' ($joinSource -match '\$onTheWire = Test-ClinicNameResolves -Name \$clinicHost' -and $joinSource -notmatch '-NameResolves \(\$null -ne \$onTheWire\)') 'join-host.ps1 decides on the wire answer'
+
   # --- the network profile the clinic does not answer on ---------------------------------------------------------
   # The clinic opens its address and its name on Domain and Private networks only. A workstation joined on a Public one is a machine that succeeds
   # here and cannot open the clinic afterwards, so the join says so in one line; these cases hold the sentence, and hold it to being quiet when it

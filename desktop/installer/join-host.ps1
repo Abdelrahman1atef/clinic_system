@@ -141,8 +141,15 @@ try {
   # joins and then cannot open the clinic. One line here, where a person can still act on it - and no change to what this machine does about it.
   $profileWarning = Get-ClinicPublicNetworkWarningHere
   if ($null -ne $profileWarning) { Say ('    warning: ' + $profileWarning) }
-  $byItself = Test-ClinicNameResolves -Name $clinicHost
-  if ($null -ne $byItself) { Say ('    the clinic''s name answers on this network by itself: ' + $clinicHost + ' is ' + $byItself) }
+  # Two questions that look alike, and the second is the one that decides. `Test-ClinicNameResolves` asks the network over mDNS and says whether the
+  # clinic is answering out there; `Test-ClinicNameResolvesByOs` asks this machine's own resolver and says whether a person can open it. A workstation
+  # whose DNS client will not do mDNS - a policy, a Public network profile, a cached negative answer - gets a yes from the first and a no from the
+  # second, and deciding on the first is a machine that joins, records the address, and then cannot open the clinic (#1160).
+  $onTheWire = Test-ClinicNameResolves -Name $clinicHost
+  if ($null -ne $onTheWire) { Say ('    the clinic''s name answers on this network by itself: ' + $clinicHost + ' is ' + $onTheWire) }
+  $byItself = Test-ClinicNameResolvesByOs -Name $clinicHost
+  if ($null -ne $byItself) { Say ('    this machine''s own resolver answers for the clinic''s name: ' + $clinicHost + ' is ' + $byItself) }
+  elseif ($null -ne $onTheWire) { Say ('    the network answers for the clinic''s name and this machine''s resolver does not, so this machine needs the hosts line') }
   $decision = Resolve-JoinHosts -Typed $address -Clinic $clinicAddress -HostsText $hostsText -NameResolves ($null -ne $byItself)
   switch ($decision.Action) {
     'none' { Say ('    the address to open: ' + $clinicAddress + ' - ' + $decision.Reason) }
