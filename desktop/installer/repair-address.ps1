@@ -16,12 +16,16 @@
   answers would return the line's own stale address and report that everything is fine. `Test-ClinicNameResolves` sends the mDNS query itself,
   which is the only question that can discover that the clinic moved.
 
-  **What it writes, and only that.** When the record names the clinic by name, the hosts line is the copy that moved, and the line is rewritten.
-  When the record names it by address, the address is the copy, and the record is rewritten with the root's fingerprint kept. Nothing else on the
-  machine is touched, and with `-Check` nothing is written at all.
+  **What it writes, and only that.** The copy that moves is the hosts line, and the line is rewritten when the record names the clinic by name.
+  Nothing else on the machine is touched, and with `-Check` nothing is written at all.
+
+  **A record that names an address cannot be repaired here, and says so.** There is no name in such a record to ask the network about - the only
+  question this repair can ask - and the join never writes a hosts line for one (`Resolve-JoinHosts` answers "there is no name to map"). So the
+  honest answer is that the machine needs a person: run the setup again and join the clinic by name. It is reported as its own outcome rather than
+  as "nothing to repair", because one means the machine is fine and the other means somebody has to do something.
 
   Exit codes, because the shell acts on them: 0 repaired (or would be, with `-Check`), 2 refused - the name answers with a root this machine does
-  not trust - and 3 nothing to repair, which is not a failure.
+  not trust - 3 nothing to repair, and 4 this record cannot be repaired here and the machine needs a re-join.
 
 .PARAMETER DataRoot
   Where the record and the hosts line's own record live. `C:\ProgramData\Kelancare` in an installation.
@@ -57,9 +61,10 @@ function Say {
   nothing answered. The two fingerprints are the root the record was accepted at and the root that answered now.
 
   Action:
-    none      nothing answered on the wire, or the machine already points at where the clinic answers, or the record names no root to check against
+    none      nothing answered on the wire, or the machine already points at where the clinic answers
+    cannot    the record names an address, so there is no name to ask the network about; this needs a person and a re-join
     refused   the name answered with a root that is not the one this machine trusts: this is not the clinic, and nothing is written
-    moved     the name answered with the root this machine trusts, at an address the machine does not have: rewrite the copy that moved
+    moved     the name answered with the root this machine trusts, at an address the machine does not have: rewrite the hosts line
 #>
 function Get-AddressRepairDecision {
   param(
@@ -70,8 +75,14 @@ function Get-AddressRepairDecision {
     [string]$ServedFingerprint = ''
   )
   $none = { param($reason) [pscustomobject]@{ Action = 'none'; From = ''; To = ''; Reason = $reason } }
+  $cannot = { param($reason) [pscustomobject]@{ Action = 'cannot'; From = ''; To = ''; Reason = $reason } }
   $refused = { param($reason) [pscustomobject]@{ Action = 'refused'; From = ''; To = ''; Reason = $reason } }
   if ([string]::IsNullOrWhiteSpace($RecordedHost)) { return (& $none 'this machine records no clinic address') }
+  # Before the wire is asked, and whatever it would say: an address is not a name, and `Test-ClinicNameResolves` on one sends an mDNS query for a name
+  # whose labels are the octets. Nothing can answer it, so the question is never asked. The record has to be replaced by a join that names the clinic.
+  if ($RecordedHost -match '^\d{1,3}(\.\d{1,3}){3}$') {
+    return (& $cannot ('this machine recorded the clinic by address (' + $RecordedHost + '), so there is no name to ask the network about; run the setup again and join the clinic by name'))
+  }
   if ([string]::IsNullOrWhiteSpace($OnTheWire)) { return (& $none ('the clinic''s name does not answer on this network; nothing to point this machine at')) }
   if ([string]::IsNullOrWhiteSpace($ExpectedFingerprint)) { return (& $refused 'the record names no root fingerprint, so there is nothing to confirm the clinic against') }
   if ([string]::IsNullOrWhiteSpace($ServedFingerprint)) { return (& $refused ('nothing at ' + $OnTheWire + ' answered with a certificate')) }
@@ -115,7 +126,10 @@ if ($MyInvocation.InvocationName -ne '.') {
   }
 
   # --- where the clinic answers now, and which root it serves there --------------------------------------------------------------
-  $onTheWire = Test-ClinicNameResolves -Name $recordedHost
+  # An address is not a name, and the query below for one would go out for a name whose labels are the octets of that address. Nothing can answer it,
+  # so it is not asked: the decision returns `cannot` for such a record without ever reaching the answer.
+  $onTheWire = ''
+  if ($recordedHost -notmatch '^\d{1,3}(\.\d{1,3}){3}$') { $onTheWire = Test-ClinicNameResolves -Name $recordedHost }
   $servedFingerprint = ''
   if (-not [string]::IsNullOrWhiteSpace($onTheWire)) {
     # The root is fetched over the connection that root is meant to make trustworthy, so verification is off for this one request and the fingerprint
@@ -141,33 +155,24 @@ if ($MyInvocation.InvocationName -ne '.') {
   $decision = Get-AddressRepairDecision -RecordedHost $recordedHost -LineAddress $lineAddress -OnTheWire ([string]$onTheWire) -ExpectedFingerprint $expectedFingerprint -ServedFingerprint $servedFingerprint
   Say ('repair: ' + $decision.Reason)
   if ($decision.Action -eq 'refused') { exit 2 }
+  if ($decision.Action -eq 'cannot') { exit 4 }
   if ($decision.Action -ne 'moved') { exit 3 }
   if ($Check) {
     Say ('repair: would point this machine at ' + $decision.To + ' (check only, nothing written)')
     exit 0
   }
 
-  # --- write the copy that moved -------------------------------------------------------------------------------------------------
-  if ($recordedHost -match '^\d{1,3}(\.\d{1,3}){3}$') {
-    try {
-      Write-AddressRecord -Path $recordPath -Address ('https://' + $decision.To) -Fingerprint $expectedFingerprint | Out-Null
-    } catch {
-      Say ('repair: the record could not be rewritten (' + $recordPath + '): ' + $_.Exception.Message)
-      exit 1
-    }
-    Say ('repair: the record now names ' + ('https://' + $decision.To) + ' instead of ' + $recordedAddress)
-  } else {
-    $hostsPath = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
-    try {
-      if (Test-Path -LiteralPath $hostsRecordPath) { Remove-JoinHostsLine -RecordPath $hostsRecordPath | Out-Null }
-      $written = Add-JoinHostsLine -HostsPath $hostsPath -Line ($decision.To + ' ' + $recordedHost) -RecordPath $hostsRecordPath
-    } catch {
-      Say ('repair: the hosts line could not be rewritten (' + $hostsPath + '): ' + $_.Exception.Message)
-      exit 1
-    }
-    Say ('repair: the hosts line now maps ' + $recordedHost + ' to ' + $decision.To + ' instead of ' + $decision.From)
-    Say ('repair: ' + $written)
+  # --- write the copy that moved: the hosts line, which is the only copy a record that names the clinic by name has -------------------
+  $hostsPath = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
+  try {
+    if (Test-Path -LiteralPath $hostsRecordPath) { Remove-JoinHostsLine -RecordPath $hostsRecordPath | Out-Null }
+    $written = Add-JoinHostsLine -HostsPath $hostsPath -Line ($decision.To + ' ' + $recordedHost) -RecordPath $hostsRecordPath
+  } catch {
+    Say ('repair: the hosts line could not be rewritten (' + $hostsPath + '): ' + $_.Exception.Message)
+    exit 1
   }
+  Say ('repair: the hosts line now maps ' + $recordedHost + ' to ' + $decision.To + ' instead of ' + $decision.From)
+  Say ('repair: ' + $written)
   try { Clear-DnsClientCache -ErrorAction Stop } catch { Say ('repair: the DNS cache could not be cleared: ' + $_.Exception.Message) }
   Say ('repair: ' + $decision.From + ' -> ' + $decision.To + '; this machine now points at the clinic where it answers')
   exit 0

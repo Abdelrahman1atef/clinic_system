@@ -325,9 +325,15 @@
         el('problem').hidden = !report.problem;
         // What the repair did, the first time this computer is repaired. Nothing is shown for the ordinary answer, which is `null`.
         const repair = report.repair;
-        if (!repair || repair.firstTime !== true) {
-          el('repair').hidden = true;
-        } else {
+        if (repair && repair.outcome === 'cannot') {
+          // The record names the clinic by address, so there is no name to ask the network about and no repair is possible from here. Said every
+          // launch, because it stays true until somebody joins the machine again - and a button that would do nothing is worse than a sentence.
+          el('repair-ar').textContent =
+            'سجّل هذا الكمبيوتر العيادة بعنوانها لا باسمها، فلا يوجد اسم يسأله البرنامج عن الشبكة. شغّل ملف الإعداد مرة أخرى، واختر أن هذا الكمبيوتر ينضم إلى عيادة قائمة، ثم أدخل عنوان العيادة ورمز الاقتران.';
+          el('repair-en').textContent =
+            'This computer recorded the clinic by its address rather than by its name, so there is no name for the program to ask the network about. Run the setup again, choose that this computer joins an existing clinic, and enter the clinic\'s address and the pairing code.';
+          el('repair').hidden = false;
+        } else if (repair && repair.firstTime === true) {
           const moved = typeof repair.from === 'string' && typeof repair.to === 'string';
           el('repair-ar').textContent = moved
             ? `كان هذا الكمبيوتر يفتح العيادة على ${repair.from}، والعيادة الآن على ${repair.to}. حُدِّث سجل هذا الكمبيوتر ليشير إلى العنوان الجديد.`
@@ -336,6 +342,11 @@
             ? `This computer pointed at the clinic at ${repair.from}, and the clinic now answers at ${repair.to}. The record on this computer was updated to the new address.`
             : 'The clinic moved, and the record on this computer was updated to the new address.';
           el('repair').hidden = false;
+          // Only now is the line on screen, so only now does the shell write the marker that keeps it to the first time. A render that fails above
+          // this line leaves the marker absent, and the notice is shown again next launch.
+          if (window.clinic && typeof window.clinic.repairNoticeShown === 'function') window.clinic.repairNoticeShown();
+        } else {
+          el('repair').hidden = true;
         }
         // Nothing to explain, and nothing to remove, until there is a certificate on screen: the unreachable state has neither.
         el('details').hidden = !report.fingerprint;

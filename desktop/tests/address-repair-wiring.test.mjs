@@ -56,6 +56,26 @@ test('the page says what the repair did, and does not leave for the clinic befor
   assert.match(autoOpen.slice(0, 200), /repair && repair\.firstTime === true/, 'the page leaves for the clinic before the line about the repair can be read');
 });
 
+test('the notice is marked after the page has drawn it, not when the repair ran', () => {
+  const start = main.indexOf('async function repairTheAddress()');
+  const body = main.slice(start, main.indexOf('/** What the certificate page shows'));
+  assert.match(body, /noticeShown\(/, 'the shell does not ask whether the line has been shown');
+  assert.doesNotMatch(body, /markNotice\(/, 'the marker is written when the repair runs, so a page that fails to render loses the line');
+  // And the confirmation the page makes is what writes it.
+  assert.match(main, /ipcMain\.handle\('shell:repair-notice-shown'/, 'nothing writes the marker after the page drew the line');
+  assert.match(read('src/preload.js'), /repairNoticeShown: \(\) => ipcRenderer\.invoke\('shell:repair-notice-shown'\)/);
+  const shown = page.slice(page.indexOf("el('repair').hidden = false;\n          // Only now"));
+  assert.ok(shown.length > 0, 'the page never confirms it drew the line');
+  assert.ok(shown.indexOf('repairNoticeShown') > 0, 'the page confirms before the line is on screen');
+});
+
+test('a record that names the clinic by address is reported as a re-join, not as nothing to repair', () => {
+  assert.match(main, /if \(check\.outcome === 'cannot'\)/, 'the shell folds an unrepairable record into "nothing to repair"');
+  assert.match(main, /return \{ outcome: 'cannot', firstTime: false, from: null, to: null \};/);
+  assert.match(page, /repair\.outcome === 'cannot'/, 'the page says nothing when the machine needs a re-join');
+  assert.match(page, /join the clinic by name|joins an existing clinic/);
+});
+
 test('a repair that did not happen is not reported as one', () => {
   // `null` is the ordinary answer, and it is what the page is given for a machine that is not Windows, a clinic that has not moved, and a refusal.
   assert.match(main, /async function repairTheAddress\(\) \{\n  if \(process\.platform !== 'win32'\) return null;/);

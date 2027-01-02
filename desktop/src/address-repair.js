@@ -21,13 +21,17 @@ const path = require('node:path');
 const SCRIPT = 'repair-address.ps1';
 
 /**
- * What each exit code means, as a word rather than a number. 0 repaired, 2 refused - the name answers with a root this machine does not trust - and 3
- * nothing to repair, which is not a failure: a clinic that has not moved and a machine that already points at it both land there.
+ * What each exit code means, as a word rather than a number. 0 repaired, 2 refused - the name answers with a root this machine does not trust - 3
+ * nothing to repair, which is not a failure (a clinic that has not moved and a machine that already points at it both land there), and 4 cannot be
+ * repaired here, which is the address-named record and needs a re-join.
  */
 function classify(code) {
   if (code === 0) return 'repaired';
   if (code === 2) return 'refused';
   if (code === 3) return 'nothing';
+  // 4 is its own answer rather than "nothing to repair": the record names the clinic by address, so there is no name to ask the network about and
+  // the machine needs a person to run the setup again. One of those means the machine is fine and the other means somebody has to do something.
+  if (code === 4) return 'cannot';
   return 'failed';
 }
 
@@ -182,7 +186,8 @@ function describe(result) {
   if (result.outcome === 'repaired') return `the clinic moved and this computer was repaired: ${result.output || 'the record was rewritten'}`;
   if (result.outcome === 'refused') return `the clinic's name answered with a root this computer does not trust, so nothing was changed: ${result.output || 'no detail was recorded'}`;
   if (result.outcome === 'would') return `the clinic moved and this computer can be repaired: ${result.output || 'the repair would write a new address'}`;
-  if (result.outcome === 'nothing') return `no repair was needed or possible: ${result.output || 'nothing to repair'}`;
+  if (result.outcome === 'nothing') return `no repair was needed: ${result.output || 'nothing to repair'}`;
+  if (result.outcome === 'cannot') return `this computer cannot be repaired from here: ${result.output || 'the record names the clinic by address, so there is no name to ask the network about'}`;
   if (result.outcome === 'declined') return `the repair was not run: ${result.detail || 'elevation was refused'}`;
   return `the repair did not complete: ${result.output || result.detail || 'no detail was recorded'}`;
 }

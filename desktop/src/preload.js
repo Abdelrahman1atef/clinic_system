@@ -27,6 +27,9 @@ contextBridge.exposeInMainWorld('clinic', {
   remove: () => ipcRenderer.invoke('ca:remove'),
   open: () => ipcRenderer.invoke('ca:open'),
   retryAddress: () => ipcRenderer.invoke('shell:address-retry'),
+  // The certificate page, saying it drew the line about an address repair. The shell writes its once-per-computer marker from this, not from the
+  // repair itself, so a page that failed to render does not lose the notice.
+  repairNoticeShown: () => ipcRenderer.invoke('shell:repair-notice-shown'),
 });
 
 /** The fields a person types into. A contenteditable is one too, whatever its value says. */

@@ -163,9 +163,15 @@ try {
   Check 'a machine that already points where the clinic answers is left alone' ($samePlace.Action -eq 'none') ('it answered ' + ($samePlace | ConvertTo-Json -Compress))
   $silent = Get-AddressRepairDecision -RecordedHost 'clinic.local' -LineAddress '192.168.1.50' -OnTheWire '' -ExpectedFingerprint $trusted -ServedFingerprint ''
   Check 'nothing answering on the network is nothing to repair' ($silent.Action -eq 'none') ('it answered ' + ($silent | ConvertTo-Json -Compress))
-  # A record that names the clinic by address is the copy that moved, rather than the hosts line.
+  # A record that names the clinic by address has no name in it to ask the network about, and the repair says so rather than pretending. The wire
+  # answer is handed in here on purpose: the point is that it is never consulted for such a record, because the question the repair can ask - an mDNS
+  # query for the clinic's name - is a query for a name whose labels are 192, 168, 1, 50, and nothing can answer that.
   $byAddress = Get-AddressRepairDecision -RecordedHost '192.168.1.50' -LineAddress '' -OnTheWire '192.168.1.99' -ExpectedFingerprint $trusted -ServedFingerprint $trusted
-  Check 'a record that names an address is repaired the same way' (($byAddress.Action -eq 'moved') -and ($byAddress.From -eq '192.168.1.50') -and ($byAddress.To -eq '192.168.1.99')) ('it answered ' + ($byAddress | ConvertTo-Json -Compress))
+  Check 'a record that names an address cannot be repaired, and says a person has to re-join' (($byAddress.Action -eq 'cannot') -and ($byAddress.Reason -match 'join the clinic by name')) ('it answered ' + ($byAddress | ConvertTo-Json -Compress))
+  # The branch that rewrote the record is gone, and this is what keeps it gone: a record that names an address has no name to ask the network about,
+  # so a branch that rewrites the record is one nothing can reach. Read as source because the alternative is a test that writes to a real record.
+  $repairSource = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'repair-address.ps1') -Raw
+  Check 'the repair rewrites the hosts line and nothing else' (-not $repairSource.Contains('Write-AddressRecord')) 'the script still rewrites the record, which an address-named record cannot reach'
   # And a record with no fingerprint to check against refuses rather than guessing: an older record that named no root is not a licence to trust one.
   $noRoot = Get-AddressRepairDecision -RecordedHost 'clinic.local' -LineAddress '192.168.1.50' -OnTheWire '192.168.1.99' -ExpectedFingerprint '' -ServedFingerprint $trusted
   Check 'a record with no root to check against is refused' ($noRoot.Action -eq 'refused') ('it answered ' + ($noRoot | ConvertTo-Json -Compress))

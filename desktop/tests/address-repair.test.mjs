@@ -31,10 +31,12 @@ test('a value that would end the quoting is refused rather than carried into an 
   assert.throws(() => elevatedRepairCommand('', 'C:\\ProgramData\\Kelancare', 'C:\\Temp\\out.txt'), /needs a script path/);
 });
 
-test('the exit codes mean the three things the repair can say', () => {
+test('the exit codes mean the four things the repair can say', () => {
   assert.equal(classify(0), 'repaired');
   assert.equal(classify(2), 'refused');
   assert.equal(classify(3), 'nothing');
+  // 4 is its own answer, not "nothing": the record names the clinic by address, and somebody has to join the machine again.
+  assert.equal(classify(4), 'cannot');
   assert.equal(classify(1), 'failed');
   assert.equal(classify(null), 'failed');
 });
@@ -44,7 +46,9 @@ test('the log line says what changed, and a refusal says nothing was changed', (
   const refused = describe({ outcome: 'refused', output: 'repair: the name now answers at 192.168.1.99 with a root this machine does not trust' });
   assert.match(refused, /does not trust/);
   assert.match(refused, /nothing was changed/);
-  assert.match(describe({ outcome: 'nothing', output: '' }), /no repair was needed or possible/);
+  assert.match(describe({ outcome: 'nothing', output: '' }), /no repair was needed/);
+  // A record that names the clinic by address is not "nothing to repair" - it is a machine somebody has to act on, and the line says so.
+  assert.match(describe({ outcome: 'cannot', output: 'repair: run the setup again and join the clinic by name' }), /cannot be repaired from here/);
   assert.match(describe({ outcome: 'declined', detail: 'the operation was cancelled' }), /the repair was not run/);
 });
 
@@ -123,6 +127,22 @@ test('a check that found nothing to repair is `nothing`, and a refusal is `refus
     },
   });
   assert.equal(refused.outcome, 'refused');
+});
+
+test('a check on a record that names an address is `cannot`, which is not the same as `nothing`', async () => {
+  const result = await repair({
+    scriptPath: 'C:\\r\\repair-address.ps1',
+    dataRoot: 'C:\\ProgramData\\Kelancare',
+    check: true,
+    run: async () => {
+      const error = new Error('the script exited 4');
+      error.code = 4;
+      error.stdout = 'repair: this machine recorded the clinic by address (192.168.1.50), so there is no name to ask the network about\n';
+      throw error;
+    },
+  });
+  assert.equal(result.outcome, 'cannot');
+  assert.equal(result.code, 4);
 });
 
 test('the two addresses the screen shows are read back from the line the repair printed', () => {

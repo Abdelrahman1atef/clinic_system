@@ -122,15 +122,21 @@ async function repairTheAddress() {
   if (check.outcome !== 'would') {
     // A refusal is the case worth a log line: the name answered with a root this machine does not trust, and nothing was written.
     if (check.outcome === 'refused') log(addressRepair.describe(check));
+    // And a record that names the clinic by address cannot be repaired here at all - there is no name in it to ask the network about - so the page
+    // says a person has to join the machine again, every launch, because it stays true until somebody does.
+    if (check.outcome === 'cannot') {
+      log(addressRepair.describe(check));
+      return { outcome: 'cannot', firstTime: false, from: null, to: null };
+    }
     return null;
   }
   log(`the clinic moved and this computer can be repaired: ${check.output || 'the repair would write a new address'}`);
   const done = await addressRepair.repair({ scriptPath, dataRoot, run: runFile });
   log(addressRepair.describe(done));
   if (done.outcome !== 'repaired') return { outcome: done.outcome, firstTime: false, from: null, to: null };
-  const file = addressRepair.noticeFile(app.getPath('userData'));
-  const firstTime = !addressRepair.noticeShown(file);
-  if (firstTime) addressRepair.markNotice(file);
+  // Read, not written: the marker is written when the page says it drew the line (`shell:repair-notice-shown`), because a render that fails after a
+  // repair must not leave the line marked as shown. The safe direction is the other one - shown twice rather than never.
+  const firstTime = !addressRepair.noticeShown(addressRepair.noticeFile(app.getPath('userData')));
   const moved = addressRepair.addressesFrom(done.output);
   return { outcome: done.outcome, firstTime, from: moved === null ? null : moved.from, to: moved === null ? null : moved.to };
 }
@@ -372,6 +378,18 @@ ipcMain.handle('shell:address-retry', (event) => {
   createWindow();
   problem.destroy();
   return { ok: true, code: null, message: '' };
+});
+
+/**
+ * The certificate page saying it drew the line about a repair.
+ *
+ * The marker that keeps the line to the first time is written here rather than when the repair ran, because the two are not the same moment: a page
+ * that failed to render would otherwise leave the notice marked as shown and never show it. The page calls this after the text is on screen, and a
+ * page that never gets that far leaves the marker absent, so the line is shown again next launch.
+ */
+ipcMain.handle('shell:repair-notice-shown', () => {
+  addressRepair.markNotice(addressRepair.noticeFile(app.getPath('userData')));
+  return true;
 });
 
 /**
