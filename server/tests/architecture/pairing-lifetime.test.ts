@@ -123,7 +123,10 @@ describe('pairing-code lifetime copy', () => {
   it('keeps every literal minute duration in the listed files within the explicit allowed values', () => {
     expect(Number.isSafeInteger(configuredMinutes)).toBe(true);
 
-    // Files that state the pairing code's lifetime. Add any new place that states it here.
+    // Files that state the pairing code's lifetime, in the copy that ships. Add any new place that states it here.
+    // The plan documents under `specs/` are outside this list on purpose, and the reason is in the workflow rather than in taste: `ci.yml` ignores
+    // `specs/**`, so a change there starts no run, and a test that depends on such a file goes red with no run to explain it - which is exactly what
+    // `tests/architecture/ci-workflow.test.ts` refuses. A drift in those two is a stale document, not a clinic reading the wrong number.
     const staticCopyPaths = [
       'client/src/api/devices.ts',
       'client/src/components/PairingCard.tsx',
@@ -136,7 +139,6 @@ describe('pairing-code lifetime copy', () => {
       'desktop/installer/setup-messages.nsh',
       'desktop/installer/join-host.ps1',
       'docs/operations/multi-device-proof.md',
-      'specs/079-hybrid-local-first/work-packages/wp-25/tasks.md',
     ];
 
     const repositoryAudit = readRepoFile('server/src/modules/device/device.repository.ts');
@@ -190,13 +192,6 @@ describe('pairing-code lifetime copy', () => {
       }
     }
     expect(invalidMentions).toEqual([]);
-
-    const progressRegisterPairingLines = readRepoFile('specs/079-hybrid-local-first/progress-register.md')
-      .split(/\r?\n/)
-      .filter((line) => /pairing code/i.test(line));
-    const progressRegisterMentions = progressRegisterPairingLines.flatMap(minuteMentions);
-    expect(progressRegisterMentions.length).toBeGreaterThan(0);
-    expect(progressRegisterMentions.every((minutes) => minutes === configuredMinutes)).toBe(true);
 
     for (const locale of ['en', 'ar']) {
       const json = JSON.parse(readRepoFile(`client/public/locales/${locale}/translation.json`)) as unknown;
