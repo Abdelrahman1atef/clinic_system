@@ -160,6 +160,7 @@ function RecoveryCodeReset({ codeFile }: { codeFile?: string }) {
           />
           <Input
             type="password"
+            revealable
             name="newPassword"
             autoComplete="new-password"
             required
@@ -175,6 +176,7 @@ function RecoveryCodeReset({ codeFile }: { codeFile?: string }) {
           />
           <Input
             type="password"
+            revealable
             name="confirmPassword"
             autoComplete="new-password"
             required

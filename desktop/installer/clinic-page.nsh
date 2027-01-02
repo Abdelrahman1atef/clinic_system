@@ -363,6 +363,12 @@ Function ClinicPageCreate
       Pop $0
       ${NSD_CreatePassword} 42% 84u 58% 13u "$ClinicPasswordAgain"
       Pop $ClinicPasswordAgainField
+      ; #371, on the page it missed: this page appoints the only account on the machine, so a password typed here is exactly as unverifiable as the
+      ; one the create page asks for - and a typo here is a clinic nobody can sign in to. It reveals both boxes or neither, for the create page's
+      ; reason: the person is comparing the two, and a control that showed one would let them disagree while it does.
+      ${NSD_CreateCheckbox} 42% 98u 58% 12u "$(ClinicShowPassword)"
+      Pop $ClinicShowPassword
+      ${NSD_OnClick} $ClinicShowPassword RevealPassword
       ; Without this the page paints and its controls never appear: the person is shown an empty page, the leave function reads empty boxes, and the
       ; refusal they get names a field with no box to type in - which is the loop this page exists to end. Every branch of this function that creates
       ; controls has to reach it.

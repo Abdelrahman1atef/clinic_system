@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route } from 'react-router-dom';
 import ForgotPassword from '../../pages/ForgotPassword';
@@ -319,6 +319,45 @@ describe('forgot password — the installation decides (079 #531)', () => {
 
     expect(await screen.findByText(/not the recovery code for this installation/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Set the new password' })).toBeInTheDocument();
+  });
+
+  it('shows and hides each new password on the recovery screen, and keeps what was typed', async () => {
+    vi.mocked(authApi.installation).mockResolvedValue(localFacts);
+    renderAnonymous(<ForgotPassword />, '/forgot-password');
+
+    await screen.findByRole('heading', { name: "Reset your password on this machine" });
+    const next = screen.getByLabelText(/^New password/) as HTMLInputElement;
+    const again = screen.getByLabelText(/^Confirm new password/) as HTMLInputElement;
+    expect(next.type).toBe('password');
+    expect(again.type).toBe('password');
+
+    await userEvent.type(next, 'Strong123');
+    next.focus();
+    next.setSelectionRange(3, 3);
+    // The field's own control: the button that sits with this input, not the one beside the confirmation field.
+    const toggle = within(next.closest('div') as HTMLElement).getByRole('button', { name: 'Show password' });
+    expect(toggle).toHaveAttribute('aria-controls', 'newPassword');
+    await userEvent.click(toggle);
+
+    expect(next.type).toBe('text');
+    expect(next.value).toBe('Strong123');
+    // The same element, still holding the focus: a control that rebuilt the input on toggle, or took the focus out of it, shows here.
+    expect(screen.getByLabelText(/^New password/)).toBe(next);
+    expect(document.activeElement).toBe(next);
+
+    // The caret stayed in the middle, so the next letter lands there. jsdom leaves a selection alone when an input's type changes, so what this
+    // line catches here is a cleared or rebuilt field; in a browser it is also the line that catches a lost caret, which lands the letter at the end.
+    await userEvent.type(next, 'X', { skipClick: true });
+    expect(next.value).toBe('StrXong123');
+
+    // Each field keeps its own decision: revealing the one being typed does not reveal the one it is compared against.
+    expect(again.type).toBe('password');
+    expect(toggle).toHaveAccessibleName('Hide password');
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+
+    await userEvent.click(toggle);
+    expect(next.type).toBe('password');
+    expect(next.value).toBe('StrXong123');
   });
 
   it('keeps the e-mail flow on the hosted build', async () => {
