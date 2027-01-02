@@ -177,12 +177,15 @@ describe('pairing-code lifetime copy', () => {
     }
     // An exception covers a file's other durations, never a sentence about the pairing code: the
     // same value on a line that speaks about the code is the drift this test exists to catch.
+    // The cue is deliberately broad - any line that names a code - so a false positive on a line
+    // that mentions a code for an unrelated reason is expected and acceptable: the fix is to
+    // narrow the cue, not to widen the exception.
     const pairingWord = /\b(pairing|code)\b|رمز/iu;
     for (const exception of otherAllowedDurations) {
       for (const line of readRepoFile(exception.path).split(/\r?\n/)) {
         if (!pairingWord.test(line)) continue;
         if (minuteMentions(line).includes(exception.minutes)) {
-          invalidMentions.push(`${exception.path}: the ${exception.minutes}-minute ${exception.reason} value sits on a line about the pairing code`);
+          invalidMentions.push(`${exception.path}: the ${exception.minutes}-minute ${exception.reason} value sits on a line that mentions the code`);
         }
       }
     }
