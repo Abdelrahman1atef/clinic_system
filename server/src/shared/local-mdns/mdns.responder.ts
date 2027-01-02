@@ -108,10 +108,11 @@ export const createMdnsResponder = (options: MdnsResponderOptions): MdnsResponde
   // The membership is read again on every refresh, because a machine that had no address at boot (no lease yet) has no interface to join on until it does.
   let membership: string | null = options.membershipInterface ?? null;
   let joined = false;
-  // The interface whose join last failed, so a repeated failure is not written to the log every thirty seconds. It is a record of what happened, never
-  // a reason to stop trying: the refresh pass below is also the retry, and a service that starts before its network is up joins on the first pass that
+  // The last failure written down, as interface and error code together, so a repeated failure is not written to the log every thirty seconds while a
+  // *different* failure on the same adapter - a disabled adapter, a firewall that changed its mind - still is. It is a record of what happened, never a
+  // reason to stop trying: the refresh pass below is also the retry, and a service that starts before its network is up joins on the first pass that
   // can. Cleared when a join succeeds, and when the interface itself changes.
-  let deafOnJoin: string | null = null;
+  let deafOn: string | null = null;
   const canMulticast = (): boolean => port === MDNS_PORT && membership !== null && !isLoopback(membership);
 
   let socket: Socket | null = null;
@@ -211,9 +212,11 @@ export const createMdnsResponder = (options: MdnsResponderOptions): MdnsResponde
       socket.addMembership(group, membership);
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code ?? null;
-      // Once per interface, not once per pass: the retry below runs every refresh, and a machine whose network is not up yet would otherwise write two
-      // warning lines every thirty seconds for as long as it takes. A join that succeeds after this says so, which is the line that matters.
-      if (deafOnJoin !== membership) {
+      // Once per failure, not once per pass: the retry below runs every refresh, and a machine whose network is not up yet would otherwise write two
+      // warning lines every thirty seconds for as long as it takes. The pair is what is compared, not the interface alone, because the same adapter can
+      // fail for a new reason and that reason is the one worth reading.
+      const failure = `${membership}|${code ?? 'unknown'}`;
+      if (deafOn !== failure) {
         log('join-failed', {
           group,
           interface: membership,
@@ -230,7 +233,7 @@ export const createMdnsResponder = (options: MdnsResponderOptions): MdnsResponde
           reason: 'join-failed',
         });
       }
-      deafOnJoin = membership;
+      deafOn = failure;
       return;
     }
     // The announcement leaves by the interface that was joined. A machine with a VPN client, a WSL switch or a second NIC holds more than one
@@ -249,8 +252,8 @@ export const createMdnsResponder = (options: MdnsResponderOptions): MdnsResponde
     joined = true;
     // `recovered` is the whole point of retrying: the line after a failed join is the one that says the clinic is publishing now, and a log without it
     // reads as a machine that never came back.
-    log('joined', { group, interface: membership, recovered: deafOnJoin !== null });
-    deafOnJoin = null;
+    log('joined', { group, interface: membership, recovered: deafOn !== null });
+    deafOn = null;
     announce();
     selfCheck();
   };
@@ -271,7 +274,7 @@ export const createMdnsResponder = (options: MdnsResponderOptions): MdnsResponde
     if (nextMembership !== membership) {
       membership = nextMembership;
       joined = false;
-      deafOnJoin = null;
+      deafOn = null;
     }
     const changed = next.length !== addresses.length || next.some((address, index) => address !== addresses[index]);
     if (changed) {

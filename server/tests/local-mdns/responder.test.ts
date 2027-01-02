@@ -147,8 +147,15 @@ describe('the responder', () => {
       },
       close: (callback?: () => void) => callback?.(),
     };
-    // A machine whose network comes up after the service started: the next attempt is allowed through.
-    return { socket: socket as unknown as Socket, sent, interfaces, allowMembership: () => { refusal = null; } };
+    // A machine whose network comes up after the service started, or whose adapter starts failing for another reason: the next attempt is allowed
+    // through, or refused with the new error.
+    return {
+      socket: socket as unknown as Socket,
+      sent,
+      interfaces,
+      allowMembership: () => { refusal = null; },
+      refuseWith: (error: Error) => { refusal = error; },
+    };
   };
 
   it('announces out of the interface it joined, so the socket can hear its own announcement', async () => {
@@ -218,5 +225,54 @@ describe('the responder', () => {
     expect(events.indexOf('joined')).toBeGreaterThan(events.indexOf('join-failed'));
     expect(fake.sent.length).toBeGreaterThan(0);
     expect(fake.interfaces).toEqual(['10.0.0.5']);
+  });
+  it('joins the address the machine has now, not the one it had when it started', async () => {
+    const fake = fakeSocket();
+    let addresses = ['10.0.0.5'];
+    const events: { event: string; fields?: Record<string, unknown> }[] = [];
+    responder = createMdnsResponder({
+      name: 'clinic.local',
+      addresses,
+      port: 5353,
+      membershipInterface: '10.0.0.5',
+      refreshMs: 15,
+      resolveAddresses: async () => addresses,
+      socketFactory: () => fake.socket,
+      log: (event, fields) => events.push({ event, fields }),
+    });
+    await responder.start();
+    expect(fake.interfaces).toEqual(['10.0.0.5']);
+    const sentAtStart = fake.sent.length;
+    // The same machine, a different network: this is the claim the retry rests on, and without the re-read the responder would keep publishing on an
+    // interface it no longer has.
+    addresses = ['10.0.0.9'];
+    await new Promise((resolve) => setTimeout(resolve, 90));
+    expect(fake.interfaces).toEqual(['10.0.0.5', '10.0.0.9']);
+    const joins = events.filter((entry) => entry.event === 'joined');
+    expect(joins).toHaveLength(2);
+    expect(joins[1].fields?.interface).toBe('10.0.0.9');
+    expect(fake.sent.length).toBeGreaterThan(sentAtStart);
+  });
+
+  it('speaks again when the same adapter fails for a different reason', async () => {
+    const refusal = Object.assign(new Error('EADDRNOTAVAIL'), { code: 'EADDRNOTAVAIL' });
+    const fake = fakeSocket({ membershipError: refusal });
+    const events: string[] = [];
+    responder = createMdnsResponder({
+      name: 'clinic.local',
+      addresses: ['10.0.0.5'],
+      port: 5353,
+      membershipInterface: '10.0.0.5',
+      refreshMs: 15,
+      socketFactory: () => fake.socket,
+      log: (event) => events.push(event),
+    });
+    await responder.start();
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(events.filter((event) => event === 'join-failed')).toHaveLength(1);
+    // A disabled adapter or a firewall that changed its mind is the same interface with a new code, and that is worth a new line.
+    fake.refuseWith(Object.assign(new Error('EPERM'), { code: 'EPERM' }));
+    await new Promise((resolve) => setTimeout(resolve, 90));
+    expect(events.filter((event) => event === 'join-failed')).toHaveLength(2);
   });
 });
