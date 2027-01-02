@@ -7,10 +7,11 @@ import { createMdnsResponder, type MdnsResponder } from '../../src/shared/local-
  * 079 (T029, WP-06): the responder over a real socket, on loopback and an ephemeral port, so this runs on any machine with no network and no
  * administrator. Nothing is multicast here - `multicasts` is false off port 5353 - which is exactly the unicast path Windows' resolver uses.
  *
- * The last two cases are the multicast ones, and they run over a stand-in socket rather than a real one: what they assert is what the responder asks the
- * socket to do - join on the interface it publishes, and stop announcing when the join could not be made - and a real group on a build machine would
- * assert the network's behaviour rather than this file's. The two facts they pin were both seen on Windows: a socket that joined and announced but was
- * never delivered to (the machine called itself deaf), and a join that failed while the code carried on announcing as though it had not.
+ * The last three cases are the multicast ones, and they run over a stand-in socket rather than a real one: what they assert is what the responder asks the
+ * socket to do - join on the interface it publishes, say it is deaf and announce nothing when the join fails, and recover on its own when the network
+ * arrives after the service started - and a real group on a build machine would assert the network's behaviour rather than this file's. All three were
+ * seen on Windows: a socket that joined and announced but was never delivered to (the machine called itself deaf), a join that failed while the code
+ * carried on announcing as though it had not, and a service that started before its adapter had an address.
  */
 
 const ask = (port: number, name: string, type = 1): Promise<Buffer | null> =>
@@ -113,6 +114,7 @@ describe('the responder', () => {
   const fakeSocket = (options: { membershipError?: Error; interfaceError?: Error } = {}) => {
     const sent: Buffer[] = [];
     const interfaces: string[] = [];
+    let refusal: Error | null = options.membershipError ?? null;
     const handlers = new Map<string, ((...args: unknown[]) => void)[]>();
     const listen = (event: string, handler: (...args: unknown[]) => void) => {
       handlers.set(event, [...(handlers.get(event) ?? []), handler]);
@@ -133,7 +135,7 @@ describe('the responder', () => {
       bind: (_port: number, callback: () => void) => callback(),
       address: () => ({ address: '0.0.0.0', family: 'IPv4', port: 5353 }),
       addMembership: () => {
-        if (options.membershipError !== undefined) throw options.membershipError;
+        if (refusal !== null) throw refusal;
       },
       setMulticastInterface: (address: string) => {
         if (options.interfaceError !== undefined) throw options.interfaceError;
@@ -145,7 +147,8 @@ describe('the responder', () => {
       },
       close: (callback?: () => void) => callback?.(),
     };
-    return { socket: socket as unknown as Socket, sent, interfaces };
+    // A machine whose network comes up after the service started: the next attempt is allowed through.
+    return { socket: socket as unknown as Socket, sent, interfaces, allowMembership: () => { refusal = null; } };
   };
 
   it('announces out of the interface it joined, so the socket can hear its own announcement', async () => {
@@ -167,7 +170,7 @@ describe('the responder', () => {
     expect(fake.sent.length).toBeGreaterThan(0);
   });
 
-  it('treats a join it could not make as deafness: it stops announcing and says so in one line', async () => {
+  it('says it is deaf when the join fails, announces nothing, and does not repeat the warning on every pass', async () => {
     const refusal = Object.assign(new Error('EADDRNOTAVAIL'), { code: 'EADDRNOTAVAIL' });
     const fake = fakeSocket({ membershipError: refusal });
     const events: string[] = [];
@@ -176,16 +179,44 @@ describe('the responder', () => {
       addresses: ['10.0.0.5'],
       port: 5353,
       membershipInterface: '10.0.0.5',
+      refreshMs: 15,
       socketFactory: () => fake.socket,
       log: (event) => events.push(event),
     });
     await responder.start();
-    // The failure and its consequence, in that order: a join that failed and an announcement sent anyway is a log that claims the clinic publishes a
-    // name on a socket that is receiving nothing.
+    await new Promise((resolve) => setTimeout(resolve, 90));
+    // The failure and its consequence, in that order: an announcement sent after a join that failed is a log that claims the clinic publishes a name on
+    // a socket that is receiving nothing.
     expect(events).toContain('join-failed');
     expect(events).toContain('deaf');
     expect(events).not.toContain('joined');
     expect(fake.sent).toEqual([]);
-    expect(fake.interfaces).toEqual([]);
+    // Retried, but not re-logged: the retry runs on the refresh pass, and a machine with no network yet must not write two warnings every pass.
+    expect(events.filter((event) => event === 'join-failed')).toHaveLength(1);
+    expect(events.filter((event) => event === 'deaf')).toHaveLength(1);
+  });
+
+  it('recovers by itself when the network arrives after the service started', async () => {
+    const refusal = Object.assign(new Error('EADDRNOTAVAIL'), { code: 'EADDRNOTAVAIL' });
+    const fake = fakeSocket({ membershipError: refusal });
+    const events: string[] = [];
+    responder = createMdnsResponder({
+      name: 'clinic.local',
+      addresses: ['10.0.0.5'],
+      port: 5353,
+      membershipInterface: '10.0.0.5',
+      refreshMs: 15,
+      socketFactory: () => fake.socket,
+      log: (event) => events.push(event),
+    });
+    await responder.start();
+    expect(events).not.toContain('joined');
+    // The interface is there and the address does not change; only the join can succeed now, and only the retry can find that out.
+    fake.allowMembership();
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    expect(events).toContain('joined');
+    expect(events.indexOf('joined')).toBeGreaterThan(events.indexOf('join-failed'));
+    expect(fake.sent.length).toBeGreaterThan(0);
+    expect(fake.interfaces).toEqual(['10.0.0.5']);
   });
 });

@@ -108,12 +108,11 @@ export const createMdnsResponder = (options: MdnsResponderOptions): MdnsResponde
   // The membership is read again on every refresh, because a machine that had no address at boot (no lease yet) has no interface to join on until it does.
   let membership: string | null = options.membershipInterface ?? null;
   let joined = false;
-  // A join that failed is not "not joined yet": the socket will never receive the group on this machine, so announcing and then asking whether it heard
-  // its own announcement produces a log that says the clinic publishes a name and a second line that says it hears nothing. This is that state, and it
-  // is cleared only when the interface changes, which is the one event that can make the join succeed after all.
-  // It holds the interface whose join failed rather than a flag, so a machine that gets a different address later tries that one.
+  // The interface whose join last failed, so a repeated failure is not written to the log every thirty seconds. It is a record of what happened, never
+  // a reason to stop trying: the refresh pass below is also the retry, and a service that starts before its network is up joins on the first pass that
+  // can. Cleared when a join succeeds, and when the interface itself changes.
   let deafOnJoin: string | null = null;
-  const canMulticast = (): boolean => port === MDNS_PORT && membership !== null && !isLoopback(membership) && deafOnJoin !== membership;
+  const canMulticast = (): boolean => port === MDNS_PORT && membership !== null && !isLoopback(membership);
 
   let socket: Socket | null = null;
   let addresses = [...options.addresses];
@@ -161,7 +160,9 @@ export const createMdnsResponder = (options: MdnsResponderOptions): MdnsResponde
   };
 
   const announce = (ttl = ttlSeconds) => {
-    if (addresses.length === 0) return;
+    // Nothing is announced before the group is joined: an announcement from a socket that cannot receive the queries it invites is a name that caches
+    // and then does not answer.
+    if (!joined || addresses.length === 0) return;
     const packet = buildAddressAnswer({ id: 0, name, addresses, ttl });
     sendToGroup(packet);
     // The second announcement is the RFC's repeat; it is not a retry of a failure, and it is cancelled by `stop` like everything else here.
@@ -210,22 +211,26 @@ export const createMdnsResponder = (options: MdnsResponderOptions): MdnsResponde
       socket.addMembership(group, membership);
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code ?? null;
-      log('join-failed', {
-        group,
-        interface: membership,
-        code,
-        error: error instanceof Error ? error.message : String(error),
-      });
-      // Deaf, and said so now rather than after a self-check that cannot succeed: on this machine the group is not delivered to this socket, so an
-      // announcement would be a claim with nothing behind it. `bind` and `send` both report success in this state, which is why it is recorded here.
+      // Once per interface, not once per pass: the retry below runs every refresh, and a machine whose network is not up yet would otherwise write two
+      // warning lines every thirty seconds for as long as it takes. A join that succeeds after this says so, which is the line that matters.
+      if (deafOnJoin !== membership) {
+        log('join-failed', {
+          group,
+          interface: membership,
+          code,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        // Deaf until it can join: the socket is not in the group, so an announcement would be a claim with nothing behind it. `bind` and `send` both
+        // report success in this state, which is why it is recorded here rather than inferred from an error the caller would never see.
+        log('deaf', {
+          group,
+          interface: membership,
+          bound_address: bound?.address ?? null,
+          bound_port: bound?.port ?? null,
+          reason: 'join-failed',
+        });
+      }
       deafOnJoin = membership;
-      log('deaf', {
-        group,
-        interface: membership,
-        bound_address: bound?.address ?? null,
-        bound_port: bound?.port ?? null,
-        reason: 'join-failed',
-      });
       return;
     }
     // The announcement leaves by the interface that was joined. A machine with a VPN client, a WSL switch or a second NIC holds more than one
@@ -242,7 +247,12 @@ export const createMdnsResponder = (options: MdnsResponderOptions): MdnsResponde
       });
     }
     joined = true;
-    log('joined', { group, interface: membership });
+    // `recovered` is the whole point of retrying: the line after a failed join is the one that says the clinic is publishing now, and a log without it
+    // reads as a machine that never came back.
+    log('joined', { group, interface: membership, recovered: deafOnJoin !== null });
+    deafOnJoin = null;
+    announce();
+    selfCheck();
   };
 
   const refresh = async () => {
@@ -254,15 +264,27 @@ export const createMdnsResponder = (options: MdnsResponderOptions): MdnsResponde
       log('address-unreadable', { error: error instanceof Error ? error.message : String(error) });
       return;
     }
-    if (next.length === addresses.length && next.every((address, index) => address === addresses[index])) return;
-    const previous = addresses;
-    addresses = next;
-    // A machine that had no address when it booted (no DHCP lease yet) had nothing to join the group on; the first address it gets is the one to join on.
-    if (!joined && membership === null && next.length > 0) membership = next[0];
+    // The interface is re-read on every pass rather than pinned to the first answer. A machine that booted before its DHCP lease had nothing to join
+    // on, and one that has moved networks has a different address; either way the interface to join on is whatever this pass says it is. A changed
+    // interface is a fresh join, so a failure recorded against the old one does not follow it.
+    const nextMembership = next[0] ?? null;
+    if (nextMembership !== membership) {
+      membership = nextMembership;
+      joined = false;
+      deafOnJoin = null;
+    }
+    const changed = next.length !== addresses.length || next.some((address, index) => address !== addresses[index]);
+    if (changed) {
+      const previous = addresses;
+      addresses = next;
+      if (previous.length > 0) sendToGroup(buildAddressAnswer({ id: 0, name, addresses: previous, ttl: 0 }));
+      log('address-changed', { previous, current: next });
+    }
+    // The join is attempted on every pass, not only when something changed: this is the retry. A failed join is retried every refreshMs, with the
+    // interface read again each time, so a service that started before its network was up recovers by itself. It comes after the addresses are updated,
+    // so the announcement a successful join sends carries the address this pass just read rather than the one before it.
     join();
-    if (previous.length > 0) sendToGroup(buildAddressAnswer({ id: 0, name, addresses: previous, ttl: 0 }));
-    log('address-changed', { previous, current: next });
-    announce();
+    if (changed) announce();
   };
 
   return {
@@ -289,8 +311,8 @@ export const createMdnsResponder = (options: MdnsResponderOptions): MdnsResponde
           resolve();
         });
       });
+      // `join` announces and starts the self-check when it succeeds; a join that fails is retried by the refresh pass below.
       join();
-      announce();
       refreshTimer = setInterval(() => void refresh(), refreshMs);
       refreshTimer.unref?.();
       log('started', {
@@ -303,7 +325,6 @@ export const createMdnsResponder = (options: MdnsResponderOptions): MdnsResponde
       membership_interface: membership,
       joined_group: joined,
     });
-    selfCheck();
     },
     stop: async () => {
       stopped = true;
