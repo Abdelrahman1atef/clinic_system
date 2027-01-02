@@ -151,7 +151,7 @@ describe('079 WP-04 T132-01: pairing a second machine', () => {
    */
   /**
    * A suspended clinic is suspended. `/join` is mounted before `authenticate`, so the status middleware never sees this route - the code carries
-   * the clinic, so the join asks the clinic's status itself. Without that read, a code minted in the ten minutes before a suspension still admits a
+   * the clinic, so the join asks the clinic's status itself. Without that read, a code minted in the 30 minutes before a suspension still admits a
    * machine afterwards, and writes a device row for a clinic that is not allowed to write anything.
    */
   it('refuses to admit a machine to a clinic that is suspended', async () => {
@@ -199,4 +199,21 @@ describe('079 WP-04 T132-01: pairing a second machine', () => {
       expect(entries[0].description).toContain('minter');
     });
   });
+
+  it('sets the expiry from the configured pairing TTL', async () => {
+    const createdAt = new Date();
+    const minted = await service.mintCode(ctx.organizationId, ctx.userId, createdAt);
+    expect(minted.expires_at.getTime() - createdAt.getTime()).toBe(service.CODE_TTL_MS);
+  });
+
+  it('writes the configured lifetime into the pairing audit entry', async () => {
+    await service.mintCode(ctx.organizationId, ctx.userId);
+    const code = await prisma.devicePairingCode.findFirstOrThrow({ where: { organization_id: ctx.organizationId } });
+    const entries = await runAsOrganization(ctx.organizationId, () =>
+      prisma.auditLog.findMany({ where: { organization_id: ctx.organizationId, entity_type: 'device_pairing_code', entity_id: code.id } })
+    );
+    expect(entries).toHaveLength(1);
+    expect(entries[0].description).toContain(`with it for ${service.CODE_TTL_MS / 60_000} minutes`);
+  });
+
 });

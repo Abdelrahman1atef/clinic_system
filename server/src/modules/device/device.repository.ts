@@ -35,7 +35,7 @@ export const generateCode = (): string => {
  * entry that was lost would be a door with no record of who opened it - so the two are one write, and the repository owns the transaction the
  * service cannot open (a service that imported the client would be the layering rule's exception, not its shape).
  */
-export const createCodeWithAudit = (organization_id: string, code_hash: string, expires_at: Date, created_by: string) =>
+export const createCodeWithAudit = (organization_id: string, code_hash: string, expires_at: Date, created_by: string, lifetime_minutes: number) =>
   prisma.$transaction(async (tx) => {
     const row = await tx.devicePairingCode.create({ data: { organization_id, code_hash, expires_at, created_by } });
     await recordWithin(tx, {
@@ -44,7 +44,7 @@ export const createCodeWithAudit = (organization_id: string, code_hash: string, 
       action: 'create',
       entity_type: 'device_pairing_code',
       entity_id: row.id,
-      description: 'pairing code minted - a machine may join this clinic with it for ten minutes',
+      description: `pairing code minted - a machine may join this clinic with it for ${lifetime_minutes} minutes`,
     });
     return row;
   });

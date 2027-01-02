@@ -17,8 +17,8 @@ import * as repo from './device.repository';
  * which clinic a machine is joining, before any session exists.
  */
 
-/** Ten minutes: long enough to walk to the other machine, short enough that a code left on a screen is not a standing invitation. */
-export const CODE_TTL_MS = 10 * 60 * 1000;
+/** 30 minutes: long enough to walk to the other machine and finish its install, while still expiring soon enough not to be a standing invitation. */
+export const CODE_TTL_MS = 30 * 60 * 1000;
 
 const fingerprintOrRefuse = (): string => {
   const root = rootFingerprint();
@@ -51,7 +51,7 @@ export const mintCode = async (organization_id: string, created_by: string, now:
   // outside a context would be refused by it - which is the point of the policy.
   // The code and the record of who minted it are written together: a pairing code is a security action with an actor, and an audit entry that
   // could be lost while the code survives would be a record of a door that says nothing about who opened it.
-  await runAsOrganization(organization_id, () => repo.createCodeWithAudit(organization_id, repo.hashCode(code), expires_at, created_by));
+  await runAsOrganization(organization_id, () => repo.createCodeWithAudit(organization_id, repo.hashCode(code), expires_at, created_by, CODE_TTL_MS / 60_000));
   return { code, expires_at, fingerprint };
 };
 
@@ -61,7 +61,7 @@ export const join = async (input: { code: string; name: string }, now: Date = ne
   // One refusal for unknown, expired and already redeemed alike: the exchange must not tell a stranger which of the three it was.
   if (!row || row.redeemed_at !== null || row.expires_at.getTime() <= now.getTime()) throw conflict('errors.pairing_code_invalid');
   // A suspended clinic is suspended. This route is mounted before `authenticate` (the machine has no session), so the middleware's status check
-  // never sees it - and a code minted in the ten minutes before a clinic was suspended would otherwise still admit a machine afterwards. The code
+  // never sees it - and a code minted in the 30 minutes before a clinic was suspended would otherwise still admit a machine afterwards. The code
   // carries the clinic, so the join asks the clinic's status itself, the same way every authenticated write is refused.
   if (!canWrite(await statusOf(row.organization_id))) throw forbidden('errors.organization_read_only');
   // The clinic is the code's, and the device is written in that clinic's context - the code was looked up before any clinic was known, so

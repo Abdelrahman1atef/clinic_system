@@ -3,7 +3,7 @@ import api from './client';
 /**
  * 079 (T029, WP-04 T132-01): the machines a clinic admitted, and the code that admits one.
  *
- * The exchange itself is the server's (`server/src/modules/device/`): a code minted here is single use and lives ten minutes, and the machine that
+ * The exchange itself is the server's (`server/src/modules/device/`): a code minted here is single use and lives 30 minutes, and the machine that
  * redeems it is handed the clinic's address and the fingerprint of the root it will be served. This module is only the two calls the Owner's screen
  * makes; it decides nothing.
  */
@@ -17,7 +17,7 @@ export interface ClinicDevice {
   revoked_at: string | null;
 }
 
-/** What the Owner reads off the host and types on the machine that is joining: eight characters, ten minutes, one use. */
+/** What the Owner reads off the host and types on the machine that is joining: eight characters, 30 minutes, one use. */
 export interface PairingCode {
   code: string;
   expires_at: string;

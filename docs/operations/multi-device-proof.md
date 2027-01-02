@@ -16,7 +16,7 @@ What it does not prove: that the workstation survives the host being gone for an
 - **Two Windows machines on the same network.** One is the host (the clinic), one is the workstation. Neither needs internet after the install, but both need to reach each other.
 - **The installer.** From the `windows-installer` workflow's artifacts: `kelancare-setup`, which holds `KelanCare-Setup-<version>.exe`. Artifacts are kept 14 days. The same `.exe` installs both machines; the choice is a page inside it.
 - **A user who can sign in on the workstation.** The Owner you create on the host works; a second user is closer to real use, and needs a role that may book and take a payment.
-- **The pairing code is single-use and expires in ten minutes.** Mint it when the second machine is ready to install, not before.
+- **The pairing code is single-use and expires in 30 minutes.** Mint it when the second machine is ready to install, not before.
 
 ## Machine A - the host
 
@@ -29,7 +29,7 @@ What it does not prove: that the workstation survives the host being gone for an
    - the **code** - eight characters;
    - the **fingerprint** - the certificate the workstation will check the host against. It does not need typing: the workstation reads the host's certificate and refuses it if the fingerprint is not this one. It is on the card so two machines can be compared by eye if something looks wrong.
 
-   The code lasts ten minutes and works once. The card lists the machines that have joined, and a machine appears there within a few seconds of using a code - so if it does not appear, the code was not used, and the join failed on the other machine for a reason that machine will name.
+   The code lasts 30 minutes and works once. The card lists the machines that have joined, and a machine appears there within a few seconds of using a code - so if it does not appear, the code was not used, and the join failed on the other machine for a reason that machine will name.
 
 5. Keep the code and the address for the next step. Do not close the host's window.
 
@@ -73,7 +73,7 @@ For each numbered step, one line: what you did, what you saw, pass or fail, and 
 
 ## What counts as a defect
 
-- A workstation that cannot join with a code minted less than ten minutes earlier and an address that is right.
+- A workstation that cannot join with a code minted less than 30 minutes earlier and an address that is right.
 - Work recorded on the workstation that does not appear on the host.
 - A workstation that silently loses typed input when the host goes down - silently is the word that matters; a refused save is acceptable, a save that looks successful and is not, is not.
 - A workstation that needs a reinstall after the host comes back.
