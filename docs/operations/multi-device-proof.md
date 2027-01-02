@@ -84,6 +84,9 @@ For each numbered step, one line: what you did, what you saw, pass or fail, and 
 - The shell loads the clinic's address once at start, with no retry. A host that is down shows the browser's error page, and the person's recovery is to reload or restart the app.
 - The workstation holds no copy of the clinic's data: the program, the recorded address and the trusted certificate. It is a window onto the host, not a second copy of it.
 - Pairing is refused on a hosted installation by design: a clinic that does not serve itself cannot hand a machine an address to join.
+- The join writes one hosts line for the clinic's name unless **this machine's own resolver** already answers for it. A workstation whose resolver
+  stays silent - the half the automated lane prints rather than fails on - gets the line and opens the clinic by name; a machine that answers needs
+  nothing, and nothing is written on top of an answer that works.
 - **The name lookup is proved here, not in the build.** The automated Windows lane proves the responder answers an mDNS query from a socket the
   workflow owns, and that the name-lookup rule the installation wrote reads back from Windows. Whether Windows' own resolver answers for
   `clinic.local` depends on its resolver policy, on the profile its network is on and on a cache, so it is checked on the workstation in this proof
