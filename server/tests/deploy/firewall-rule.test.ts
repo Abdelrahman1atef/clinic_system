@@ -28,7 +28,10 @@ describe('the clinic firewall rule, as a file', () => {
   it('opens the clinic port on Domain and Private, and never on Public', () => {
     // A clinic machine that joins a cafe's network must not become a clinic that network can reach. The profile is the whole of that decision.
     expect(rule).toContain("Profile = 'Domain,Private'");
-    expect(rule).not.toContain("'Public'");
+    // The word Public is in this file now, and only in the sentence that tells a person their network is on one: a warning about a Public network is
+    // not a rule that opens on one, and the assertion is about the rule the file writes rather than about a word appearing in it.
+    expect(rule).not.toContain('Domain,Private,Public');
+    expect(rule).not.toMatch(/Profile\s*=\s*'[^']*Public/);
     expect(rule).toContain("Direction = 'Inbound'");
     expect(rule).toContain("Action = 'Allow'");
     expect(rule).toContain("Protocol = 'TCP'");
@@ -48,6 +51,19 @@ describe('the clinic firewall rule, as a file', () => {
     expect(rule).toContain("Protocol = 'TCP'");
     // And the record the uninstaller reads names both, because it runs `-Remove` and nothing else.
     expect(rule).toContain('rules = $records');
+  });
+
+  it('says so when the machine is on a Public network, instead of leaving an inert rule silent', () => {
+    // The rules stay Domain and Private - that decision is unchanged. What changed is the silence: an inert rule and a clinic that does not answer
+    // look identical from the other machine, and the person who ran the installation is the only one who can mark the network Private.
+    expect(rule).toContain('function Get-ClinicPublicProfileWarning');
+    expect(rule).toContain('Get-NetConnectionProfile');
+    expect(rule).toContain('$profileWarning = Get-ClinicPublicProfileWarning');
+    expect(rule).toContain("Say ('firewall: ' + $profileWarning)");
+    // The sentence is built from the profiles handed to it, so it is asserted on a machine with no firewall at all.
+    expect(cases).toContain('Get-ClinicPublicProfileWarning -Profiles $profiles');
+    // And the warning cannot become a widening: there is still one place that assigns a profile, and it is the pair.
+    expect(rule.match(/Profile = '/g)?.length).toBe(1);
   });
 
   it('is splatted as a hashtable, which is the only shape a cmdlet can be given', () => {

@@ -274,6 +274,39 @@ function Test-ClinicNameResolves {
 }
 
 <#
+  Whether this machine is on a network Windows calls Public, as one sentence for the join's output - or `$null` when it is not.
+
+  The clinic opens its address and its name on Domain and Private networks only, so on a Public one the host answers neither: the join would succeed
+  against the host's own address, record it, and then leave a workstation that cannot open the clinic. Saying it here is the difference between a
+  person who can mark the network Private and a machine that looks broken on Monday.
+
+  `$Profiles` is what `Get-NetConnectionProfile` returns, passed in rather than read here, so the sentence is asserted without a network. The same
+  sentence exists in `deploy/windows/native/firewall-rule.ps1` for the host's side of the installation; the two files are staged separately, which is
+  why it is written twice rather than shared.
+#>
+function Get-ClinicPublicNetworkWarning {
+  param($Profiles)
+  $public = @($Profiles | Where-Object {
+      $null -ne $_ -and
+      [string]$_.NetworkCategory -eq 'Public' -and
+      [string]$_.IPv4Connectivity -ne 'Disconnected'
+    })
+  if ($public.Count -eq 0) { return $null }
+  $aliases = @($public | ForEach-Object { [string]$_.InterfaceAlias } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+  $where = 'this machine'
+  if ($aliases.Count -gt 0) { $where = ($aliases -join ', ') }
+  return ('this machine is on a Public network profile (' + $where + '). The clinic opens its address and its name on Domain and Private networks only, so it will not answer on this one: mark the network Private, or join this machine to the clinic''s domain')
+}
+
+<#
+  The same question asked of this machine. Nothing here throws: a machine whose profiles cannot be read is not a machine to stop a join on, and the
+  sentence is advice rather than a check.
+#>
+function Get-ClinicPublicNetworkWarningHere {
+  try { return (Get-ClinicPublicNetworkWarning -Profiles @(Get-NetConnectionProfile -ErrorAction Stop)) } catch { return $null }
+}
+
+<#
   What this machine has to do for the clinic's name to resolve to the host it joined. A pure decision over three strings and the hosts file's own
   text, so `test-join-host.ps1` runs every case without an administrator, a hosts file or a network.
 

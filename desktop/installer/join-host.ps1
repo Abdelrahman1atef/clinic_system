@@ -137,6 +137,10 @@ try {
   # The clinic's name may already answer on this network by itself - Windows 10 and 11 resolve a single-label `.local` name with nothing installed - and
   # asking first is what keeps this machine from writing a copy of an address that can move. The copy is what goes stale; the answer is not (#1160).
   $clinicHost = Get-AddressHost -Address $clinicAddress
+  # The clinic's rules are written for Domain and Private networks and are deliberately inert on a Public one, so a workstation on a Public network
+  # joins and then cannot open the clinic. One line here, where a person can still act on it - and no change to what this machine does about it.
+  $profileWarning = Get-ClinicPublicNetworkWarningHere
+  if ($null -ne $profileWarning) { Say ('    warning: ' + $profileWarning) }
   $byItself = Test-ClinicNameResolves -Name $clinicHost
   if ($null -ne $byItself) { Say ('    the clinic''s name answers on this network by itself: ' + $clinicHost + ' is ' + $byItself) }
   $decision = Resolve-JoinHosts -Typed $address -Clinic $clinicAddress -HostsText $hostsText -NameResolves ($null -ne $byItself)
