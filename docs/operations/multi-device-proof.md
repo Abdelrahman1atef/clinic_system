@@ -87,6 +87,10 @@ For each numbered step, one line: what you did, what you saw, pass or fail, and 
 - The join writes one hosts line for the clinic's name unless **this machine's own resolver** already answers for it. A workstation whose resolver
   stays silent - the half the automated lane prints rather than fails on - gets the line and opens the clinic by name; a machine that answers needs
   nothing, and nothing is written on top of an answer that works.
+- **Optional: a DHCP reservation on the clinic's router.** A reservation that ties the host's address to its network card keeps the address a
+  workstation recorded from changing when a lease renews, and nothing else on this page needs it: when the address does move, the workstation finds
+  the clinic where the name answers and rewrites the copy itself (`desktop/installer/repair-address.ps1`), refusing unless the clinic there presents
+  the certificate this computer was joined to. Set the reservation if the router offers it without fuss; do not go looking for one.
 - **The name lookup is proved here, not in the build.** The automated Windows lane proves the responder answers an mDNS query from a socket the
   workflow owns, and that the name-lookup rule the installation wrote reads back from Windows. Whether Windows' own resolver answers for
   `clinic.local` depends on its resolver policy, on the profile its network is on and on a cache, so it is checked on the workstation in this proof

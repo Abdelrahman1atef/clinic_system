@@ -278,6 +278,10 @@ and then that the uninstall removed that one and the record, with the first root
   operating system: this proof stops there by design, and there is where the app's guarantee ends;
 - what Chromium does with a `target="_blank"` on a clinic's own machine, and what a real clinic's Caddy volume contains that the proof's own Caddy
   run does not - the proof runs the same Caddy version and the same configuration, not the container the clinic will have;
+- **the address repair, end to end.** `installer/repair-address.ps1` - the workstation whose clinic moved - is held by cases in
+  `test-join-host.ps1` on the Windows lane, and the shell's half is held on Linux. What no job has done is the sequence a clinic sees: a record
+  pointing at an address nothing answers at, the clinic's name answering somewhere else, Windows' consent prompt, and a page that says the address
+  changed. The lane proves the decision and the write on a fixture; the prompt and the reopen are the parts still unwatched.
 - **who notices a rotation, and when.** The product now handles one - step 8 rebuilds Caddy's authority and asserts the replaced root is removed
   from the store - but nothing watches for it: there is no monitoring and no alert, the store is read once when the window starts, and the only
   thing that reports a mismatch is the page in front of whoever opened the app. On a clinic that opens it every morning that is the same morning;

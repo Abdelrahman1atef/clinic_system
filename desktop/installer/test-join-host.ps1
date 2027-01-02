@@ -147,6 +147,29 @@ try {
   Check 'the join decides on the operating system answer' ($joinSource -match '\$byItself = Test-ClinicNameResolvesByOs -Name \$clinicHost' -and $joinSource -match '-NameResolves \(\$null -ne \$byItself\)') 'join-host.ps1 no longer feeds the decision from the resolver'
   Check 'the wire answer is still asked, and only reported' ($joinSource -match '\$onTheWire = Test-ClinicNameResolves -Name \$clinicHost' -and $joinSource -notmatch '-NameResolves \(\$null -ne \$onTheWire\)') 'join-host.ps1 decides on the wire answer'
 
+  # --- a clinic that moved, and the repair that follows it ---------------------------------------------------------
+  # The repair exists because the record and the hosts line are copies of an address DHCP can move. Its trust argument is the pairing code's: the
+  # record carries the root's fingerprint, so the repair refuses to write anything unless the place the name answers now serves that same root.
+  . (Join-Path $PSScriptRoot 'repair-address.ps1')
+  $trusted = 'AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99'
+  $stranger = '11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00'
+  $moved = Get-AddressRepairDecision -RecordedHost 'clinic.local' -LineAddress '192.168.1.50' -OnTheWire '192.168.1.99' -ExpectedFingerprint $trusted -ServedFingerprint $trusted
+  Check 'a clinic that moved is repaired to where it answers' (($moved.Action -eq 'moved') -and ($moved.From -eq '192.168.1.50') -and ($moved.To -eq '192.168.1.99')) ('it answered ' + ($moved | ConvertTo-Json -Compress))
+  # The case the whole thing exists for: a name that answers is not the same thing as the clinic. Another machine on the network can answer for the
+  # name with a certificate of its own, and writing that address would hand a stranger the session.
+  $refused = Get-AddressRepairDecision -RecordedHost 'clinic.local' -LineAddress '192.168.1.50' -OnTheWire '192.168.1.99' -ExpectedFingerprint $trusted -ServedFingerprint $stranger
+  Check 'a name that answers with another root is refused, and says which two roots' (($refused.Action -eq 'refused') -and ($refused.Reason -match '192\.168\.1\.99') -and ($refused.Reason -match [regex]::Escape($stranger))) ('it answered ' + ($refused | ConvertTo-Json -Compress))
+  $samePlace = Get-AddressRepairDecision -RecordedHost 'clinic.local' -LineAddress '192.168.1.99' -OnTheWire '192.168.1.99' -ExpectedFingerprint $trusted -ServedFingerprint $trusted
+  Check 'a machine that already points where the clinic answers is left alone' ($samePlace.Action -eq 'none') ('it answered ' + ($samePlace | ConvertTo-Json -Compress))
+  $silent = Get-AddressRepairDecision -RecordedHost 'clinic.local' -LineAddress '192.168.1.50' -OnTheWire '' -ExpectedFingerprint $trusted -ServedFingerprint ''
+  Check 'nothing answering on the network is nothing to repair' ($silent.Action -eq 'none') ('it answered ' + ($silent | ConvertTo-Json -Compress))
+  # A record that names the clinic by address is the copy that moved, rather than the hosts line.
+  $byAddress = Get-AddressRepairDecision -RecordedHost '192.168.1.50' -LineAddress '' -OnTheWire '192.168.1.99' -ExpectedFingerprint $trusted -ServedFingerprint $trusted
+  Check 'a record that names an address is repaired the same way' (($byAddress.Action -eq 'moved') -and ($byAddress.From -eq '192.168.1.50') -and ($byAddress.To -eq '192.168.1.99')) ('it answered ' + ($byAddress | ConvertTo-Json -Compress))
+  # And a record with no fingerprint to check against refuses rather than guessing: an older record that named no root is not a licence to trust one.
+  $noRoot = Get-AddressRepairDecision -RecordedHost 'clinic.local' -LineAddress '192.168.1.50' -OnTheWire '192.168.1.99' -ExpectedFingerprint '' -ServedFingerprint $trusted
+  Check 'a record with no root to check against is refused' ($noRoot.Action -eq 'refused') ('it answered ' + ($noRoot | ConvertTo-Json -Compress))
+
   # --- the network profile the clinic does not answer on ---------------------------------------------------------
   # The clinic opens its address and its name on Domain and Private networks only. A workstation joined on a Public one is a machine that succeeds
   # here and cannot open the clinic afterwards, so the join says so in one line; these cases hold the sentence, and hold it to being quiet when it

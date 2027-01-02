@@ -139,6 +139,14 @@
         <div class="muted">عنوان العيادة: <code id="address"></code></div>
       </header>
 
+      <!-- A clinic that moved, and the repair that followed it: the record on this computer pointed at an address nothing answers at, and the clinic
+           was found at another one that presents the certificate this computer was joined to. Shown the first time it happens on this computer, so
+           an address that changed under somebody is said out loud rather than discovered later; the log gets the line every time. -->
+      <div class="note" id="repair" hidden>
+        <p id="repair-ar"></p>
+        <p class="en" id="repair-en"></p>
+      </div>
+
       <!-- Nothing could be read from the server: no certificate to show, so no install offered. -->
       <section id="state-unreachable" hidden>
         <h1>خادم العيادة لا يستجيب</h1>
@@ -315,6 +323,20 @@
         if (report.thumbprint) el('thumbprint').textContent = report.thumbprint;
         el('problem').textContent = report.problem ?? '';
         el('problem').hidden = !report.problem;
+        // What the repair did, the first time this computer is repaired. Nothing is shown for the ordinary answer, which is `null`.
+        const repair = report.repair;
+        if (!repair || repair.firstTime !== true) {
+          el('repair').hidden = true;
+        } else {
+          const moved = typeof repair.from === 'string' && typeof repair.to === 'string';
+          el('repair-ar').textContent = moved
+            ? `كان هذا الكمبيوتر يفتح العيادة على ${repair.from}، والعيادة الآن على ${repair.to}. حُدِّث سجل هذا الكمبيوتر ليشير إلى العنوان الجديد.`
+            : 'تغيّر عنوان العيادة، وحُدِّث سجل هذا الكمبيوتر ليشير إلى العنوان الجديد.';
+          el('repair-en').textContent = moved
+            ? `This computer pointed at the clinic at ${repair.from}, and the clinic now answers at ${repair.to}. The record on this computer was updated to the new address.`
+            : 'The clinic moved, and the record on this computer was updated to the new address.';
+          el('repair').hidden = false;
+        }
         // Nothing to explain, and nothing to remove, until there is a certificate on screen: the unreachable state has neither.
         el('details').hidden = !report.fingerprint;
         el('remove-row').hidden = report.state !== 'trusted';
@@ -338,7 +360,9 @@
           }
           el('record').hidden = false;
         }
-        if (report.state === 'trusted' && !autoOpened) {
+        // Straight on to the clinic, except the once: a repair just rewrote an address on this machine, and leaving for the clinic would take the
+        // line about it off the screen before anybody read it. That once, the person presses the button that is already there.
+        if (report.state === 'trusted' && !autoOpened && !(repair && repair.firstTime === true)) {
           autoOpened = true;
           call('ca_open');
         }
