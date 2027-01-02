@@ -58,24 +58,38 @@ on:
       # from `deploy/backup/Dockerfile` directly (`rehearse-local.sh`) and never reads compose.
       - 'server/prisma/migrations/**'
 
-# #559: master pushes share one group, so one run is running and at most one is waiting, and a newer push replaces only the
-# waiting one: six merges leave two runs, not six. The running one is left to finish. It takes 39 to 79 minutes and merges
-# arrive faster than that, so cancelling it on every merge would leave master without a verdict until merging stopped (the 200
-# pushes up to 2026-12-24, replayed at 60 minutes a run: 40 verdicts, against 109 this way).
-# What it costs: the tip can wait for one run before it starts (45 minutes on 2026-12-15). What it gives up: a commit replaced
-# while it waited has no green run of its own and no images. The sweep below calls that `superseded`.
-# What it no longer gives up is the hour of runner time: a run that starts for a head already replaced stops at `tip_guard`
-# in about thirty seconds and cancels itself, so the waiting slot frees at once for the newest push. The replaced commit
-# still has no verdict of its own and no images, and the sweep still calls it `superseded` - only the cost of finding that
-# out changed.
+# 2027-01-01: a push to master carries the sha in the group, so a newer push cannot replace a waiting run. Under the per-ref
+# group GitHub kept one running and one pending run, and the third push cancelled the pending one before it started: on this
+# night `7ee41779`, `cf2f354d` and `733ef44a` were each cancelled within two seconds of the next push's run being created,
+# with 0 jobs, and the tip of master had no completed run of its own from 19:15 while three merges landed on it. `1c39b067`
+# is the other half of the cost: its run started at 18:04 when the slot freed, ran 85 minutes, and finished green on a commit
+# that had stopped being the tip 14 minutes earlier - the tests were paid for and delivered to nobody.
+# What it buys: every master sha gets a run of its own, so the tip is covered by construction rather than by luck, and a run
+# that concludes is a verdict about the commit it names.
+# What it costs: master runs no longer queue behind one another. A night with a merge every few minutes holds several
+# reduced-matrix runs at once, and the runner pool becomes the queue instead - `publish` waited fourteen minutes for a runner
+# while a single run held the slot. The matrix stays as it is; the price is concurrency, not a heavier run.
+# A pull request keeps the per-ref group and `cancel-in-progress`, because nobody needs the intermediate states of a branch:
+# its new head replaces the run for the old one, which is the one case where replacing is what we want. The asymmetry is
+# deliberate, and it is why the pull request's half of the name still reads event and ref and nothing else.
+#
+# #559: on a push the running run is still left to finish rather than cancelled on every merge. It takes 39 to 79 minutes and
+# merges arrive faster than that, so cancelling it on every merge would leave master without a verdict until merging stopped
+# (the 200 pushes up to 2026-12-24, replayed at 60 minutes a run: 40 verdicts, against 109 this way). Before the sha joined
+# the key, master pushes shared one slot, so one run was running and at most one waiting, and a newer push replaced only the
+# waiting one: six merges left two runs, not six. The 2027-01-01 note above removes that replacement.
+# What it costs now: the tip waits for the runner pool rather than for a slot - the slot wait was 45 minutes on 2026-12-15 -
+# and a commit that used to be replaced while it waited waits for a runner instead.
+# What it still gives up is the hour of runner time: a run that starts for a head already replaced - a dispatch, or a re-run of
+# an old run - stops at `tip_guard` in about thirty seconds and cancels itself.
 #
 # Both halves of the name are needed, because a group is shared by every run that names it. Without `github.ref` a pull
 # request with a migration, or a dispatch from any branch, takes master's place in the queue; without `github.event_name` a
-# merge takes the nightly backup drill's. Re-running an old master run also joins the group, and replaces the tip if the tip
-# is still waiting.
+# merge takes the nightly backup drill's. Re-running an old master run joins the group of the sha it re-runs, so it no longer
+# replaces the tip.
 # #560: a pull request is the exception. Its new head replaces the backup rehearsal of the old one, which proves nothing anybody will merge.
 concurrency:
-  group: ci-main-${{ github.event_name }}-${{ github.ref }}
+  group: ci-main-${{ github.event_name }}-${{ github.ref }}${{ github.event_name == 'push' && format('-{0}', github.sha) || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
