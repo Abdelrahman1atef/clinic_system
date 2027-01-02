@@ -23,6 +23,14 @@
   without a firewall: no Public profile, the port, inbound, allow, TCP, and a read-back that fails when the rule is disabled or on Public. What only
   a machine can prove is that Windows accepted the rule - which is why `Add` reads it back and refuses on a mismatch instead of reporting success.
 
+  **A second rule, since T029's name work (#1160).** A clinic publishes its own name on the clinic's network, and a workstation's query arrives as inbound
+  UDP 5353 - a port Windows' default inbound policy blocks, exactly as it blocks 443. So this file writes two rules and removes both: the clinic's
+  address on TCP 443, and the name lookup on UDP 5353. The second is narrower than the first in the one way that matters here: it accepts only from
+  the machine's own local subnets, because a name lookup is a question a machine on the clinic's network asks and nobody else has a reason to.
+
+  Both rules carry the same two decisions as before - Domain and Private, never the profile a cafe's network uses - and both are recorded in the one
+  file the uninstaller reads, so an uninstall leaves nothing of either behind.
+
 .PARAMETER Add
   Write the rule (idempotent: an earlier rule of the same name is removed first, so a reinstall does not stack them), read it back, record it.
 
@@ -50,6 +58,11 @@ $ErrorActionPreference = 'Stop'
 # The display name is the rule's identity: it is what the record stores, what the read-back looks for, and what the uninstaller removes by. A name
 # a person would recognise in `wf.msc` rather than a GUID, because the one time this matters a person is reading that list.
 $script:RuleName = 'KelanCare clinic'
+# The name lookup is a rule of its own: one Windows rule carries one protocol, and TCP 443 and UDP 5353 are not the same permission. The display name
+# is deliberately not a prefix of the other one, so `Get-NetFirewallRule -DisplayName 'KelanCare clinic'` - which the installer's own proof reads -
+# still finds exactly one rule and not two.
+$script:NameRuleName = 'KelanCare clinic name'
+$script:NameRulePort = 5353
 # Not a parameter: whoever adds the rule and whoever removes it have to name the same file, and the uninstaller passes nothing (#1077).
 $script:RecordFile = 'C:\ProgramData\Kelancare\firewall-rule.json'
 
@@ -73,17 +86,27 @@ function Say {
   `-Profile` takes one string: the list is comma-separated without spaces, which is the form the cmdlet's own help shows.
 #>
 function Get-ClinicFirewallRuleParameters {
-  param([int]$Port = 443, [string]$Name = 'KelanCare clinic')
-  return [ordered]@{
+  param(
+    [int]$Port = 443,
+    [string]$Name = 'KelanCare clinic',
+    [string]$Protocol = 'TCP',
+    [string]$RemoteAddress = '',
+    [string]$Description = 'The clinic''s address: HTTPS on this machine, served to the machines on the clinic''s own network.'
+  )
+  $parameters = [ordered]@{
     DisplayName = $Name
-    Description = 'The clinic''s address: HTTPS on this machine, served to the machines on the clinic''s own network.'
+    Description = $Description
     Direction = 'Inbound'
     Action = 'Allow'
-    Protocol = 'TCP'
+    Protocol = $Protocol
     LocalPort = $Port
     Profile = 'Domain,Private'
     Enabled = 'True'
   }
+  # Only the name lookup carries one, and it is written as a key rather than an empty value: `-RemoteAddress ''` is not "anywhere", it is an argument
+  # Windows refuses. A rule without the key accepts from anywhere, which is why the key is added only where it is meant.
+  if (-not [string]::IsNullOrWhiteSpace($RemoteAddress)) { $parameters['RemoteAddress'] = $RemoteAddress }
+  return $parameters
 }
 
 <#
@@ -93,7 +116,7 @@ function Get-ClinicFirewallRuleParameters {
   Anything it cannot read is a failure, not a pass: a rule that is not there, or whose fields came back empty, is not a rule that allows the port.
 #>
 function Test-ClinicFirewallRule {
-  param($Rule, $PortFilter, [int]$Port = 443, [string]$Name = 'KelanCare clinic')
+  param($Rule, $PortFilter, [int]$Port = 443, [string]$Name = 'KelanCare clinic', [string]$Protocol = 'TCP', [string]$RemoteAddress = '', $AddressFilter = $null)
   if ($null -eq $Rule) { return @{ Ok = $false; Problem = 'missing' } }
   if ([string]$Rule.DisplayName -ne $Name) { return @{ Ok = $false; Problem = ('display name is ' + [string]$Rule.DisplayName) } }
   if ([string]$Rule.Enabled -ne 'True') { return @{ Ok = $false; Problem = ('enabled is ' + [string]$Rule.Enabled) } }
@@ -101,10 +124,17 @@ function Test-ClinicFirewallRule {
   if ([string]$Rule.Action -ne 'Allow') { return @{ Ok = $false; Problem = ('action is ' + [string]$Rule.Action) } }
   if ([string]$Rule.Profile -ne 'Domain, Private') { return @{ Ok = $false; Problem = ('profile is ' + [string]$Rule.Profile) } }
   if ($null -eq $PortFilter) { return @{ Ok = $false; Problem = 'no port filter' } }
-  if ([string]$PortFilter.Protocol -ne 'TCP') { return @{ Ok = $false; Problem = ('protocol is ' + [string]$PortFilter.Protocol) } }
+  if ([string]$PortFilter.Protocol -ne $Protocol) { return @{ Ok = $false; Problem = ('protocol is ' + [string]$PortFilter.Protocol) } }
   # Windows reports a single port as a string and a range as an array; the rule this file writes is always one port.
   $localPort = @($PortFilter.LocalPort)[0]
   if ([string]$localPort -ne [string]$Port) { return @{ Ok = $false; Problem = ('local port is ' + [string]$localPort) } }
+  # A rule that names the name lookup's port and accepts from anywhere is not the rule this file writes: the narrower scope is the whole reason the
+  # second rule exists, so it is read back rather than assumed.
+  if (-not [string]::IsNullOrWhiteSpace($RemoteAddress)) {
+    if ($null -eq $AddressFilter) { return @{ Ok = $false; Problem = 'no address filter' } }
+    $reported = (@($AddressFilter.RemoteAddress) | Where-Object { $_ }) -join ','
+    if ([string]$reported -ne $RemoteAddress) { return @{ Ok = $false; Problem = ('remote address is ' + [string]$reported) } }
+  }
   return @{ Ok = $true; Problem = '' }
 }
 
@@ -114,39 +144,82 @@ function Test-ClinicFirewallRule {
 #>
 function Get-ClinicFirewallRule {
   param([string]$Name = 'KelanCare clinic')
-  $rules = @(Get-NetFirewallRule -DisplayName $Name -ErrorAction SilentlyContinue)
+  # `-DisplayName` takes a wildcard pattern, so the exact comparison is what makes "one rule per name" true rather than approximately true: two rules
+  # whose names are near each other must not make the read-back guess which one it is looking at.
+  $rules = @(Get-NetFirewallRule -DisplayName $Name -ErrorAction SilentlyContinue | Where-Object { [string]$_.DisplayName -ceq $Name })
   if ($rules.Count -eq 0) { return $null }
   $rule = $rules[0]
   $filter = $null
   try { $filter = $rule | Get-NetFirewallPortFilter -ErrorAction Stop } catch { $filter = $null }
-  return @{ Rule = $rule; PortFilter = $filter; Count = $rules.Count }
+  $addresses = $null
+  try { $addresses = $rule | Get-NetFirewallAddressFilter -ErrorAction Stop } catch { $addresses = $null }
+  return @{ Rule = $rule; PortFilter = $filter; AddressFilter = $addresses; Count = $rules.Count }
 }
 
 function Add-ClinicFirewallRule {
   param([int]$Port = 443, [string]$Name = 'KelanCare clinic')
-  $existing = Get-ClinicFirewallRule -Name $Name
-  if ($null -ne $existing) {
-    # Idempotent rather than incremental: the rule this file writes is the whole of what it means, so a reinstall replaces it.
-    Remove-NetFirewallRule -DisplayName $Name -ErrorAction SilentlyContinue
+  # The two rules this product owns, as values: the clinic's address, and the name a workstation resolves to find it. A new rule is a line here and a
+  # case in `test-firewall-rule.ps1`; nothing else in this file grows.
+  $specs = @(
+    @{
+      Name = $Name
+      Port = $Port
+      Protocol = 'TCP'
+      RemoteAddress = ''
+      Description = 'The clinic''s address: HTTPS on this machine, served to the machines on the clinic''s own network.'
+    },
+    @{
+      Name = $script:NameRuleName
+      Port = $script:NameRulePort
+      Protocol = 'UDP'
+      RemoteAddress = 'LocalSubnet'
+      Description = 'The clinic''s name on the clinic''s own network: the name lookup a workstation makes to find this machine. Local subnets only.'
+    }
+  )
+  $records = @()
+  $written = @()
+  try {
+    foreach ($spec in $specs) {
+      $existing = Get-ClinicFirewallRule -Name $spec.Name
+      if ($null -ne $existing) {
+        # Idempotent rather than incremental: the rule this file writes is the whole of what it means, so a reinstall replaces it.
+        Remove-NetFirewallRule -DisplayName $spec.Name -ErrorAction SilentlyContinue
+      }
+      # Splatted from a hashtable: see `Get-ClinicFirewallRuleParameters` for why an array is the wrong shape here.
+      $parameters = Get-ClinicFirewallRuleParameters -Port $spec.Port -Protocol $spec.Protocol -Name $spec.Name -RemoteAddress $spec.RemoteAddress -Description $spec.Description
+      $null = New-NetFirewallRule @parameters
+      $written = @($written) + $spec.Name
+      $read = Get-ClinicFirewallRule -Name $spec.Name
+      if ($null -eq $read) { throw ('Windows accepted the rule "' + $spec.Name + '" and does not list it afterwards') }
+      if ($read.Count -gt 1) { throw ('there are ' + $read.Count + ' rules named "' + $spec.Name + '"; the read-back cannot say which one allows the port') }
+      $test = Test-ClinicFirewallRule -Rule $read.Rule -PortFilter $read.PortFilter -AddressFilter $read.AddressFilter -Port $spec.Port -Protocol $spec.Protocol -Name $spec.Name -RemoteAddress $spec.RemoteAddress
+      if (-not $test.Ok) { throw ('the rule "' + $spec.Name + '" is there and is not the rule this file wrote: ' + $test.Problem) }
+      $scope = 'anywhere'
+      if (-not [string]::IsNullOrWhiteSpace($spec.RemoteAddress)) { $scope = $spec.RemoteAddress }
+      $records += [ordered]@{
+        name = $spec.Name
+        port = $spec.Port
+        protocol = $spec.Protocol
+        profiles = 'Domain,Private'
+        remote_address = $scope
+        added_at = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+      }
+      Say ('firewall: "' + $spec.Name + '" allows inbound ' + $spec.Protocol + ' ' + $spec.Port + ' on Domain and Private from ' + $scope + ', read back from Windows')
+    }
   }
-  # Splatted from a hashtable: see `Get-ClinicFirewallRuleParameters` for why an array is the wrong shape here.
-  $parameters = Get-ClinicFirewallRuleParameters -Port $Port -Name $Name
-  $null = New-NetFirewallRule @parameters
-  $read = Get-ClinicFirewallRule -Name $Name
-  if ($null -eq $read) { throw ('Windows accepted the rule "' + $Name + '" and does not list it afterwards') }
-  if ($read.Count -gt 1) { throw ('there are ' + $read.Count + ' rules named "' + $Name + '"; the read-back cannot say which one allows the port') }
-  $test = Test-ClinicFirewallRule -Rule $read.Rule -PortFilter $read.PortFilter -Port $Port -Name $Name
-  if (-not $test.Ok) { throw ('the rule "' + $Name + '" is there and is not the rule this file wrote: ' + $test.Problem) }
+  catch {
+    # Half an installation is worse than none: a rule without a record is a rule the uninstaller cannot find, which is #1077 again in a new shape.
+    foreach ($added in $written) { Remove-NetFirewallRule -DisplayName $added -ErrorAction SilentlyContinue }
+    throw
+  }
+  # One record, one file, both rules: the uninstaller runs `-Remove` and nothing else, so everything it has to remove is named here.
   $record = [ordered]@{
-    name = $Name
-    port = $Port
-    profiles = 'Domain,Private'
+    rules = $records
     added_at = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
   }
   $directory = Split-Path -Parent $script:RecordFile
   if (-not (Test-Path -LiteralPath $directory)) { New-Item -ItemType Directory -Path $directory -Force | Out-Null }
-  [System.IO.File]::WriteAllText($script:RecordFile, (($record | ConvertTo-Json) + "`n"), (New-Object System.Text.UTF8Encoding($false)))
-  Say ('firewall: "' + $Name + '" allows inbound TCP ' + $Port + ' on Domain and Private, read back from Windows')
+  [System.IO.File]::WriteAllText($script:RecordFile, (($record | ConvertTo-Json -Depth 4) + "`n"), (New-Object System.Text.UTF8Encoding($false)))
   Say ('record: ' + $script:RecordFile)
 }
 
@@ -156,21 +229,34 @@ function Remove-ClinicFirewallRule {
     return 3
   }
   $record = Get-Content -LiteralPath $script:RecordFile -Raw | ConvertFrom-Json
-  $name = [string]$record.name
-  if ([string]::IsNullOrWhiteSpace($name)) {
+  # A record written before the name lookup existed names one rule and no list. It is read as a one-rule list rather than refused: an installation
+  # upgraded from that build still has to lose its rule.
+  $names = @()
+  if ($null -ne $record.PSObject.Properties['rules']) {
+    $names = @($record.rules | ForEach-Object { [string]$_.name } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+  }
+  elseif (-not [string]::IsNullOrWhiteSpace([string]$record.name)) {
+    $names = @([string]$record.name)
+  }
+  if ($names.Count -eq 0) {
     Say ('the record at ' + $script:RecordFile + ' names no rule, so nothing was removed')
     return 3
   }
-  $existing = Get-ClinicFirewallRule -Name $name
-  if ($null -eq $existing) {
-    # The rule is gone already - somebody removed it by hand, or an earlier uninstall did. The record is still this product's, so it goes.
-    Remove-Item -LiteralPath $script:RecordFile -Force
-    Say ('the rule "' + $name + '" was already gone; the record is removed')
+  $removed = 0
+  foreach ($name in $names) {
+    $existing = Get-ClinicFirewallRule -Name $name
+    if ($null -eq $existing) { continue }
+    Remove-NetFirewallRule -DisplayName $name
+    $removed = $removed + 1
+    Say ('firewall: the rule "' + $name + '" is removed')
+  }
+  Remove-Item -LiteralPath $script:RecordFile -Force
+  if ($removed -eq 0) {
+    # The rules are gone already - somebody removed them by hand, or an earlier uninstall did. The record is still this product's, so it goes.
+    Say ('the rules ' + ($names -join ', ') + ' were already gone; the record is removed')
     return 0
   }
-  Remove-NetFirewallRule -DisplayName $name
-  Remove-Item -LiteralPath $script:RecordFile -Force
-  Say ('firewall: the rule "' + $name + '" is removed, and the record with it')
+  Say ('the record is removed with them: ' + $script:RecordFile)
   return 0
 }
 

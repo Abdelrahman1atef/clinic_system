@@ -143,6 +143,32 @@ try {
   $caseFolded = Resolve-JoinHosts -Typed 'https://192.168.1.50' -Clinic 'https://CLINIC.local' -HostsText ''
   Check 'the name is compared without regard to case' ($caseFolded.Action -eq 'append') ('it answered ' + $caseFolded.Action)
 
+  # The clinic's name answering by itself: the machine writes nothing, and a line that points elsewhere is still refused because a hosts entry is read
+  # before any resolver and would win over a working answer.
+  $byItself = Resolve-JoinHosts -Typed 'https://192.168.1.50' -Clinic 'https://clinic.local' -HostsText '' -NameResolves $true
+  Check 'nothing is written when the name answers by itself' ($byItself.Action -eq 'none' -and $byItself.Line -eq '') ('it answered ' + ($byItself | ConvertTo-Json -Compress))
+  $shadowed = Resolve-JoinHosts -Typed 'https://192.168.1.50' -Clinic 'https://clinic.local' -HostsText "192.168.1.99 clinic.local`r`n" -NameResolves $true
+  Check 'a line that points elsewhere is refused even when the name answers by itself' ($shadowed.Action -eq 'conflict') ('it answered ' + ($shadowed | ConvertTo-Json -Compress))
+  $stillWrites = Resolve-JoinHosts -Typed 'https://192.168.1.50' -Clinic 'https://clinic.local' -HostsText '' -NameResolves $false
+  Check 'the line is still written when the name does not answer' ($stillWrites.Action -eq 'append') ('it answered ' + $stillWrites.Action)
+
+  # Reading an mDNS answer, without a socket: the bytes are built here, so the case is about the reading and not about the network.
+  $clinicName = [byte[]](6, 99, 108, 105, 110, 105, 99, 5, 108, 111, 99, 97, 108, 0)
+  $answer = New-Object System.Collections.Generic.List[byte]
+  $answer.AddRange([byte[]](0, 0, 0x84, 0, 0, 0, 0, 1, 0, 0, 0, 0))
+  $answer.AddRange($clinicName)
+  $answer.AddRange([byte[]](0, 1, 0x80, 1, 0, 0, 0, 60, 0, 4, 192, 168, 1, 50))
+  Check 'an mDNS answer is read as the address in it' ((Test-MdnsResponse -Response $answer.ToArray()) -eq '192.168.1.50') ('it read "' + (Test-MdnsResponse -Response $answer.ToArray()) + '"')
+  $query = New-Object System.Collections.Generic.List[byte]
+  $query.AddRange([byte[]](0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0))
+  $query.AddRange($clinicName)
+  $query.AddRange([byte[]](0, 1, 0, 1))
+  Check 'a query is not read as an answer' ($null -eq (Test-MdnsResponse -Response $query.ToArray())) 'a query was read as an answer'
+  $emptyAnswer = New-Object System.Collections.Generic.List[byte]
+  $emptyAnswer.AddRange([byte[]](0, 0, 0x84, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+  Check 'an answer with no records is not read as an address' ($null -eq (Test-MdnsResponse -Response $emptyAnswer.ToArray())) 'an empty answer was read as an address'
+  Check 'a truncated answer is not read as an address' ($null -eq (Test-MdnsResponse -Response ([byte[]](0, 0, 0x84, 0)))) 'four bytes were read as an answer'
+
   $hostsFile = Join-Path $work 'hosts'
   [System.IO.File]::WriteAllText($hostsFile, "127.0.0.1 localhost`r`n10.0.0.5 something-else`r`n")
   $hostsRecord = Join-Path $work 'hosts-entry.json'

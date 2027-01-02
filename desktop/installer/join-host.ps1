@@ -134,7 +134,12 @@ try {
   $hostsRecordPath = Join-Path $DataRoot 'hosts-entry.json'
   $hostsText = ''
   if (Test-Path -LiteralPath $hostsPath) { $hostsText = [System.IO.File]::ReadAllText($hostsPath) }
-  $decision = Resolve-JoinHosts -Typed $address -Clinic $clinicAddress -HostsText $hostsText
+  # The clinic's name may already answer on this network by itself - Windows 10 and 11 resolve a single-label `.local` name with nothing installed - and
+  # asking first is what keeps this machine from writing a copy of an address that can move. The copy is what goes stale; the answer is not (#1160).
+  $clinicHost = Get-AddressHost -Address $clinicAddress
+  $byItself = Test-ClinicNameResolves -Name $clinicHost
+  if ($null -ne $byItself) { Say ('    the clinic''s name answers on this network by itself: ' + $clinicHost + ' is ' + $byItself) }
+  $decision = Resolve-JoinHosts -Typed $address -Clinic $clinicAddress -HostsText $hostsText -NameResolves ($null -ne $byItself)
   switch ($decision.Action) {
     'none' { Say ('    the address to open: ' + $clinicAddress + ' - ' + $decision.Reason) }
     'present' { Say ('    the name already resolves here and is left as it is: ' + $decision.Reason) }
