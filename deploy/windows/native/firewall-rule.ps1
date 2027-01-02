@@ -14,7 +14,10 @@
   * **The port, not the program.** A rule scoped to `caddy.exe` breaks on every update that moves or replaces the binary, and the update replaces
     exactly that. The scope here is the clinic's own port on the clinic's own profiles.
   * **Domain and Private, never Public.** A clinic machine that joins a cafe's network must not become a clinic other people on that network can
-    reach. If the machine is on a Public profile the rule is inert, and that is the answer, not a warning to click past.
+    reach. If the machine is on a Public profile the rule is inert, and that is the answer - the rule is not widened. What the installation no longer
+    does is stay silent about it: an inert rule and a broken clinic look the same from the other machine, so `Add` writes one line naming the Public
+    interface when there is one, because the person who ran the installation is the only one who can mark the network Private or join the machine to
+    the clinic's domain. The decision is unchanged; the silence is not.
   * **The record, so the uninstaller removes what this added and nothing else.** `C:\ProgramData\Kelancare\firewall-rule.json` names the rule by its
     display name. A rule a person added by hand is not this uninstaller's to change. One machine has one such rule, so it has one record, in one place:
     the uninstaller does not know an installation's data root, and a record kept there was one it could not find (#1077).
@@ -139,6 +142,29 @@ function Test-ClinicFirewallRule {
 }
 
 <#
+  Whether this machine is on a network Windows calls Public, as one sentence for the installation's output - or `$null` when it is not.
+
+  The rules this file writes are Domain and Private on purpose, so on a Public network they are inert, and an inert rule is indistinguishable from a
+  clinic that does not answer: the installation says it opened the port and nothing on the network can reach it. The sentence changes nothing about the
+  rule - widening it to Public is the decision this file refuses - and exists because the person running the installation can act on it.
+
+  `$Profiles` is what `Get-NetConnectionProfile` returns, passed in rather than read here, so the sentence is asserted where there is no firewall.
+#>
+function Get-ClinicPublicProfileWarning {
+  param($Profiles)
+  $public = @($Profiles | Where-Object {
+      $null -ne $_ -and
+      [string]$_.NetworkCategory -eq 'Public' -and
+      [string]$_.IPv4Connectivity -ne 'Disconnected'
+    })
+  if ($public.Count -eq 0) { return $null }
+  $aliases = @($public | ForEach-Object { [string]$_.InterfaceAlias } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+  $where = 'this machine'
+  if ($aliases.Count -gt 0) { $where = ($aliases -join ', ') }
+  return ('this machine is on a Public network profile (' + $where + '). The rules above apply on Domain and Private networks only, so on this network nothing reaches the clinic by address or by name: mark the network Private, or join this machine to the clinic''s domain')
+}
+
+<#
   The rule as it is now, or `$null` when there is none. One name, one rule: a second rule with the same display name would be a second rule the
   read-back could pick the wrong one of, so a duplicate is removed by `Add` before it writes.
 #>
@@ -221,6 +247,12 @@ function Add-ClinicFirewallRule {
   if (-not (Test-Path -LiteralPath $directory)) { New-Item -ItemType Directory -Path $directory -Force | Out-Null }
   [System.IO.File]::WriteAllText($script:RecordFile, (($record | ConvertTo-Json -Depth 4) + "`n"), (New-Object System.Text.UTF8Encoding($false)))
   Say ('record: ' + $script:RecordFile)
+  # One line, and only when it is true. A machine with no firewall cmdlet, or a network that cannot be read, says nothing extra: this is a sentence for
+  # a person, and the rules are written either way.
+  $profiles = @()
+  try { $profiles = @(Get-NetConnectionProfile -ErrorAction Stop) } catch { $profiles = @() }
+  $profileWarning = Get-ClinicPublicProfileWarning -Profiles $profiles
+  if ($null -ne $profileWarning) { Say ('firewall: ' + $profileWarning) }
 }
 
 function Remove-ClinicFirewallRule {

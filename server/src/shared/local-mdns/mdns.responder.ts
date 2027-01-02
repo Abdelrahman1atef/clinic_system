@@ -108,7 +108,12 @@ export const createMdnsResponder = (options: MdnsResponderOptions): MdnsResponde
   // The membership is read again on every refresh, because a machine that had no address at boot (no lease yet) has no interface to join on until it does.
   let membership: string | null = options.membershipInterface ?? null;
   let joined = false;
-  const canMulticast = (): boolean => port === MDNS_PORT && membership !== null && !isLoopback(membership);
+  // A join that failed is not "not joined yet": the socket will never receive the group on this machine, so announcing and then asking whether it heard
+  // its own announcement produces a log that says the clinic publishes a name and a second line that says it hears nothing. This is that state, and it
+  // is cleared only when the interface changes, which is the one event that can make the join succeed after all.
+  // It holds the interface whose join failed rather than a flag, so a machine that gets a different address later tries that one.
+  let deafOnJoin: string | null = null;
+  const canMulticast = (): boolean => port === MDNS_PORT && membership !== null && !isLoopback(membership) && deafOnJoin !== membership;
 
   let socket: Socket | null = null;
   let addresses = [...options.addresses];
@@ -203,8 +208,6 @@ export const createMdnsResponder = (options: MdnsResponderOptions): MdnsResponde
     if (joined || socket === null || !canMulticast() || membership === null) return;
     try {
       socket.addMembership(group, membership);
-      joined = true;
-      log('joined', { group, interface: membership });
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code ?? null;
       log('join-failed', {
@@ -213,7 +216,33 @@ export const createMdnsResponder = (options: MdnsResponderOptions): MdnsResponde
         code,
         error: error instanceof Error ? error.message : String(error),
       });
+      // Deaf, and said so now rather than after a self-check that cannot succeed: on this machine the group is not delivered to this socket, so an
+      // announcement would be a claim with nothing behind it. `bind` and `send` both report success in this state, which is why it is recorded here.
+      deafOnJoin = membership;
+      log('deaf', {
+        group,
+        interface: membership,
+        bound_address: bound?.address ?? null,
+        bound_port: bound?.port ?? null,
+        reason: 'join-failed',
+      });
+      return;
     }
+    // The announcement leaves by the interface that was joined. A machine with a VPN client, a WSL switch or a second NIC holds more than one
+    // address, and the operating system's default route is not necessarily the one the group was joined on: without this the packet goes out of
+    // another interface, the socket that sent it never hears its own copy, and the machine reports itself deaf while everything it calls succeeded.
+    try {
+      socket.setMulticastInterface(membership);
+    } catch (error) {
+      // Not fatal: the membership is held, so queries still arrive. Only the outgoing interface could not be pinned, and the self-check that follows
+      // is what says whether the announcement was heard.
+      log('socket-error', {
+        error: error instanceof Error ? error.message : String(error),
+        interface: membership,
+      });
+    }
+    joined = true;
+    log('joined', { group, interface: membership });
   };
 
   const refresh = async () => {

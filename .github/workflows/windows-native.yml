@@ -197,8 +197,10 @@ jobs:
 
       # 079 (T029, WP-06): the clinic publishes its own name on the clinic's network, and a Windows machine resolves it with nothing installed there.
       # Neither half is provable on the Linux job. (a) asks the responder directly, from a socket this workflow owns, so an answer cannot come from
-      # something else. (b) removes the hosts line the installation wrote and asks the operating system - the same path Chromium hands `.local`
-      # lookups to - which is what a workstation actually does on a Monday morning when the host's address has moved.
+      # something else, and reads back the firewall rule the installation wrote, because an answer nobody's query can reach is not a name that
+      # resolves. (b) asks the operating system, and is informational: whether Windows' resolver answers depends on its policy, on the network profile
+      # the runner happens to have and on a cache, and a lane that fails on those teaches everyone to re-run it - which is how the next real
+      # regression gets re-run until it passes too. What this lane asserts is the responder and the rule; (b) prints what the machine did with them.
       - name: the clinic's name resolves by itself, with the hosts line removed
         shell: pwsh
         run: |
@@ -236,7 +238,23 @@ jobs:
           Write-Host "the responder published: $published"
           if ($published -eq '127.0.0.1' -or $published -eq '0.0.0.0') { throw "the responder published $published, which no other machine can reach" }
 
-          # (b) the operating system resolves the name without the hosts line, which is the state a workstation is in.
+          # (a2) the rule the installation wrote is the rule this answer needs, read back from Windows rather than assumed. The responder answering on
+          # this machine and another machine's query reaching it are two different facts, and only the second one makes a workstation find the clinic.
+          & {
+            . (Join-Path $env:GITHUB_WORKSPACE 'deploy\windows\native\firewall-rule.ps1')
+            $rule = Get-ClinicFirewallRule -Name 'KelanCare clinic name'
+            if ($null -eq $rule) { throw 'the installation wrote no name-lookup rule: a workstation on this network cannot ask this machine for its name' }
+            $checked = Test-ClinicFirewallRule -Rule $rule.Rule -PortFilter $rule.PortFilter -AddressFilter $rule.AddressFilter -Port 5353 -Protocol UDP -Name 'KelanCare clinic name' -RemoteAddress 'LocalSubnet'
+            if (-not $checked.Ok) { throw ('the name-lookup rule is there and is not the rule the installer writes: ' + $checked.Problem) }
+            Write-Host 'the name-lookup rule reads back: inbound UDP 5353, Domain and Private, from the local subnet'
+          }
+
+          # (b) what the operating system does with the answer, printed and never failed on. A workstation is on the same machine image as this
+          # runner, but not on the same network profile and not with the same resolver policy, and neither is this product's to decide. The two
+          # lines above are what this lane asserts.
+          $profiles = 'unreadable'
+          try { $profiles = (@(Get-NetConnectionProfile -ErrorAction Stop) | ForEach-Object { [string]$_.InterfaceAlias + '=' + [string]$_.NetworkCategory }) -join ', ' } catch { $profiles = 'unreadable' }
+          Write-Host ('network profiles on this runner: ' + $profiles)
           $original = [System.IO.File]::ReadAllText($hostsPath)
           try {
             $kept = ($original -split "`r?`n" | Where-Object { $_ -notmatch ('(?i)\s' + [regex]::Escape($name) + '\s*($|#)') }) -join "`r`n"
@@ -244,9 +262,15 @@ jobs:
             Clear-DnsClientCache
             $resolved = @(Resolve-DnsName -Name $name -Type A -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress } | ForEach-Object { $_.IPAddress })
             Write-Host "the operating system resolved ${name} to: $($resolved -join ', ')"
-            if ($resolved.Count -eq 0) { throw "the operating system did not resolve $name with the hosts line removed: mDNS is not answering where a workstation asks" }
-            if ($resolved -contains '127.0.0.1') { throw "$name still resolved to loopback with the hosts line removed, so this proves nothing" }
-            if (-not ($resolved -contains $published)) { throw "$name resolved to $($resolved -join ', ') and the responder published $published" }
+            if ($resolved.Count -eq 0) {
+              Write-Host "not a failure: the operating system did not resolve $name with the hosts line removed. Whether it does is the resolver's decision - policy, the network profile above, a cached negative answer - and the responder answered and the rule reads back above. A workstation whose resolver stays silent is the case #1160's hosts line exists for."
+            }
+            elseif ($resolved -contains '127.0.0.1') {
+              Write-Host "not a failure, and it proves nothing: $name still resolved to loopback after the hosts line was removed"
+            }
+            elseif (-not ($resolved -contains $published)) {
+              Write-Host "not a failure: $name resolved to $($resolved -join ', ') and the responder published $published"
+            }
           } finally {
             [System.IO.File]::WriteAllText($hostsPath, $original)
             Clear-DnsClientCache

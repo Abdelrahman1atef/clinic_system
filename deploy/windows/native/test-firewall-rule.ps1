@@ -168,6 +168,24 @@ if ([int]$script:NameRulePort -ne 5353) { Bad $script:caseText.mdns } else { Ok 
 # And the clinic's own address rule is not widened to the local subnets or moved off TCP by this: the two rules are separate permissions.
 if ($parameters.Contains('RemoteAddress')) { Bad 'the clinic address rule is limited to a remote address it never was' } else { Ok 'the clinic address rule accepts from anywhere, as it did' }
 
+Say '1c a machine on a Public network is told the rules are inert there'
+# The rules stay Domain and Private; what is asserted here is that the installation says so when it is running on a network they do not cover. An
+# inert rule and a clinic that does not answer look identical from the other machine, so silence is the failure this case exists for.
+$profiles = @(
+  [pscustomobject]@{ InterfaceAlias = 'Ethernet'; NetworkCategory = 'Public'; IPv4Connectivity = 'Internet' },
+  [pscustomobject]@{ InterfaceAlias = 'vEthernet (WSL)'; NetworkCategory = 'Private'; IPv4Connectivity = 'LocalNetwork' }
+)
+$warning = Get-ClinicPublicProfileWarning -Profiles $profiles
+if ($null -eq $warning) { Bad 'a machine on a Public network is not told that the rules are inert there' }
+elseif ($warning -notmatch 'Ethernet') { Bad ('the warning does not name the interface it is about: ' + $warning) }
+elseif ($warning -match 'vEthernet') { Bad ('the warning names an interface that is not Public: ' + $warning) }
+else { Ok ('the Public interface is named, and only it: ' + $warning) }
+# The control, so a warning that fires on everything cannot pass this section: a machine on Private alone is told nothing.
+$privateOnly = @([pscustomobject]@{ InterfaceAlias = 'Ethernet'; NetworkCategory = 'Private'; IPv4Connectivity = 'Internet' })
+if ($null -ne (Get-ClinicPublicProfileWarning -Profiles $privateOnly)) { Bad 'a machine on a Private network is warned anyway' } else { Ok 'a Private network is not warned about' }
+# A Public profile with nothing connected is a cable that is not plugged in, not a clinic that cannot be reached.
+$disconnected = @([pscustomobject]@{ InterfaceAlias = 'Wi-Fi'; NetworkCategory = 'Public'; IPv4Connectivity = 'Disconnected' })
+if ($null -ne (Get-ClinicPublicProfileWarning -Profiles $disconnected)) { Bad 'a disconnected adapter on a Public profile is warned about' } else { Ok 'a disconnected adapter is not warned about' }
 Say '2  a rule on the Public profile is refused'
 $fixture = Fixture -Profile 'Public'
 $result = Test-ClinicFirewallRule -Rule $fixture.Rule -PortFilter $fixture.PortFilter

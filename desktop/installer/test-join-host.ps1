@@ -129,6 +129,23 @@ try {
     try { Set-AddressRecordAcl -Path $aclFile -Directory (Split-Path -Parent $aclFile) | Out-Null } catch { $refused = $true; $said = $_.Exception.Message }
     Check 'a fourth principal that can rewrite the record fails the readback' ($refused -and ($said -match 'S-1-1-0')) ('it ' + $(if ($refused) { 'threw: ' + $said } else { 'returned without throwing' }))
   }
+  # --- the network profile the clinic does not answer on ---------------------------------------------------------
+  # The clinic opens its address and its name on Domain and Private networks only. A workstation joined on a Public one is a machine that succeeds
+  # here and cannot open the clinic afterwards, so the join says so in one line; these cases hold the sentence, and hold it to being quiet when it
+  # has nothing to say.
+  $publicProfiles = @(
+    [pscustomobject]@{ InterfaceAlias = 'Ethernet'; NetworkCategory = 'Public'; IPv4Connectivity = 'Internet' },
+    [pscustomobject]@{ InterfaceAlias = 'vEthernet (WSL)'; NetworkCategory = 'Private'; IPv4Connectivity = 'LocalNetwork' }
+  )
+  $profileWarning = Get-ClinicPublicNetworkWarning -Profiles $publicProfiles
+  Check 'a Public network is named, and only the Public one' (($null -ne $profileWarning) -and ($profileWarning -match 'Ethernet') -and ($profileWarning -notmatch 'vEthernet')) ('it answered ' + [string]$profileWarning)
+  Check 'the warning says what the person can do about it' (($null -ne $profileWarning) -and ($profileWarning -match 'Private') -and ($profileWarning -match 'domain')) ('it answered ' + [string]$profileWarning)
+  $privateOnly = @([pscustomobject]@{ InterfaceAlias = 'Ethernet'; NetworkCategory = 'Private'; IPv4Connectivity = 'Internet' })
+  Check 'a Private network is not warned about' ($null -eq (Get-ClinicPublicNetworkWarning -Profiles $privateOnly)) 'it warned anyway'
+  $disconnected = @([pscustomobject]@{ InterfaceAlias = 'Wi-Fi'; NetworkCategory = 'Public'; IPv4Connectivity = 'Disconnected' })
+  Check 'a disconnected adapter is not warned about' ($null -eq (Get-ClinicPublicNetworkWarning -Profiles $disconnected)) 'it warned anyway'
+  Check 'no profiles at all is not a warning' ($null -eq (Get-ClinicPublicNetworkWarning -Profiles @())) 'it warned anyway'
+
   # --- the hosts decision, and the line it writes ---------------------------------------------------------------
   $none = Resolve-JoinHosts -Typed 'https://clinic.local' -Clinic 'https://clinic.local' -HostsText ''
   Check 'a typed name needs no hosts entry' ($none.Action -eq 'none') ('it answered ' + $none.Action)

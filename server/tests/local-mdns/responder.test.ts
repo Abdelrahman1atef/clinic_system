@@ -1,4 +1,4 @@
-import dgram from 'node:dgram';
+import dgram, { type Socket } from 'node:dgram';
 
 import { buildQuery } from '../../src/shared/local-mdns/mdns.packet';
 import { createMdnsResponder, type MdnsResponder } from '../../src/shared/local-mdns/mdns.responder';
@@ -6,6 +6,11 @@ import { createMdnsResponder, type MdnsResponder } from '../../src/shared/local-
 /**
  * 079 (T029, WP-06): the responder over a real socket, on loopback and an ephemeral port, so this runs on any machine with no network and no
  * administrator. Nothing is multicast here - `multicasts` is false off port 5353 - which is exactly the unicast path Windows' resolver uses.
+ *
+ * The last two cases are the multicast ones, and they run over a stand-in socket rather than a real one: what they assert is what the responder asks the
+ * socket to do - join on the interface it publishes, and stop announcing when the join could not be made - and a real group on a build machine would
+ * assert the network's behaviour rather than this file's. The two facts they pin were both seen on Windows: a socket that joined and announced but was
+ * never delivered to (the machine called itself deaf), and a join that failed while the code carried on announcing as though it had not.
  */
 
 const ask = (port: number, name: string, type = 1): Promise<Buffer | null> =>
@@ -100,5 +105,87 @@ describe('the responder', () => {
     addresses = ['192.168.1.44'];
     await new Promise((resolve) => setTimeout(resolve, 120));
     expect(recordAddress((await ask(responder.boundPort(), 'clinic.local')) as Buffer)).toEqual([192, 168, 1, 44]);
+  });
+  /**
+   * A stand-in socket: it records what the responder asks of it, and it can be told to refuse the membership. Everything the responder needs from a
+   * socket is here, and nothing it does not use.
+   */
+  const fakeSocket = (options: { membershipError?: Error; interfaceError?: Error } = {}) => {
+    const sent: Buffer[] = [];
+    const interfaces: string[] = [];
+    const handlers = new Map<string, ((...args: unknown[]) => void)[]>();
+    const listen = (event: string, handler: (...args: unknown[]) => void) => {
+      handlers.set(event, [...(handlers.get(event) ?? []), handler]);
+    };
+    const socket = {
+      on: (event: string, handler: (...args: unknown[]) => void) => {
+        listen(event, handler);
+        return socket;
+      },
+      once: (event: string, handler: (...args: unknown[]) => void) => {
+        listen(event, handler);
+        return socket;
+      },
+      off: (event: string, handler: (...args: unknown[]) => void) => {
+        handlers.set(event, (handlers.get(event) ?? []).filter((candidate) => candidate !== handler));
+        return socket;
+      },
+      bind: (_port: number, callback: () => void) => callback(),
+      address: () => ({ address: '0.0.0.0', family: 'IPv4', port: 5353 }),
+      addMembership: () => {
+        if (options.membershipError !== undefined) throw options.membershipError;
+      },
+      setMulticastInterface: (address: string) => {
+        if (options.interfaceError !== undefined) throw options.interfaceError;
+        interfaces.push(address);
+      },
+      send: (packet: Buffer, _port: number, _address: string, callback?: (error?: Error) => void) => {
+        sent.push(packet);
+        callback?.();
+      },
+      close: (callback?: () => void) => callback?.(),
+    };
+    return { socket: socket as unknown as Socket, sent, interfaces };
+  };
+
+  it('announces out of the interface it joined, so the socket can hear its own announcement', async () => {
+    const fake = fakeSocket();
+    const events: string[] = [];
+    responder = createMdnsResponder({
+      name: 'clinic.local',
+      addresses: ['10.0.0.5'],
+      port: 5353,
+      membershipInterface: '10.0.0.5',
+      socketFactory: () => fake.socket,
+      log: (event) => events.push(event),
+    });
+    await responder.start();
+    // The join is what makes the answer possible; the outgoing interface is what makes the announcement reach the socket that sent it. On a machine
+    // with a second NIC the two differ, and without this the responder publishes into one interface and listens on another.
+    expect(events).toContain('joined');
+    expect(fake.interfaces).toEqual(['10.0.0.5']);
+    expect(fake.sent.length).toBeGreaterThan(0);
+  });
+
+  it('treats a join it could not make as deafness: it stops announcing and says so in one line', async () => {
+    const refusal = Object.assign(new Error('EADDRNOTAVAIL'), { code: 'EADDRNOTAVAIL' });
+    const fake = fakeSocket({ membershipError: refusal });
+    const events: string[] = [];
+    responder = createMdnsResponder({
+      name: 'clinic.local',
+      addresses: ['10.0.0.5'],
+      port: 5353,
+      membershipInterface: '10.0.0.5',
+      socketFactory: () => fake.socket,
+      log: (event) => events.push(event),
+    });
+    await responder.start();
+    // The failure and its consequence, in that order: a join that failed and an announcement sent anyway is a log that claims the clinic publishes a
+    // name on a socket that is receiving nothing.
+    expect(events).toContain('join-failed');
+    expect(events).toContain('deaf');
+    expect(events).not.toContain('joined');
+    expect(fake.sent).toEqual([]);
+    expect(fake.interfaces).toEqual([]);
   });
 });
