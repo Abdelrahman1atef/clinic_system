@@ -68,16 +68,21 @@ describe('<Input>', () => {
     expect(screen.getByRole('button', { name: 'إظهار كلمة المرور' })).toBeInTheDocument();
   });
 
-  it('keeps the focus and the caret where they were when the toggle is pressed', async () => {
+  it('keeps the focus, the caret and the value where they were when the toggle is pressed', async () => {
     render(<Input label="Password" name="password" type="password" revealable defaultValue="Secret123" />);
     const field = screen.getByLabelText('Password') as HTMLInputElement;
     field.focus();
-    field.setSelectionRange(2, 2);
+    field.setSelectionRange(3, 3);
     await userEvent.click(screen.getByRole('button', { name: 'Show password' }));
     expect(field.type).toBe('text');
+    // The same element, still holding the focus: a toggle that rebuilt the input, or took the focus out of it, fails here.
+    expect(screen.getByLabelText('Password')).toBe(field);
     expect(document.activeElement).toBe(field);
-    expect(field.selectionStart).toBe(2);
-    expect(field.selectionEnd).toBe(2);
+    expect(field.value).toBe('Secret123');
+    // The caret stayed where it was, so the next letter lands in the middle. jsdom leaves a selection alone when an input's type changes, so this
+    // is the line that catches a lost caret in a browser, and here it catches a cleared or rebuilt field.
+    await userEvent.type(field, 'X', { skipClick: true });
+    expect(field.value).toBe('SecXret123');
   });
 
   it('never submits the form it sits in', async () => {
