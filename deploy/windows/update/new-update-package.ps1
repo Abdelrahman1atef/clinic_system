@@ -9,7 +9,7 @@
 
   What it writes, and nothing else:
 
-    <OutputDir>\manifest.json          the facts the gate reads: version, schema from/to, trust epoch, installer name and digest
+    <OutputDir>\manifest.json          the facts the gate reads: version, schema from/to, trust epoch, installer name and digest, and - when the package is a security fix - that
     <OutputDir>\manifest.json.sig      a detached CMS signature over the manifest's bytes, made by the certificate given or minted here
     <OutputDir>\<installer name>       the installer, copied and signed with the same certificate when `-SignInstaller` is given
     <TrustFile>                        when `-WriteTrustFile` is given: the machine's trust file naming the certificate's thumbprint
@@ -40,6 +40,9 @@ param(
   # its own process and an object does not survive that crossing.
   [string]$CertificateThumbprint = '',
   [switch]$SignInstaller,
+  # 079 (licence): mark this package as a security fix. The one thing a clinic whose paid period has ended may still take, and the reason the gate has a
+  # branch for it - so it is a switch a person sets deliberately, never a default and never inferred from a version number.
+  [switch]$Security,
   [string]$TrustFile = ''
 )
 
@@ -133,6 +136,9 @@ $manifest = [ordered]@{
   installer = [ordered]@{ file = $installerName; sha256 = $digest }
   released_at = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
 }
+# Written only when the switch is set: the field is optional in the manifest so that a package built before it existed still parses, and writing
+# `security = $false` into every ordinary package would make the absence of the field - which is the honest state - impossible to produce.
+if ($Security) { $manifest['security'] = $true }
 $manifestPath = Join-Path $OutputDir 'manifest.json'
 [System.IO.File]::WriteAllText($manifestPath, ($manifest | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding($false)))
 

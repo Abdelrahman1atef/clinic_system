@@ -43,7 +43,17 @@ export const PHASES_AFTER_HANDOVER: readonly ApplyPhase[] = APPLY_PHASES.slice(A
 
 export type PhaseState = 'started' | 'done' | 'failed';
 export type JournalEntry = { phase: ApplyPhase; state: PhaseState; at: string; exit_code?: number; note?: string };
-export type Journal = { package_version: string; entries: JournalEntry[] };
+/**
+ * 079 (licence): why a clinic whose paid period had ended was allowed to take this package.
+ *
+ * On the journal rather than in a log line, because the journal is the record that survives the update and is found by the next attempt: the question an
+ * auditor - or a future us - asks is "why did this clinic get 1.4.2 after it stopped paying", and the answer has to be readable without the code that
+ * wrote it. `applyPackage` rebuilds the journal object from the file on every run, so this field is carried as an input and written with every entry
+ * rather than dropped by the first write.
+ */
+export type LicenceOverrideRecord = { kind: string; version: string; reason: string; recorded_at: string };
+
+export type Journal = { package_version: string; entries: JournalEntry[]; licence_override?: LicenceOverrideRecord };
 
 /** Runs one phase on the machine and answers its exit code. The only thing the platform supplies. */
 export type PhaseRunner = (phase: ApplyPhase) => number;
@@ -278,6 +288,8 @@ export const applyPackage = (input: {
    * rest.
    */
   handOver?: (entry: JournalEntry) => boolean;
+  /** 079 (licence): set when the gate let this package through a lapsed paid period because it is a security fix. */
+  licenceOverride?: { kind: string; version: string; reason: string };
 }): ApplyOutcome => {
   const phases = input.phases ?? APPLY_PHASES;
   const now = input.now ?? (() => new Date());
@@ -293,7 +305,27 @@ export const applyPackage = (input: {
     return { code: 5, line: `STOPPED  ${refusal}`, journal: existing as Journal };
   }
 
-  const journal: Journal = { package_version: input.packageVersion, entries: existing?.entries.slice() ?? [] };
+  const journal: Journal = {
+    package_version: input.packageVersion,
+    entries: existing?.entries.slice() ?? [],
+    ...(input.licenceOverride === undefined
+      ? {}
+      : { licence_override: { ...input.licenceOverride, recorded_at: stamp() } }),
+  };
+
+  // 079 (licence): the override is written before anything is stopped, and a record that cannot be written stops the update. A clinic waiting a day for a
+  // fix is a smaller harm than a fix applied with no record of why it was allowed - and this is the one line an auditor would ask about.
+  if (input.licenceOverride !== undefined) {
+    try {
+      writeJournal(input.journalFile, journal);
+    } catch (error) {
+      return {
+        code: 5,
+        line: `STOPPED  this clinic can take ${input.packageVersion} as a security fix, but the record of taking it could not be written to ${input.journalFile} (${(error as Error).message}), so nothing was stopped and nothing was replaced: the fix can be applied once the data folder is writable`,
+        journal,
+      };
+    }
+  }
 
   // A run resumed at `ready` runs `ready` and nothing before it: those phases recorded `done`, and re-running the installer or the migrations to reach a
   // read-only check would be the destructive answer this rule exists to avoid.

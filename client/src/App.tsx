@@ -129,6 +129,8 @@ const Help = lazy(() => import('./pages/Help'));
 const NotificationPreferences = lazy(() => import('./pages/NotificationPreferences'));
 // 079 (WP-03 T128): the third-party notices the installation carries, on a page. No permission: it is the same file for every clinic.
 const Licences = lazy(() => import('./pages/Licences'));
+// 079 (licence): the Owner's licence screen - its state, its warning, and the import of a renewed file.
+const ClinicLicence = lazy(() => import('./pages/ClinicLicence'));
 const NotFound = lazy(() => import('./pages/NotFound'));
 // 031 US4: opened once per clinic — kept off the main chunk (the bot-check solver comes with it).
 const Signup = lazy(() => import('./pages/Signup'));
@@ -288,6 +290,7 @@ export function AppRoutes() {
         <Route path="admin/branch" element={<RequirePermission permission="branches:read"><LazyPage><AdminBranchSettings /></LazyPage></RequirePermission>} />
         {/* 079 WP-14 T095: what this person is told. Self-service like the bell, so no permission gate: the server answers for the caller. */}
         <Route path="settings/notifications" element={<LazyPage><NotificationPreferences /></LazyPage>} />
+        <Route path="settings/licence" element={<RequirePermission permission="organization:write"><LazyPage><ClinicLicence /></LazyPage></RequirePermission>} />
         <Route path="help" element={<LazyPage><Help /></LazyPage>} />
         <Route path="help/:topicId" element={<LazyPage><Help /></LazyPage>} />
         <Route path="licences" element={<LazyPage><Licences /></LazyPage>} />

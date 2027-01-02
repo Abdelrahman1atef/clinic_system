@@ -6,13 +6,18 @@ import { createHash, createPublicKey } from 'crypto';
  * The rule the user set on 1 January 2027 governs every line here, and it is a rule about what a licence may NOT do:
  *
  *  - clinical use never expires. A clinic keeps working, keeps its data and keeps every capability its plan carries, whatever this file says;
- *  - what a lapsed period closes is three gates and nothing else - updates, cloud backup, new features;
+ *  - what a lapsed period closes is two gates and nothing else - updates and cloud backup. In his words: "نقفل التحديثات و النسخ الاحتياطى";
  *  - **local backup on the clinic's own machine never closes**, not even with no licence file at all. A clinic that could not back up would be
  *    exposed to losing its data, and that exposure would be ours, not theirs;
  *  - the Owner is warned while the period is still running - 30 days before it ends and again a week before - so the cut is never silent;
  *  - a renewal is a new signed file bound to the same installation, imported on one screen, with no internet and no reinstall.
  *
  * The two things that are never gated are `true` in the type rather than `boolean`, so closing them is a compile error and not a review question.
+ *
+ * A third gate - "new features" - appeared in an early draft of this file and has been removed. It was never his: it came in with a briefing, and it could
+ * not have meant what it said, because a licence lists the modules a clinic paid for and carries no date for when each one arrived, so "features added
+ * after the lapse" had nothing to compare against. Wired to a guard it would have closed the capability set the clinic already uses, which is the one
+ * thing his rule forbids.
  *
  * Separate from the reading, the writing and the schedule for the reason `installation-identity.rules.ts` gives: the cases that matter are the
  * refusals - a licence copied onto another machine, a file edited by hand, a clock wound back - and a refusal has to be provable without a disk, a
@@ -96,7 +101,6 @@ export interface LicenceGates {
   localBackup: true;
   updates: boolean;
   cloudBackup: boolean;
-  newFeatures: boolean;
 }
 
 /** The gates every state gets, in one place: closed only where the rule says closed. */
@@ -105,7 +109,6 @@ const gates = (open: boolean): LicenceGates => ({
   localBackup: true,
   updates: open,
   cloudBackup: open,
-  newFeatures: open,
 });
 
 /**
@@ -260,7 +263,7 @@ export const assess = (input: AssessmentInput): LicenceAssessment => {
       daysRemaining: 0,
       warning: 'none',
       evaluatedAt: evaluatedAt.toISOString(),
-      reason: 'this installation has no licence file. Clinical use and local backup work; updates, cloud backup and new features are closed until a licence is imported.',
+      reason: 'this installation has no licence file. Clinical use and local backup work; updates and cloud backup are closed until a licence is imported.',
     };
   }
 
@@ -272,7 +275,7 @@ export const assess = (input: AssessmentInput): LicenceAssessment => {
       daysRemaining: 0,
       warning: 'none',
       evaluatedAt: evaluatedAt.toISOString(),
-      reason: `this installation's licence could not be proven (${problem ?? input.refusal ?? 'the signature did not verify'}). Clinical use and local backup work; updates, cloud backup and new features are closed until a valid licence is imported.`,
+      reason: `this installation's licence could not be proven (${problem ?? input.refusal ?? 'the signature did not verify'}). Clinical use and local backup work; updates and cloud backup are closed until a valid licence is imported.`,
     };
   }
 
@@ -285,7 +288,7 @@ export const assess = (input: AssessmentInput): LicenceAssessment => {
       daysRemaining: 0,
       warning: 'none',
       evaluatedAt: evaluatedAt.toISOString(),
-      reason: 'this installation has no identity, so no licence can be shown to belong to it. Clinical use and local backup work; updates, cloud backup and new features stay closed until this installation has its identity - the setup mints one at install, and a restore that came back without the identity key (\\keys\\identity.key under the data folder) is the usual cause.',
+      reason: 'this installation has no identity, so no licence can be shown to belong to it. Clinical use and local backup work; updates and cloud backup stay closed until this installation has its identity - the setup mints one at install, and a restore that came back without the identity key (\\keys\\identity.key under the data folder) is the usual cause.',
     };
   }
 
@@ -296,7 +299,7 @@ export const assess = (input: AssessmentInput): LicenceAssessment => {
       daysRemaining: 0,
       warning: 'none',
       evaluatedAt: evaluatedAt.toISOString(),
-      reason: 'this licence was issued to a different installation. Clinical use and local backup work; updates, cloud backup and new features are closed until this installation\'s own licence is imported.',
+      reason: 'this licence was issued to a different installation. Clinical use and local backup work; updates and cloud backup are closed until this installation\'s own licence is imported.',
     };
   }
 
@@ -311,7 +314,7 @@ export const assess = (input: AssessmentInput): LicenceAssessment => {
       daysRemaining,
       warning: 'none',
       evaluatedAt: evaluatedAt.toISOString(),
-      reason: `the paid period ended on ${input.payload.paid_through}. Clinical use and local backup work; updates, cloud backup and new features resume when a renewed licence is imported.`,
+      reason: `the paid period ended on ${input.payload.paid_through}. Clinical use and local backup work; updates and cloud backup resume when a renewed licence is imported.`,
     };
   }
 
@@ -338,6 +341,6 @@ export const assess = (input: AssessmentInput): LicenceAssessment => {
     reason:
       warning === 'none'
         ? `this installation is licensed until ${input.payload.paid_through}.`
-        : `this installation's paid period ends on ${input.payload.paid_through} (${daysRemaining} day${daysRemaining === 1 ? '' : 's'} left). Clinical use and local backup are unaffected; updates, cloud backup and new features close when it ends.`,
+        : `this installation's paid period ends on ${input.payload.paid_through} (${daysRemaining} day${daysRemaining === 1 ? '' : 's'} left). Clinical use and local backup are unaffected; updates and cloud backup close when it ends.`,
   };
 };

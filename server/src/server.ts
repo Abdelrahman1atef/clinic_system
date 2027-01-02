@@ -4,6 +4,13 @@ import type http from 'http';
 import { env, isProduction } from './config/env';
 import { platformMailWarning } from './shared/mailer';
 import { logger } from './config/logger';
+// 079 (licence): the watch that records the clock and gives the Owner's warnings, and the key it verifies with.
+import { startLicenceWatch, type LicenceWatch } from './shared/licence/licence.watch';
+import { vendorLicencePublicKey } from './shared/licence/licence.vendor-key';
+import { localIdentity, status as licenceStatus } from './modules/licence/licence.service';
+import { notifyLicenceWarning } from './shared/licence/licence.notify';
+import { licenceRecipients, singleOrganizationId } from './modules/licence/licence.recipients';
+import * as notificationService from './modules/notification/notification.service';
 import { logEvent } from './shared/log/events';
 import { warmErrorTracking } from './shared/error-tracking';
 import { onUncaughtException, onUnhandledRejection } from './shared/log/process';
@@ -59,6 +66,9 @@ export const __setHttpServerForTest = (server: http.Server | undefined): void =>
 export const gracefulShutdown = async (signal: string, server: http.Server | undefined = httpServer): Promise<void> => {
   logEvent('process.stopping', { signal });
   stopHeartbeat();
+  // 079 (licence): a timer, not a job - stopping it is all that is owed; the last record it wrote stays on the disk, which is the point of it.
+  licenceWatch?.stop();
+  licenceWatch = null;
   // 079 (WP-02 T018): give the responsibilities back before the queues close, so a restart takes them at once rather
   // than waiting for the lease to lapse.
   await ownership?.release();
@@ -82,6 +92,15 @@ export const gracefulShutdown = async (signal: string, server: http.Server | und
 
 process.on('SIGINT', () => void gracefulShutdown('SIGINT').then(() => process.exit(0)));
 process.on('SIGTERM', () => void gracefulShutdown('SIGTERM').then(() => process.exit(0)));
+
+/**
+ * 079 (licence): the watch, held so the shutdown can stop it.
+ *
+ * It exists on a local installation for one reason above all: the record of the last moment the clinic's machine saw is what stops a wound-back clock
+ * from lengthening a paid period, and that record has to be written by the server on its own schedule rather than only when somebody opens the
+ * licence screen.
+ */
+let licenceWatch: LicenceWatch | null = null;
 
 const startServer = async () => {
   try {
@@ -250,6 +269,40 @@ const startServer = async () => {
       // 026 US5 (R32): the patient-import apply worker and the hourly expired-preview cleanup.
       await startPatientImportJobs();
       logger.info('Patient-import jobs scheduled');
+    }
+
+    // 079 (licence): the licence watch. Local installations only - a hosted one has no clinic data root and no licence surface - and only when the data
+    // root is configured, so an installation that carries no licence starts nothing and says nothing about one.
+    if (env.DEPLOYMENT_PROFILE === 'local' && (env.CLINIC_DATA_ROOT ?? '').trim() !== '') {
+      const identity = await localIdentity();
+      licenceWatch = startLicenceWatch({
+        dataRoot: (env.CLINIC_DATA_ROOT ?? '').trim(),
+        identity,
+        vendorPublicKey: vendorLicencePublicKey(),
+        now: () => new Date(),
+        onAssessment: () => undefined,
+        // 079 (licence): the warning is delivered, not only logged. A log line is the machine's own record; this is what the Owner hears, and a clinic
+        // that never opens the licence screen still hears it. Delivery is not allowed to hold up the watch: the record of the window has already been
+        // written by the time this runs, so a failed delivery is a log line rather than a repeated notification.
+        onWarning: (assessment, warning) => {
+          logger.warn('licence: warning due', { warning, state: assessment.state, reason: assessment.reason });
+          void (async () => {
+            const organization_id = await singleOrganizationId();
+            if (organization_id === null) {
+              logger.warn('licence: the warning has no organisation to be delivered to - this installation holds no clinic');
+              return;
+            }
+            await notifyLicenceWarning(
+              // The date comes from the licence file through `status`, not from the assessment: the review settled the assessment without a paid-through
+              // field, and the notification is the one place that has to name the date.
+              { organization_id, assessment, paidThrough: (await licenceStatus()).paidThrough ?? assessment.evaluatedAt, warning },
+              { recipients: licenceRecipients, notify: notificationService.notifyLicence, logger: (line) => logger.info('licence: warning delivery', { detail: line }) },
+            );
+          })().catch((error: unknown) => logger.error('licence: the warning could not be delivered', { error: error instanceof Error ? error.message : String(error) }));
+        },
+        logger: (event) => logger.info('licence: assessment', event),
+      });
+      logger.info('Licence watch started');
     }
 
     // SEC-11: with an error-tracking destination configured the SDK initialises now, not on the first error (see warmErrorTracking); none configured = nothing loaded.

@@ -258,6 +258,9 @@ export const ENTITY_TYPES = [
     'branch_specialty',
     // 079 WP-04 T132-01: the pairing code a machine is admitted with - recorded by `mintCode`, not by a route.
     'device_pairing_code',
+    // 079 (licence): the licence file an Owner imports, and the refusals. Recorded by the licence service, so - like the entry above - it is not a
+    // route in AUDITED_RESOURCES: the service knows the outcome, and the middleware could only guess at it.
+    'licence',
     // 044 (MVP v1.42 §8 rule 26): hall-screen links.
     'waiting_display',
     // v1.63.14 (MVP §29 VD7): the wording templates of the visit documents (edited and confirmed by their service).

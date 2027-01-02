@@ -4274,6 +4274,9 @@ enum NotificationType {
   payment
   system
   alert
+  /// 079 (licence): the Owner's warning that the paid period is ending - a type of its own so the bell can be filtered for it, and because it is
+  /// neither a system summary nor a payment notice.
+  licence
 }
 
 /// Â§13 rule 10: never deleted (`is_active = false`); `variables` is derived from the body on save; at most one

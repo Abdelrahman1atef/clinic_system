@@ -30,6 +30,8 @@ import waitingDisplayRoutes from './modules/waiting-display/waiting-display.rout
 import userRoutes from './modules/user/user.routes';
 import roleRoutes from './modules/role/role.routes';
 import deviceRoutes, { pairingCodeRoutes } from './modules/device/device.routes';
+// 079 (licence): this installation's licence - its state, and the import of a renewed file.
+import licenceRoutes from './modules/licence/licence.routes';
 import patientRoutes from './modules/patient/patient.routes';
 import permissionRoutes from './modules/permission/permission.routes';
 import auditRoutes from './modules/audit/audit.routes';
@@ -245,6 +247,8 @@ app.use('/api/v1/auth/factor', authFactorRoutes);
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/organizations', orgRoutes);
 app.use('/api/v1/entitlements', entitlementRoutes);
+// 079 (licence): mounted in every profile - a hosted installation answers "this installation carries no licence" from here rather than 404.
+app.use('/api/v1/licence', licenceRoutes);
 app.use('/api/v1/branches/:branchId/rooms', branchRoomRoutes);
 app.use('/api/v1/branches/:branchId/working-hours', branchWorkingHoursRoutes);
 app.use('/api/v1/branches/:branchId/holidays', branchHolidayRoutes);

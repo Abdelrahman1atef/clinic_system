@@ -9,7 +9,7 @@ import { notificationCountKey } from '../../shared/cache';
  */
 
 /** §13 Notification.type: (a) an appointment change → `appointment`, (b) a manual message that failed → `alert`, (c) the daily summary → `system`. */
-export const NOTIFICATION_TYPES: readonly NotificationType[] = ['appointment', 'payment', 'system', 'alert'];
+export const NOTIFICATION_TYPES: readonly NotificationType[] = ['appointment', 'payment', 'system', 'alert', 'licence'];
 
 /**
  * 079 WP-14 T092-03 (NOTIFY-04), owner decision of 2026-12-26: the types a clinic cannot stop hearing.
@@ -24,7 +24,13 @@ export const NOTIFICATION_TYPES: readonly NotificationType[] = ['appointment', '
  * A type that is not here is switchable, and switchable is the default: a new event type inherits "the clinic may silence this" without anyone
  * deciding again, and the owner's protection is the set above rather than an allow-list that has to grow.
  */
-export const NON_SWITCHABLE_TYPES: readonly NotificationType[] = ['alert', 'payment'];
+export const NON_SWITCHABLE_TYPES: readonly NotificationType[] = [
+  'alert',
+  'payment',
+  // 079 (licence): a clinic that could silence the notice that its updates are ending would find out when they stop, which is the silent cut the rule
+  // forbids. A new type inherits "switchable" by default, so this one is named here rather than left to the default.
+  'licence',
+];
 
 /** The types a preference may name. The complement of `NON_SWITCHABLE_TYPES`, and the only list a write is checked against. */
 export const SWITCHABLE_TYPES: readonly NotificationType[] = NOTIFICATION_TYPES.filter((type) => !NON_SWITCHABLE_TYPES.includes(type));
@@ -64,6 +70,15 @@ export const BULK_KEYS = {
   received: { title_key: 'notification.appointment_bulk_received.title', body_key: 'notification.appointment_bulk_received.body' },
   cancelled: { title_key: 'notification.appointment_bulk_cancelled.title', body_key: 'notification.appointment_bulk_cancelled.body' },
 } as const;
+
+/** 079 (licence): the two windows, and the words for each. The screen shows the same sentences; these are the ones a person who never opens it hears. */
+export const LICENCE_KEYS = {
+  advance: { title_key: 'notification.licence_advance.title', body_key: 'notification.licence_advance.body' },
+  final: { title_key: 'notification.licence_final.title', body_key: 'notification.licence_final.body' },
+} as const;
+
+/** Where the warning sends them: the one screen that carries the import. */
+export const licenceUrl = () => '/settings/licence';
 
 export const MESSAGE_FAILED_KEYS = { title_key: 'notification.message_failed.title', body_key: 'notification.message_failed.body' } as const;
 

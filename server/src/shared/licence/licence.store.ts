@@ -241,7 +241,7 @@ export const importLicence = (input: EvaluateInput & { text: string }): ImportRe
  * The binding is checked here too, and for the same reason it is checked above: a licence that names another installation is not this machine's
  * licence, so its end date is not a period this clinic ever had, and comparing against it would report a renewal as a shortening.
  */
-const readPreviousPayload = (input: EvaluateInput): LicencePayload | null => {
+export const readPreviousPayload = (input: EvaluateInput): LicencePayload | null => {
   // The same reader `evaluate` was given, so a caller that injected one sees one answer about what is on the disk: reading the real filesystem here
   // made `shortened` a fact about a file the assessment never looked at.
   const file = readLicenceFile(input.dataRoot, input.read);

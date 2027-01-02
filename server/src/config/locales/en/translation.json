@@ -375,6 +375,8 @@
     "module_not_in_specialty": "This feature needs a specialty your clinic does not have. Ask your provider to enable it",
     "module_switched_off": "This feature is switched off for your clinic",
     "feature_not_entitled": "This option is not included in your clinic plan",
+    "licence_refused": "This licence could not be used",
+    "licence_not_configured": "This installation carries no licence",
     "plan_limit_reached": "Your plan allows {{allowed}} for $t(limits.{{limit}}) and you have {{used}}. $t(upgrade_hint)",
     "override_not_found": "There is no override for this limit",
     "plan_not_found": "Plan not found.",
@@ -1663,6 +1665,14 @@
     "retry_conflict": "This message was already sent with different text."
   },
   "notification": {
+    "licence_advance": {
+      "title": "Your clinic's paid period ends on {{date}}",
+      "body": "In {{days}} days, updates and cloud backup stop for this clinic. Clinical work and the backup on this computer keep working - nothing in the clinic's day stops. To carry on without a break, import the renewed licence on the Licence screen."
+    },
+    "licence_final": {
+      "title": "Your clinic's paid period ends in {{days}} days",
+      "body": "After {{date}}, updates and cloud backup stop for this clinic. Clinical work and the backup on this computer keep working. Import the renewed licence on the Licence screen and everything resumes at once - no internet and no reinstall."
+    },
     "type_not_switchable": "This notification cannot be switched off: someone has to act on it",
     "unpaid_admission": {
       "title": "Admitted before payment",
