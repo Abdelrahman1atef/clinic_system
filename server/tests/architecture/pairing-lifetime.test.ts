@@ -168,6 +168,24 @@ describe('pairing-code lifetime copy', () => {
         invalidMentions.push(`${exception.path}: expected ${exception.minutes}-minute ${exception.reason} no longer appears`);
       }
     }
+    // A file that carries an exception still has to state the pairing lifetime itself: the exception
+    // covers the file's other durations, never the sentence this test exists for.
+    for (const relativePath of new Set(otherAllowedDurations.map((entry) => entry.path))) {
+      if (!mentionsByPath.get(relativePath)?.includes(configuredMinutes)) {
+        invalidMentions.push(`${relativePath}: carries an allowed exception but states no ${configuredMinutes}-minute pairing-code duration`);
+      }
+    }
+    // An exception covers a file's other durations, never a sentence about the pairing code: the
+    // same value on a line that speaks about the code is the drift this test exists to catch.
+    const pairingWord = /\b(pairing|code)\b|رمز/iu;
+    for (const exception of otherAllowedDurations) {
+      for (const line of readRepoFile(exception.path).split(/\r?\n/)) {
+        if (!pairingWord.test(line)) continue;
+        if (minuteMentions(line).includes(exception.minutes)) {
+          invalidMentions.push(`${exception.path}: the ${exception.minutes}-minute ${exception.reason} value sits on a line about the pairing code`);
+        }
+      }
+    }
     expect(invalidMentions).toEqual([]);
 
     const progressRegisterPairingLines = readRepoFile('specs/079-hybrid-local-first/progress-register.md')
