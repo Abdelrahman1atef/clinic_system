@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 /**
  * T029 (079 WP-06): how the shell is wired to the repair, held still.
@@ -12,7 +13,9 @@ import { test } from 'node:test';
  *
  * Read as source, because none of this runs on a Linux runner: `main.js` needs Electron, and the script needs Windows.
  */
-const here = path.dirname(new URL(import.meta.url).pathname);
+// `fileURLToPath`, not `.pathname`: on Windows the pathname is `/D:/a/...` and joining it back onto a drive letter produces `D:\D:\a\...`,
+// which is how this file failed the Windows native job while passing on Linux.
+const here = path.dirname(fileURLToPath(import.meta.url));
 const read = (file) => fs.readFileSync(path.join(here, '..', file), 'utf8');
 const main = read('src/main.js');
 const manifest = JSON.parse(read('package.json'));
