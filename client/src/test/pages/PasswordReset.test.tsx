@@ -321,6 +321,33 @@ describe('forgot password — the installation decides (079 #531)', () => {
     expect(screen.getByRole('button', { name: 'Set the new password' })).toBeInTheDocument();
   });
 
+  it('shows and hides each new password on the recovery screen, and keeps what was typed', async () => {
+    vi.mocked(authApi.installation).mockResolvedValue(localFacts);
+    renderAnonymous(<ForgotPassword />, '/forgot-password');
+
+    await screen.findByRole('heading', { name: "Reset your password on this machine" });
+    const next = screen.getByLabelText(/^New password/) as HTMLInputElement;
+    const again = screen.getByLabelText(/^Confirm new password/) as HTMLInputElement;
+    expect(next.type).toBe('password');
+    expect(again.type).toBe('password');
+
+    await userEvent.type(next, 'Strong123');
+    next.focus();
+    next.setSelectionRange(3, 3);
+    await userEvent.click(screen.getAllByRole('button', { name: 'Show password' })[0]);
+    expect(next.type).toBe('text');
+    expect(next.value).toBe('Strong123');
+    expect(document.activeElement).toBe(next);
+    expect(next.selectionStart).toBe(3);
+    // Each field keeps its own decision: revealing the one being typed does not reveal the one it is compared against.
+    expect(again.type).toBe('password');
+    expect(screen.getByRole('button', { name: 'Hide password' })).toHaveAttribute('aria-pressed', 'true');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Hide password' }));
+    expect(next.type).toBe('password');
+    expect(next.value).toBe('Strong123');
+  });
+
   it('keeps the e-mail flow on the hosted build', async () => {
     vi.mocked(authApi.installation).mockResolvedValue({ profile: 'hosted', trial: true, signup: true });
     renderAnonymous(<ForgotPassword />, '/forgot-password');
