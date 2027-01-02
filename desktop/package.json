@@ -42,6 +42,10 @@
         "to": "join-lib.ps1"
       },
       {
+        "from": "installer/repair-address.ps1",
+        "to": "repair-address.ps1"
+      },
+      {
         "from": "installer/create-owner.ps1",
         "to": "create-owner.ps1"
       },

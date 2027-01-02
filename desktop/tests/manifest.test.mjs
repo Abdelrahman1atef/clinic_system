@@ -75,6 +75,9 @@ test('the installer is a per-machine NSIS build, and every file it names is in t
     // with the address the workstation was told, and beside its own library because it dot-sources it.
     { from: 'installer/join-host.ps1', to: 'join-host.ps1' },
     { from: 'installer/join-lib.ps1', to: 'join-lib.ps1' },
+    // T029 (079 WP-06), the owner's decision of 2027-01-02: a workstation whose clinic has moved. It ships beside the join for the same reason - it
+    // dot-sources `join-lib.ps1`, and it is the same trust argument the join makes, so the two have to be in the same installation.
+    { from: 'installer/repair-address.ps1', to: 'repair-address.ps1' },
     { from: 'installer/create-owner.ps1', to: 'create-owner.ps1' },
     // 079 (#431): the reader for the values file, beside the script that dot-sources it. A reader inside `create-owner.ps1` could not be driven by a
     // test without copying it, and a test that calls a copy proves nothing about the code the installer runs - so it is a file, and it ships.

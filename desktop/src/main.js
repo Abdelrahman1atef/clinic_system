@@ -28,8 +28,10 @@ const path = require('node:path');
 const os = require('node:os');
 const fs = require('node:fs/promises');
 const { execFile } = require('node:child_process');
+const { promisify } = require('node:util');
 
 const address = require('./address');
+const addressRepair = require('./address-repair');
 const ca = require('./ca');
 const { shortcutFor } = require('./editing');
 const { printDecision } = require('./print-decision');
@@ -38,6 +40,9 @@ const { BROWSER, KEEP, decide } = require('./navigation');
 
 /** The root that was last read and shown. `ca:install` installs *this*, never a fresh read. */
 let shown = null;
+
+/** `execFile` as a promise. The repair wants an exit code and what the child printed, not a callback. */
+const runFile = promisify(execFile);
 
 /**
  * The clinic's address, and why this machine has none when it has none.
@@ -89,14 +94,80 @@ function resolveClinicAddress() {
   return answer;
 }
 
+/** The repair script: the installation's `resources` folder when packaged, the checkout's `installer` folder otherwise. */
+const repairScriptPath = () => addressRepair.scriptPath({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, here: __dirname });
+
+/**
+ * A clinic that has moved, repaired from the shell - T029 (079 WP-06), the owner's decision on 2027-01-02.
+ *
+ * The record and the hosts line are copies of the host's address, and DHCP moves it. When nothing answers at the recorded address and the clinic's
+ * name answers somewhere else with the root this machine was joined to, the copy is rewritten and the machine reopens on the clinic. Anything else
+ * is left alone, and a name that answers with another root is refused and said out loud in the log.
+ *
+ * **Two runs, in this order.** `-Check` first, at this user's privilege: it reads the record, asks the network where the name answers, fetches the
+ * root there and decides, writing nothing. Only when it answers `would` does the shell ask Windows for elevation - so a clinic whose host is simply
+ * switched off, which is the ordinary reason nothing answers, raises no permission prompt on a machine whose record is fine.
+ *
+ * **What the person is told.** The log always gets a line, old address and new. The screen gets one too, but only the first time this computer is
+ * repaired: a notice on every launch is a notice people learn to click past, and the first time is when somebody needs to know an address changed
+ * under them.
+ *
+ * `null` when there was nothing to do, which includes every machine that is not Windows and every clinic that has not moved.
+ */
+async function repairTheAddress() {
+  if (process.platform !== 'win32') return null;
+  const scriptPath = repairScriptPath();
+  const dataRoot = path.dirname(address.recordedFile());
+  const check = await addressRepair.repair({ scriptPath, dataRoot, run: runFile, check: true });
+  if (check.outcome !== 'would') {
+    // A refusal is the case worth a log line: the name answered with a root this machine does not trust, and nothing was written.
+    if (check.outcome === 'refused') log(addressRepair.describe(check));
+    // And a record that names the clinic by address cannot be repaired here at all - there is no name in it to ask the network about - so the page
+    // says a person has to join the machine again, every launch, because it stays true until somebody does.
+    if (check.outcome === 'cannot') {
+      log(addressRepair.describe(check));
+      return { outcome: 'cannot', firstTime: false, from: null, to: null };
+    }
+    return null;
+  }
+  log(`the clinic moved and this computer can be repaired: ${check.output || 'the repair would write a new address'}`);
+  const done = await addressRepair.repair({ scriptPath, dataRoot, run: runFile });
+  log(addressRepair.describe(done));
+  if (done.outcome !== 'repaired') return { outcome: done.outcome, firstTime: false, from: null, to: null };
+  // Read, not written: the marker is written when the page says it drew the line (`shell:repair-notice-shown`), because a render that fails after a
+  // repair must not leave the line marked as shown. The safe direction is the other one - shown twice rather than never.
+  const firstTime = !addressRepair.noticeShown(addressRepair.noticeFile(app.getPath('userData')));
+  const moved = addressRepair.addressesFrom(done.output);
+  return { outcome: done.outcome, firstTime, from: moved === null ? null : moved.from, to: moved === null ? null : moved.to };
+}
+
 /** What the certificate page shows, and the whole of what it is given. The page decides nothing; it renders this. */
 async function currentReport(problem) {
   let served = null;
+  let repair = null;
   if (problem === undefined) {
     try {
       served = await ca.fetchRoot(clinicAddress);
     } catch (error) {
       problem = reason(error);
+    }
+  }
+  // Nothing answered where the record points. That is the shape a moved clinic has - and it is also the shape of a clinic that is switched off, so
+  // the repair decides which one this is before anything is written, and `null` means it was the second.
+  if (served === null && problem !== undefined) {
+    repair = await repairTheAddress();
+    if (repair !== null && repair.outcome === 'repaired') {
+      // The record now names the address the clinic answers at, so the address this shell holds is re-read rather than assumed: a repair that wrote
+      // something the shell cannot read is a repair that did not work, and the page shows that instead of a clinic that will not open.
+      const answer = resolveClinicAddress();
+      if (answer.ok) {
+        try {
+          served = await ca.fetchRoot(clinicAddress);
+          problem = undefined;
+        } catch (error) {
+          problem = reason(error);
+        }
+      }
     }
   }
   const listed = await ca.storeListing();
@@ -112,6 +183,8 @@ async function currentReport(problem) {
     thumbprint: ca.removalThumbprint(served, record),
     problem: state === 'unreachable' ? (problem ?? 'no certificate could be read from the clinic\'s server') : null,
     record,
+    // What the repair did, when it did something. `null` is the ordinary answer, and the page shows nothing for it.
+    repair,
   };
 }
 
@@ -305,6 +378,18 @@ ipcMain.handle('shell:address-retry', (event) => {
   createWindow();
   problem.destroy();
   return { ok: true, code: null, message: '' };
+});
+
+/**
+ * The certificate page saying it drew the line about a repair.
+ *
+ * The marker that keeps the line to the first time is written here rather than when the repair ran, because the two are not the same moment: a page
+ * that failed to render would otherwise leave the notice marked as shown and never show it. The page calls this after the text is on screen, and a
+ * page that never gets that far leaves the marker absent, so the line is shown again next launch.
+ */
+ipcMain.handle('shell:repair-notice-shown', () => {
+  addressRepair.markNotice(addressRepair.noticeFile(app.getPath('userData')));
+  return true;
 });
 
 /**
