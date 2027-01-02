@@ -25,7 +25,7 @@ describe('<PairingCard>', () => {
 
   it('mints a code and shows the address, the expiry and the fingerprint beside it', async () => {
     // The three values the setup's join page asks for, on one screen: the address to type, the code to type, and the fingerprint the other machine
-    // will check the certificate against. Ten minutes is short enough that the expiry is part of the instruction, not a detail.
+    // will check the certificate against. The 30-minute window makes the shown expiry part of the instruction, not a detail.
     vi.mocked(deviceApi.mintPairingCode).mockResolvedValue({
       code: '4F2A9C31',
       expires_at: '2026-12-29T02:20:00.000Z',

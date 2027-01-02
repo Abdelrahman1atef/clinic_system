@@ -35,8 +35,8 @@
   LangString JoinCodeLabel ${LANG_ENGLISH} "Pairing code"
   LangString JoinCodeLabel ${LANG_ARABIC} "رمز الاقتران"
 
-  LangString JoinCodeNote ${LANG_ENGLISH} "The code is on the host's screen: its Owner opens the devices page and reads it out. It works once, and it lasts ten minutes."
-  LangString JoinCodeNote ${LANG_ARABIC} "الرمز على شاشة الخادم: يفتح المالك صفحة الأجهزة ويقرأه. يعمل مرة واحدة، وصلاحيته عشر دقائق."
+  LangString JoinCodeNote ${LANG_ENGLISH} "The code is on the host's screen: its Owner opens the devices page and reads it out. It works once, and it lasts 30 minutes."
+  LangString JoinCodeNote ${LANG_ARABIC} "الرمز على شاشة الخادم: يقرأه المالك من صفحة الأجهزة. يعمل مرة واحدة، وصلاحيته 30 دقيقة."
 
   LangString JoinAddressMissing ${LANG_ENGLISH} "Enter the clinic's address: the https address you reach the host at. The host's devices page shows it, and whoever set the host up knows it."
   LangString JoinAddressMissing ${LANG_ARABIC} "أدخل عنوان العيادة: عنوان https الذي تصل به إلى الخادم. تعرضه صفحة الأجهزة على الخادم، ومن أعدّ الخادم يعرفه."

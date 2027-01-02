@@ -1055,7 +1055,7 @@ FunctionEnd
     !insertmacro AppendResultLine "mode: workstation - joining the clinic at $ClinicJoinAddress"
     DetailPrint "Joining the clinic at $ClinicJoinAddress. This computer keeps no database of its own."
     ; The code travels in a file rather than on the command line: a command line is readable by every process on the machine, and this value is a
-    ; door key for ten minutes. UTF-16 with the mark written by hand, like the install folder and the clinic's own answers.
+    ; door key for 30 minutes. UTF-16 with the mark written by hand, like the install folder and the clinic's own answers.
     FileOpen $8 "$TEMP\kelancare-join-code.txt" w
     FileWriteByte $8 0xFF
     FileWriteByte $8 0xFE

@@ -140,7 +140,7 @@ export const DELETE = [
 
 /** Not in an export: operator-side records (§25 L1). */
 export const NOT_EXPORTED = [
-  // 079 WP-04 T132-01: nothing in an export needs a pairing code - it is single use, it expires in ten minutes, and a SHA-256 over a
+  // 079 WP-04 T132-01: nothing in an export needs a pairing code - it is single use, it expires in 30 minutes, and a SHA-256 over a
   // 40-bit code is a lookup away, so the hash must not travel. The machine list itself is clinic content and is exported.
   'DevicePairingCode',
   // 079 WP-12 T080-01: a grouping of staff and services, not a record of care - nothing in it exists only here.

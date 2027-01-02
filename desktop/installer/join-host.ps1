@@ -36,7 +36,7 @@ param(
   [Parameter(Mandatory = $true)][string]$Address,
   # The pairing code: short-lived, single use, and the only thing that says which clinic this machine is joining. It travels in a file when the
   # installer calls this (`-CodeFile`), for the reason every other secret in this product does: a command line is readable by every process on the
-  # machine, and this one is a door key for ten minutes.
+  # machine, and this one is a door key for 30 minutes.
   [string]$Code = '',
   [string]$CodeFile = '',
   # The name the host will list this machine under. The computer's own name by default, because that is what a person recognises in the list.
@@ -70,7 +70,7 @@ if ([string]::IsNullOrWhiteSpace($Code) -and -not [string]::IsNullOrWhiteSpace($
 $checked = Test-JoinAddress -Address $Address
 if (-not $checked.Ok) { Fail 1 'an address this machine can join at' ($checked.Problem + ': "' + $Address + '"; it has to be an https origin, the same shape the build accepts') }
 $address = $checked.Address
-if ([string]::IsNullOrWhiteSpace($Code)) { Fail 1 'a pairing code' 'the code is empty; the Owner reads it off the host and it lasts ten minutes' }
+if ([string]::IsNullOrWhiteSpace($Code)) { Fail 1 'a pairing code' 'the code is empty; the Owner reads it off the host and it lasts 30 minutes' }
 
 Say ('    joining the clinic at ' + $address + ' as "' + $MachineName + '"')
 
@@ -112,7 +112,7 @@ try {
     # in it, and anything else is the machine not reaching the address it was given.
     $detail = $_.Exception.Message
     if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $detail = $_.ErrorDetails.Message }
-    Fail 2 'the pairing exchange' ($detail + ' - the code lasts ten minutes, works once, and is read off the host by its Owner')
+    Fail 2 'the pairing exchange' ($detail + ' - the code lasts 30 minutes, works once, and is read off the host by its Owner')
   }
   $clinicAddress = [string]$answer.data.address
   $fingerprint = [string]$answer.data.fingerprint

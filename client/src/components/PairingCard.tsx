@@ -18,7 +18,7 @@ import { Alert, Button, Table, TableBody, TableCell, TableEmpty, TableHead, Tabl
  *
  *   - the **address** is the one the Owner is looking at. The host's own window is the only place that address is written without somebody typing it,
  *     and a workstation joins the clinic at exactly that address;
- *   - the **code** is shown with the time it stops working, because ten minutes is short enough that a person will walk away from it;
+ *   - the **code** is shown with the time it stops working, so someone can walk to the other machine and finish installing;
  *   - the **fingerprint** is shown beside the code, so both values a person can compare by eye on two machines are on one screen. The joining machine
  *     checks it against the certificate it is actually served and refuses a mismatch - it is not a warning;
  *   - and the table is **the machines that joined**, not the machines that are online. A machine that is switched off is still one this clinic
