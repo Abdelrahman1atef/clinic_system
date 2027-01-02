@@ -377,7 +377,7 @@ function Resolve-JoinHosts {
     }
   }
   if ($NameResolves) {
-    return [pscustomobject]@{ Action = 'none'; Line = ''; Reason = ($clinicHost + ' answers on this network by itself, so nothing is written here') }
+    return [pscustomobject]@{ Action = 'none'; Line = ''; Reason = ($clinicHost + ' is answered by this machine''s own resolver, so nothing is written here') }
   }
   return [pscustomobject]@{ Action = 'append'; Line = ($typedHost + ' ' + $clinicHost); Reason = ('nothing maps ' + $clinicHost + ' on this machine') }
 }

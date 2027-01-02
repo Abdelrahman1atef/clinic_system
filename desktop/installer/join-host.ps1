@@ -149,7 +149,7 @@ try {
   if ($null -ne $onTheWire) { Say ('    the clinic''s name answers on this network by itself: ' + $clinicHost + ' is ' + $onTheWire) }
   $byItself = Test-ClinicNameResolvesByOs -Name $clinicHost
   if ($null -ne $byItself) { Say ('    this machine''s own resolver answers for the clinic''s name: ' + $clinicHost + ' is ' + $byItself) }
-  elseif ($null -ne $onTheWire) { Say ('    the network answers for the clinic''s name and this machine''s resolver does not: the hosts line is written for that reason') }
+  elseif ($null -ne $onTheWire) { Say ('    the network answers for the clinic''s name and this machine''s resolver does not, so this machine needs the hosts line') }
   $decision = Resolve-JoinHosts -Typed $address -Clinic $clinicAddress -HostsText $hostsText -NameResolves ($null -ne $byItself)
   switch ($decision.Action) {
     'none' { Say ('    the address to open: ' + $clinicAddress + ' - ' + $decision.Reason) }
